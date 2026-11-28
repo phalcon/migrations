@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Exception;
 
+use function implode;
 use function sprintf;
 
 class RuntimeException extends \InvalidArgumentException
@@ -42,6 +43,22 @@ class RuntimeException extends \InvalidArgumentException
     public static function directoryNotCreated(string $path): self
     {
         return new self(sprintf('Directory "%s" was not created', $path));
+    }
+
+    /**
+     * Two versions that are the same version, for example the same version in
+     * two migrations folders, or 1.0.0 and 1.0.0.0
+     */
+    public static function equalVersions(
+        string $first,
+        string $firstPath,
+        string $second,
+        string $secondPath
+    ): self {
+        return new self(
+            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') are the same version. "
+            . 'Use one config for each set of migrations, each with its own log (--log-table or --log-path).'
+        );
     }
 
     public static function failedToAddColumn(
@@ -223,5 +240,25 @@ class RuntimeException extends \InvalidArgumentException
     public static function versionAlreadyExists(string $version): self
     {
         return new self('Version ' . $version . ' already exists');
+    }
+
+    /**
+     * Two versions with the same old class names, for example 1.0.10 and 1.1.0
+     *
+     * @param string[] $inLog The versions of the two that are in the log
+     */
+    public static function versionClassNamesCollide(
+        string $first,
+        string $firstPath,
+        string $second,
+        string $secondPath,
+        array $inLog = []
+    ): self {
+        return new self(
+            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') have migration files "
+            . 'with the same class names. Before this release, only one of the two ran.'
+            . ($inLog === [] ? '' : " The log has '" . implode("' and '", $inLog) . "'.")
+            . ' Remove one of the two versions, or generate it again.'
+        );
     }
 }

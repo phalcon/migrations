@@ -30,11 +30,13 @@ use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
+use Phalcon\Migrations\Version\ItemInterface;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
 
 use function array_column;
 use function array_diff;
+use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_keys;
@@ -71,10 +73,12 @@ use function sort;
 use function sprintf;
 use function str_repeat;
 use function strcasecmp;
+use function strcmp;
 use function strlen;
 use function touch;
 use function trim;
 use function unlink;
+use function usort;
 
 use const DIRECTORY_SEPARATOR;
 use const FILE_IGNORE_NEW_LINES;
@@ -249,6 +253,8 @@ class Migrations
                 $versions[] = $item;
             }
         }
+
+        self::checkVersions($versions);
 
         if ($versions === []) {
             return;
@@ -672,6 +678,8 @@ class Migrations
             }
         }
 
+        self::checkVersions($versionItems, $completedVersions);
+
         $finalVersion = null;
         if (isset($options['version']) && $optionStack->offsetGet('version') !== null) {
             $finalVersion = VersionCollection::createItem($options['version']);
@@ -839,6 +847,68 @@ class Migrations
             }
 
             $initialVersion = $versionItem;
+        }
+    }
+
+    /**
+     * Stop before any change when two versions are the same version, or when
+     * two versions have the same old class names (for example 1.0.10 and
+     * 1.1.0, which have the same stamp)
+     *
+     * @param ItemInterface[] $versions
+     * @param array           $completedVersions The versions in the log, as keys
+     *
+     * @throws RuntimeException
+     */
+    private static function checkVersions(array $versions, array $completedVersions = []): void
+    {
+        // One order for the message: equal versions by the folder and the name
+        usort(
+            $versions,
+            static fn (ItemInterface $first, ItemInterface $second): int =>
+                VersionCollection::compare($first, $second)
+                ?: strcmp(
+                    $first->getPath() . '/' . $first->getVersion(),
+                    $second->getPath() . '/' . $second->getVersion()
+                )
+        );
+
+        $groups = [];
+        foreach ($versions as $version) {
+            $groups[$version->getStamp()][] = $version;
+        }
+
+        foreach ($groups as $group) {
+            $count = count($group);
+            for ($index = 0; $index < $count; $index++) {
+                for ($other = $index + 1; $other < $count; $other++) {
+                    $first  = $group[$index];
+                    $second = $group[$other];
+                    if (VersionCollection::compare($first, $second) === 0) {
+                        throw RuntimeException::equalVersions(
+                            $first->getVersion(),
+                            $first->getPath(),
+                            $second->getVersion(),
+                            $second->getPath()
+                        );
+                    }
+
+                    if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
+                        $inLog = array_filter(
+                            [$first->getVersion(), $second->getVersion()],
+                            static fn (string $version): bool => isset($completedVersions[$version])
+                        );
+
+                        throw RuntimeException::versionClassNamesCollide(
+                            $first->getVersion(),
+                            $first->getPath(),
+                            $second->getVersion(),
+                            $second->getPath(),
+                            array_values($inLog)
+                        );
+                    }
+                }
+            }
         }
     }
 

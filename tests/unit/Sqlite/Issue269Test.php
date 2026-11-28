@@ -16,21 +16,28 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_keys;
 use function array_merge;
+use function array_unique;
+use function array_values;
+use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function preg_replace_callback;
 use function sort;
 
 /**
- * The versions are ordered part by part: 1.0.9, 1.0.11, 1.1.0.
+ * The versions are ordered part by part: 1.0.9, 1.0.11, 1.1.0. Equal versions,
+ * and old class names that are the same, stop run and export before any change.
  *
  * @see https://github.com/phalcon/migrations/issues/269
  */
@@ -52,7 +59,67 @@ final class Issue269Test extends AbstractTestCase
     protected function tearDown(): void
     {
         Migrations::resetStorage();
+        ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
         parent::tearDown();
+    }
+
+    /**
+     * The files (folder, version, table; no table: an empty version folder),
+     * the timestamp option and the message. {x} is the folder x.
+     */
+    public static function stopProvider(): array
+    {
+        $same    = "') are the same version. Use one config for each set of migrations, "
+            . 'each with its own log (--log-table or --log-path).';
+        $collide = "') have migration files with the same class names. Before this release, "
+            . 'only one of the two ran. Remove one of the two versions, or generate it again.';
+
+        return [
+            'same version in two folders' => [
+                [['a', '1.0.0', 'issue_269_eq_a'], ['b', '1.0.0', 'issue_269_eq_b']],
+                false,
+                "The versions '1.0.0' (in '{a}') and '1.0.0' (in '{b}" . $same,
+            ],
+            'a version with a fourth part 0' => [
+                [['d', '1.0.0', 'issue_269_zero'], ['d', '1.0.0.0', 'issue_269_zero']],
+                false,
+                "The versions '1.0.0' (in '{d}') and '1.0.0.0' (in '{d}" . $same,
+            ],
+            'two timestamps with the same number' => [
+                [['d', '1795874588275612_one', ''], ['d', '1795874588275612_two', '']],
+                true,
+                "The versions '1795874588275612_one' (in '{d}') and '1795874588275612_two' (in '{d}" . $same,
+            ],
+            'old class names that are the same' => [
+                [['d', '1.0.10', 'issue_269_stamp'], ['d', '1.1.0', 'issue_269_stamp']],
+                false,
+                "The versions '1.0.10' (in '{d}') and '1.1.0' (in '{d}" . $collide,
+            ],
+        ];
+    }
+
+    #[DataProvider('stopProvider')]
+    public function testExportStops(array $files, bool $tsBased, string $expected): void
+    {
+        $base = $this->getOutputDir('issue-269-stop-export');
+        $dirs = $this->writeFiles($base, $files, '_export');
+
+        $message = null;
+        ob_start();
+        try {
+            Migrations::export([
+                'config'        => $this->config(),
+                'migrationsDir' => $dirs,
+                'tableName'     => '@',
+                'tsBased'       => $tsBased,
+            ]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertSame($this->resolve($expected, $base), $message);
     }
 
     public function testExportUsesOrderOfParts(): void
@@ -88,6 +155,48 @@ final class Issue269Test extends AbstractTestCase
 
         $this->assertSame(['id', 'b'], $this->columns('issue_269_back'));
         $this->assertSame(['1.0.11', '1.0.9'], $this->logged());
+    }
+
+    public function testRunStopsAndNamesVersionInLog(): void
+    {
+        $dir = $this->getOutputDir('issue-269-logged');
+        $this->writeMigrationFile($dir, '1.0.9', 'issue_269_logged', ['id']);
+        $this->writeMigrationFile($dir, '1.1.0', 'issue_269_logged', ['id', 'c']);
+        $this->runMigrations([$dir]);
+        $this->writeMigrationFile($dir, '1.0.10', 'issue_269_logged', ['id', 'b']);
+
+        $message = null;
+        try {
+            $this->runMigrations([$dir]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertSame(
+            "The versions '1.0.10' (in '" . $dir . "') and '1.1.0' (in '" . $dir . "') have migration files "
+            . 'with the same class names. Before this release, only one of the two ran. '
+            . "The log has '1.1.0'. Remove one of the two versions, or generate it again.",
+            $message
+        );
+        $this->assertSame(['id', 'c'], $this->columns('issue_269_logged'));
+    }
+
+    #[DataProvider('stopProvider')]
+    public function testRunStopsBeforeAnyChange(array $files, bool $tsBased, string $expected): void
+    {
+        $base = $this->getOutputDir('issue-269-stop-run');
+        $dirs = $this->writeFiles($base, $files, '_run');
+
+        $message = null;
+        try {
+            $this->runMigrations($dirs, ['tsBased' => $tsBased]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertSame($this->resolve($expected, $base), $message);
+        $this->assertSame(['phalcon_migrations'], $this->db->listTables(''));
+        $this->assertSame([], $this->logged());
     }
 
     public function testRunUsesOrderOfParts(): void
@@ -130,6 +239,18 @@ final class Issue269Test extends AbstractTestCase
         return $versions;
     }
 
+    /**
+     * Replaces each {x} with the folder x
+     */
+    private function resolve(string $message, string $base): string
+    {
+        return (string) preg_replace_callback(
+            '/\{(\w+)\}/',
+            static fn (array $match): string => $base . '/' . $match[1],
+            $message
+        );
+    }
+
     private function runMigrations(array $dirs, array $options = []): void
     {
         ob_start();
@@ -142,6 +263,27 @@ final class Issue269Test extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    /**
+     * Writes the files of a case and returns the folders. The suffix keeps the
+     * class names of each test apart.
+     */
+    private function writeFiles(string $base, array $files, string $suffix): array
+    {
+        $dirs = [];
+        foreach ($files as [$folder, $version, $table]) {
+            $dir    = $base . '/' . $folder;
+            $dirs[] = $dir;
+            if ($table === '') {
+                mkdir($dir . '/' . $version, 0755, true);
+                continue;
+            }
+
+            $this->writeMigrationFile($dir, $version, $table . $suffix, ['id']);
+        }
+
+        return array_values(array_unique($dirs));
     }
 
     /**
