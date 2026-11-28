@@ -16,6 +16,8 @@ namespace Phalcon\Migrations\Migration\Action;
 use Generator;
 use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpFile;
+use Nette\PhpGenerator\PhpNamespace;
+use Nette\PhpGenerator\PsrPrinter;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
@@ -147,6 +149,11 @@ class Generate
      * Migration file entity
      */
     private ?PhpFile $file = null;
+
+    /**
+     * The namespace of the file (the global namespace when there is none)
+     */
+    private ?PhpNamespace $namespace = null;
 
     public function __construct(
         private string $adapter,
@@ -332,22 +339,24 @@ class Generate
         return $this;
     }
 
+    /**
+     * @param string $className Not used: a migration file returns an object of
+     *                          an anonymous class. 5.0 removes the parameter.
+     */
     public function createEntity(string $className, bool $recreate = false, string $namespace = ''): self
     {
         if (null === $this->class || $recreate) {
             $this->file = new PhpFile();
             $this->file->setStrictTypes();
 
-            $container = $namespace !== '' ? $this->file->addNamespace($namespace) : $this->file;
-            $container->addUse(Column::class)
+            $this->namespace = $this->file->addNamespace($namespace);
+            $this->namespace->addUse(Column::class)
                 ->addUse(Index::class)
                 ->addUse(Reference::class)
                 ->addUse(Migration::class);
 
-            $this->class = $container->addClass($className);
-            $this->class
-                ->setExtends(Migration::class)
-                ->addComment("Class {$className}");
+            $this->class = new ClassType(null);
+            $this->class->setExtends(Migration::class);
         }
 
         return $this;
@@ -356,6 +365,24 @@ class Generate
     public function getAdapter(): string
     {
         return $this->adapter;
+    }
+
+    /**
+     * The text of the migration file: the file returns an object of an
+     * anonymous class
+     */
+    public function getCode(): string
+    {
+        if (null === $this->class || null === $this->namespace) {
+            throw RuntimeException::migrationEntityEmpty();
+        }
+
+        $printer = new PsrPrinter();
+
+        return "<?php\n\ndeclare(strict_types=1);\n\n"
+            . $printer->printNamespace($this->namespace)
+            . "/**\n * The migration of the table in TABLE_NAME\n */\n"
+            . 'return new class ' . $printer->printClass($this->class, $this->namespace) . ";\n";
     }
 
     /**

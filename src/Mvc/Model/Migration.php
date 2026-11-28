@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Mvc\Model;
 
 use DirectoryIterator;
-use Nette\PhpGenerator\PsrPrinter;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
@@ -51,7 +50,6 @@ use function in_array;
 use function is_object;
 use function method_exists;
 use function preg_match;
-use function preg_replace;
 use function realpath;
 use function rtrim;
 use function sprintf;
@@ -142,8 +140,6 @@ class Migration
         array $exportTables = [],
         bool $skipRefSchema = false
     ): string {
-        $camelize      = new Camelize();
-        $printer       = new PsrPrinter();
         $snippet       = new Snippet();
         $adapter       = strtolower((string) self::$databaseConfig->adapter);
         $defaultSchema = self::resolveDbSchema(self::$databaseConfig);
@@ -152,9 +148,6 @@ class Migration
         $indexes    = self::$adapter->listIndexes($defaultSchema ?? '', $table);
         $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
-
-        $classVersion = preg_replace('/[^0-9A-Za-z]/', '', (string) $version->getStamp());
-        $className    = $camelize->__invoke($table) . 'Migration_' . $classVersion;
 
         $shouldExportDataFromTable = in_array($table, $exportTables, true);
 
@@ -166,7 +159,7 @@ class Migration
             $options
         );
 
-        $generateAction->createEntity($className, false, self::$namespace)
+        $generateAction->createEntity('', false, self::$namespace)
                        ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
                        ->addUp($table, $exportData, $shouldExportDataFromTable)
                        ->addDown($table, $exportData, $shouldExportDataFromTable)
@@ -180,7 +173,7 @@ class Migration
                            $shouldExportDataFromTable
                        );
 
-        return $printer->printFile($generateAction->getEntity());
+        return $generateAction->getCode();
     }
 
     /**

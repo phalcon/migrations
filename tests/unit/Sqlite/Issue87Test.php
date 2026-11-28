@@ -25,9 +25,11 @@ use Phalcon\Migrations\Version\ItemCollection;
 use function array_column;
 use function array_keys;
 use function array_merge;
+use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
+use function ob_get_clean;
 use function ob_start;
 use function realpath;
 use function sort;
@@ -139,6 +141,57 @@ final class Issue87Test extends AbstractTestCase
         $this->assertStringContainsString('1.0.0' . DIRECTORY_SEPARATOR . 'issue_87_error.php', $message);
         $this->assertStringNotContainsString("\0", $message);
         $this->assertStringNotContainsString('@anonymous', $message);
+    }
+
+    public function testExportNewFiles(): void
+    {
+        $this->db->execute('CREATE TABLE issue_87_export (id INTEGER NOT NULL PRIMARY KEY)');
+        $dir = $this->getOutputDir('issue-87-export');
+        $this->generate($dir, ['version' => '1.0.0']);
+
+        ob_start();
+        try {
+            Migrations::export(['config' => $this->config(), 'migrationsDir' => [$dir], 'tableName' => '@']);
+        } finally {
+            $sql = (string) ob_get_clean();
+        }
+
+        $this->assertStringContainsString('CREATE TABLE "issue_87_export"', $sql);
+    }
+
+    public function testGenerateAndRunNewFiles(): void
+    {
+        $this->db->execute('CREATE TABLE "issue 87 space" (id INTEGER NOT NULL PRIMARY KEY, name TEXT)');
+        $this->db->execute("INSERT INTO \"issue 87 space\" (id, name) VALUES (1, 'a'), (2, 'b')");
+        $this->db->execute('CREATE TABLE "issue_87_o\'brien" (id INTEGER NOT NULL PRIMARY KEY)');
+        $dir = $this->getOutputDir('issue-87-generate');
+
+        $this->generate($dir, ['version' => '1.0.0', 'exportData' => 'always']);
+
+        foreach (['issue 87 space', "issue_87_o'brien"] as $table) {
+            $code = (string) file_get_contents($dir . '/1.0.0/' . $table . '.php');
+            $this->assertStringContainsString('return new class extends Migration {', $code);
+            $this->assertStringNotContainsString('Migration_', $code);
+            $this->db->dropTable($table, '');
+        }
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id', 'name'], $this->columns('issue 87 space'));
+        $this->assertSame(['id'], $this->columns("issue_87_o'brien"));
+        $this->assertCount(2, $this->db->fetchAll('SELECT id FROM "issue 87 space"'));
+    }
+
+    public function testGenerateTwiceMakesNoNewVersion(): void
+    {
+        $this->db->execute('CREATE TABLE issue_87_twice_gen (id INTEGER NOT NULL PRIMARY KEY)');
+        $dir = $this->getOutputDir('issue-87-twice-gen');
+        $this->generate($dir, ['version' => '1.0.0']);
+
+        $output = $this->generate($dir, []);
+
+        $this->assertDirectoryDoesNotExist($dir . '/1.0.1');
+        $this->assertStringContainsString('Nothing to generate: no table changed', $output);
     }
 
     public function testNewFileWithClassInCommentLoads(): void
@@ -280,6 +333,25 @@ final class Issue87Test extends AbstractTestCase
                 'dbname'  => $this->dir . '/' . $file,
             ],
         ]);
+    }
+
+    /**
+     * Generates all the tables, and returns the output
+     */
+    private function generate(string $dir, array $options): string
+    {
+        ob_start();
+        try {
+            Migrations::generate($options + [
+                'config'        => $this->config(),
+                'migrationsDir' => [$dir],
+                'tableName'     => '@',
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 
     /**
