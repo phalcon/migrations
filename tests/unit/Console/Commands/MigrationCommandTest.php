@@ -18,17 +18,40 @@ use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\ItemCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_merge;
 use function file_put_contents;
+use function glob;
 use function json_encode;
 use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function var_export;
 
 final class MigrationCommandTest extends AbstractTestCase
 {
+    public static function flagValuesProvider(): array
+    {
+        return [
+            'false'     => [['--log-in-db=false'], false],
+            'FALSE'     => [['--log-in-db=FALSE'], false],
+            'no'        => [['--log-in-db=no'], false],
+            'n'         => [['--log-in-db=n'], false],
+            'off'       => [['--log-in-db=off'], false],
+            '0'         => [['--log-in-db=0'], false],
+            'next word' => [['--log-in-db', 'false'], false],
+            'true'      => [['--log-in-db=true'], true],
+            'Yes'       => [['--log-in-db=Yes'], true],
+            'y'         => [['--log-in-db=y'], true],
+            'on'        => [['--log-in-db=on'], true],
+            '1'         => [['--log-in-db=1'], true],
+            'no value'  => [['--log-in-db'], true],
+        ];
+    }
+
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
@@ -49,6 +72,35 @@ final class MigrationCommandTest extends AbstractTestCase
         $tables = $command->publicExportFromTables($config);
 
         $this->assertSame(['table1', 'table2'], $tables);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    #[DataProvider('flagValuesProvider')]
+    public function testFlagReadsValue(array $argv, bool $expected): void
+    {
+        // The default is the other value, so the test shows that the CLI wins
+        $this->assertSame($expected, $this->makeCommand($argv)->publicFlag('log-in-db', !$expected));
+    }
+
+    public function testFlagReturnsDefaultWhenNotGiven(): void
+    {
+        $command = $this->makeCommand([]);
+
+        $this->assertTrue($command->publicFlag('log-in-db', true));
+        $this->assertFalse($command->publicFlag('log-in-db'));
+    }
+
+    public function testFlagThrowsOnUnknownValue(): void
+    {
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The value 'flase' of --log-in-db is not valid. Use --log-in-db, or --log-in-db=<value>"
+            . ' with true, false, yes, no, y, n, on, off, 1 or 0.'
+        );
+
+        $this->makeCommand(['--log-in-db=flase'])->publicFlag('log-in-db');
     }
 
     public function testGetConfigFindsPhpFile(): void
@@ -312,6 +364,24 @@ final class MigrationCommandTest extends AbstractTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/72
      */
+    public function testRunCleanWithForceFalseThrows(): void
+    {
+        $dir = $this->getOutputDir('cmd-clean-force-false');
+        $this->writePhpConfig($dir . '/config.php');
+
+        $command = $this->makeCommand(['clean', '--directory=' . $dir, '--config=config.php', '--force=false']);
+
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage('The clean action drops tables or deletes data: add --force to run it.');
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+        }
+    }
+
     public function testRunCleanWithoutForceThrows(): void
     {
         $dir = $this->getOutputDir('cmd-clean-no-force');
@@ -328,6 +398,43 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunGenerateDescrOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-descr-cli-wins');
+        mkdir($dir . '/m');
+        file_put_contents(
+            $dir . '/config.php',
+            '<?php return ' . var_export([
+                'application' => ['descr' => 'config'],
+                'database'    => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+            ], true) . ';'
+        );
+
+        $command = $this->makeCommand([
+            'generate',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--descr=cli',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            // generate sets the timestamp type, and the type is static
+            ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+        }
+
+        // An empty database also gives a version folder
+        $this->assertCount(1, (array) glob($dir . '/m/*_cli'));
+        $this->assertSame([], glob($dir . '/m/*_config'));
     }
 
     /**

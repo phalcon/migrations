@@ -47,6 +47,14 @@ class CommandsException extends Exception
         return new self('The --dry option is for generate only.');
     }
 
+    public static function invalidBooleanOption(string $option, string $value): self
+    {
+        return new self(
+            "The value '{$value}' of --{$option} is not valid. Use --{$option}, or --{$option}=<value>"
+            . ' with true, false, yes, no, y, n, on, off, 1 or 0.'
+        );
+    }
+
     public static function migrationsDirectoryRequired(): self
     {
         return new self('Migrations directory is required. Use --migrations=<path>');

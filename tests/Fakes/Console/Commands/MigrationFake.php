@@ -43,6 +43,11 @@ class MigrationFake extends Migration
         return $this->exportFromTables($config);
     }
 
+    public function publicFlag(string $name, bool $default = false): bool
+    {
+        return $this->flag($name, $default);
+    }
+
     public function publicLogOptions(Config $config, string $path): array
     {
         return $this->logOptions($config, $path);
