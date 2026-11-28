@@ -88,7 +88,10 @@
     "cs-fix": "vendor/bin/phpcbf --standard=resources/phpcs.xml",
     "cs-fixer": "vendor/bin/php-cs-fixer fix --config=resources/php-cs-fixer.php --dry-run --diff",
     "cs-fixer-fix": "vendor/bin/php-cs-fixer fix --config=resources/php-cs-fixer.php",
-    "infection": "vendor/bin/infection --configuration=resources/infection.json5 --threads=1 --test-framework-options='--order-by=default'",
+    "infection": [
+      "Composer\\Config::disableProcessTimeout",
+      "vendor/bin/infection --configuration=resources/infection.json5 --threads=1 --test-framework-options='--order-by=default'"
+    ],
     "test": "vendor/bin/phpunit -c resources/phpunit.xml.dist",
     "test-coverage": "vendor/bin/phpunit -c resources/phpunit.xml.dist --coverage-clover tests/_output/coverage/clover.xml",
     "test-coverage-html": "vendor/bin/phpunit -c resources/phpunit.xml.dist --coverage-html tests/_output/coverage/html/"
