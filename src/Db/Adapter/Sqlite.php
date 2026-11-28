@@ -292,8 +292,11 @@ class Sqlite extends AbstractAdapter
     {
         $s = $this->quoteName($schema ?: 'main');
 
+        // The sqlite_ tables are internal (for example sqlite_sequence of AUTOINCREMENT)
         return $this->connection->fetchColumn(
-            "SELECT name FROM {$s}.sqlite_master WHERE type = 'table' ORDER BY name"
+            "SELECT name FROM {$s}.sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+             ORDER BY name"
         );
     }
 
