@@ -226,6 +226,40 @@ final class Issue87Test extends AbstractTestCase
         $this->assertSame(['id'], $this->columns('issue_87_comment'));
     }
 
+    public function testNewFileWithTopLevelVariablesLoads(): void
+    {
+        // The variables of the file do not change the variables of the loader
+        $dir = $this->getOutputDir('issue-87-scope');
+        $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_scope',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            $version   = 2;
+            $tableName = 'other';
+            $fileName  = '';
+
+            return new class extends Migration {
+                public function morph(): void
+                {
+                    $this->morphTable('issue_87_scope', [
+                        'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                    ]);
+                }
+            };
+            PHP
+        );
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id'], $this->columns('issue_87_scope'));
+    }
+
     public function testOldFileWithAnonymousClassInsideLoads(): void
     {
         $dir = $this->getOutputDir('issue-87-inner');
@@ -302,6 +336,47 @@ final class Issue87Test extends AbstractTestCase
         $this->runMigrations([$dir]);
 
         $this->assertSame(['id', 'b', 'c'], $this->columns('issue_87_mixed'));
+    }
+
+    /**
+     * An old file in a namespace (the "namespace" option before this
+     * release) runs forward and back
+     */
+    public function testRunOldFileWithNamespace(): void
+    {
+        $dir = $this->getOutputDir('issue-87-namespace');
+        $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_namespace',
+            <<<'PHP'
+            <?php
+
+            declare(strict_types=1);
+
+            namespace App\Old;
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            class Issue87NamespaceMigration_100 extends Migration
+            {
+                public function morph(): void
+                {
+                    $this->morphTable('issue_87_namespace', [
+                        'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                    ]);
+                }
+            }
+            PHP
+        );
+        $this->writeMigrationFile($dir, '1.0.1', 'issue_87_namespace', ['id', 'b'], false);
+
+        $this->runMigrations([$dir]);
+        $this->assertSame(['id', 'b'], $this->columns('issue_87_namespace'));
+
+        $this->runMigrations([$dir], ['version' => '1.0.0']);
+        $this->assertSame(['id'], $this->columns('issue_87_namespace'));
     }
 
     public function testRunOldThenNewFileOfOneTable(): void

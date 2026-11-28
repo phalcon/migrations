@@ -406,8 +406,9 @@ class Migration
         if (self::isClassFile($fileName)) {
             $migration = self::createNamedClass($version, $tableName, $fileName);
         } else {
-            // A new file returns an object of an anonymous class
-            $migration = include $fileName;
+            // A new file returns an object of an anonymous class. The include has
+            // its own scope: the variables of the file do not change these.
+            $migration = (static fn (string $file): mixed => include $file)($fileName);
             if (!$migration instanceof Migration) {
                 throw RuntimeException::migrationNotReturned($fileName);
             }
