@@ -230,7 +230,7 @@ class RuntimeException extends \InvalidArgumentException
     {
         return new self(
             "The log table '{$table}' is empty, but the file log '{$file}' has {$count} versions. "
-            . 'If the file is the log of this database, run import-log. If not, delete or rename the file.'
+            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.'
         );
     }
 

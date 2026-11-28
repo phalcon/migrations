@@ -146,6 +146,39 @@ final class Issue59Test extends AbstractTestCase
         );
     }
 
+    /**
+     * Two databases in one process: the second import uses its own database
+     */
+    public function testImportLogIntoTwoDatabases(): void
+    {
+        $file   = $this->writeFileLog("1.0.0\n");
+        $second = Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->dir . '/two.sqlite'],
+        ]);
+        $this->db()->execute('CREATE TABLE issue_59_one (id INTEGER NOT NULL PRIMARY KEY)');
+        AdapterFactory::create(Connection::fromConfig($second))
+            ->execute('CREATE TABLE issue_59_two (id INTEGER NOT NULL PRIMARY KEY)');
+
+        ob_start();
+        try {
+            // No resetStorage() between the two calls, as in a loop of a PHP caller
+            Migrations::importLog($this->importOptions($file));
+            Migrations::importLog(['config' => $second, 'log-path' => $file]);
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertSame(['1.0.0'], $this->logged());
+        $this->assertSame(
+            ['1.0.0'],
+            array_column(
+                AdapterFactory::create(Connection::fromConfig($second))
+                    ->fetchAll('SELECT version FROM phalcon_migrations'),
+                'version'
+            )
+        );
+    }
+
     public function testImportLogRefusesEmptyDatabase(): void
     {
         $file = $this->writeFileLog("1.0.0\n");
@@ -243,7 +276,7 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $file
             . "' has 1 versions. "
-            . 'If the file is the log of this database, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($this->dbOptions($migrations)))
         );
         $this->assertSame([], $this->logged());
@@ -266,7 +299,7 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $this->dir
             . "/.phalcon/migration-version' has 1 versions. "
-            . 'If the file is the log of this database, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($options))
         );
     }

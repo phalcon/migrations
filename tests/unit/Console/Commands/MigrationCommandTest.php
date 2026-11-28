@@ -498,6 +498,9 @@ final class MigrationCommandTest extends AbstractTestCase
         }
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
     public function testRunGenerateDescrOfCliWinsOverConfig(): void
     {
         $dir = $this->getOutputDir('cmd-descr-cli-wins');
@@ -675,9 +678,6 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame([], $messages);
     }
 
-    /**
-     * @see https://github.com/phalcon/migrations/issues/82
-     */
     /**
      * @see https://github.com/phalcon/migrations/issues/59
      */

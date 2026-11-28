@@ -510,11 +510,9 @@ class Migrations
      */
     public static function importLog(array $options): void
     {
-        // The database log, also after a file log in this process
+        // The database log of this config, also after another call in this process
         $options['migrationsInDb'] = true;
-        if (!self::$storage instanceof AdapterInterface) {
-            self::resetStorage();
-        }
+        self::resetStorage();
 
         self::connectionSetup($options);
 
