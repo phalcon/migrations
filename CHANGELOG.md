@@ -53,7 +53,7 @@
 - Changed the generated migration files: they have `declare(strict_types=1)`, and a `TABLE_NAME` class constant that `morphTable()`, `batchInsert()` and `batchDelete()` use, in place of the table name string ([#87](https://github.com/phalcon/migrations/issues/87), [#107](https://github.com/phalcon/migrations/issues/107))
 - Changed the source and test files to import the global functions and constants that they use (`use function`, `use const`); no change to the code ([#250](https://github.com/phalcon/migrations/issues/250))
 - Changed CI to run php-cs-fixer (dry run) in the code style job on PHP 8.2 - 8.5 (php-cs-fixer does not support PHP 8.6 yet), and fixed the order of the test methods in `OptionStackTest` and `VersionLogTest` ([#216](https://github.com/phalcon/migrations/issues/216))
-- Changed the order of some versions: a pair that the old order number put in the wrong order (for example `1.1.0` before `1.0.11`) now runs in the order of the parts. Two versions with the same old class names (the old format of migration files, for example `1.0.10` and `1.1.0` of one table) stop `run` and `export` with an error that names the versions and the version in the log ([#269](https://github.com/phalcon/migrations/issues/269))
+- Changed the order of some versions: a pair that the old order number put in the wrong order (for example `1.1.0` before `1.0.11`) now runs in the order of the parts. Two versions with the same old order number (for example `1.0.10` and `1.1.0`) stop `run` and `export` with an error that names the versions, and the version that is not in the log (it did not run on this database) ([#269](https://github.com/phalcon/migrations/issues/269))
 
 # [4.0.1](https://github.com/phalcon/migrations/releases/tag/v4.0.1) (2026-11-13)
 
