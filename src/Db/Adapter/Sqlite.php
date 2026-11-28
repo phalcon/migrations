@@ -17,7 +17,10 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 
+use function array_values;
+use function count;
 use function implode;
+use function ksort;
 use function preg_match;
 use function preg_replace;
 use function str_contains;
@@ -250,6 +253,20 @@ class Sqlite extends AbstractAdapter
 
             $type         = $unique ? Index::TYPE_UNIQUE : '';
             $indexes[$name] = new Index($name, $cols, $type);
+        }
+
+        // SQLite gives no index for the primary key. A key of more than one
+        // column needs the order of the key: the pk value of table_info.
+        $primary = [];
+        foreach ($this->connection->fetchAll("PRAGMA {$s}.table_info({$t})") as $column) {
+            if ((int) $column['pk'] > 0) {
+                $primary[(int) $column['pk']] = $column['name'];
+            }
+        }
+
+        if (count($primary) > 1) {
+            ksort($primary);
+            $indexes['PRIMARY'] = new Index('PRIMARY', array_values($primary), Index::TYPE_PRIMARY);
         }
 
         return $indexes;
