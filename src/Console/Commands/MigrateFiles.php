@@ -37,6 +37,8 @@ use const PHP_EOL;
  */
 class MigrateFiles implements CommandsInterface
 {
+    use BooleanOptionTrait;
+
     private const REPLACEMENTS = [
         'use Phalcon\Db\Column;'    => 'use Phalcon\Migrations\Db\Column;',
         'use Phalcon\Db\Index;'     => 'use Phalcon\Migrations\Db\Index;',
@@ -92,7 +94,7 @@ class MigrateFiles implements CommandsInterface
             throw CommandsException::directoryNotFound($path);
         }
 
-        $dryRun   = $this->parser->has('dry-run');
+        $dryRun   = $this->flag('dry-run');
         $updated  = 0;
         $scanned  = 0;
 
