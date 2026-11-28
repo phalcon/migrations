@@ -53,6 +53,7 @@ use function preg_match;
 use function realpath;
 use function rtrim;
 use function sprintf;
+use function strcasecmp;
 use function stripslashes;
 use function strtolower;
 use function trim;
@@ -193,8 +194,10 @@ class Migration
         $schema          = self::resolveDbSchema(self::$databaseConfig);
 
         foreach (self::$adapter->listTables($schema ?? '') as $table) {
-            if (in_array($table, $skipTables, true)) {
-                continue;
+            foreach ($skipTables as $skipTable) {
+                if (self::isSameTable(self::$databaseConfig, (string) $table, (string) $skipTable)) {
+                    continue 2;
+                }
             }
 
             $classDefinition[$table] = self::generate(
@@ -270,6 +273,19 @@ class Migration
         }
 
         return false;
+    }
+
+    /**
+     * Two names of one table. PostgreSQL keeps the case of the quoted names.
+     * SQLite, and MySQL with lower_case_table_names, do not.
+     */
+    public static function isSameTable(Config $config, string $first, string $second): bool
+    {
+        if (strtolower((string) $config->adapter) === self::DB_ADAPTER_POSTGRESQL) {
+            return $first === $second;
+        }
+
+        return strcasecmp($first, $second) === 0;
     }
 
     public static function migrate(

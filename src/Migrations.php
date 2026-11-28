@@ -36,7 +36,7 @@ use SplFileInfo;
 use Throwable;
 
 use function array_column;
-use function array_diff;
+use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_key_exists;
@@ -158,15 +158,26 @@ class Migrations
             throw RuntimeException::cannotLoadDatabaseConfiguration();
         }
 
+        // The log of this call, also after another call in this process
+        self::resetStorage();
+
         $adapter   = AdapterFactory::create(Connection::fromConfig($config));
         $schema    = (string) ModelMigration::resolveDbSchema($config);
         $tableName = (string) ($options['tableName'] ?? '@');
-        $tables    = array_diff($adapter->listTables($schema), [self::getLogTable($options)]);
+        $tables    = array_filter(
+            $adapter->listTables($schema),
+            static fn (string $table): bool => !self::isLogTable($table, $options)
+        );
         if ($tableName !== '@') {
             $tables = array_intersect($tables, explode(',', $tableName));
         }
 
         $tables = array_values($tables);
+
+        // These modes do not touch the log, so they do not set it up
+        if (!empty($options['data-only']) || $tableName !== '@') {
+            self::fileLogNotice($options);
+        }
         if (!empty($options['data-only'])) {
             $adapter->emptyTables($tables, $schema);
             foreach ($tables as $table) {
@@ -509,6 +520,10 @@ class Migrations
      */
     public static function importLog(array $options): void
     {
+        if (!($options['config'] ?? null) instanceof Config) {
+            throw RuntimeException::configMustBeInstance();
+        }
+
         // The database log of this config, also after another call in this process
         $options['migrationsInDb'] = true;
         self::resetStorage();
@@ -547,7 +562,8 @@ class Migrations
         $storage->commit();
 
         print Color::success(
-            'Imported ' . count($versions) . " versions from '" . $file . "' into '" . $table . "'. "
+            'Imported ' . count($versions) . (count($versions) === 1 ? ' version' : ' versions')
+            . " from '" . $file . "' into '" . $table . "'. "
             . 'The file did not change: delete it when the database log works.'
         ) . PHP_EOL;
     }
@@ -570,6 +586,9 @@ class Migrations
      */
     public static function listAll(array $options): void
     {
+        // The log of this call, also after another call in this process
+        self::resetStorage();
+
         // Define versioning type to be used
         if (true === $options['tsBased']) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
@@ -683,6 +702,9 @@ class Migrations
      */
     public static function run(array $options): void
     {
+        // The log of this call, also after another call in this process
+        self::resetStorage();
+
         $optionStack = new OptionStack($options);
         $listTables  = new ListTablesIterator();
 
@@ -1034,15 +1056,7 @@ class Migrations
                 self::createLogTable($logTable);
             }
         } else {
-            // No setting chose the log: 5.0 uses the database log (#59)
-            if (!array_key_exists('migrationsInDb', $options)) {
-                trigger_error(
-                    'The file log is the default in 4.x. 5.0 uses the database log. '
-                    . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
-                    . 'or set it to false to keep the file log.',
-                    E_USER_DEPRECATED
-                );
-            }
+            self::fileLogNotice($options);
 
             $logPath = (string) ($options['log-path'] ?? '');
             $file    = self::logFilePath($options);
@@ -1075,6 +1089,23 @@ class Migrations
                 touch(self::$storage);
             }
         }
+    }
+
+    /**
+     * No setting chose the log: 5.0 uses the database log (#59)
+     */
+    private static function fileLogNotice(array $options): void
+    {
+        if (array_key_exists('migrationsInDb', $options)) {
+            return;
+        }
+
+        trigger_error(
+            'The file log is the default in 4.x. 5.0 uses the database log. '
+            . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
+            . 'or set it to false to keep the file log.',
+            E_USER_DEPRECATED
+        );
     }
 
     /**
@@ -1140,16 +1171,23 @@ class Migrations
     {
         /** @var AdapterInterface $storage */
         $storage  = self::$storage;
-        $logTable = self::getLogTable($options);
         $schema   = ModelMigration::resolveDbSchema($options['config']) ?? '';
         foreach ($storage->listTables($schema) as $table) {
             // listTables() leaves out the internal tables of the database
-            if ($table !== $logTable) {
+            if (!self::isLogTable((string) $table, $options)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * The table is the log table of the options
+     */
+    private static function isLogTable(string $table, array $options): bool
+    {
+        return ModelMigration::isSameTable($options['config'], $table, self::getLogTable($options));
     }
 
     /**
