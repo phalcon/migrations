@@ -74,7 +74,6 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
-use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function strlen;
@@ -1144,7 +1143,8 @@ class Migrations
         $logTable = self::getLogTable($options);
         $schema   = ModelMigration::resolveDbSchema($options['config']) ?? '';
         foreach ($storage->listTables($schema) as $table) {
-            if ($table !== $logTable && !str_starts_with((string) $table, 'sqlite_')) {
+            // listTables() leaves out the internal tables of the database
+            if ($table !== $logTable) {
                 return true;
             }
         }

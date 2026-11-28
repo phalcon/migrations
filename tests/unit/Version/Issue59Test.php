@@ -335,7 +335,10 @@ final class Issue59Test extends AbstractTestCase
         $db = $this->db();
         $db->execute('CREATE TABLE issue_59_auto (id INTEGER PRIMARY KEY AUTOINCREMENT)');
         $db->execute('DROP TABLE issue_59_auto');
-        $this->assertSame(['sqlite_sequence'], $db->listTables(''));
+        $this->assertSame(
+            [['name' => 'sqlite_sequence']],
+            $db->fetchAll("SELECT name FROM sqlite_master WHERE type = 'table'")
+        );
         $migrations = $this->writeVersions('issue_59_sequence');
         $file       = $this->writeFileLog("1.0.0\n");
 

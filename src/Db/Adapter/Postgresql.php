@@ -313,12 +313,23 @@ class Postgresql extends AbstractAdapter
 
     public function listTables(string $schema): array
     {
+        // Not the tables of an extension (for example spatial_ref_sys of PostGIS)
         return $this->connection->fetchColumn(
-            "SELECT table_name
-             FROM   information_schema.tables
-             WHERE  table_schema = :schema
-             AND    UPPER(table_type) = 'BASE TABLE'
-             ORDER BY table_name",
+            "SELECT t.table_name
+             FROM   information_schema.tables t
+             WHERE  t.table_schema = :schema
+             AND    UPPER(t.table_type) = 'BASE TABLE'
+             AND    NOT EXISTS (
+                        SELECT 1
+                        FROM   pg_catalog.pg_depend d
+                        JOIN   pg_catalog.pg_class c ON c.oid = d.objid
+                        JOIN   pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                        WHERE  d.classid = 'pg_catalog.pg_class'::regclass
+                        AND    d.deptype = 'e'
+                        AND    n.nspname = t.table_schema
+                        AND    c.relname = t.table_name
+                    )
+             ORDER BY t.table_name",
             ['schema' => $schema]
         );
     }
