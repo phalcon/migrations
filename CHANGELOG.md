@@ -38,6 +38,7 @@
 - Fixed the DB log turning off the MySQL foreign key checks on its own connection (`SET FOREIGN_KEY_CHECKS=0`), which had no effect on the migrations; use `--skip-foreign-checks` to turn the checks off for a run ([#254](https://github.com/phalcon/migrations/issues/254))
 - Fixed `composer.json` having the version `4.0.0` after the release of `v4.0.1`; the `version` field is removed, and the tags give the version ([#256](https://github.com/phalcon/migrations/issues/256))
 - Fixed the last foreign key or index of a table staying in the database: `generate` left out the `references` and `indexes` keys when the table had none, so the morph did not sync them; the keys are now always in the file, as empty lists ([#227](https://github.com/phalcon/migrations/issues/227))
+- Fixed `migrate-files --dry-run=false`: any value of `--dry-run` made a dry run; it now reads the value as the other boolean options (`false`, `no`, `n`, `off`, `0` write the files; an unknown value stops with an error) ([#82](https://github.com/phalcon/migrations/issues/82))
 
 ## Changed
 
