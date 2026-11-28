@@ -3,7 +3,8 @@
 [![Discord](https://img.shields.io/discord/310910488152375297?label=Discord)](http://phalcon.io/discord)
 [![Packagist Version](https://img.shields.io/packagist/v/phalcon/migrations)](https://packagist.org/packages/phalcon/migrations)
 [![PHP from Packagist](https://img.shields.io/packagist/php-v/phalcon/migrations)](https://packagist.org/packages/phalcon/migrations)
-[![codecov](https://codecov.io/gh/phalcon/migrations/branch/master/graph/badge.svg)](https://codecov.io/gh/phalcon/migrations)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=phalcon_migrations&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=phalcon_migrations)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=phalcon_migrations&metric=coverage)](https://sonarcloud.io/summary/new_code?id=phalcon_migrations)
 [![Packagist](https://img.shields.io/packagist/dd/phalcon/migrations)](https://packagist.org/packages/phalcon/migrations/stats)
 
 Generate or migrate database changes via migrations.  

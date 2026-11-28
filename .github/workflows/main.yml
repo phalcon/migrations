@@ -228,11 +228,13 @@ jobs:
           name: "coverage-${{ matrix.php-versions }}"
           path: "tests/_output/coverage/clover.xml"
 
-  upload-coverage:
-    name: "Upload coverage"
+  coverage-reports:
+    name: "SonarQube and octocov"
 
     permissions:
-      contents: read
+      contents: read # to fetch code (actions/checkout)
+      pull-requests: write # to comment coverage on PRs (octocov)
+      actions: read # to download prior coverage artifacts (octocov)
 
     runs-on: ubuntu-latest
 
@@ -243,23 +245,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # SonarQube needs the full history to attribute blame.
+          fetch-depth: 0
+          token: ${{ github.token }}
 
-      - name: "Download coverage artifacts"
+      # The clover file of the PHP 8.2 job feeds both SonarQube and octocov, so
+      # the two dashboards cannot disagree about one run. Its paths are the
+      # paths of the workspace, which are the same in this job.
+      - name: "Download the coverage file"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          path: coverage
+          name: "coverage-8.2"
+          path: tests/_output/coverage
 
-      - name: "List coverage files"
-        run: ls -la coverage/
-
-      - name: "Upload coverage to Codecov"
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      # Push only: a pull request from a fork gets no SONAR_TOKEN. SonarQube
+      # runs before octocov, so a failed octocov gate cannot skip the upload.
+      - name: "SonarQube Scan"
+        if: github.event_name == 'push'
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: >-
-            coverage/coverage-8.2/clover.xml,
-            coverage/coverage-8.3/clover.xml,
-            coverage/coverage-8.4/clover.xml,
-            coverage/coverage-8.5/clover.xml,
-            coverage/coverage-8.6/clover.xml
-          fail_ci_if_error: false
+          args: >
+            -Dsonar.organization=phalcon
+            -Dsonar.projectKey=phalcon_migrations
+            -Dsonar.sources=src
+            -Dsonar.tests=tests
+            -Dsonar.exclusions=resources/**
+            -Dsonar.php.coverage.reportPaths=tests/_output/coverage/clover.xml
+
+      - name: "octocov"
+        uses: k1LoW/octocov-action@a167dc0dee441b7ffc45e1b862ab55ec0d87f278 # v1.5.2
+        with:
+          config: ${{ github.event_name == 'pull_request' && 'resources/octocov.pr.yml' || 'resources/octocov.yml' }}
