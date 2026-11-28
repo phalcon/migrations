@@ -117,6 +117,24 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertStringContainsString('use Phalcon\\Migrations\\Db\\Index;', $content);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunWithDryRunFalseWritesFiles(): void
+    {
+        $dir  = $this->getOutputDir('migrate-files-dry-false');
+        $file = $dir . '/migration.php';
+        file_put_contents($file, "<?php\nuse Phalcon\\Db\\Column;\n");
+
+        $command = new MigrateFiles($this->makeParser(['--migrations=' . $dir, '--dry-run=false']));
+
+        ob_start();
+        $command->run();
+        ob_end_clean();
+
+        $this->assertStringContainsString('use Phalcon\\Migrations\\Db\\Column;', (string) file_get_contents($file));
+    }
+
     public function testRunWithDryRunReportsChanges(): void
     {
         $dir = $this->getOutputDir('migrate-files-dry');
@@ -131,6 +149,20 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertStringContainsString('dry-run', $output);
         $this->assertStringContainsString('migration.php', $output);
         $this->assertStringContainsString('1 file(s)', $output);
+    }
+
+    public function testRunWithDryRunUnknownValueThrows(): void
+    {
+        $dir     = $this->getOutputDir('migrate-files-dry-unknown');
+        $command = new MigrateFiles($this->makeParser(['--migrations=' . $dir, '--dry-run=maybe']));
+
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The value 'maybe' of --dry-run is not valid. Use --dry-run, or --dry-run=<value>"
+            . ' with true, false, yes, no, y, n, on, off, 1 or 0.'
+        );
+
+        $command->run();
     }
 
     public function testRunWithPositionalArgument(): void

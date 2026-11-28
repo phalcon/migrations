@@ -51,6 +51,8 @@ use const PHP_OS;
  */
 class Migration implements CommandsInterface
 {
+    use BooleanOptionTrait;
+
     final public function __construct(protected Parser $parser)
     {
     }
@@ -308,33 +310,6 @@ class Migration implements CommandsInterface
         }
 
         return $config->exportDataFromTables;
-    }
-
-    /**
-     * Returns the value of a boolean option. With no option, the default (the
-     * value of the config). With no value, true. A value can turn the option
-     * off, for example --log-in-db=false.
-     *
-     * @throws CommandsException
-     */
-    protected function flag(string $name, bool $default = false): bool
-    {
-        if (!$this->parser->has($name)) {
-            return $default;
-        }
-
-        $value = $this->parser->get($name);
-        if ($value === true) {
-            return true;
-        }
-
-        $value = (string) $value;
-
-        return match (strtolower($value)) {
-            'true', 'yes', 'y', 'on', '1'  => true,
-            'false', 'no', 'n', 'off', '0' => false,
-            default                        => throw CommandsException::invalidBooleanOption($name, $value),
-        };
     }
 
     /**
