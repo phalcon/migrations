@@ -22,6 +22,7 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 
+use function array_column;
 use function array_keys;
 use function array_merge;
 use function file_put_contents;
@@ -29,6 +30,7 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 use function realpath;
+use function sort;
 
 use const DIRECTORY_SEPARATOR;
 
@@ -223,6 +225,18 @@ final class Issue87Test extends AbstractTestCase
         $this->assertSame(['id'], $this->columns('issue_87_new'));
     }
 
+    public function testRunOldAndNewFileWithSameOldStamp(): void
+    {
+        // Both files have the old stamp 110; only the old file has a class name
+        $dir = $this->getOutputDir('issue-87-mixed');
+        $this->writeMigrationFile($dir, '1.0.10', 'issue_87_mixed', ['id', 'b']);
+        $this->writeMigrationFile($dir, '1.1.0', 'issue_87_mixed', ['id', 'b', 'c'], false);
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id', 'b', 'c'], $this->columns('issue_87_mixed'));
+    }
+
     public function testRunOldThenNewFileOfOneTable(): void
     {
         $dir = $this->getOutputDir('issue-87-mix');
@@ -234,6 +248,20 @@ final class Issue87Test extends AbstractTestCase
 
         $this->runMigrations([$dir], ['version' => '1.0.0']);
         $this->assertSame(['id'], $this->columns('issue_87_mix'));
+    }
+
+    public function testRunSameOldStampInNewFormat(): void
+    {
+        $dir = $this->getOutputDir('issue-87-stamp');
+        $this->writeMigrationFile($dir, '1.0.10', 'issue_87_stamp', ['id', 'b'], false);
+        $this->writeMigrationFile($dir, '1.1.0', 'issue_87_stamp', ['id', 'b', 'c'], false);
+
+        $this->runMigrations([$dir]);
+        $this->assertSame(['id', 'b', 'c'], $this->columns('issue_87_stamp'));
+        $this->assertSame(['1.0.10', '1.1.0'], $this->logged());
+
+        $this->runMigrations([$dir], ['version' => '1.0.10']);
+        $this->assertSame(['id', 'b'], $this->columns('issue_87_stamp'));
     }
 
     /**
@@ -252,6 +280,17 @@ final class Issue87Test extends AbstractTestCase
                 'dbname'  => $this->dir . '/' . $file,
             ],
         ]);
+    }
+
+    /**
+     * The versions in the log, sorted as strings
+     */
+    private function logged(): array
+    {
+        $versions = array_column($this->db->fetchAll('SELECT version FROM phalcon_migrations'), 'version');
+        sort($versions);
+
+        return $versions;
     }
 
     private function runMigrations(array $dirs, array $options = []): void

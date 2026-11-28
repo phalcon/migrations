@@ -893,7 +893,13 @@ class Migrations
                         );
                     }
 
-                    if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
+                    // Only two old files (a named class) can have the same class name
+                    if (
+                        $first instanceof IncrementalItem
+                        && $second instanceof IncrementalItem
+                        && self::hasClassFile($first)
+                        && self::hasClassFile($second)
+                    ) {
                         // When only one of the two is in the log, the old order hid the other one
                         $firstLogged  = isset($completedVersions[$first->getVersion()]);
                         $secondLogged = isset($completedVersions[$second->getVersion()]);
@@ -997,6 +1003,29 @@ class Migrations
         $logTable = (string) ($options['log-table'] ?? '');
 
         return $logTable !== '' ? $logTable : self::MIGRATION_LOG_TABLE;
+    }
+
+    /**
+     * A migration file of the version is in the old format (a named class)
+     */
+    private static function hasClassFile(ItemInterface $version): bool
+    {
+        $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+        if (!is_dir($folder)) {
+            return false;
+        }
+
+        foreach (new DirectoryIterator($folder) as $file) {
+            if (
+                $file->isFile()
+                && strcasecmp($file->getExtension(), 'php') === 0
+                && ModelMigration::isClassFile($file->getPathname())
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
