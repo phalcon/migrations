@@ -15,6 +15,7 @@
 - Added the MySQL `SET` column type (`Column::TYPE_SET`): it is read, generated and created with its values, as `ENUM`. Before, `generate` wrote a `SET` column as `TYPE_VARCHAR` with a size ([#155](https://github.com/phalcon/migrations/issues/155))
 - Added the MySQL `ROW_FORMAT` to the generated table options, when the table sets it (`create_options`), so that a table created from the migration file gets it. The morph does not change the options of a table that exists ([#125](https://github.com/phalcon/migrations/issues/125))
 - Added `ItemCollection::compare()`, which compares two versions as the `<=>` operator: incremental versions part by part (a missing part is 0), timestamp versions by the timestamp. `getStamp()` stays, but do not use it for the order ([#269](https://github.com/phalcon/migrations/issues/269))
+- Added `Generate::getCode()` (the text of a migration file) and `Migration::isClassFile()` (true for an old migration file, which declares a named class). `Generate::getEntity()` now gives only the header of the file (`declare`, the namespace and the `use` lines): use `getCode()` for the text of the file ([#87](https://github.com/phalcon/migrations/issues/87))
 
 ## Fixed
 
@@ -55,6 +56,7 @@
 - Changed the source and test files to import the global functions and constants that they use (`use function`, `use const`); no change to the code ([#250](https://github.com/phalcon/migrations/issues/250))
 - Changed CI to run php-cs-fixer (dry run) in the code style job on PHP 8.2 - 8.5 (php-cs-fixer does not support PHP 8.6 yet), and fixed the order of the test methods in `OptionStackTest` and `VersionLogTest` ([#216](https://github.com/phalcon/migrations/issues/216))
 - Changed the order of some versions: a pair that the old order number put in the wrong order (for example `1.1.0` before `1.0.11`) now runs in the order of the parts. Two versions with the same old order number (for example `1.0.10` and `1.1.0`) stop `run` and `export` with an error that names the versions, and the version that is not in the log (it did not run on this database) ([#269](https://github.com/phalcon/migrations/issues/269))
+- Changed the generated migration files: a file returns an object of an anonymous class (`return new class extends Migration { ... };`), with no class name, so two versions or two table names cannot give the same class, the file passes PSR-12, and a table name with a space or a quote gives a file that runs. Old files (a named class, with or without a namespace) run as before, also next to new files of the same table; `migrate-files` does not change them. The first `generate` after the update makes a new version, because the format changed. An error of a new file names the file, not the class. Two versions with the same old order number stop `run` and `export` only when both have old files, or when the version that is not in the log has old files (the old order hid it, and its run could take the tables back) ([#87](https://github.com/phalcon/migrations/issues/87))
 
 # [4.0.1](https://github.com/phalcon/migrations/releases/tag/v4.0.1) (2026-11-13)
 

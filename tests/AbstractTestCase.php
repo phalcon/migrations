@@ -72,12 +72,17 @@ abstract class AbstractTestCase extends TestCase
     }
 
     /**
-     * Writes a migration file of the table in the old format (a class with the
-     * name <Table>Migration_<stamp>). Each column is an integer; the first
-     * column is the primary key.
+     * Writes a migration file of the table: in the old format (a class with the
+     * name <Table>Migration_<stamp>), or a file that returns an anonymous
+     * class. Each column is an integer; the first column is the primary key.
      */
-    protected function writeMigrationFile(string $dir, string $version, string $table, array $columns): string
-    {
+    protected function writeMigrationFile(
+        string $dir,
+        string $version,
+        string $table,
+        array $columns,
+        bool $classFile = true
+    ): string {
         $definitions = [];
         foreach ($columns as $index => $column) {
             $options       = $index === 0 ? "'notNull' => true, 'primary' => true, " : '';
@@ -85,13 +90,15 @@ abstract class AbstractTestCase extends TestCase
         }
 
         $className = (new Camelize())->__invoke($table) . 'Migration_' . (new IncrementalItem($version))->getStamp();
+        $body      = "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('" . $table . "', ['columns' => [" . implode(', ', $definitions) . "]]);\n"
+            . "    }\n";
         $code      = "<?php\n\n"
             . "use Phalcon\\Migrations\\Db\\Column;\n"
             . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
-            . 'class ' . $className . " extends Migration\n{\n"
-            . "    public function morph(): void\n    {\n"
-            . "        \$this->morphTable('" . $table . "', ['columns' => [" . implode(', ', $definitions) . "]]);\n"
-            . "    }\n}\n";
+            . ($classFile
+                ? 'class ' . $className . " extends Migration\n{\n" . $body . "}\n"
+                : "return new class extends Migration {\n" . $body . "};\n");
 
         $folder = $dir . '/' . $version;
         if (!is_dir($folder)) {

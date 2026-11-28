@@ -22,10 +22,13 @@ use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_search;
+use function constant;
 use function count;
 use function current;
+use function file_put_contents;
 use function in_array;
 use function iterator_to_array;
 use function strpos;
@@ -36,6 +39,16 @@ use const TOKEN_PARSE;
 
 final class GenerateTest extends AbstractTestCase
 {
+    public static function tableNameProvider(): array
+    {
+        return [
+            'space'  => ['foo bar'],
+            'quote'  => ["o'brien"],
+            'hyphen' => ['foo-bar'],
+            'digit'  => ['1table'],
+        ];
+    }
+
     public function testAddAfterCreateTableWithOnCreate(): void
     {
         $columns = [
@@ -48,7 +61,7 @@ final class GenerateTest extends AbstractTestCase
         }
         $class->addAfterCreateTable('test_table', 'oncreate');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('afterCreateTable', $code);
     }
@@ -68,7 +81,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addDown('test_table');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('function down', $code);
     }
@@ -79,7 +92,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addDown('test_table', 'always');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('batchDelete', $code);
     }
@@ -94,7 +107,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addMorph(new Snippet(), 'test_table');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('morph', $code);
         $this->assertStringContainsString('test_table', $code);
@@ -113,7 +126,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addMorph(new Snippet(), 'test_table');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString("'indexes' => [],", $code);
         $this->assertStringContainsString("'references' => [],", $code);
@@ -132,7 +145,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addMorph(new Snippet(), 'test_table');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString("public const TABLE_NAME = 'test_table';", $code);
         $this->assertStringContainsString('$this->morphTable(self::TABLE_NAME, [', $code);
@@ -155,7 +168,7 @@ final class GenerateTest extends AbstractTestCase
               ->addDown('test_table', 'always')
               ->addAfterCreateTable('test_table', 'oncreate');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertSame(1, substr_count($code, 'const TABLE_NAME'));
         $this->assertSame(2, substr_count($code, '$this->batchInsert(self::TABLE_NAME, ['));
@@ -168,7 +181,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
         $class->addUp('test_table');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('function up', $code);
     }
@@ -185,7 +198,7 @@ final class GenerateTest extends AbstractTestCase
         }
         $class->addUp('test_table', 'always');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         $this->assertStringContainsString('batchInsert', $code);
     }
@@ -336,7 +349,7 @@ final class GenerateTest extends AbstractTestCase
         $class = new Generate('mysql');
         $class->createEntity('TestMigration');
 
-        $this->assertStringContainsString('declare(strict_types=1);', (string) $class->getEntity());
+        $this->assertStringContainsString('declare(strict_types=1);', $class->getCode());
     }
 
     public function testCreateEntityIsIdempotent(): void
@@ -368,12 +381,12 @@ final class GenerateTest extends AbstractTestCase
         $class = new Generate('mysql');
         $class->createEntity('TestMigration', false, 'App\\Migrations');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
-        $this->assertStringContainsString("namespace App\\Migrations;", $code);
-        $this->assertStringContainsString('use Phalcon\\Migrations\\Db\\Column;', $code);
+        $this->assertStringContainsString("namespace App\\Migrations;\n\nuse Phalcon\\Migrations\\Db\\Column;", $code);
         $this->assertStringContainsString('use Phalcon\\Migrations\\Mvc\\Model\\Migration;', $code);
-        $this->assertStringContainsString('class TestMigration extends Migration', $code);
+        $this->assertStringContainsString("\nreturn new class extends Migration {\n", $code);
+        $this->assertStringNotContainsString('TestMigration', $code);
     }
 
     public function testCreateEntityWithRecreateFlagCreatesNewEntity(): void
@@ -428,7 +441,7 @@ final class GenerateTest extends AbstractTestCase
               ->addUp("o'brien", 'always')
               ->addDown("o'brien", 'always');
 
-        $code = (string) $class->getEntity();
+        $code = $class->getCode();
 
         // Throws a ParseError when the generated code is not valid PHP
         token_get_all($code, TOKEN_PARSE);
@@ -444,6 +457,53 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringContainsString("'referencedTable' => 'other\\'table'", $code);
         $this->assertStringContainsString("'referencedColumns' => ['ref\\'id']", $code);
         $this->assertStringContainsString("'TABLE_COLLATION' => 'x\\'y'", $code);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/87
+     */
+    public function testGetCodeReturnsAnonymousClass(): void
+    {
+        $class = new Generate('mysql');
+        $class->createEntity('TestMigration');
+
+        $code = $class->getCode();
+
+        $this->assertStringStartsWith(
+            "<?php\n\ndeclare(strict_types=1);\n\nuse Phalcon\\Migrations\\Db\\Column;",
+            $code
+        );
+        // PSR-12: a docblock above "return" is read as a file docblock in the wrong place
+        $this->assertStringContainsString(
+            "\n\n// The migration of the table in TABLE_NAME\nreturn new class extends Migration {\n",
+            $code
+        );
+        $this->assertStringNotContainsString('/**', $code);
+        $this->assertStringEndsWith("};\n", $code);
+        $this->assertStringNotContainsString('TestMigration', $code);
+
+        // Throws a ParseError when the generated code is not valid PHP
+        token_get_all($code, TOKEN_PARSE);
+    }
+
+    /**
+     * A table name that a class name cannot have gives a file that runs (B27)
+     *
+     * @see https://github.com/phalcon/migrations/issues/87
+     */
+    #[DataProvider('tableNameProvider')]
+    public function testGetCodeRunsForAnyTableName(string $table): void
+    {
+        $class = new Generate('mysql', [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])]);
+        $class->createEntity('TestMigration');
+        $class->addMorph(new Snippet(), $table);
+
+        $fileName = $this->getOutputDir('issue-87-names') . '/' . $this->dataName() . '.php';
+        file_put_contents($fileName, $class->getCode());
+        $migration = include $fileName;
+
+        $this->assertInstanceOf(Migration::class, $migration);
+        $this->assertSame($table, constant($migration::class . '::TABLE_NAME'));
     }
 
     public function testGetColumnSizeSkipsForEnumType(): void
