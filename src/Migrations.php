@@ -38,6 +38,7 @@ use function array_column;
 use function array_diff;
 use function array_flip;
 use function array_intersect;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -76,11 +77,13 @@ use function strcasecmp;
 use function strcmp;
 use function strlen;
 use function touch;
+use function trigger_error;
 use function trim;
 use function unlink;
 use function usort;
 
 use const DIRECTORY_SEPARATOR;
+use const E_USER_DEPRECATED;
 use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 use const PHP_SAPI;
@@ -952,6 +955,16 @@ class Migrations
                 self::createLogTable($logTable);
             }
         } else {
+            // No setting chose the log: 5.0 uses the database log (#59)
+            if (!array_key_exists('migrationsInDb', $options)) {
+                trigger_error(
+                    'The file log is the default in 4.x. 5.0 uses the database log. '
+                    . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
+                    . 'or set it to false to keep the file log.',
+                    E_USER_DEPRECATED
+                );
+            }
+
             $logPath = (string) ($options['log-path'] ?? '');
             if ($logPath !== '') {
                 $path = dirname($logPath);

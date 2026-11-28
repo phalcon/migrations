@@ -59,6 +59,15 @@ final class MigrationCommandTest extends AbstractTestCase
         ];
     }
 
+    public static function logSettingProvider(): array
+    {
+        return [
+            'false on the CLI'    => [[], ['--log-in-db=false']],
+            'false in the config' => [['log-in-db' => false], []],
+            'true in the config'  => [['log-in-db' => true], []],
+        ];
+    }
+
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
@@ -449,9 +458,6 @@ final class MigrationCommandTest extends AbstractTestCase
         }
     }
 
-    /**
-     * @see https://github.com/phalcon/migrations/issues/82
-     */
     public function testRunGenerateDescrOfCliWinsOverConfig(): void
     {
         $dir = $this->getOutputDir('cmd-descr-cli-wins');
@@ -609,6 +615,51 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('Help', $output);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    #[DataProvider('logSettingProvider')]
+    public function testRunWithLogSettingGivesNoNotice(array $application, array $argv): void
+    {
+        $dir = $this->getOutputDir('cmd-log-chosen');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, $application);
+
+        $messages = $this->deprecationsOf($this->makeCommand(array_merge([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+        ], $argv)));
+
+        $this->assertSame([], $messages);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    public function testRunWithNoLogSettingGivesNotice(): void
+    {
+        $dir = $this->getOutputDir('cmd-log-notice');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, []);
+
+        $messages = $this->deprecationsOf($this->makeCommand([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+        ]));
+
+        $this->assertSame([
+            'The file log is the default in 4.x. 5.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
+            . 'to true, then run import-log, or set it to false to keep the file log.',
+        ], $messages);
+    }
+
     public function testRunWithNullActionPrintsHelp(): void
     {
         $command = $this->makeCommand([]);
@@ -647,6 +698,37 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    /**
+     * The E_USER_DEPRECATED messages of the command
+     */
+    private function deprecationsOf(MigrationFake $command): array
+    {
+        $messages = [];
+        set_error_handler(
+            static function (int $level, string $message) use (&$messages): bool {
+                if ($level !== E_USER_DEPRECATED) {
+                    return false;
+                }
+
+                $messages[] = $message;
+
+                return true;
+            }
+        );
+        // The log storage is static: a log of an earlier test must not stay
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            restore_error_handler();
+            Migrations::resetStorage();
+        }
+
+        return $messages;
     }
 
     private function makeCommand(array $argv): MigrationFake

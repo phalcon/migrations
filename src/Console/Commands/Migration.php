@@ -195,6 +195,11 @@ class Migration implements CommandsInterface
          * config key of the "application" block. The CLI wins over the config.
          */
         $migrationsInDb = $this->flag('log-in-db', $config->logInDb ?? false);
+        // Only a setting that chose the log goes to the actions: with none, they
+        // give the deprecation notice of the file log (#59)
+        $logChoice = $this->parser->has('log-in-db') || $config->logInDb !== null
+            ? ['migrationsInDb' => $migrationsInDb]
+            : [];
 
         /**
          * Timestamp versions in place of dotted versions: the "ts-based"
@@ -245,10 +250,10 @@ class Migration implements CommandsInterface
                     'tsBased'             => $migrationsTsBased,
                     'config'              => $config,
                     'version'             => $this->parser->get('version'),
-                    'migrationsInDb'      => $migrationsInDb,
                     'verbose'             => $this->flag('verbose'),
                     'skip-foreign-checks' => $skipForeignChecks,
                     'truncate'            => $truncate,
+                    ...$logChoice,
                     ...$logOptions,
                 ]);
                 break;
@@ -261,8 +266,8 @@ class Migration implements CommandsInterface
                     'config'         => $config,
                     'data-only'      => $this->flag('data-only'),
                     'directory'      => $path,
-                    'migrationsInDb' => $migrationsInDb,
                     'tableName'      => $tableName,
+                    ...$logChoice,
                     ...$logOptions,
                 ]);
                 break;
@@ -284,7 +289,7 @@ class Migration implements CommandsInterface
                     'tsBased'        => $migrationsTsBased,
                     'config'         => $config,
                     'version'        => $this->parser->get('version'),
-                    'migrationsInDb' => $migrationsInDb,
+                    ...$logChoice,
                     ...$logOptions,
                 ]);
                 break;
