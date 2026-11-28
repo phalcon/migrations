@@ -14,10 +14,14 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use FilesystemIterator;
+use Phalcon\Migrations\Utils\Camelize;
+use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function file_put_contents;
+use function implode;
 use function is_dir;
 use function ltrim;
 use function mkdir;
@@ -65,5 +69,38 @@ abstract class AbstractTestCase extends TestCase
             $file->isDir() ? rmdir($realPath) : unlink($realPath);
         }
         rmdir($path);
+    }
+
+    /**
+     * Writes a migration file of the table in the old format (a class with the
+     * name <Table>Migration_<stamp>). Each column is an integer; the first
+     * column is the primary key.
+     */
+    protected function writeMigrationFile(string $dir, string $version, string $table, array $columns): string
+    {
+        $definitions = [];
+        foreach ($columns as $index => $column) {
+            $options       = $index === 0 ? "'notNull' => true, 'primary' => true, " : '';
+            $definitions[] = "new Column('" . $column . "', [" . $options . "'type' => Column::TYPE_INTEGER])";
+        }
+
+        $className = (new Camelize())->__invoke($table) . 'Migration_' . (new IncrementalItem($version))->getStamp();
+        $code      = "<?php\n\n"
+            . "use Phalcon\\Migrations\\Db\\Column;\n"
+            . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . 'class ' . $className . " extends Migration\n{\n"
+            . "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('" . $table . "', ['columns' => [" . implode(', ', $definitions) . "]]);\n"
+            . "    }\n}\n";
+
+        $folder = $dir . '/' . $version;
+        if (!is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+
+        $fileName = $folder . '/' . $table . '.php';
+        file_put_contents($fileName, $code);
+
+        return $fileName;
     }
 }

@@ -257,7 +257,7 @@ class Migration
         $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
         $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
 
-        if ($fromVersion->getStamp() === $toVersion->getStamp()) {
+        if (VersionCollection::compare($fromVersion, $toVersion) === 0) {
             return;
         }
 
@@ -271,7 +271,7 @@ class Migration
             }
         }
 
-        if ($fromVersion->getStamp() < $toVersion->getStamp()) {
+        if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
             $toMigration = self::createClass($toVersion, $tableName);
 
             if ($toMigration !== null) {
@@ -409,7 +409,7 @@ class Migration
         $prevVersions = [];
         $versions     = self::scanForVersions(self::$migrationPath);
         foreach ($versions as $prevVersion) {
-            if ($prevVersion->getStamp() <= $toVersion->getStamp()) {
+            if (VersionCollection::compare($prevVersion, $toVersion) <= 0) {
                 $prevVersions[] = $prevVersion;
             }
         }

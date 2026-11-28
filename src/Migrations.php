@@ -273,7 +273,10 @@ class Migrations
 
             $tables = [];
             foreach ($versions as $version) {
-                if ($version->getPath() !== rtrim($dir, '\\/') || $version->getStamp() > $finalVersion->getStamp()) {
+                if (
+                    $version->getPath() !== rtrim($dir, '\\/')
+                    || VersionCollection::compare($version, $finalVersion) > 0
+                ) {
                     continue;
                 }
 
@@ -703,14 +706,14 @@ class Migrations
          * Everything is up-to-date
          */
         if (
-            $initialVersion->getStamp() === $finalVersion->getStamp() &&
+            VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
             count($completedVersions) === count($versionItems)
         ) {
             print Color::info('Everything is up to date');
             return;
         }
 
-        if ($finalVersion->getStamp() < $initialVersion->getStamp()) {
+        if (VersionCollection::compare($finalVersion, $initialVersion) < 0) {
             $direction = ModelMigration::DIRECTION_BACK;
         } else {
             $direction = ModelMigration::DIRECTION_FORWARD;
