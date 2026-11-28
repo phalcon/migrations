@@ -10,6 +10,9 @@ coverage:
   acceptable: "current >= 88.0% && diff >= 0"
   badge:
     path: ../tests/_output/coverage/coverage.svg
+testExecutionTime:
+  steps:
+    - Run test suites
 comment:
   if: is_pull_request
 summary:

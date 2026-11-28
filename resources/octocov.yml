@@ -13,7 +13,9 @@
 # of "run-tests" (`composer test-coverage`, with MySQL, PostgreSQL and SQLite).
 # The SonarQube scan reads the same file.
 #
-# There is no testExecutionTime: the step that runs the tests is in another job.
+# testExecutionTime: the step "Run test suites" of the matrix jobs of
+# "run-tests". octocov collects the steps of this name from all the jobs of
+# the run, and counts the times that overlap one time.
 #
 # The floor is below the measured value (89.15% on 2026-11-28), so ordinary
 # work is not stopped by the floor. Raise it when the figure settles.
@@ -23,6 +25,9 @@ coverage:
   acceptable: "current >= 88.0%"
   badge:
     path: ../tests/_output/coverage/coverage.svg
+testExecutionTime:
+  steps:
+    - Run test suites
 comment:
   if: is_pull_request
 summary:
