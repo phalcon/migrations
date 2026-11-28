@@ -305,6 +305,14 @@ class Sqlite extends AbstractAdapter
         // SQLite has no ALTER COLUMN — the full table-rebuild approach is outside
         // the scope of this migration library's morph() workflow for SQLite.
         // morphTable() only adds/drops columns at the SQLite level, not modifies.
+        // A rename is possible (SQLite 3.25.0 and later).
+        if ($new->getName() !== $current->getName()) {
+            $this->connection->execute(
+                'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+                . ' RENAME COLUMN ' . $this->connection->quoteIdentifier($current->getName())
+                . ' TO ' . $this->connection->quoteIdentifier($new->getName())
+            );
+        }
     }
 
     public function tableExists(string $table, string $schema = ''): bool

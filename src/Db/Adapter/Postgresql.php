@@ -354,6 +354,13 @@ class Postgresql extends AbstractAdapter
             "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
         );
 
+        // The rename first: the changes below use the new name
+        if ($new->getName() !== $current->getName()) {
+            $this->connection->execute(
+                "ALTER TABLE {$t} RENAME COLUMN {$oldName} TO {$newName}"
+            );
+        }
+
         if ($new->isNotNull() !== $current->isNotNull()) {
             $constraint = $new->isNotNull() ? 'SET NOT NULL' : 'DROP NOT NULL';
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} {$constraint}");
@@ -376,12 +383,6 @@ class Postgresql extends AbstractAdapter
                     . $this->connection->quote((string) $default)
                 );
             }
-        }
-
-        if ($new->getName() !== $current->getName()) {
-            $this->connection->execute(
-                "ALTER TABLE {$t} RENAME COLUMN {$oldName} TO {$newName}"
-            );
         }
 
         if ($new->getComment() !== $current->getComment()) {
