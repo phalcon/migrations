@@ -15,6 +15,8 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
@@ -23,6 +25,7 @@ use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
+use function array_column;
 use function array_merge;
 use function file_put_contents;
 use function glob;
@@ -56,6 +59,15 @@ final class MigrationCommandTest extends AbstractTestCase
             'on'        => [['--log-in-db=on'], true],
             '1'         => [['--log-in-db=1'], true],
             'no value'  => [['--log-in-db'], true],
+        ];
+    }
+
+    public static function logSettingProvider(): array
+    {
+        return [
+            'false on the CLI'    => [[], ['--log-in-db=false']],
+            'false in the config' => [['log-in-db' => false], []],
+            'true in the config'  => [['log-in-db' => true], []],
         ];
     }
 
@@ -188,6 +200,9 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('clean', $output);
         $this->assertStringContainsString('migration export', $output);
         $this->assertStringContainsString('--log-in-db=false', $output);
+        // #59
+        $this->assertStringContainsString('migration import-log [--log-path=<file>] [--log-table=<name>]', $output);
+        $this->assertStringContainsString('(the default in 5.0)', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -209,6 +224,40 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertArrayHasKey('skip-ref-schema', $params);
         $this->assertArrayHasKey('truncate', $params);
         $this->assertArrayHasKey('help', $params);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    public function testImportLogAction(): void
+    {
+        $dir = $this->getOutputDir('cmd-import-log');
+        $this->writeSqliteConfig($dir, []);
+        $db = AdapterFactory::create(Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+        ])));
+        $db->execute('CREATE TABLE cmd_import_live (id INTEGER NOT NULL PRIMARY KEY)');
+        file_put_contents($dir . '/versions.log', "1.0.0\n1.0.1\n");
+
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $this->makeCommand([
+                'import-log',
+                '--directory=' . $dir,
+                '--config=config.php',
+                '--log-path=' . $dir . '/versions.log',
+            ])->run();
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        $this->assertStringContainsString('Imported 2 versions', $output);
+        $this->assertSame(
+            ['1.0.0', '1.0.1'],
+            array_column($db->fetchAll('SELECT version FROM phalcon_migrations ORDER BY version'), 'version')
+        );
     }
 
     public function testIsAbsolutePathWithAbsolutePath(): void
@@ -609,6 +658,48 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('Help', $output);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    #[DataProvider('logSettingProvider')]
+    public function testRunWithLogSettingGivesNoNotice(array $application, array $argv): void
+    {
+        $dir = $this->getOutputDir('cmd-log-chosen');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, $application);
+
+        $messages = $this->deprecationsOf($this->makeCommand(array_merge([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+        ], $argv)));
+
+        $this->assertSame([], $messages);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    public function testRunWithNoLogSettingGivesNotice(): void
+    {
+        $dir = $this->getOutputDir('cmd-log-notice');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, []);
+
+        $messages = $this->deprecationsOf($this->makeCommand([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+        ]));
+
+        $this->assertSame([
+            'The file log is the default in 4.x. 5.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
+            . 'to true, then run import-log, or set it to false to keep the file log.',
+        ], $messages);
+    }
+
     public function testRunWithNullActionPrintsHelp(): void
     {
         $command = $this->makeCommand([]);
@@ -647,6 +738,37 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    /**
+     * The E_USER_DEPRECATED messages of the command
+     */
+    private function deprecationsOf(MigrationFake $command): array
+    {
+        $messages = [];
+        set_error_handler(
+            static function (int $level, string $message) use (&$messages): bool {
+                if ($level !== E_USER_DEPRECATED) {
+                    return false;
+                }
+
+                $messages[] = $message;
+
+                return true;
+            }
+        );
+        // The log storage is static: a log of an earlier test must not stay
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            restore_error_handler();
+            Migrations::resetStorage();
+        }
+
+        return $messages;
     }
 
     private function makeCommand(array $argv): MigrationFake

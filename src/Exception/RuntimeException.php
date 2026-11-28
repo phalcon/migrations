@@ -213,6 +213,32 @@ class RuntimeException extends \InvalidArgumentException
         ));
     }
 
+    public static function fileLogEmpty(string $file): self
+    {
+        return new self("The file log '{$file}' does not exist or has no version. Nothing was imported.");
+    }
+
+    public static function logImportNoTables(string $table): self
+    {
+        return new self(
+            "The database has no table other than the log table '{$table}', so the file log is not its log. "
+            . 'The file log was not imported.'
+        );
+    }
+
+    public static function logTableEmptyNextToFileLog(string $table, string $file, int $count): self
+    {
+        return new self(
+            "The log table '{$table}' is empty, but the file log '{$file}' has {$count} versions. "
+            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.'
+        );
+    }
+
+    public static function logTableNotEmpty(string $table): self
+    {
+        return new self("The log table '{$table}' is not empty. The file log was not imported.");
+    }
+
     /**
      * The class of an old migration file is already declared by another file
      */

@@ -45,7 +45,10 @@ final class Issue5Test extends AbstractTestCase
         $directory = $this->getOutputDir('issue-5-folder');
         $logPath   = $directory . '/logs/migrations.log';
 
-        Migrations::addCurrentVersion(['directory' => $directory, 'log-path' => $logPath], '1.0.1');
+        Migrations::addCurrentVersion(
+            ['directory' => $directory, 'log-path' => $logPath, 'migrationsInDb' => false],
+            '1.0.1'
+        );
 
         $this->assertSame('1.0.1', file_get_contents($logPath));
     }
@@ -55,7 +58,10 @@ final class Issue5Test extends AbstractTestCase
         $directory = $this->getOutputDir('issue-5-path');
         $logPath   = $directory . '/db1-migrations.log';
 
-        Migrations::addCurrentVersion(['directory' => $directory, 'log-path' => $logPath], '1.0.1');
+        Migrations::addCurrentVersion(
+            ['directory' => $directory, 'log-path' => $logPath, 'migrationsInDb' => false],
+            '1.0.1'
+        );
 
         $this->assertSame('1.0.1', file_get_contents($logPath));
         $this->assertDirectoryDoesNotExist($directory . '/.phalcon');
@@ -64,8 +70,8 @@ final class Issue5Test extends AbstractTestCase
     public function testTwoDatabasesHaveSeparateFileLogs(): void
     {
         $directory = $this->getOutputDir('issue-5-two-logs');
-        $first     = ['directory' => $directory, 'log-path' => $directory . '/first.log'];
-        $second    = ['directory' => $directory, 'log-path' => $directory . '/second.log'];
+        $first     = ['directory' => $directory, 'log-path' => $directory . '/first.log', 'migrationsInDb' => false];
+        $second    = ['directory' => $directory, 'log-path' => $directory . '/second.log', 'migrationsInDb' => false];
 
         Migrations::addCurrentVersion($first, '1.0.1');
         Migrations::resetStorage();

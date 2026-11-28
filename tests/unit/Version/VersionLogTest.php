@@ -77,7 +77,7 @@ final class VersionLogTest extends AbstractTestCase
     public function testFileLogIsWrittenInNaturalOrder(): void
     {
         $directory = $this->getOutputDir('version-log-add');
-        $options   = ['directory' => $directory];
+        $options   = ['directory' => $directory, 'migrationsInDb' => false];
 
         Migrations::addCurrentVersion($options, '1.0.2');
         Migrations::addCurrentVersion($options, '1.0.10');
@@ -92,7 +92,7 @@ final class VersionLogTest extends AbstractTestCase
     public function testFileLogStaysInNaturalOrderAfterRemovingVersion(): void
     {
         $directory = $this->getOutputDir('version-log-remove');
-        $options   = ['directory' => $directory];
+        $options   = ['directory' => $directory, 'migrationsInDb' => false];
 
         Migrations::addCurrentVersion($options, '1.0.9');
         Migrations::addCurrentVersion($options, '1.0.10');

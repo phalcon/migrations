@@ -144,7 +144,8 @@ final class Issue82Test extends AbstractMysqlTestCase
         file_put_contents(
             $dir . '/config.php',
             '<?php return ' . var_export([
-                'application' => $application,
+                // The file log, chosen: no deprecation notice (#59)
+                'application' => $application + ['log-in-db' => false],
                 'database'    => [
                     'adapter'  => 'mysql',
                     'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
