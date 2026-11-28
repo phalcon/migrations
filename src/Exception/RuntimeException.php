@@ -213,6 +213,14 @@ class RuntimeException extends \InvalidArgumentException
         ));
     }
 
+    /**
+     * The class of an old migration file is already declared by another file
+     */
+    public static function migrationClassDeclared(string $className, string $fileName, string $declaredIn): self
+    {
+        return new self("The class '{$className}' of '{$fileName}' is already declared in '{$declaredIn}'");
+    }
+
     public static function migrationClassNotFound(string $className, string $fileName): self
     {
         return new self('Migration class cannot be found ' . $className . ' at ' . $fileName);
@@ -221,6 +229,11 @@ class RuntimeException extends \InvalidArgumentException
     public static function migrationEntityEmpty(): self
     {
         return new self('Migration entity is empty. Call Generate::createEntity()');
+    }
+
+    public static function migrationNotReturned(string $fileName): self
+    {
+        return new self("The migration file '{$fileName}' does not return a Migration object");
     }
 
     public static function migrationsDirectoryNotDefined(): self

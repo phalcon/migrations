@@ -1,0 +1,282 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Sqlite;
+
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\ItemCollection;
+
+use function array_keys;
+use function array_merge;
+use function file_put_contents;
+use function mkdir;
+use function ob_end_clean;
+use function ob_start;
+use function realpath;
+
+use const DIRECTORY_SEPARATOR;
+
+/**
+ * A migration file can return an anonymous class (no class name). Files with
+ * a class name (the old format) run as before.
+ *
+ * @see https://github.com/phalcon/migrations/issues/87
+ */
+final class Issue87Test extends AbstractTestCase
+{
+    private AdapterInterface $db;
+    private string $dir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Migrations::resetStorage();
+        ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+
+        $this->dir = $this->getOutputDir('issue-87');
+        $this->db  = AdapterFactory::create(Connection::fromConfig($this->config()));
+    }
+
+    protected function tearDown(): void
+    {
+        Migrations::resetStorage();
+        parent::tearDown();
+    }
+
+    public function testClassOfOtherFileStops(): void
+    {
+        $base  = $this->getOutputDir('issue-87-twice');
+        $first = $this->writeMigrationFile($base . '/a', '1.0.0', 'issue_87_twice', ['id']);
+        $this->writeMigrationFile($base . '/b', '1.0.0', 'issue_87_twice', ['id']);
+        $this->runMigrations([$base . '/a']);
+        Migrations::resetStorage();
+
+        $message = null;
+        try {
+            $this->runMigrations([$base . '/b'], ['config' => $this->config('second.sqlite')]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertSame(
+            "The class 'Issue87TwiceMigration_100' of '" . $base . "/b/1.0.0/issue_87_twice.php' "
+            . "is already declared in '" . realpath($first) . "'",
+            $message
+        );
+    }
+
+    public function testClassOfSameFileByOtherPathIsReused(): void
+    {
+        $dir = $this->getOutputDir('issue-87-path');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_87_path', ['id']);
+        $this->runMigrations([$dir]);
+        Migrations::resetStorage();
+
+        $second = $this->config('second.sqlite');
+        $this->runMigrations([$dir . '/.'], ['config' => $second]);
+
+        $db = AdapterFactory::create(Connection::fromConfig($second));
+        $this->assertSame(['id'], array_keys($db->listColumns('', 'issue_87_path')));
+    }
+
+    public function testErrorOfNewFileNamesFile(): void
+    {
+        // SQLite cannot add a NOT NULL column with no default to a table with rows
+        $this->db->execute('CREATE TABLE issue_87_error (id INTEGER NOT NULL PRIMARY KEY)');
+        $this->db->execute('INSERT INTO issue_87_error (id) VALUES (1)');
+
+        $dir  = $this->getOutputDir('issue-87-error');
+        $file = $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_error',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function morph(): void
+                {
+                    $this->morphTable('issue_87_error', [
+                        'columns' => [
+                            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                            new Column('name', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+                        ],
+                    ]);
+                }
+            };
+            PHP
+        );
+
+        $message = '';
+        try {
+            $this->runMigrations([$dir]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString("In '" . realpath($file) . "' migration.", $message);
+        $this->assertStringContainsString('1.0.0' . DIRECTORY_SEPARATOR . 'issue_87_error.php', $message);
+        $this->assertStringNotContainsString("\0", $message);
+        $this->assertStringNotContainsString('@anonymous', $message);
+    }
+
+    public function testNewFileWithClassInCommentLoads(): void
+    {
+        $dir = $this->getOutputDir('issue-87-comment');
+        $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_comment',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            /**
+             * Before, this file was: class Issue87CommentMigration_100 extends Migration
+             */
+            return new class extends Migration {
+                public function morph(): void
+                {
+                    $this->morphTable('issue_87_comment', [
+                        'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                    ]);
+                }
+            };
+            PHP
+        );
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id'], $this->columns('issue_87_comment'));
+    }
+
+    public function testOldFileWithAnonymousClassInsideLoads(): void
+    {
+        $dir = $this->getOutputDir('issue-87-inner');
+        $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_inner',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            /**
+             * A new file has "return new class extends Migration"; this file does not
+             */
+            class Issue87InnerMigration_100 extends Migration
+            {
+                public function helper(): object
+                {
+                    return new class {
+                    };
+                }
+
+                public function morph(): void
+                {
+                    $this->morphTable('issue_87_inner', [
+                        'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                    ]);
+                }
+            }
+            PHP
+        );
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id'], $this->columns('issue_87_inner'));
+    }
+
+    public function testRunNewFiles(): void
+    {
+        $dir = $this->getOutputDir('issue-87-new');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_87_new', ['id'], false);
+        $this->writeMigrationFile($dir, '1.0.1', 'issue_87_new', ['id', 'name'], false);
+
+        $this->runMigrations([$dir]);
+        $this->assertSame(['id', 'name'], $this->columns('issue_87_new'));
+
+        $this->runMigrations([$dir], ['version' => '1.0.0']);
+        $this->assertSame(['id'], $this->columns('issue_87_new'));
+    }
+
+    public function testRunOldThenNewFileOfOneTable(): void
+    {
+        $dir = $this->getOutputDir('issue-87-mix');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_87_mix', ['id']);
+        $this->writeMigrationFile($dir, '1.0.1', 'issue_87_mix', ['id', 'b'], false);
+
+        $this->runMigrations([$dir]);
+        $this->assertSame(['id', 'b'], $this->columns('issue_87_mix'));
+
+        $this->runMigrations([$dir], ['version' => '1.0.0']);
+        $this->assertSame(['id'], $this->columns('issue_87_mix'));
+    }
+
+    /**
+     * The column names of the table
+     */
+    private function columns(string $table): array
+    {
+        return array_keys($this->db->listColumns('', $table));
+    }
+
+    private function config(string $file = 'run.sqlite'): Config
+    {
+        return Config::fromArray([
+            'database' => [
+                'adapter' => 'sqlite',
+                'dbname'  => $this->dir . '/' . $file,
+            ],
+        ]);
+    }
+
+    private function runMigrations(array $dirs, array $options = []): void
+    {
+        ob_start();
+        try {
+            Migrations::run(array_merge([
+                'config'         => $this->config(),
+                'migrationsDir'  => $dirs,
+                'migrationsInDb' => true,
+            ], $options));
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    /**
+     * Writes a migration file with the given code, and returns its path
+     */
+    private function writeFile(string $dir, string $version, string $table, string $code): string
+    {
+        mkdir($dir . '/' . $version, 0755, true);
+        $fileName = $dir . '/' . $version . '/' . $table . '.php';
+        file_put_contents($fileName, $code . "\n");
+
+        return $fileName;
+    }
+}

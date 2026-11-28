@@ -33,6 +33,8 @@ use Phalcon\Migrations\Utils\Camelize;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
+use PhpToken;
+use ReflectionClass;
 use Throwable;
 
 use function array_intersect;
@@ -44,13 +46,13 @@ use function fgetcsv;
 use function file_exists;
 use function file_get_contents;
 use function fopen;
-use function get_called_class;
 use function implode;
 use function in_array;
 use function is_object;
 use function method_exists;
 use function preg_match;
 use function preg_replace;
+use function realpath;
 use function rtrim;
 use function sprintf;
 use function stripslashes;
@@ -58,6 +60,10 @@ use function strtolower;
 use function trim;
 
 use const DIRECTORY_SEPARATOR;
+use const T_CLASS;
+use const T_DOUBLE_COLON;
+use const T_NEW;
+use const T_STRING;
 
 /**
  * Migrations of DML y DDL over databases
@@ -248,6 +254,31 @@ class Migration
         return $definition;
     }
 
+    /**
+     * The migration file declares a named class (the old format). A new file
+     * returns an object of an anonymous class.
+     */
+    public static function isClassFile(string $fileName): bool
+    {
+        $class    = false;
+        $previous = null;
+        foreach (PhpToken::tokenize((string) file_get_contents($fileName)) as $token) {
+            if ($token->isIgnorable()) {
+                continue;
+            }
+
+            if ($class && $token->is(T_STRING)) {
+                return true;
+            }
+
+            // "new class" and "Name::class" do not declare a class
+            $class    = $token->is(T_CLASS) && ($previous === null || !$previous->is([T_NEW, T_DOUBLE_COLON]));
+            $previous = $token;
+        }
+
+        return false;
+    }
+
     public static function migrate(
         string $tableName,
         ?ItemInterface $fromVersion = null,
@@ -374,27 +405,56 @@ class Migration
      */
     private static function createClass(ItemInterface $version, string $tableName): ?Migration
     {
-        $camelize = new Camelize();
         $fileName = self::$migrationPath . $version->getVersion() . DIRECTORY_SEPARATOR . $tableName . '.php';
         if (!file_exists($fileName)) {
             return null;
         }
 
-        $className = $camelize->__invoke($tableName) . 'Migration_' . $version->getStamp();
+        if (self::isClassFile($fileName)) {
+            $migration = self::createNamedClass($version, $tableName, $fileName);
+        } else {
+            // A new file returns an object of an anonymous class
+            $migration = include $fileName;
+            if (!$migration instanceof Migration) {
+                throw RuntimeException::migrationNotReturned($fileName);
+            }
+        }
+
+        $migration->version = $version->__toString();
+
+        return $migration;
+    }
+
+    /**
+     * An object of the class of an old migration file: <Table>Migration_<stamp>,
+     * in the namespace of the file
+     *
+     * @throws RuntimeException
+     */
+    private static function createNamedClass(ItemInterface $version, string $tableName, string $fileName): Migration
+    {
+        $className = (new Camelize())->__invoke($tableName) . 'Migration_' . $version->getStamp();
 
         // A generated file can have a namespace (the "namespace" option)
         if (preg_match('/^namespace\s+([\w\\\\]+)\s*;/m', (string) file_get_contents($fileName), $matches) === 1) {
             $className = $matches[1] . '\\' . $className;
         }
 
-        include_once $fileName;
-        if (!class_exists($className)) {
-            throw RuntimeException::migrationClassNotFound($className, $fileName);
+        if (class_exists($className, false)) {
+            // The class can come from this file (an earlier load), not from another file
+            $declaredIn = (string) (new ReflectionClass($className))->getFileName();
+            if (realpath($declaredIn) !== realpath($fileName)) {
+                throw RuntimeException::migrationClassDeclared($className, $fileName, $declaredIn);
+            }
+        } else {
+            include_once $fileName;
+            if (!class_exists($className)) {
+                throw RuntimeException::migrationClassNotFound($className, $fileName);
+            }
         }
 
         /** @var Migration $migration */
-        $migration          = new $className($version);
-        $migration->version = $version->__toString();
+        $migration = new $className($version);
 
         return $migration;
     }
@@ -591,7 +651,7 @@ class Migration
                             throw RuntimeException::failedToAddColumn(
                                 $fieldDefinition->getName(),
                                 $tableName,
-                                get_called_class(),
+                                $this->getMigrationName(),
                                 $e->getMessage()
                             );
                         }
@@ -611,7 +671,7 @@ class Migration
                             throw RuntimeException::failedToModifyColumn(
                                 $fieldDefinition->getName(),
                                 $tableName,
-                                get_called_class(),
+                                $this->getMigrationName(),
                                 $e->getMessage()
                             );
                         }
@@ -638,7 +698,7 @@ class Migration
                             throw RuntimeException::failedToDropForeignKey(
                                 $reference->getName(),
                                 $tableName,
-                                get_called_class(),
+                                $this->getMigrationName(),
                                 $e->getMessage()
                             );
                         }
@@ -652,7 +712,7 @@ class Migration
                         throw RuntimeException::failedToDropColumn(
                             $columnName,
                             $tableName,
-                            get_called_class(),
+                            $this->getMigrationName(),
                             $e->getMessage()
                         );
                     }
@@ -663,7 +723,7 @@ class Migration
                 } catch (Throwable $e) {
                     throw RuntimeException::failedToCreateTable(
                         $tableName,
-                        get_called_class(),
+                        $this->getMigrationName(),
                         $e->getMessage()
                     );
                 }
@@ -700,7 +760,7 @@ class Migration
                         throw RuntimeException::failedToAddForeignKey(
                             $tableReference->getName(),
                             $tableName,
-                            get_called_class(),
+                            $this->getMigrationName(),
                             $e->getMessage()
                         );
                     }
@@ -738,7 +798,7 @@ class Migration
                         throw RuntimeException::failedToDropForeignKey(
                             $tableReference->getName(),
                             $tableName,
-                            get_called_class(),
+                            $this->getMigrationName(),
                             $e->getMessage()
                         );
                     }
@@ -749,7 +809,7 @@ class Migration
                         throw RuntimeException::failedToAddForeignKey(
                             $tableReference->getName(),
                             $tableName,
-                            get_called_class(),
+                            $this->getMigrationName(),
                             $e->getMessage()
                         );
                     }
@@ -764,7 +824,7 @@ class Migration
                         throw RuntimeException::failedToDropForeignKey(
                             $refName,
                             $tableName,
-                            get_called_class(),
+                            $this->getMigrationName(),
                             $e->getMessage()
                         );
                     }
@@ -850,7 +910,7 @@ class Migration
             throw RuntimeException::failedToAddIndex(
                 $index->getName(),
                 $tableName,
-                get_called_class(),
+                $this->getMigrationName(),
                 $e->getMessage()
             );
         }
@@ -864,7 +924,7 @@ class Migration
             throw RuntimeException::failedToAddPrimaryKey(
                 $index->getName(),
                 $tableName,
-                get_called_class(),
+                $this->getMigrationName(),
                 $e->getMessage()
             );
         }
@@ -878,7 +938,7 @@ class Migration
             throw RuntimeException::failedToDropIndex(
                 $indexName,
                 $tableName,
-                get_called_class(),
+                $this->getMigrationName(),
                 $e->getMessage()
             );
         }
@@ -891,9 +951,20 @@ class Migration
         } catch (Throwable $e) {
             throw RuntimeException::failedToDropPrimaryKey(
                 $tableName,
-                get_called_class(),
+                $this->getMigrationName(),
                 $e->getMessage()
             );
         }
+    }
+
+    /**
+     * The name of the migration for the messages: the class name, or the file
+     * name of an anonymous class
+     */
+    private function getMigrationName(): string
+    {
+        $reflection = new ReflectionClass($this);
+
+        return $reflection->isAnonymous() ? (string) $reflection->getFileName() : $reflection->getName();
     }
 }
