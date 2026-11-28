@@ -26,6 +26,31 @@ use const E_USER_DEPRECATED;
 
 final class ConfigTest extends AbstractTestCase
 {
+    /**
+     * A text value of a boolean option (a quoted INI or YAML value, an
+     * environment variable)
+     *
+     * @see https://github.com/phalcon/migrations/issues/282
+     */
+    public static function booleanTextProvider(): array
+    {
+        return [
+            'false'        => ['false', false],
+            'FALSE'        => ['FALSE', false],
+            'no'           => ['no', false],
+            'n'            => ['n', false],
+            'off'          => ['off', false],
+            '0'            => ['0', false],
+            'empty'        => ['', false],
+            'spaces false' => [' false ', false],
+            'true'         => ['true', true],
+            'yes'          => ['yes', true],
+            'y'            => ['y', true],
+            'on'           => ['on', true],
+            '1'            => ['1', true],
+        ];
+    }
+
     public static function deprecatedNamesProvider(): array
     {
         return [
@@ -71,6 +96,28 @@ final class ConfigTest extends AbstractTestCase
         $this->assertFalse($config->logInDb);
         $this->assertSame('/new', $config->migrationsDir);
         $this->assertFalse($config->migrationsTsBased);
+    }
+
+    #[DataProvider('booleanTextProvider')]
+    public function testFromArrayReadsBooleanText(string $text, bool $expected): void
+    {
+        $config = Config::fromArray([
+            'application' => [
+                'log-in-db'           => $text,
+                'no-auto-increment'   => $text,
+                'skip-foreign-checks' => $text,
+                'skip-ref-schema'     => $text,
+                'truncate'            => $text,
+                'ts-based'            => $text,
+            ],
+        ]);
+
+        $this->assertSame($expected, $config->logInDb);
+        $this->assertSame($expected, $config->migrationsTsBased);
+        $this->assertSame($expected, $config->noAutoIncrement);
+        $this->assertSame($expected, $config->skipForeignChecks);
+        $this->assertSame($expected, $config->skipRefSchema);
+        $this->assertSame($expected, $config->truncate);
     }
 
     public function testFromArrayWithApplicationFields(): void
