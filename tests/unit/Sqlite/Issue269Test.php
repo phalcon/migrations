@@ -71,8 +71,8 @@ final class Issue269Test extends AbstractTestCase
     {
         $same    = "') are the same version. Use one config for each set of migrations, "
             . 'each with its own log (--log-table or --log-path).';
-        $collide = "') have migration files with the same class names. Before this release, "
-            . 'only one of the two ran. Remove one of the two versions, or generate it again.';
+        $collide = "') have the same old order number, so before this release only one of the two ran. "
+            . 'Remove one of the two versions, or generate one of them again.';
 
         return [
             'same version in two folders' => [
@@ -173,9 +173,10 @@ final class Issue269Test extends AbstractTestCase
         }
 
         $this->assertSame(
-            "The versions '1.0.10' (in '" . $dir . "') and '1.1.0' (in '" . $dir . "') have migration files "
-            . 'with the same class names. Before this release, only one of the two ran. '
-            . "The log has '1.1.0'. Remove one of the two versions, or generate it again.",
+            "The versions '1.0.10' (in '" . $dir . "') and '1.1.0' (in '" . $dir . "') have the same old order "
+            . 'number, so before this release only one of the two ran. '
+            . "The version '1.0.10' is not in the log: it did not run on this database. "
+            . 'Remove it, or generate it again.',
             $message
         );
         $this->assertSame(['id', 'c'], $this->columns('issue_269_logged'));

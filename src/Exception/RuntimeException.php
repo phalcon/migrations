@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Exception;
 
-use function implode;
 use function sprintf;
 
 class RuntimeException extends \InvalidArgumentException
@@ -243,22 +242,26 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
-     * Two versions with the same old class names, for example 1.0.10 and 1.1.0
+     * Two versions with the same old order number (the stamp), for example
+     * 1.0.10 and 1.1.0: before the fix of the order, only one of them ran
      *
-     * @param string[] $inLog The versions of the two that are in the log
+     * @param string $notRun The version of the two that is not in the log,
+     *                       when the other one is
      */
     public static function versionClassNamesCollide(
         string $first,
         string $firstPath,
         string $second,
         string $secondPath,
-        array $inLog = []
+        string $notRun = ''
     ): self {
         return new self(
-            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') have migration files "
-            . 'with the same class names. Before this release, only one of the two ran.'
-            . ($inLog === [] ? '' : " The log has '" . implode("' and '", $inLog) . "'.")
-            . ' Remove one of the two versions, or generate it again.'
+            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') have the same old order "
+            . 'number, so before this release only one of the two ran. '
+            . ($notRun === ''
+                ? 'Remove one of the two versions, or generate one of them again.'
+                : "The version '{$notRun}' is not in the log: it did not run on this database. "
+                . 'Remove it, or generate it again.')
         );
     }
 }

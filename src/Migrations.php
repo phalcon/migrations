@@ -36,7 +36,6 @@ use SplFileInfo;
 
 use function array_column;
 use function array_diff;
-use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_keys;
@@ -894,17 +893,21 @@ class Migrations
                     }
 
                     if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
-                        $inLog = array_filter(
-                            [$first->getVersion(), $second->getVersion()],
-                            static fn (string $version): bool => isset($completedVersions[$version])
-                        );
+                        // When only one of the two is in the log, the old order hid the other one
+                        $firstLogged  = isset($completedVersions[$first->getVersion()]);
+                        $secondLogged = isset($completedVersions[$second->getVersion()]);
+                        $notRun       = match (true) {
+                            $firstLogged && !$secondLogged => $second->getVersion(),
+                            !$firstLogged && $secondLogged => $first->getVersion(),
+                            default                        => '',
+                        };
 
                         throw RuntimeException::versionClassNamesCollide(
                             $first->getVersion(),
                             $first->getPath(),
                             $second->getVersion(),
                             $second->getPath(),
-                            array_values($inLog)
+                            $notRun
                         );
                     }
                 }
