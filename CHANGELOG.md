@@ -40,6 +40,7 @@
 - Fixed the last foreign key or index of a table staying in the database: `generate` left out the `references` and `indexes` keys when the table had none, so the morph did not sync them; the keys are now always in the file, as empty lists ([#227](https://github.com/phalcon/migrations/issues/227))
 - Fixed `migrate-files --dry-run=false`: any value of `--dry-run` made a dry run; it now reads the value as the other boolean options (`false`, `no`, `n`, `off`, `0` write the files; an unknown value stops with an error) ([#82](https://github.com/phalcon/migrations/issues/82))
 - Fixed SQLite tables created from a generated migration file having no primary key and no `AUTOINCREMENT`: `generate` now writes `'primary' => true` on the primary key columns (as for PostgreSQL), the `CREATE TABLE` uses these columns when there is no primary index, and the read of `AUTOINCREMENT` no longer depends on the layout of the SQL of the table. A SQLite migration file generated before this version has no primary key: generate again the versions that create tables ([#267](https://github.com/phalcon/migrations/issues/267))
+- Fixed the order of incremental versions: the versions are compared part by part, so `1.0.10` and `1.1.0` (and `1.0.0` and `1.0.0.1`) are two versions; before, the sorts kept only one of them, and that version never ran. The same version in two migrations folders now stops `run` and `export` with an error; before, one of the folders was skipped with no message ([#269](https://github.com/phalcon/migrations/issues/269))
 
 ## Changed
 
@@ -52,6 +53,7 @@
 - Changed the generated migration files: they have `declare(strict_types=1)`, and a `TABLE_NAME` class constant that `morphTable()`, `batchInsert()` and `batchDelete()` use, in place of the table name string ([#87](https://github.com/phalcon/migrations/issues/87), [#107](https://github.com/phalcon/migrations/issues/107))
 - Changed the source and test files to import the global functions and constants that they use (`use function`, `use const`); no change to the code ([#250](https://github.com/phalcon/migrations/issues/250))
 - Changed CI to run php-cs-fixer (dry run) in the code style job on PHP 8.2 - 8.5 (php-cs-fixer does not support PHP 8.6 yet), and fixed the order of the test methods in `OptionStackTest` and `VersionLogTest` ([#216](https://github.com/phalcon/migrations/issues/216))
+- Changed the order of some versions: a pair that the old order number put in the wrong order (for example `1.1.0` before `1.0.11`) now runs in the order of the parts. Two versions with the same old class names (the old format of migration files, for example `1.0.10` and `1.1.0` of one table) stop `run` and `export` with an error that names the versions and the version in the log ([#269](https://github.com/phalcon/migrations/issues/269))
 
 # [4.0.1](https://github.com/phalcon/migrations/releases/tag/v4.0.1) (2026-11-13)
 
