@@ -15,6 +15,7 @@
 - Added the MySQL `SET` column type (`Column::TYPE_SET`): it is read, generated and created with its values, as `ENUM`. Before, `generate` wrote a `SET` column as `TYPE_VARCHAR` with a size ([#155](https://github.com/phalcon/migrations/issues/155))
 - Added the MySQL `ROW_FORMAT` to the generated table options, when the table sets it (`create_options`), so that a table created from the migration file gets it. The morph does not change the options of a table that exists ([#125](https://github.com/phalcon/migrations/issues/125))
 - Added `ItemCollection::compare()`, which compares two versions as the `<=>` operator: incremental versions part by part (a missing part is 0), timestamp versions by the timestamp. `getStamp()` stays, but do not use it for the order ([#269](https://github.com/phalcon/migrations/issues/269))
+- Added `Generate::getCode()` (the text of a migration file) and `Migration::isClassFile()` (true for an old migration file, which declares a named class). `Generate::getEntity()` now gives only the header of the file (`declare`, the namespace and the `use` lines): use `getCode()` for the text of the file ([#87](https://github.com/phalcon/migrations/issues/87))
 
 ## Fixed
 
