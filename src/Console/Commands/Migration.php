@@ -125,8 +125,9 @@ class Migration implements CommandsInterface
             'ts-based'                  => 'Timestamp based migration version',
             'log-in-db'                 => 'Keep migrations log in the database ' .
                 'table rather than in file (the default in 5.0)',
-            'log-path=s'                => 'Path of the migrations log file ' .
-                '(file log only). Default: .phalcon/migration-version',
+            'log-path=s'                => 'Path of the migrations log file. With the ' .
+                'database log, run reads it when the log table is empty. ' .
+                'Default: .phalcon/migration-version',
             'log-table=s'               => 'Name of the migrations log table ' .
                 '(database log only). Default: phalcon_migrations',
             'dry'                       => 'Attempt requested operation without ' .
@@ -137,7 +138,7 @@ class Migration implements CommandsInterface
             'skip-ref-schema'           => 'Leave out the schema of the referenced ' .
                 'table in the foreign keys (Generating only)',
             'skip-foreign-checks'       => 'Turn off the foreign key checks during ' .
-                'the migration, MySQL only (Running only)',
+                'the migration, MySQL and PostgreSQL (Running only)',
             'namespace=s'               => 'Namespace of the generated migration classes (Generating only)',
             'dry-run'                   => 'Preview changes without writing (migrate-files only)',
             'help'                      => 'Shows this help [optional]',

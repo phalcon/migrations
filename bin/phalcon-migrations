@@ -31,7 +31,11 @@ try {
         }
     }
 
-    print PHP_EOL . Color::colorize('Phalcon Migrations', Color::FG_GREEN, Color::AT_BOLD) . PHP_EOL . PHP_EOL;
+    // The banner and the errors go to stderr: stdout has only the output of the action (export)
+    fwrite(
+        STDERR,
+        PHP_EOL . Color::colorize('Phalcon Migrations', Color::FG_GREEN, Color::AT_BOLD) . PHP_EOL . PHP_EOL
+    );
 
     try {
         $parser = new Parser();
@@ -39,16 +43,16 @@ try {
         $command = new Migration($parser);
         $command->run();
     } catch (CommandsException $commandsException) {
-        echo Color::error($commandsException->getMessage(), 'Exception Error: ');
+        fwrite(STDERR, Color::error($commandsException->getMessage(), 'Exception Error: '));
         exit(1);
     } catch (RuntimeException $runtimeException) {
-        echo Color::error($runtimeException->getMessage(), 'Runtime Error: ');
+        fwrite(STDERR, Color::error($runtimeException->getMessage(), 'Runtime Error: '));
         exit(1);
     } catch (\PDOException $dbException) {
-        echo Color::error($dbException->getMessage(), 'DB Error: ');
+        fwrite(STDERR, Color::error($dbException->getMessage(), 'DB Error: '));
         exit(1);
     }
 } catch (Throwable $e) {
-    echo Color::fatal($e->getMessage());
+    fwrite(STDERR, Color::fatal($e->getMessage()));
     exit(1);
 }
