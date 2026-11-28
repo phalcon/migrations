@@ -473,7 +473,12 @@ final class GenerateTest extends AbstractTestCase
             "<?php\n\ndeclare(strict_types=1);\n\nuse Phalcon\\Migrations\\Db\\Column;",
             $code
         );
-        $this->assertStringContainsString("\nreturn new class extends Migration {\n", $code);
+        // PSR-12: a docblock above "return" is read as a file docblock in the wrong place
+        $this->assertStringContainsString(
+            "\n\n// The migration of the table in TABLE_NAME\nreturn new class extends Migration {\n",
+            $code
+        );
+        $this->assertStringNotContainsString('/**', $code);
         $this->assertStringEndsWith("};\n", $code);
         $this->assertStringNotContainsString('TestMigration', $code);
 

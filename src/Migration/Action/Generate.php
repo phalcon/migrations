@@ -381,7 +381,7 @@ class Generate
 
         return "<?php\n\ndeclare(strict_types=1);\n\n"
             . $printer->printNamespace($this->namespace)
-            . "/**\n * The migration of the table in TABLE_NAME\n */\n"
+            . "// The migration of the table in TABLE_NAME\n"
             . 'return new class ' . $printer->printClass($this->class, $this->namespace) . ";\n";
     }
 
