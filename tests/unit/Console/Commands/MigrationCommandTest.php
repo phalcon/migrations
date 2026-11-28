@@ -33,7 +33,7 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $command = $this->makeCommand([]);
         $config  = Config::fromArray([
-            'application' => ['exportDataFromTables' => ['orders', 'products']],
+            'application' => ['export-data-from-tables' => ['orders', 'products']],
         ]);
 
         $tables = $command->publicExportFromTables($config);
@@ -180,6 +180,29 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertSame('mysql', $config->adapter);
         $this->assertSame('ini-host', $config->host);
+    }
+
+    /**
+     * The new names with hyphens in an INI file
+     *
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testLoadConfigWithIniFileAndNewNames(): void
+    {
+        $dir  = $this->getOutputDir('migration-cmd-ini-new-names');
+        $file = $dir . '/config.ini';
+        file_put_contents(
+            $file,
+            "[database]\nadapter=mysql\n[application]\nlog-in-db = true\nmigrations = db/m\n"
+            . "ts-based = true\nexport-data-from-tables = a,b\n"
+        );
+
+        $config = $this->makeCommand([])->publicLoadConfig($file);
+
+        $this->assertTrue($config->logInDb);
+        $this->assertSame('db/m', $config->migrationsDir);
+        $this->assertTrue($config->migrationsTsBased);
+        $this->assertSame(['a', 'b'], $config->exportDataFromTables);
     }
 
     public function testLoadConfigWithJsonFile(): void

@@ -91,7 +91,7 @@ abstract class AbstractMysqlTestCase extends AbstractTestCase
                 'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
             ],
             'application' => [
-                'logInDb' => true,
+                'log-in-db' => true,
             ],
         ]);
     }

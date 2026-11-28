@@ -15,25 +15,79 @@ namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
+
+use function restore_error_handler;
+use function set_error_handler;
+
+use const E_USER_DEPRECATED;
 
 final class ConfigTest extends AbstractTestCase
 {
+    public static function deprecatedNamesProvider(): array
+    {
+        return [
+            'exportDataFromTables' => ['exportDataFromTables', 'export-data-from-tables', 'a,b', ['a', 'b']],
+            'logInDb'              => ['logInDb', 'log-in-db', true, true],
+            'logInDb false'        => ['logInDb', 'log-in-db', false, false],
+            'migrationsDir'        => ['migrationsDir', 'migrations', '/m', '/m'],
+            'migrationsTsBased'    => ['migrationsTsBased', 'ts-based', true, true],
+        ];
+    }
+
+    public function testFromArrayNewNameWinsWithNoNotice(): void
+    {
+        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
+        $notices = [];
+        set_error_handler(
+            static function (int $errno, string $errstr) use (&$notices): bool {
+                $notices[] = $errstr;
+
+                return true;
+            },
+            E_USER_DEPRECATED
+        );
+        try {
+            $config = Config::fromArray([
+                'application' => [
+                    'export-data-from-tables' => ['new'],
+                    'exportDataFromTables'    => ['old'],
+                    'log-in-db'               => false,
+                    'logInDb'                 => true,
+                    'migrations'              => '/new',
+                    'migrationsDir'           => '/old',
+                    'migrationsTsBased'       => true,
+                    'ts-based'                => false,
+                ],
+            ]);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+        $this->assertSame(['new'], $config->exportDataFromTables);
+        $this->assertFalse($config->logInDb);
+        $this->assertSame('/new', $config->migrationsDir);
+        $this->assertFalse($config->migrationsTsBased);
+    }
+
     public function testFromArrayWithApplicationFields(): void
     {
         $config = Config::fromArray([
             'application' => [
-                'descr'                => 'test description',
-                'exportDataFromTables' => ['table1', 'table2'],
-                'log-path'             => 'logs/migrations.log',
-                'log-table'            => 'app_migrations',
-                'logInDb'              => true,
-                'migrationsDir'        => '/migrations',
-                'migrationsTsBased'    => true,
-                'namespace'            => 'App\\Migrations',
-                'no-auto-increment'    => true,
-                'skip-foreign-checks'  => true,
-                'skip-ref-schema'      => true,
-                'truncate'             => true,
+                'descr'                   => 'test description',
+                'export-data-from-tables' => ['table1', 'table2'],
+                'log-in-db'               => true,
+                'log-path'                => 'logs/migrations.log',
+                'log-table'               => 'app_migrations',
+                'migrations'              => '/migrations',
+                'namespace'               => 'App\\Migrations',
+                'no-auto-increment'       => true,
+                'skip-foreign-checks'     => true,
+                'skip-ref-schema'         => true,
+                'truncate'                => true,
+                'ts-based'                => true,
             ],
         ]);
 
@@ -75,6 +129,19 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame('public', $config->schema);
         $this->assertSame('root', $config->username);
     }
+
+    #[DataProvider('deprecatedNamesProvider')]
+    #[IgnoreDeprecations]
+    public function testFromArrayWithDeprecatedName(string $old, string $new, mixed $value, mixed $expected): void
+    {
+        $this->expectUserDeprecationMessage("The '{$old}' option is deprecated. Use '{$new}' instead.");
+
+        $config = Config::fromArray(['application' => [$old => $value]]);
+
+        // The property names do not change
+        $this->assertSame($expected, $config->{$old});
+    }
+
     public function testFromArrayWithEmptyData(): void
     {
         $config = Config::fromArray([]);
@@ -105,7 +172,7 @@ final class ConfigTest extends AbstractTestCase
     {
         $config = Config::fromArray([
             'application' => [
-                'exportDataFromTables' => 'table1,table2,table3',
+                'export-data-from-tables' => 'table1,table2,table3',
             ],
         ]);
 
