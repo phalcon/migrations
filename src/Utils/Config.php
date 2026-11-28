@@ -81,23 +81,6 @@ final class Config
         );
     }
 
-    public function toArray(): array
-    {
-        return array_filter(
-            [
-                'adapter'  => $this->adapter,
-                'charset'  => $this->charset,
-                'dbname'   => $this->dbname,
-                'host'     => $this->host,
-                'password' => $this->password,
-                'port'     => $this->port,
-                'schema'   => $this->schema,
-                'username' => $this->username,
-            ],
-            static fn($value) => $value !== null
-        );
-    }
-
     /**
      * Returns the value of a config option. The new name wins. The old name
      * gives a deprecation notice (5.0 removes it).
@@ -118,5 +101,22 @@ final class Config
         }
 
         return $default;
+    }
+
+    public function toArray(): array
+    {
+        return array_filter(
+            [
+                'adapter'  => $this->adapter,
+                'charset'  => $this->charset,
+                'dbname'   => $this->dbname,
+                'host'     => $this->host,
+                'password' => $this->password,
+                'port'     => $this->port,
+                'schema'   => $this->schema,
+                'username' => $this->username,
+            ],
+            static fn($value) => $value !== null
+        );
     }
 }

@@ -20,6 +20,7 @@ use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
 use function array_merge;
 use function file_put_contents;
@@ -29,7 +30,11 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function restore_error_handler;
+use function set_error_handler;
 use function var_export;
+
+use const E_USER_DEPRECATED;
 
 final class MigrationCommandTest extends AbstractTestCase
 {
@@ -64,14 +69,53 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame(['orders', 'products'], $tables);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    #[IgnoreDeprecations]
+    public function testExportFromTablesFromDeprecatedOption(): void
+    {
+        $this->expectUserDeprecationMessage(
+            "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead."
+        );
+
+        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+
+        $this->assertSame(['table1', 'table2'], $command->publicExportFromTables(Config::fromArray([])));
+    }
+
     public function testExportFromTablesFromParser(): void
     {
-        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+        $command = $this->makeCommand(['--export-data-from-tables=table1,table2']);
         $config  = Config::fromArray([]);
 
         $tables = $command->publicExportFromTables($config);
 
         $this->assertSame(['table1', 'table2'], $tables);
+    }
+
+    public function testExportFromTablesNewOptionWins(): void
+    {
+        $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
+
+        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
+        $notices = [];
+        set_error_handler(
+            static function (int $errno, string $errstr) use (&$notices): bool {
+                $notices[] = $errstr;
+
+                return true;
+            },
+            E_USER_DEPRECATED
+        );
+        try {
+            $tables = $command->publicExportFromTables(Config::fromArray([]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+        $this->assertSame(['new'], $tables);
     }
 
     /**
@@ -141,6 +185,7 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('list', $output);
         $this->assertStringContainsString('clean', $output);
         $this->assertStringContainsString('migration export', $output);
+        $this->assertStringContainsString('--log-in-db=false', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -152,6 +197,8 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertIsArray($params);
         $this->assertArrayHasKey('config=s', $params);
         $this->assertArrayHasKey('data-only', $params);
+        $this->assertArrayHasKey('export-data-from-tables=s', $params);
+        $this->assertArrayNotHasKey('exportDataFromTables=s', $params);
         $this->assertArrayHasKey('log-path=s', $params);
         $this->assertArrayHasKey('log-table=s', $params);
         $this->assertArrayHasKey('migrations=s', $params);

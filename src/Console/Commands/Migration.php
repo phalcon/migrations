@@ -35,10 +35,12 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
+use function trigger_error;
 use function trim;
 use function yaml_parse_file;
 
 use const DIRECTORY_SEPARATOR;
+use const E_USER_DEPRECATED;
 use const PHP_EOL;
 use const PHP_OS;
 
@@ -86,6 +88,11 @@ class Migration implements CommandsInterface
         print Color::colorize("\tShows this help text") . PHP_EOL . PHP_EOL;
 
         $this->printParameters($this->getPossibleParams());
+
+        print PHP_EOL . Color::colorize(
+            '  A boolean option takes =false to turn off a value of the config file, '
+            . 'for example --log-in-db=false.'
+        ) . PHP_EOL;
     }
 
     public function getPossibleParams(): array
@@ -104,7 +111,7 @@ class Migration implements CommandsInterface
                 'data when run migration)',
             'truncate'               => 'Empty each table before its data is ' .
                 'imported (Running only)',
-            'exportDataFromTables=s' => 'Export data from specific tables, use ' .
+            'export-data-from-tables=s' => 'Export data from specific tables, use ' .
                 'comma separated string.',
             'force'                  => 'Forces to overwrite existing migrations, ' .
                 'or confirms the clean action',
@@ -287,7 +294,16 @@ class Migration implements CommandsInterface
 
     protected function exportFromTables(Config $config): array
     {
+        if ($this->parser->has('export-data-from-tables')) {
+            return explode(',', $this->parser->get('export-data-from-tables'));
+        }
+
         if ($this->parser->has('exportDataFromTables')) {
+            trigger_error(
+                "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead.",
+                E_USER_DEPRECATED
+            );
+
             return explode(',', $this->parser->get('exportDataFromTables'));
         }
 
