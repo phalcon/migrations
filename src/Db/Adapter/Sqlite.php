@@ -19,7 +19,7 @@ use Phalcon\Migrations\Db\Reference;
 
 use function implode;
 use function preg_match;
-use function preg_match_all;
+use function preg_replace;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
@@ -28,8 +28,6 @@ use function strtolower;
 use function strtoupper;
 use function substr;
 use function trim;
-
-use const PREG_SET_ORDER;
 
 class Sqlite extends AbstractAdapter
 {
@@ -167,10 +165,17 @@ class Sqlite extends AbstractAdapter
         $rows    = $this->connection->fetchAll("PRAGMA {$s}.table_info({$t})");
         $createSql = $this->getTableSql($schema ?: 'main', $table);
 
-        preg_match_all('/^\s*(\w+)\s+.*?AUTOINCREMENT/im', $createSql, $matches, PREG_SET_ORDER);
-        $autoIncrementCols = [];
-        foreach ($matches as $m) {
-            $autoIncrementCols[strtolower($m[1])] = true;
+        // SQLite allows AUTOINCREMENT only on the INTEGER PRIMARY KEY column, so
+        // the keyword marks the one primary key column. Text in quotes does not count.
+        $autoIncrement = preg_match(
+            '/\bAUTOINCREMENT\b/i',
+            (string) preg_replace("/'(?:[^']|'')*'/", "''", $createSql)
+        ) === 1;
+        $primaryCount  = 0;
+        foreach ($rows as $row) {
+            if ((int) $row['pk'] > 0) {
+                $primaryCount++;
+            }
         }
 
         $columns = [];
@@ -203,7 +208,7 @@ class Sqlite extends AbstractAdapter
                 'scale'         => $scale,
                 'notNull'       => (bool) $row['notnull'],
                 'unsigned'      => false,
-                'autoIncrement' => isset($autoIncrementCols[strtolower((string) $row['name'])]),
+                'autoIncrement' => $autoIncrement && $primaryCount === 1 && (int) $row['pk'] === 1,
                 'primary'       => (bool) $row['pk'],
                 'first'         => ($i === 0),
                 'after'         => $prev,
@@ -364,12 +369,25 @@ class Sqlite extends AbstractAdapter
         }
 
         if (!$hasColumnPk) {
+            $primaryColumns = [];
             foreach ($definition['indexes'] ?? [] as $index) {
                 if ($this->isPrimaryIndex($index)) {
-                    $cols    = $this->quoteColumns($index->getColumns());
-                    $parts[] = "    PRIMARY KEY ({$cols})";
+                    $primaryColumns = $index->getColumns();
                     break;
                 }
+            }
+
+            // No primary index: the primary key comes from the columns
+            if ($primaryColumns === []) {
+                foreach ($definition['columns'] ?? [] as $column) {
+                    if ($column->isPrimary()) {
+                        $primaryColumns[] = $column->getName();
+                    }
+                }
+            }
+
+            if ($primaryColumns !== []) {
+                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($primaryColumns) . ')';
             }
         }
 

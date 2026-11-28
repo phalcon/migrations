@@ -405,6 +405,9 @@ class Generate
             if ($this->adapter === Migration::DB_ADAPTER_POSTGRESQL && $column->isPrimary()) {
                 $definition[] = "'primary' => true";
                 $this->primaryColumnName = $column->getName();
+            } elseif ($this->adapter === Migration::DB_ADAPTER_SQLITE && $column->isPrimary()) {
+                // SQLite has no index for the primary key, so the columns keep it
+                $definition[] = "'primary' => true";
             }
 
             if ($column->isUnsigned()) {
