@@ -34,7 +34,10 @@ final class Config
         public readonly ?string $descr = null,
         public readonly array $exportDataFromTables = [],
         public readonly ?string $host = null,
-        public readonly bool $logInDb = false,
+        /**
+         * The log is in the database. Null: the config does not choose the log.
+         */
+        public readonly ?bool $logInDb = null,
         public readonly ?string $logPath = null,
         public readonly ?string $logTable = null,
         public readonly ?string $migrationsDir = null,
@@ -67,6 +70,9 @@ final class Config
             $exportDataFromTables = explode(',', $exportDataFromTables);
         }
 
+        // Null when the config does not choose the log (a deprecation notice; #59)
+        $logInDb = self::option($app, 'log-in-db', 'logInDb');
+
         return new self(
             adapter:              $db['adapter']   ?? null,
             charset:              $db['charset']   ?? null,
@@ -74,7 +80,7 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            logInDb:              (bool) self::option($app, 'log-in-db', 'logInDb', false),
+            logInDb:              $logInDb === null ? null : (bool) $logInDb,
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
             migrationsDir:        self::option($app, 'migrations', 'migrationsDir'),

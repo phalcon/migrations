@@ -194,7 +194,7 @@ class Migration implements CommandsInterface
          * Keep the migrations log in the database: the "log-in-db" option or
          * config key of the "application" block. The CLI wins over the config.
          */
-        $migrationsInDb = $this->flag('log-in-db', $config->logInDb);
+        $migrationsInDb = $this->flag('log-in-db', $config->logInDb ?? false);
 
         /**
          * Timestamp versions in place of dotted versions: the "ts-based"
