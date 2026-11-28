@@ -18,10 +18,13 @@ use Traversable;
 use function array_filter;
 use function array_key_exists;
 use function explode;
+use function in_array;
 use function is_array;
 use function is_string;
 use function iterator_to_array;
+use function strtolower;
 use function trigger_error;
+use function trim;
 
 use const E_USER_DEPRECATED;
 
@@ -80,19 +83,19 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            logInDb:              $logInDb === null ? null : (bool) $logInDb,
+            logInDb:              $logInDb === null ? null : self::toBool($logInDb),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
             migrationsDir:        self::option($app, 'migrations', 'migrationsDir'),
-            migrationsTsBased:    (bool) self::option($app, 'ts-based', 'migrationsTsBased', false),
+            migrationsTsBased:    self::toBool(self::option($app, 'ts-based', 'migrationsTsBased', false)),
             namespace:            $app['namespace']                   ?? null,
-            noAutoIncrement:      (bool) ($app['no-auto-increment']   ?? false),
+            noAutoIncrement:      self::toBool($app['no-auto-increment']   ?? false),
             password:             $db['password']  ?? null,
             port:                 isset($db['port']) ? (int) $db['port'] : null,
             schema:               $db['schema']    ?? null,
-            skipForeignChecks:    (bool) ($app['skip-foreign-checks'] ?? false),
-            skipRefSchema:        (bool) ($app['skip-ref-schema']     ?? false),
-            truncate:             (bool) ($app['truncate']            ?? false),
+            skipForeignChecks:    self::toBool($app['skip-foreign-checks'] ?? false),
+            skipRefSchema:        self::toBool($app['skip-ref-schema']     ?? false),
+            truncate:             self::toBool($app['truncate']            ?? false),
             username:             $db['username']  ?? null,
         );
     }
@@ -117,6 +120,20 @@ final class Config
         }
 
         return $default;
+    }
+
+    /**
+     * A boolean option. A text (a quoted INI or YAML value, an environment
+     * variable) takes the words of the CLI: false, no, n, off, 0 and an empty
+     * text are false.
+     */
+    private static function toBool(mixed $value): bool
+    {
+        if (is_string($value)) {
+            return !in_array(strtolower(trim($value)), ['', '0', 'false', 'n', 'no', 'off'], true);
+        }
+
+        return (bool) $value;
     }
 
     public function toArray(): array
