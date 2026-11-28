@@ -98,43 +98,43 @@ class Migration implements CommandsInterface
     public function getPossibleParams(): array
     {
         return [
-            'config=s'               => 'Configuration file',
-            'migrations=s'           => 'Migrations directory. Use comma ' .
+            'config=s'                  => 'Configuration file',
+            'migrations=s'              => 'Migrations directory. Use comma ' .
                 'separated string to specify multiple directories',
-            'directory=s'            => 'Directory where the project was created',
-            'table=s'                => 'Table to migrate. Table name or table ' .
+            'directory=s'               => 'Directory where the project was created',
+            'table=s'                   => 'Table to migrate. Table name or table ' .
                 'prefix with asterisk. Default: all',
-            'version=s'              => 'Version to migrate',
-            'descr=s'                => 'Migration description (used for ' .
+            'version=s'                 => 'Version to migrate',
+            'descr=s'                   => 'Migration description (used for ' .
                 'timestamp based migration)',
-            'data=s'                 => 'Export data [always|oncreate] (Import ' .
+            'data=s'                    => 'Export data [always|oncreate] (Import ' .
                 'data when run migration)',
-            'truncate'               => 'Empty each table before its data is ' .
+            'truncate'                  => 'Empty each table before its data is ' .
                 'imported (Running only)',
             'export-data-from-tables=s' => 'Export data from specific tables, use ' .
                 'comma separated string.',
-            'force'                  => 'Forces to overwrite existing migrations, ' .
+            'force'                     => 'Forces to overwrite existing migrations, ' .
                 'or confirms the clean action',
-            'data-only'              => 'Delete the data and keep the tables (clean only)',
-            'ts-based'               => 'Timestamp based migration version',
-            'log-in-db'              => 'Keep migrations log in the database ' .
+            'data-only'                 => 'Delete the data and keep the tables (clean only)',
+            'ts-based'                  => 'Timestamp based migration version',
+            'log-in-db'                 => 'Keep migrations log in the database ' .
                 'table rather than in file',
-            'log-path=s'             => 'Path of the migrations log file ' .
+            'log-path=s'                => 'Path of the migrations log file ' .
                 '(file log only). Default: .phalcon/migration-version',
-            'log-table=s'            => 'Name of the migrations log table ' .
+            'log-table=s'               => 'Name of the migrations log table ' .
                 '(database log only). Default: phalcon_migrations',
-            'dry'                    => 'Attempt requested operation without ' .
+            'dry'                       => 'Attempt requested operation without ' .
                 'making changes to system (Generating only)',
-            'verbose'                => 'Output of debugging information ' .
+            'verbose'                   => 'Output of debugging information ' .
                 'during operation (Running only)',
-            'no-auto-increment'      => 'Disable auto increment (Generating only)',
-            'skip-ref-schema'        => 'Leave out the schema of the referenced ' .
+            'no-auto-increment'         => 'Disable auto increment (Generating only)',
+            'skip-ref-schema'           => 'Leave out the schema of the referenced ' .
                 'table in the foreign keys (Generating only)',
-            'skip-foreign-checks'    => 'Turn off the foreign key checks during ' .
+            'skip-foreign-checks'       => 'Turn off the foreign key checks during ' .
                 'the migration, MySQL only (Running only)',
-            'namespace=s'            => 'Namespace of the generated migration classes (Generating only)',
-            'dry-run'                => 'Preview changes without writing (migrate-files only)',
-            'help'                   => 'Shows this help [optional]',
+            'namespace=s'               => 'Namespace of the generated migration classes (Generating only)',
+            'dry-run'                   => 'Preview changes without writing (migrate-files only)',
+            'help'                      => 'Shows this help [optional]',
         ];
     }
 
