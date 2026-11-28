@@ -13,9 +13,17 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
+use Traversable;
+
 use function array_filter;
+use function array_key_exists;
 use function explode;
+use function is_array;
 use function is_string;
+use function iterator_to_array;
+use function trigger_error;
+
+use const E_USER_DEPRECATED;
 
 final class Config
 {
@@ -47,8 +55,14 @@ final class Config
     {
         $db  = $data['database']    ?? [];
         $app = $data['application'] ?? [];
+        // A block that is not an array, for example a framework config object
+        if ($app instanceof Traversable) {
+            $app = iterator_to_array($app);
+        } elseif (!is_array($app)) {
+            $app = [];
+        }
 
-        $exportDataFromTables = $app['exportDataFromTables'] ?? [];
+        $exportDataFromTables = self::option($app, 'export-data-from-tables', 'exportDataFromTables') ?? [];
         if (is_string($exportDataFromTables)) {
             $exportDataFromTables = explode(',', $exportDataFromTables);
         }
@@ -60,11 +74,11 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            logInDb:              (bool) ($app['logInDb']             ?? false),
+            logInDb:              (bool) self::option($app, 'log-in-db', 'logInDb', false),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
-            migrationsDir:        $app['migrationsDir']               ?? null,
-            migrationsTsBased:    (bool) ($app['migrationsTsBased']   ?? false),
+            migrationsDir:        self::option($app, 'migrations', 'migrationsDir'),
+            migrationsTsBased:    (bool) self::option($app, 'ts-based', 'migrationsTsBased', false),
             namespace:            $app['namespace']                   ?? null,
             noAutoIncrement:      (bool) ($app['no-auto-increment']   ?? false),
             password:             $db['password']  ?? null,
@@ -75,6 +89,28 @@ final class Config
             truncate:             (bool) ($app['truncate']            ?? false),
             username:             $db['username']  ?? null,
         );
+    }
+
+    /**
+     * Returns the value of a config option. The new name wins. The old name
+     * gives a deprecation notice (5.0 removes it).
+     */
+    private static function option(array $app, string $name, string $deprecated, mixed $default = null): mixed
+    {
+        if (array_key_exists($name, $app)) {
+            return $app[$name];
+        }
+
+        if (array_key_exists($deprecated, $app)) {
+            trigger_error(
+                "The '" . $deprecated . "' option is deprecated. Use '" . $name . "' instead.",
+                E_USER_DEPRECATED
+            );
+
+            return $app[$deprecated];
+        }
+
+        return $default;
     }
 
     public function toArray(): array

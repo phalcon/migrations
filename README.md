@@ -54,13 +54,13 @@ return [
         'charset' => 'utf8mb4',
     ],
     'application' => [
-        'logInDb' => true,
+        'log-in-db' => true,
         'no-auto-increment' => true,
         'skip-ref-schema' => true,
         'skip-foreign-checks' => true,
-        'migrationsDir' => 'db/migrations',
-        'migrationsTsBased' => true, // true - Use TIMESTAMP as version name, false - use versions
-        'exportDataFromTables' => [
+        'migrations' => 'db/migrations',
+        'ts-based' => true, // true - Use TIMESTAMP as version name, false - use versions
+        'export-data-from-tables' => [
             // Tables names
             // Attention! It will export data every new migration
         ],

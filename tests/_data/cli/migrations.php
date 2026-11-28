@@ -29,7 +29,7 @@ return [
         'dbname' => $_ENV['MYSQL_TEST_DB_DATABASE'],
     ],
     'application' => [
-        'logInDb' => true,
-        'migrationsDir' => 'tests/_output/migrations',
+        'log-in-db' => true,
+        'migrations' => 'tests/_output/migrations',
     ],
 ];

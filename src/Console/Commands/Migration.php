@@ -35,10 +35,12 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
+use function trigger_error;
 use function trim;
 use function yaml_parse_file;
 
 use const DIRECTORY_SEPARATOR;
+use const E_USER_DEPRECATED;
 use const PHP_EOL;
 use const PHP_OS;
 
@@ -86,6 +88,11 @@ class Migration implements CommandsInterface
         print Color::colorize("\tShows this help text") . PHP_EOL . PHP_EOL;
 
         $this->printParameters($this->getPossibleParams());
+
+        print PHP_EOL . Color::colorize(
+            '  A boolean option takes =false to turn off a value of the config file, '
+            . 'for example --log-in-db=false.'
+        ) . PHP_EOL;
     }
 
     public function getPossibleParams(): array
@@ -104,7 +111,7 @@ class Migration implements CommandsInterface
                 'data when run migration)',
             'truncate'               => 'Empty each table before its data is ' .
                 'imported (Running only)',
-            'exportDataFromTables=s' => 'Export data from specific tables, use ' .
+            'export-data-from-tables=s' => 'Export data from specific tables, use ' .
                 'comma separated string.',
             'force'                  => 'Forces to overwrite existing migrations, ' .
                 'or confirms the clean action',
@@ -182,23 +189,24 @@ class Migration implements CommandsInterface
         }
 
         /**
-         * Keep migrations log in db either "log-in-db" option or "logInDb"
-         * config variable from "application" block
+         * Keep the migrations log in the database: the "log-in-db" option or
+         * config key of the "application" block. The CLI wins over the config.
          */
-        $migrationsInDb = $config->logInDb ?: $this->parser->has('log-in-db');
+        $migrationsInDb = $this->flag('log-in-db', $config->logInDb);
 
         /**
-         * Migrations naming is timestamp-based rather than traditional, dotted versions
-         * either "ts-based" option or "migrationsTsBased" config variable from "application" block
+         * Timestamp versions in place of dotted versions: the "ts-based"
+         * option or config key of the "application" block. The CLI wins over
+         * the config.
          */
-        $migrationsTsBased = $config->migrationsTsBased ?: $this->parser->has('ts-based');
+        $migrationsTsBased = $this->flag('ts-based', $config->migrationsTsBased);
 
-        $noAutoIncrement   = $config->noAutoIncrement   ?: $this->parser->has('no-auto-increment');
-        $skipRefSchema     = $config->skipRefSchema     ?: $this->parser->has('skip-ref-schema');
-        $skipForeignChecks = $config->skipForeignChecks ?: $this->parser->has('skip-foreign-checks');
-        $truncate          = $config->truncate          ?: $this->parser->has('truncate');
+        $noAutoIncrement   = $this->flag('no-auto-increment', $config->noAutoIncrement);
+        $skipRefSchema     = $this->flag('skip-ref-schema', $config->skipRefSchema);
+        $skipForeignChecks = $this->flag('skip-foreign-checks', $config->skipForeignChecks);
+        $truncate          = $this->flag('truncate', $config->truncate);
 
-        $descr      = $config->descr ?? $this->parser->get('descr');
+        $descr      = $this->parser->get('descr') ?? $config->descr;
         $tableName  = $this->parser->get('table', '@');
         $logOptions = $this->logOptions($config, $path);
 
@@ -211,19 +219,19 @@ class Migration implements CommandsInterface
                     'exportDataFromTables' => $this->exportFromTables($config),
                     'migrationsDir'        => $migrationsDir,
                     'version'              => $this->parser->get('version'),
-                    'force'                => $this->parser->has('force'),
+                    'force'                => $this->flag('force'),
                     'tsBased'              => $migrationsTsBased,
                     'noAutoIncrement'      => $noAutoIncrement,
                     'config'               => $config,
                     'descr'                => $descr,
-                    'verbose'              => $this->parser->has('dry'),
+                    'verbose'              => $this->flag('dry'),
                     'skip-ref-schema'      => $skipRefSchema,
                     'namespace'            => $this->parser->get('namespace') ?? $config->namespace,
                     ...$logOptions,
                 ]);
                 break;
             case 'run':
-                if ($this->parser->has('dry')) {
+                if ($this->flag('dry')) {
                     throw CommandsException::dryOnlyForGenerate();
                 }
 
@@ -231,25 +239,25 @@ class Migration implements CommandsInterface
                     'directory'           => $path,
                     'tableName'           => $tableName,
                     'migrationsDir'       => $migrationsDir,
-                    'force'               => $this->parser->has('force'),
+                    'force'               => $this->flag('force'),
                     'tsBased'             => $migrationsTsBased,
                     'config'              => $config,
                     'version'             => $this->parser->get('version'),
                     'migrationsInDb'      => $migrationsInDb,
-                    'verbose'             => $this->parser->has('verbose'),
+                    'verbose'             => $this->flag('verbose'),
                     'skip-foreign-checks' => $skipForeignChecks,
                     'truncate'            => $truncate,
                     ...$logOptions,
                 ]);
                 break;
             case 'clean':
-                if (!$this->parser->has('force')) {
+                if (!$this->flag('force')) {
                     throw CommandsException::cleanNeedsForce();
                 }
 
                 Migrations::clean([
                     'config'         => $config,
-                    'data-only'      => $this->parser->has('data-only'),
+                    'data-only'      => $this->flag('data-only'),
                     'directory'      => $path,
                     'migrationsInDb' => $migrationsInDb,
                     'tableName'      => $tableName,
@@ -270,7 +278,7 @@ class Migration implements CommandsInterface
                     'directory'      => $path,
                     'tableName'      => $tableName,
                     'migrationsDir'  => $migrationsDir,
-                    'force'          => $this->parser->has('force'),
+                    'force'          => $this->flag('force'),
                     'tsBased'        => $migrationsTsBased,
                     'config'         => $config,
                     'version'        => $this->parser->get('version'),
@@ -286,11 +294,47 @@ class Migration implements CommandsInterface
 
     protected function exportFromTables(Config $config): array
     {
+        if ($this->parser->has('export-data-from-tables')) {
+            return explode(',', $this->parser->get('export-data-from-tables'));
+        }
+
         if ($this->parser->has('exportDataFromTables')) {
+            trigger_error(
+                "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead.",
+                E_USER_DEPRECATED
+            );
+
             return explode(',', $this->parser->get('exportDataFromTables'));
         }
 
         return $config->exportDataFromTables;
+    }
+
+    /**
+     * Returns the value of a boolean option. With no option, the default (the
+     * value of the config). With no value, true. A value can turn the option
+     * off, for example --log-in-db=false.
+     *
+     * @throws CommandsException
+     */
+    protected function flag(string $name, bool $default = false): bool
+    {
+        if (!$this->parser->has($name)) {
+            return $default;
+        }
+
+        $value = $this->parser->get($name);
+        if ($value === true) {
+            return true;
+        }
+
+        $value = (string) $value;
+
+        return match (strtolower($value)) {
+            'true', 'yes', 'y', 'on', '1'  => true,
+            'false', 'no', 'n', 'off', '0' => false,
+            default                        => throw CommandsException::invalidBooleanOption($name, $value),
+        };
     }
 
     /**

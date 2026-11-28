@@ -89,7 +89,7 @@ abstract class AbstractPostgresqlTestCase extends AbstractTestCase
                 'schema'   => $_ENV['POSTGRES_TEST_DB_SCHEMA'],
             ],
             'application' => [
-                'logInDb' => true,
+                'log-in-db' => true,
             ],
         ]);
     }

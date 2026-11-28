@@ -15,25 +15,55 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\ItemCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
 use function array_merge;
 use function file_put_contents;
+use function glob;
+use function is_file;
 use function json_encode;
 use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function restore_error_handler;
+use function set_error_handler;
+use function var_export;
+
+use const E_USER_DEPRECATED;
 
 final class MigrationCommandTest extends AbstractTestCase
 {
+    public static function flagValuesProvider(): array
+    {
+        return [
+            'false'     => [['--log-in-db=false'], false],
+            'FALSE'     => [['--log-in-db=FALSE'], false],
+            'no'        => [['--log-in-db=no'], false],
+            'n'         => [['--log-in-db=n'], false],
+            'off'       => [['--log-in-db=off'], false],
+            '0'         => [['--log-in-db=0'], false],
+            'next word' => [['--log-in-db', 'false'], false],
+            'true'      => [['--log-in-db=true'], true],
+            'Yes'       => [['--log-in-db=Yes'], true],
+            'y'         => [['--log-in-db=y'], true],
+            'on'        => [['--log-in-db=on'], true],
+            '1'         => [['--log-in-db=1'], true],
+            'no value'  => [['--log-in-db'], true],
+        ];
+    }
+
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
         $config  = Config::fromArray([
-            'application' => ['exportDataFromTables' => ['orders', 'products']],
+            'application' => ['export-data-from-tables' => ['orders', 'products']],
         ]);
 
         $tables = $command->publicExportFromTables($config);
@@ -41,14 +71,82 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame(['orders', 'products'], $tables);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    #[IgnoreDeprecations]
+    public function testExportFromTablesFromDeprecatedOption(): void
+    {
+        $this->expectUserDeprecationMessage(
+            "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead."
+        );
+
+        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+
+        $this->assertSame(['table1', 'table2'], $command->publicExportFromTables(Config::fromArray([])));
+    }
+
     public function testExportFromTablesFromParser(): void
     {
-        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+        $command = $this->makeCommand(['--export-data-from-tables=table1,table2']);
         $config  = Config::fromArray([]);
 
         $tables = $command->publicExportFromTables($config);
 
         $this->assertSame(['table1', 'table2'], $tables);
+    }
+
+    public function testExportFromTablesNewOptionWins(): void
+    {
+        $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
+
+        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
+        $notices = [];
+        set_error_handler(
+            static function (int $errno, string $errstr) use (&$notices): bool {
+                $notices[] = $errstr;
+
+                return true;
+            },
+            E_USER_DEPRECATED
+        );
+        try {
+            $tables = $command->publicExportFromTables(Config::fromArray([]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $notices);
+        $this->assertSame(['new'], $tables);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    #[DataProvider('flagValuesProvider')]
+    public function testFlagReadsValue(array $argv, bool $expected): void
+    {
+        // The default is the other value, so the test shows that the CLI wins
+        $this->assertSame($expected, $this->makeCommand($argv)->publicFlag('log-in-db', !$expected));
+    }
+
+    public function testFlagReturnsDefaultWhenNotGiven(): void
+    {
+        $command = $this->makeCommand([]);
+
+        $this->assertTrue($command->publicFlag('log-in-db', true));
+        $this->assertFalse($command->publicFlag('log-in-db'));
+    }
+
+    public function testFlagThrowsOnUnknownValue(): void
+    {
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The value 'flase' of --log-in-db is not valid. Use --log-in-db, or --log-in-db=<value>"
+            . ' with true, false, yes, no, y, n, on, off, 1 or 0.'
+        );
+
+        $this->makeCommand(['--log-in-db=flase'])->publicFlag('log-in-db');
     }
 
     public function testGetConfigFindsPhpFile(): void
@@ -89,6 +187,7 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('list', $output);
         $this->assertStringContainsString('clean', $output);
         $this->assertStringContainsString('migration export', $output);
+        $this->assertStringContainsString('--log-in-db=false', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -100,6 +199,8 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertIsArray($params);
         $this->assertArrayHasKey('config=s', $params);
         $this->assertArrayHasKey('data-only', $params);
+        $this->assertArrayHasKey('export-data-from-tables=s', $params);
+        $this->assertArrayNotHasKey('exportDataFromTables=s', $params);
         $this->assertArrayHasKey('log-path=s', $params);
         $this->assertArrayHasKey('log-table=s', $params);
         $this->assertArrayHasKey('migrations=s', $params);
@@ -180,6 +281,29 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertSame('mysql', $config->adapter);
         $this->assertSame('ini-host', $config->host);
+    }
+
+    /**
+     * The new names with hyphens in an INI file
+     *
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testLoadConfigWithIniFileAndNewNames(): void
+    {
+        $dir  = $this->getOutputDir('migration-cmd-ini-new-names');
+        $file = $dir . '/config.ini';
+        file_put_contents(
+            $file,
+            "[database]\nadapter=mysql\n[application]\nlog-in-db = true\nmigrations = db/m\n"
+            . "ts-based = true\nexport-data-from-tables = a,b\n"
+        );
+
+        $config = $this->makeCommand([])->publicLoadConfig($file);
+
+        $this->assertTrue($config->logInDb);
+        $this->assertSame('db/m', $config->migrationsDir);
+        $this->assertTrue($config->migrationsTsBased);
+        $this->assertSame(['a', 'b'], $config->exportDataFromTables);
     }
 
     public function testLoadConfigWithJsonFile(): void
@@ -289,6 +413,24 @@ final class MigrationCommandTest extends AbstractTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/72
      */
+    public function testRunCleanWithForceFalseThrows(): void
+    {
+        $dir = $this->getOutputDir('cmd-clean-force-false');
+        $this->writePhpConfig($dir . '/config.php');
+
+        $command = $this->makeCommand(['clean', '--directory=' . $dir, '--config=config.php', '--force=false']);
+
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage('The clean action drops tables or deletes data: add --force to run it.');
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+        }
+    }
+
     public function testRunCleanWithoutForceThrows(): void
     {
         $dir = $this->getOutputDir('cmd-clean-no-force');
@@ -305,6 +447,95 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunGenerateDescrOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-descr-cli-wins');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, ['descr' => 'config']);
+
+        $command = $this->makeCommand([
+            'generate',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--descr=cli',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            // generate sets the timestamp type, and the type is static
+            ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+        }
+
+        // An empty database also gives a version folder
+        $this->assertCount(1, (array) glob($dir . '/m/*_cli'));
+        $this->assertSame([], glob($dir . '/m/*_config'));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunGenerateTsBasedOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-ts-based-cli-wins');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, ['ts-based' => true]);
+
+        $command = $this->makeCommand([
+            'generate',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--ts-based=false',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+        }
+
+        // A dotted version, not a timestamp version
+        $this->assertDirectoryExists($dir . '/m/1.0.0');
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunLogInDbOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-log-in-db-cli-wins');
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        $this->writeSqliteConfig($dir, ['log-in-db' => true]);
+
+        $command = $this->makeCommand([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--log-in-db=false',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            Migrations::resetStorage();
+        }
+
+        // The file log, not the log table
+        $this->assertTrue(is_file($dir . '/.phalcon/migration-version'));
     }
 
     /**
@@ -435,5 +666,19 @@ final class MigrationCommandTest extends AbstractTestCase
         $content .= "    'dbname' => 'd', 'username' => 'u', 'password' => '',\n";
         $content .= "]];\n";
         file_put_contents($file, $content);
+    }
+
+    /**
+     * Writes config.php for a SQLite database in the folder
+     */
+    private function writeSqliteConfig(string $dir, array $application): void
+    {
+        file_put_contents(
+            $dir . '/config.php',
+            '<?php return ' . var_export([
+                'application' => $application,
+                'database'    => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+            ], true) . ';'
+        );
     }
 }
