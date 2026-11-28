@@ -15,11 +15,13 @@ namespace Phalcon\Migrations\Version;
 
 use LogicException;
 
-use function array_values;
 use function count;
-use function krsort;
-use function ksort;
+use function explode;
+use function is_numeric;
+use function max;
+use function ord;
 use function preg_match;
+use function usort;
 
 /**
  * The item collection lets you work with an abstract ItemInterface.
@@ -49,14 +51,13 @@ class ItemCollection
      */
     public static function between(ItemInterface $initialVersion, ItemInterface $finalVersion, array $versions): array
     {
-        $versions = self::sortAsc($versions);
-
         $betweenVersions = [];
-        if ($initialVersion->getStamp() == $finalVersion->getStamp()) {
+        $direction       = self::compare($initialVersion, $finalVersion);
+        if ($direction === 0) {
             return $betweenVersions; // nothing to do
         }
 
-        if ($initialVersion->getStamp() < $finalVersion->getStamp()) {
+        if ($direction < 0) {
             $versions = self::sortAsc($versions);
         } else {
             $versions = self::sortDesc($versions);
@@ -65,14 +66,38 @@ class ItemCollection
 
         foreach ($versions as $version) {
             if (
-                $version->getStamp() >= $initialVersion->getStamp() &&
-                $version->getStamp() <= $finalVersion->getStamp()
+                self::compare($version, $initialVersion) >= 0 &&
+                self::compare($version, $finalVersion) <= 0
             ) {
                 $betweenVersions[] = $version;
             }
         }
 
         return $betweenVersions;
+    }
+
+    /**
+     * Compare two versions, as the <=> operator. Incremental versions compare
+     * part by part (a missing part is 0, so 1.0.0 is equal to 1.0.0.0).
+     * Timestamp versions compare by the timestamp.
+     */
+    public static function compare(ItemInterface $first, ItemInterface $second): int
+    {
+        if (!$first instanceof IncrementalItem || !$second instanceof IncrementalItem) {
+            return $first->getStamp() <=> $second->getStamp();
+        }
+
+        $firstParts  = explode('.', $first->getVersion());
+        $secondParts = explode('.', $second->getVersion());
+        $count       = max(count($firstParts), count($secondParts));
+        for ($index = 0; $index < $count; $index++) {
+            $result = self::partValue($firstParts[$index] ?? '0') <=> self::partValue($secondParts[$index] ?? '0');
+            if ($result !== 0) {
+                return $result;
+            }
+        }
+
+        return 0;
     }
 
     /**
@@ -130,7 +155,8 @@ class ItemCollection
     }
 
     /**
-     * Sort items in the ascending order
+     * Sort items in the ascending order. Equal items stay in the order of the
+     * input.
      *
      * @param ItemInterface[] $versions
      *
@@ -138,17 +164,14 @@ class ItemCollection
      */
     public static function sortAsc(array $versions): array
     {
-        $sortData = [];
-        foreach ($versions as $version) {
-            $sortData[$version->getStamp()] = $version;
-        }
-        ksort($sortData);
+        usort($versions, [self::class, 'compare']);
 
-        return array_values($sortData);
+        return $versions;
     }
 
     /**
-     * Sort items in the descending order
+     * Sort items in the descending order. Equal items stay in the order of the
+     * input.
      *
      * @param ItemInterface[] $versions
      *
@@ -156,12 +179,20 @@ class ItemCollection
      */
     public static function sortDesc(array $versions): array
     {
-        $sortData = [];
-        foreach ($versions as $version) {
-            $sortData[$version->getStamp()] = $version;
-        }
-        krsort($sortData);
+        usort(
+            $versions,
+            static fn (ItemInterface $first, ItemInterface $second): int => self::compare($second, $first)
+        );
 
-        return array_values($sortData);
+        return $versions;
+    }
+
+    /**
+     * The value of a part of an incremental version: the number, or the
+     * character code of the first character (the same value as in the stamp)
+     */
+    private static function partValue(string $part): int
+    {
+        return is_numeric($part) ? (int) $part : ord($part);
     }
 }

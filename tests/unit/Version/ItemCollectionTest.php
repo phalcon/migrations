@@ -17,8 +17,15 @@ use LogicException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
+use Phalcon\Migrations\Version\ItemInterface;
 use Phalcon\Migrations\Version\TimestampedItem;
+use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+
+/**
+ * @see https://github.com/phalcon/migrations/issues/269
+ */
 final class ItemCollectionTest extends AbstractTestCase
 {
     protected function setUp(): void
@@ -31,6 +38,30 @@ final class ItemCollectionTest extends AbstractTestCase
     {
         ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
         parent::tearDown();
+    }
+
+    public static function compareProvider(): array
+    {
+        return [
+            ['1.0.10', '1.0.9', 1],
+            ['1.1.0', '1.0.10', 1],
+            ['1.0.11', '1.1.0', -1],
+            ['1.0.0.1', '1.0.0', 1],
+            ['1.0.0', '1.0.0.0', 0],
+            ['2.0.0', '1.99.99', 1],
+            ['1.0.0', '1.0.0', 0],
+        ];
+    }
+
+    public function testBetweenKeepsVersionsWithSameStamp(): void
+    {
+        $versions = $this->items(['1.0.9', '1.0.10', '1.1.0', '1.1.1']);
+
+        $up   = ItemCollection::between(new IncrementalItem('1.0.9'), new IncrementalItem('1.1.0'), $versions);
+        $down = ItemCollection::between(new IncrementalItem('1.1.0'), new IncrementalItem('1.0.9'), $versions);
+
+        $this->assertSame(['1.0.9', '1.0.10', '1.1.0'], $this->versions($up));
+        $this->assertSame(['1.1.0', '1.0.10', '1.0.9'], $this->versions($down));
     }
 
     public function testBetweenReturnsEmptyForSameStamp(): void
@@ -78,6 +109,30 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertSame('2.0.0', $result[0]->getVersion());
         $this->assertSame('1.5.0', $result[1]->getVersion());
         $this->assertSame('1.0.0', $result[2]->getVersion());
+    }
+
+    #[DataProvider('compareProvider')]
+    public function testCompareOrdersPartByPart(string $first, string $second, int $expected): void
+    {
+        $result = ItemCollection::compare(new IncrementalItem($first), new IncrementalItem($second));
+
+        $this->assertSame($expected, $result <=> 0);
+    }
+
+    public function testCompareTimestampedItemsByStamp(): void
+    {
+        $first  = new TimestampedItem('1795874588275612_a');
+        $second = new TimestampedItem('1795874588275613_a');
+
+        $this->assertSame(-1, ItemCollection::compare($first, $second) <=> 0);
+        $this->assertSame(1, ItemCollection::compare($second, $first) <=> 0);
+        $this->assertSame(
+            0,
+            ItemCollection::compare(
+                new TimestampedItem('1795874588275612_one'),
+                new TimestampedItem('1795874588275612_two')
+            )
+        );
     }
 
     public function testCreateItemIncrementalWithDefaultVersion(): void
@@ -166,6 +221,14 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertTrue(ItemCollection::isCorrectVersion('1777342845124457_1'));
     }
 
+    public function testMaximumOfVersionsWithSameStamp(): void
+    {
+        $max = ItemCollection::maximum($this->items(['1.1.0', '1.0.9', '1.0.10']));
+
+        $this->assertNotNull($max);
+        $this->assertSame('1.1.0', $max->getVersion());
+    }
+
     public function testMaximumReturnsHighestVersion(): void
     {
         $v1 = new IncrementalItem('1.0.0');
@@ -190,6 +253,13 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertSame(ItemCollection::TYPE_TIMESTAMPED, ItemCollection::$type);
     }
 
+    public function testSortAscKeepsVersionsWithSameStamp(): void
+    {
+        $sorted = ItemCollection::sortAsc($this->items(['1.1.0', '1.0.10', '1.0.9']));
+
+        $this->assertSame(['1.0.9', '1.0.10', '1.1.0'], $this->versions($sorted));
+    }
+
     public function testSortAscReturnsVersionsInAscendingOrder(): void
     {
         $v1 = new IncrementalItem('2.0.0');
@@ -203,6 +273,13 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertSame('3.0.0', $sorted[2]->getVersion());
     }
 
+    public function testSortDescKeepsVersionsWithSameStamp(): void
+    {
+        $sorted = ItemCollection::sortDesc($this->items(['1.0.9', '1.1.0', '1.0.10']));
+
+        $this->assertSame(['1.1.0', '1.0.10', '1.0.9'], $this->versions($sorted));
+    }
+
     public function testSortDescReturnsVersionsInDescendingOrder(): void
     {
         $v1 = new IncrementalItem('1.0.0');
@@ -214,5 +291,37 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertSame('3.0.0', $sorted[0]->getVersion());
         $this->assertSame('2.0.0', $sorted[1]->getVersion());
         $this->assertSame('1.0.0', $sorted[2]->getVersion());
+    }
+
+    public function testSortsKeepOrderOfEqualVersions(): void
+    {
+        $first  = new IncrementalItem('1.0.0');
+        $second = new IncrementalItem('1.0.0.0');
+        $first->setPath('x');
+        $second->setPath('y');
+
+        $paths = static fn (array $items): array => array_map(
+            static fn (ItemInterface $item): string => $item->getPath(),
+            $items
+        );
+
+        $this->assertSame(['x', 'y'], $paths(ItemCollection::sortAsc([$first, $second])));
+        $this->assertSame(['x', 'y'], $paths(ItemCollection::sortDesc([$first, $second])));
+    }
+
+    /**
+     * @return IncrementalItem[]
+     */
+    private function items(array $versions): array
+    {
+        return array_map(static fn (string $version): IncrementalItem => new IncrementalItem($version), $versions);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function versions(array $items): array
+    {
+        return array_map(static fn (ItemInterface $item): string => $item->getVersion(), $items);
     }
 }
