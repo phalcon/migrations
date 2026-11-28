@@ -34,6 +34,7 @@ use function ob_get_clean;
 use function ob_start;
 use function preg_replace_callback;
 use function sort;
+use function substr_count;
 
 /**
  * The versions are ordered part by part: 1.0.9, 1.0.11, 1.1.0. Equal versions,
@@ -71,6 +72,7 @@ final class Issue269Test extends AbstractTestCase
     {
         $same    = "') are the same version. Use one config for each set of migrations, "
             . 'each with its own log (--log-table or --log-path).';
+        $folder  = 'Remove or rename one of the two version folders.';
         $collide = "') have the same old order number, so before this release only one of the two ran. "
             . 'Remove one of the two versions, or generate one of them again.';
 
@@ -83,12 +85,13 @@ final class Issue269Test extends AbstractTestCase
             'a version with a fourth part 0' => [
                 [['d', '1.0.0', 'issue_269_zero'], ['d', '1.0.0.0', 'issue_269_zero']],
                 false,
-                "The versions '1.0.0' (in '{d}') and '1.0.0.0' (in '{d}" . $same,
+                "The versions '1.0.0' and '1.0.0.0' (in '{d}') are the same version. " . $folder,
             ],
             'two timestamps with the same number' => [
                 [['d', '1795874588275612_one', ''], ['d', '1795874588275612_two', '']],
                 true,
-                "The versions '1795874588275612_one' (in '{d}') and '1795874588275612_two' (in '{d}" . $same,
+                "The versions '1795874588275612_one' and '1795874588275612_two' (in '{d}') are the same version. "
+                . $folder,
             ],
             'old class names that are the same' => [
                 [['d', '1.0.10', 'issue_269_stamp'], ['d', '1.1.0', 'issue_269_stamp']],
@@ -143,6 +146,25 @@ final class Issue269Test extends AbstractTestCase
         $this->assertStringContainsString($this->db->getConnection()->quoteIdentifier('b'), $sql);
         $this->assertStringNotContainsString($this->db->getConnection()->quoteIdentifier('c'), $sql);
         $this->assertStringNotContainsString('issue_269_export_new', $sql);
+    }
+
+    public function testExportWithFolderTwiceInList(): void
+    {
+        $dir = $this->getOutputDir('issue-269-twice-export');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_269_twice_export', ['id']);
+
+        ob_start();
+        try {
+            Migrations::export([
+                'config'        => $this->config(),
+                'migrationsDir' => [$dir, $dir . '/.'],
+                'tableName'     => '@',
+            ]);
+        } finally {
+            $sql = (string) ob_get_clean();
+        }
+
+        $this->assertSame(1, substr_count($sql, 'CREATE TABLE "issue_269_twice_export"'));
     }
 
     public function testRunBackUsesOrderOfParts(): void
@@ -209,6 +231,20 @@ final class Issue269Test extends AbstractTestCase
 
         $this->assertSame(['id', 'b', 'c'], $this->columns('issue_269_order'));
         $this->assertSame(['1.0.11', '1.0.9', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * A folder that is two times in the list runs one time, as before
+     */
+    public function testRunWithFolderTwiceInList(): void
+    {
+        $dir = $this->getOutputDir('issue-269-twice');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_269_twice', ['id']);
+
+        $this->runMigrations([$dir, $dir, $dir . '/.']);
+
+        $this->assertSame(['id'], $this->columns('issue_269_twice'));
+        $this->assertSame(['1.0.0'], $this->logged());
     }
 
     /**

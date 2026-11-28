@@ -67,6 +67,7 @@ use function mkdir;
 use function natsort;
 use function preg_replace;
 use function preg_split;
+use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
@@ -240,7 +241,7 @@ class Migrations
             empty($options['tsBased']) ? VersionCollection::TYPE_INCREMENTAL : VersionCollection::TYPE_TIMESTAMPED
         );
 
-        $dirs     = (array) ($options['migrationsDir'] ?? []);
+        $dirs     = self::uniqueDirs((array) ($options['migrationsDir'] ?? []));
         $versions = [];
         foreach ($dirs as $dir) {
             if (!is_dir($dir)) {
@@ -655,7 +656,7 @@ class Migrations
         $versionItems      = [];
         $migrationsDirList = $optionStack->offsetGet('migrationsDir');
         if (is_array($migrationsDirList)) {
-            foreach ($migrationsDirList as $migrationsDir) {
+            foreach (self::uniqueDirs($migrationsDirList) as $migrationsDir) {
                 $migrationsDir = rtrim($migrationsDir, '\\/');
                 if (!file_exists($migrationsDir)) {
                     throw RuntimeException::migrationsDirNotFound();
@@ -1071,5 +1072,20 @@ class Migrations
         } else {
             file_put_contents((string) self::$storage, '');
         }
+    }
+
+    /**
+     * The migrations folders, each one time: two names of one folder (for
+     * example "m" and "m/.") have the same real path
+     */
+    private static function uniqueDirs(array $dirs): array
+    {
+        $unique = [];
+        foreach ($dirs as $dir) {
+            $key            = realpath((string) $dir) ?: (string) $dir;
+            $unique[$key] ??= $dir;
+        }
+
+        return array_values($unique);
     }
 }

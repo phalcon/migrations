@@ -54,6 +54,13 @@ class RuntimeException extends \InvalidArgumentException
         string $second,
         string $secondPath
     ): self {
+        if ($firstPath === $secondPath) {
+            return new self(
+                "The versions '{$first}' and '{$second}' (in '{$firstPath}') are the same version. "
+                . 'Remove or rename one of the two version folders.'
+            );
+        }
+
         return new self(
             "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') are the same version. "
             . 'Use one config for each set of migrations, each with its own log (--log-table or --log-path).'
