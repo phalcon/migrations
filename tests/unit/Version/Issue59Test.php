@@ -24,8 +24,12 @@ use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
+use function array_filter;
 use function array_keys;
+use function array_map;
 use function array_merge;
+use function array_values;
+use function explode;
 use function file_get_contents;
 use function file_put_contents;
 use function mkdir;
@@ -98,6 +102,39 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame([], $db);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    public function testCleanDataOnlyAndTableGiveNotice(): void
+    {
+        $migrations = $this->writeVersions('issue_59_modes');
+
+        $dataOnly = $this->deprecations(
+            fn () => Migrations::clean($this->options($migrations, ['data-only' => true]))
+        );
+        $table    = $this->deprecations(
+            fn () => Migrations::clean($this->options($migrations, ['tableName' => 'issue_59_modes']))
+        );
+
+        $this->assertSame([self::NOTICE], $dataOnly);
+        $this->assertSame([self::NOTICE], $table);
+    }
+
+    public function testCleanDataOnlyKeepsLogTableOfOtherCase(): void
+    {
+        $migrations = $this->writeVersions('issue_59_case');
+        $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
+
+        // SQLite (and MySQL with lower_case_table_names) does not see the case of a table name
+        $this->quiet(fn () => Migrations::clean($this->options($migrations, [
+            'data-only'      => true,
+            'log-table'      => 'PHALCON_MIGRATIONS',
+            'migrationsInDb' => true,
+        ])));
+
+        $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
+    }
+
     public function testCleanThenRunWithFileLog(): void
     {
         $migrations = $this->writeVersions('issue_59_clean');
@@ -118,6 +155,24 @@ final class Issue59Test extends AbstractTestCase
         $messages = $this->deprecations(fn () => Migrations::run($this->options($migrations)));
 
         $this->assertSame([self::NOTICE], $messages);
+    }
+
+    public function testGenerateSkipsLogTableOfOtherCase(): void
+    {
+        $migrations = $this->writeVersions('issue_59_generate');
+        $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
+
+        $generated = $this->dir . '/generated';
+        $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'log-table'     => 'PHALCON_MIGRATIONS',
+            'migrationsDir' => [$generated],
+            'tableName'     => '@',
+            'version'       => '1.0.0',
+        ]));
+
+        $this->assertFileExists($generated . '/1.0.0/issue_59_generate.php');
+        $this->assertFileDoesNotExist($generated . '/1.0.0/phalcon_migrations.php');
     }
 
     public function testImportLogCleansLines(): void
@@ -177,6 +232,16 @@ final class Issue59Test extends AbstractTestCase
                 'version'
             )
         );
+    }
+
+    public function testImportLogPrintsOneVersion(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_one (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $output = $this->quiet(fn () => Migrations::importLog($this->importOptions($file)));
+
+        $this->assertStringContainsString("Imported 1 version from '" . $file . "'", $output);
     }
 
     public function testImportLogRefusesEmptyDatabase(): void
@@ -240,6 +305,24 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(['1.0.0'], $this->logged('issue_59_log'));
     }
 
+    public function testImportLogWithNoConfigThrows(): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $error = $this->errorOf(fn () => Migrations::importLog(['log-path' => $this->writeFileLog("1.0.0\n")]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertStringStartsWith('Internal error. Config should be an instance of', (string) $error);
+    }
+
     public function testListAndCleanGiveNotice(): void
     {
         $migrations = $this->writeVersions('issue_59_list');
@@ -275,7 +358,7 @@ final class Issue59Test extends AbstractTestCase
 
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $file
-            . "' has 1 versions. "
+            . "' has 1 version. "
             . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($this->dbOptions($migrations)))
         );
@@ -298,9 +381,29 @@ final class Issue59Test extends AbstractTestCase
 
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $this->dir
-            . "/.phalcon/migration-version' has 1 versions. "
+            . "/.phalcon/migration-version' has 1 version. "
             . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($options))
+        );
+    }
+
+    public function testRunWithDatabaseLogThenFileLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_switch');
+
+        // Two runs in one process: the second run has its own log
+        ob_start();
+        try {
+            Migrations::run($this->dbOptions($migrations));
+            Migrations::run($this->options($migrations, ['migrationsInDb' => false]));
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
+        $this->assertSame(
+            ['1.0.0', '1.0.1', '1.0.2'],
+            $this->fileVersions($this->dir . '/migration-version')
         );
     }
 
@@ -421,6 +524,17 @@ final class Issue59Test extends AbstractTestCase
         }
 
         return null;
+    }
+
+    /**
+     * The versions of a file log, sorted
+     */
+    private function fileVersions(string $file): array
+    {
+        $versions = array_values(array_filter(array_map('trim', explode("\n", (string) file_get_contents($file)))));
+        sort($versions);
+
+        return $versions;
     }
 
     /**

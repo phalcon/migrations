@@ -229,7 +229,8 @@ class RuntimeException extends \InvalidArgumentException
     public static function logTableEmptyNextToFileLog(string $table, string $file, int $count): self
     {
         return new self(
-            "The log table '{$table}' is empty, but the file log '{$file}' has {$count} versions. "
+            "The log table '{$table}' is empty, but the file log '{$file}' has {$count} "
+            . ($count === 1 ? 'version. ' : 'versions. ')
             . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.'
         );
     }
