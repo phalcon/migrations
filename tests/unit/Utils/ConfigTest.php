@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
+use ArrayObject;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -103,6 +104,28 @@ final class ConfigTest extends AbstractTestCase
         $this->assertTrue($config->skipForeignChecks);
         $this->assertTrue($config->skipRefSchema);
         $this->assertTrue($config->truncate);
+    }
+
+    /**
+     * A block that is not an array (for example from a framework config) is
+     * read as before.
+     */
+    public function testFromArrayWithApplicationObject(): void
+    {
+        $config = Config::fromArray([
+            'application' => new ArrayObject(['log-in-db' => true, 'migrations' => 'db/m']),
+        ]);
+
+        $this->assertTrue($config->logInDb);
+        $this->assertSame('db/m', $config->migrationsDir);
+    }
+
+    public function testFromArrayWithApplicationScalarGivesDefaults(): void
+    {
+        $config = Config::fromArray(['application' => false]);
+
+        $this->assertFalse($config->logInDb);
+        $this->assertNull($config->migrationsDir);
     }
 
     public function testFromArrayWithDatabaseFields(): void

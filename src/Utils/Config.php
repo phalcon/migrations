@@ -13,10 +13,14 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
+use Traversable;
+
 use function array_filter;
 use function array_key_exists;
 use function explode;
+use function is_array;
 use function is_string;
+use function iterator_to_array;
 use function trigger_error;
 
 use const E_USER_DEPRECATED;
@@ -51,6 +55,12 @@ final class Config
     {
         $db  = $data['database']    ?? [];
         $app = $data['application'] ?? [];
+        // A block that is not an array, for example a framework config object
+        if ($app instanceof Traversable) {
+            $app = iterator_to_array($app);
+        } elseif (!is_array($app)) {
+            $app = [];
+        }
 
         $exportDataFromTables = self::option($app, 'export-data-from-tables', 'exportDataFromTables') ?? [];
         if (is_string($exportDataFromTables)) {

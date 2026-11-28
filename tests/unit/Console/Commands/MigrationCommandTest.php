@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
@@ -25,6 +26,7 @@ use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use function array_merge;
 use function file_put_contents;
 use function glob;
+use function is_file;
 use function json_encode;
 use function mkdir;
 use function ob_end_clean;
@@ -454,13 +456,7 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $dir = $this->getOutputDir('cmd-descr-cli-wins');
         mkdir($dir . '/m');
-        file_put_contents(
-            $dir . '/config.php',
-            '<?php return ' . var_export([
-                'application' => ['descr' => 'config'],
-                'database'    => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
-            ], true) . ';'
-        );
+        $this->writeSqliteConfig($dir, ['descr' => 'config']);
 
         $command = $this->makeCommand([
             'generate',
@@ -482,6 +478,64 @@ final class MigrationCommandTest extends AbstractTestCase
         // An empty database also gives a version folder
         $this->assertCount(1, (array) glob($dir . '/m/*_cli'));
         $this->assertSame([], glob($dir . '/m/*_config'));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunGenerateTsBasedOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-ts-based-cli-wins');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, ['ts-based' => true]);
+
+        $command = $this->makeCommand([
+            'generate',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--ts-based=false',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+        }
+
+        // A dotted version, not a timestamp version
+        $this->assertDirectoryExists($dir . '/m/1.0.0');
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/82
+     */
+    public function testRunLogInDbOfCliWinsOverConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-log-in-db-cli-wins');
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        $this->writeSqliteConfig($dir, ['log-in-db' => true]);
+
+        $command = $this->makeCommand([
+            'run',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--log-in-db=false',
+        ]);
+
+        ob_start();
+        try {
+            $command->run();
+        } finally {
+            ob_end_clean();
+            Migrations::resetStorage();
+        }
+
+        // The file log, not the log table
+        $this->assertTrue(is_file($dir . '/.phalcon/migration-version'));
     }
 
     /**
@@ -612,5 +666,19 @@ final class MigrationCommandTest extends AbstractTestCase
         $content .= "    'dbname' => 'd', 'username' => 'u', 'password' => '',\n";
         $content .= "]];\n";
         file_put_contents($file, $content);
+    }
+
+    /**
+     * Writes config.php for a SQLite database in the folder
+     */
+    private function writeSqliteConfig(string $dir, array $application): void
+    {
+        file_put_contents(
+            $dir . '/config.php',
+            '<?php return ' . var_export([
+                'application' => $application,
+                'database'    => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+            ], true) . ';'
+        );
     }
 }
