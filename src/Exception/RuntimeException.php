@@ -44,6 +44,29 @@ class RuntimeException extends \InvalidArgumentException
         return new self(sprintf('Directory "%s" was not created', $path));
     }
 
+    /**
+     * Two versions that are the same version, for example the same version in
+     * two migrations folders, or 1.0.0 and 1.0.0.0
+     */
+    public static function equalVersions(
+        string $first,
+        string $firstPath,
+        string $second,
+        string $secondPath
+    ): self {
+        if ($firstPath === $secondPath) {
+            return new self(
+                "The versions '{$first}' and '{$second}' (in '{$firstPath}') are the same version. "
+                . 'Remove or rename one of the two version folders.'
+            );
+        }
+
+        return new self(
+            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') are the same version. "
+            . 'Use one config for each set of migrations, each with its own log (--log-table or --log-path).'
+        );
+    }
+
     public static function failedToAddColumn(
         string $column,
         string $table,
@@ -223,5 +246,29 @@ class RuntimeException extends \InvalidArgumentException
     public static function versionAlreadyExists(string $version): self
     {
         return new self('Version ' . $version . ' already exists');
+    }
+
+    /**
+     * Two versions with the same old order number (the stamp), for example
+     * 1.0.10 and 1.1.0: before the fix of the order, only one of them ran
+     *
+     * @param string $notRun The version of the two that is not in the log,
+     *                       when the other one is
+     */
+    public static function versionClassNamesCollide(
+        string $first,
+        string $firstPath,
+        string $second,
+        string $secondPath,
+        string $notRun = ''
+    ): self {
+        return new self(
+            "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') have the same old order "
+            . 'number, so before this release only one of the two ran. '
+            . ($notRun === ''
+                ? 'Remove one of the two versions, or generate one of them again.'
+                : "The version '{$notRun}' is not in the log: it did not run on this database. "
+                . 'Remove it, or generate it again.')
+        );
     }
 }

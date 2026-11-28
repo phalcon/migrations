@@ -17,6 +17,8 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemInterface;
 
+use function array_map;
+
 final class IncrementalItemTest extends AbstractTestCase
 {
     public function testAddMinorIncrementsLastPart(): void
@@ -191,6 +193,26 @@ final class IncrementalItemTest extends AbstractTestCase
         $this->assertSame('3.0.0', $sorted[0]->getVersion());
         $this->assertSame('2.0.0', $sorted[1]->getVersion());
         $this->assertSame('1.0.0', $sorted[2]->getVersion());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/269
+     */
+    public function testStaticSortsKeepVersionsWithSameStamp(): void
+    {
+        $versions = array_map(
+            static fn (string $version): IncrementalItem => new IncrementalItem($version),
+            ['1.1.0', '1.0.10', '1.0.9']
+        );
+        $names    = static fn (array $items): array => array_map(
+            static fn (ItemInterface $item): string => $item->getVersion(),
+            $items
+        );
+
+        $this->assertSame(['1.0.9', '1.0.10', '1.1.0'], $names(IncrementalItem::sortAsc($versions)));
+        $this->assertSame(['1.1.0', '1.0.10', '1.0.9'], $names(IncrementalItem::sortDesc($versions)));
+        $this->assertSame('1.1.0', IncrementalItem::maximum($versions)?->getVersion());
+        $this->assertSame(['1.0.9', '1.0.10', '1.1.0'], $names(IncrementalItem::between('1.0.9', '1.1.0', $versions)));
     }
 
     public function testToStringReturnsVersionString(): void

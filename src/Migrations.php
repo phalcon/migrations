@@ -30,6 +30,7 @@ use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
+use Phalcon\Migrations\Version\ItemInterface;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
 
@@ -66,15 +67,18 @@ use function mkdir;
 use function natsort;
 use function preg_replace;
 use function preg_split;
+use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
 use function strcasecmp;
+use function strcmp;
 use function strlen;
 use function touch;
 use function trim;
 use function unlink;
+use function usort;
 
 use const DIRECTORY_SEPARATOR;
 use const FILE_IGNORE_NEW_LINES;
@@ -237,7 +241,7 @@ class Migrations
             empty($options['tsBased']) ? VersionCollection::TYPE_INCREMENTAL : VersionCollection::TYPE_TIMESTAMPED
         );
 
-        $dirs     = (array) ($options['migrationsDir'] ?? []);
+        $dirs     = self::uniqueDirs((array) ($options['migrationsDir'] ?? []));
         $versions = [];
         foreach ($dirs as $dir) {
             if (!is_dir($dir)) {
@@ -249,6 +253,8 @@ class Migrations
                 $versions[] = $item;
             }
         }
+
+        self::checkVersions($versions);
 
         if ($versions === []) {
             return;
@@ -273,7 +279,10 @@ class Migrations
 
             $tables = [];
             foreach ($versions as $version) {
-                if ($version->getPath() !== rtrim($dir, '\\/') || $version->getStamp() > $finalVersion->getStamp()) {
+                if (
+                    $version->getPath() !== rtrim($dir, '\\/')
+                    || VersionCollection::compare($version, $finalVersion) > 0
+                ) {
                     continue;
                 }
 
@@ -647,7 +656,7 @@ class Migrations
         $versionItems      = [];
         $migrationsDirList = $optionStack->offsetGet('migrationsDir');
         if (is_array($migrationsDirList)) {
-            foreach ($migrationsDirList as $migrationsDir) {
+            foreach (self::uniqueDirs($migrationsDirList) as $migrationsDir) {
                 $migrationsDir = rtrim($migrationsDir, '\\/');
                 if (!file_exists($migrationsDir)) {
                     throw RuntimeException::migrationsDirNotFound();
@@ -668,6 +677,8 @@ class Migrations
                 $versionItems[] = $items;
             }
         }
+
+        self::checkVersions($versionItems, $completedVersions);
 
         $finalVersion = null;
         if (isset($options['version']) && $optionStack->offsetGet('version') !== null) {
@@ -703,14 +714,14 @@ class Migrations
          * Everything is up-to-date
          */
         if (
-            $initialVersion->getStamp() === $finalVersion->getStamp() &&
+            VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
             count($completedVersions) === count($versionItems)
         ) {
             print Color::info('Everything is up to date');
             return;
         }
 
-        if ($finalVersion->getStamp() < $initialVersion->getStamp()) {
+        if (VersionCollection::compare($finalVersion, $initialVersion) < 0) {
             $direction = ModelMigration::DIRECTION_BACK;
         } else {
             $direction = ModelMigration::DIRECTION_FORWARD;
@@ -836,6 +847,72 @@ class Migrations
             }
 
             $initialVersion = $versionItem;
+        }
+    }
+
+    /**
+     * Stop before any change when two versions are the same version, or when
+     * two versions have the same old class names (for example 1.0.10 and
+     * 1.1.0, which have the same stamp)
+     *
+     * @param ItemInterface[] $versions
+     * @param array           $completedVersions The versions in the log, as keys
+     *
+     * @throws RuntimeException
+     */
+    private static function checkVersions(array $versions, array $completedVersions = []): void
+    {
+        // One order for the message: equal versions by the folder and the name
+        usort(
+            $versions,
+            static fn (ItemInterface $first, ItemInterface $second): int =>
+                VersionCollection::compare($first, $second)
+                ?: strcmp(
+                    $first->getPath() . '/' . $first->getVersion(),
+                    $second->getPath() . '/' . $second->getVersion()
+                )
+        );
+
+        $groups = [];
+        foreach ($versions as $version) {
+            $groups[$version->getStamp()][] = $version;
+        }
+
+        foreach ($groups as $group) {
+            $count = count($group);
+            for ($index = 0; $index < $count; $index++) {
+                for ($other = $index + 1; $other < $count; $other++) {
+                    $first  = $group[$index];
+                    $second = $group[$other];
+                    if (VersionCollection::compare($first, $second) === 0) {
+                        throw RuntimeException::equalVersions(
+                            $first->getVersion(),
+                            $first->getPath(),
+                            $second->getVersion(),
+                            $second->getPath()
+                        );
+                    }
+
+                    if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
+                        // When only one of the two is in the log, the old order hid the other one
+                        $firstLogged  = isset($completedVersions[$first->getVersion()]);
+                        $secondLogged = isset($completedVersions[$second->getVersion()]);
+                        $notRun       = match (true) {
+                            $firstLogged && !$secondLogged => $second->getVersion(),
+                            !$firstLogged && $secondLogged => $first->getVersion(),
+                            default                        => '',
+                        };
+
+                        throw RuntimeException::versionClassNamesCollide(
+                            $first->getVersion(),
+                            $first->getPath(),
+                            $second->getVersion(),
+                            $second->getPath(),
+                            $notRun
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -995,5 +1072,20 @@ class Migrations
         } else {
             file_put_contents((string) self::$storage, '');
         }
+    }
+
+    /**
+     * The migrations folders, each one time: two names of one folder (for
+     * example "m" and "m/.") have the same real path
+     */
+    private static function uniqueDirs(array $dirs): array
+    {
+        $unique = [];
+        foreach ($dirs as $dir) {
+            $key            = realpath((string) $dir) ?: (string) $dir;
+            $unique[$key] ??= $dir;
+        }
+
+        return array_values($unique);
     }
 }

@@ -15,14 +15,11 @@ namespace Phalcon\Migrations\Version;
 
 use function array_map;
 use function array_reverse;
-use function array_values;
 use function count;
 use function explode;
 use function is_numeric;
 use function is_object;
 use function join;
-use function krsort;
-use function ksort;
 use function ord;
 use function pow;
 use function strval;
@@ -83,8 +80,6 @@ class IncrementalItem implements ItemInterface
      */
     public static function between($initialVersion, $finalVersion, array $versions): array
     {
-        $versions = self::sortAsc($versions);
-
         if (!is_object($initialVersion)) {
             $initialVersion = new self($initialVersion);
         }
@@ -93,29 +88,7 @@ class IncrementalItem implements ItemInterface
             $finalVersion = new self($finalVersion);
         }
 
-        $betweenVersions = [];
-        if ($initialVersion->getStamp() == $finalVersion->getStamp()) {
-            return $betweenVersions; // nothing to do
-        }
-
-        if ($initialVersion->getStamp() < $finalVersion->getStamp()) {
-            $versions = self::sortAsc($versions);
-        } else {
-            $versions = self::sortDesc($versions);
-            list($initialVersion, $finalVersion) = [$finalVersion, $initialVersion];
-        }
-
-        foreach ($versions as $version) {
-            /** @var ItemInterface $version */
-            if (
-                $version->getStamp() >= $initialVersion->getStamp() &&
-                $version->getStamp() <= $finalVersion->getStamp()
-            ) {
-                $betweenVersions[] = $version;
-            }
-        }
-
-        return $betweenVersions;
+        return ItemCollection::between($initialVersion, $finalVersion, $versions);
     }
 
     /**
@@ -139,13 +112,7 @@ class IncrementalItem implements ItemInterface
      */
     public static function sortAsc(array $versions): array
     {
-        $sortData = [];
-        foreach ($versions as $version) {
-            $sortData[$version->getStamp()] = $version;
-        }
-        ksort($sortData);
-
-        return array_values($sortData);
+        return ItemCollection::sortAsc($versions);
     }
 
     /**
@@ -153,13 +120,7 @@ class IncrementalItem implements ItemInterface
      */
     public static function sortDesc(array $versions): array
     {
-        $sortData = [];
-        foreach ($versions as $version) {
-            $sortData[$version->getStamp()] = $version;
-        }
-        krsort($sortData);
-
-        return array_values($sortData);
+        return ItemCollection::sortDesc($versions);
     }
 
     public function addMinor(int $number): IncrementalItem
@@ -188,6 +149,11 @@ class IncrementalItem implements ItemInterface
         return $this->path;
     }
 
+    /**
+     * The number of the version. Do not use it for the order: two incremental
+     * versions can have the same number (use ItemCollection::compare()). The
+     * class names of the old migration files use it. 5.0 removes it.
+     */
     public function getStamp(): int
     {
         return $this->versionStamp;
