@@ -39,6 +39,7 @@
 - Fixed `composer.json` having the version `4.0.0` after the release of `v4.0.1`; the `version` field is removed, and the tags give the version ([#256](https://github.com/phalcon/migrations/issues/256))
 - Fixed the last foreign key or index of a table staying in the database: `generate` left out the `references` and `indexes` keys when the table had none, so the morph did not sync them; the keys are now always in the file, as empty lists ([#227](https://github.com/phalcon/migrations/issues/227))
 - Fixed `migrate-files --dry-run=false`: any value of `--dry-run` made a dry run; it now reads the value as the other boolean options (`false`, `no`, `n`, `off`, `0` write the files; an unknown value stops with an error) ([#82](https://github.com/phalcon/migrations/issues/82))
+- Fixed SQLite tables created from a generated migration file having no primary key and no `AUTOINCREMENT`: `generate` now writes `'primary' => true` on the primary key columns (as for PostgreSQL), the `CREATE TABLE` uses these columns when there is no primary index, and the read of `AUTOINCREMENT` no longer depends on the layout of the SQL of the table. A SQLite migration file generated before this version has no primary key: generate again the versions that create tables ([#267](https://github.com/phalcon/migrations/issues/267))
 
 ## Changed
 
