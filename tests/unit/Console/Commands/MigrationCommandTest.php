@@ -15,6 +15,8 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
@@ -23,6 +25,7 @@ use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
+use function array_column;
 use function array_merge;
 use function file_put_contents;
 use function glob;
@@ -197,6 +200,9 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('clean', $output);
         $this->assertStringContainsString('migration export', $output);
         $this->assertStringContainsString('--log-in-db=false', $output);
+        // #59
+        $this->assertStringContainsString('migration import-log [--log-path=<file>] [--log-table=<name>]', $output);
+        $this->assertStringContainsString('(the default in 5.0)', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -218,6 +224,40 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertArrayHasKey('skip-ref-schema', $params);
         $this->assertArrayHasKey('truncate', $params);
         $this->assertArrayHasKey('help', $params);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/59
+     */
+    public function testImportLogAction(): void
+    {
+        $dir = $this->getOutputDir('cmd-import-log');
+        $this->writeSqliteConfig($dir, []);
+        $db = AdapterFactory::create(Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+        ])));
+        $db->execute('CREATE TABLE cmd_import_live (id INTEGER NOT NULL PRIMARY KEY)');
+        file_put_contents($dir . '/versions.log', "1.0.0\n1.0.1\n");
+
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $this->makeCommand([
+                'import-log',
+                '--directory=' . $dir,
+                '--config=config.php',
+                '--log-path=' . $dir . '/versions.log',
+            ])->run();
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        $this->assertStringContainsString('Imported 2 versions', $output);
+        $this->assertSame(
+            ['1.0.0', '1.0.1'],
+            array_column($db->fetchAll('SELECT version FROM phalcon_migrations ORDER BY version'), 'version')
+        );
     }
 
     public function testIsAbsolutePathWithAbsolutePath(): void

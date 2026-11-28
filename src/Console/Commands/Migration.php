@@ -82,6 +82,10 @@ class Migration implements CommandsInterface
         print Color::colorize('  migration clean --force [--table=<names>] [--data-only]', Color::FG_GREEN)
             . PHP_EOL . PHP_EOL;
 
+        print Color::head('Usage: Copy the file log into the empty log table of the database') . PHP_EOL;
+        print Color::colorize('  migration import-log [--log-path=<file>] [--log-table=<name>]', Color::FG_GREEN)
+            . PHP_EOL . PHP_EOL;
+
         print Color::head('Usage: Update migration files to Phalcon\Migrations\Db namespace') . PHP_EOL;
         print Color::colorize('  migration migrate-files --migrations=<path>', Color::FG_GREEN) . PHP_EOL . PHP_EOL;
 
@@ -120,7 +124,7 @@ class Migration implements CommandsInterface
             'data-only'                 => 'Delete the data and keep the tables (clean only)',
             'ts-based'                  => 'Timestamp based migration version',
             'log-in-db'                 => 'Keep migrations log in the database ' .
-                'table rather than in file',
+                'table rather than in file (the default in 5.0)',
             'log-path=s'                => 'Path of the migrations log file ' .
                 '(file log only). Default: .phalcon/migration-version',
             'log-table=s'               => 'Name of the migrations log table ' .
@@ -278,6 +282,13 @@ class Migration implements CommandsInterface
                     'tableName'     => $tableName,
                     'tsBased'       => $migrationsTsBased,
                     'version'       => $this->parser->get('version'),
+                ]);
+                break;
+            case 'import-log':
+                Migrations::importLog([
+                    'config'    => $config,
+                    'directory' => $path,
+                    ...$logOptions,
                 ]);
                 break;
             case 'list':

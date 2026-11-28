@@ -33,6 +33,7 @@ use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
+use Throwable;
 
 use function array_column;
 use function array_diff;
@@ -73,6 +74,7 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
+use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function strlen;
@@ -497,6 +499,60 @@ class Migrations
         }
 
         return VersionCollection::createItem($version);
+    }
+
+    /**
+     * Copy the versions of the file log into the empty log table of the
+     * database, one time. The file log does not change.
+     *
+     * @throws RuntimeException
+     * @throws Throwable
+     */
+    public static function importLog(array $options): void
+    {
+        // The database log, also after a file log in this process
+        $options['migrationsInDb'] = true;
+        if (!self::$storage instanceof AdapterInterface) {
+            self::resetStorage();
+        }
+
+        self::connectionSetup($options);
+
+        $table = self::getLogTable($options);
+        if (self::getCompletedVersions($options) !== []) {
+            throw RuntimeException::logTableNotEmpty($table);
+        }
+
+        if (!self::hasOtherTables($options)) {
+            throw RuntimeException::logImportNoTables($table);
+        }
+
+        $file     = self::logFilePath($options);
+        $versions = self::fileLogVersions($options);
+        if ($versions === []) {
+            throw RuntimeException::fileLogEmpty($file);
+        }
+
+        /** @var AdapterInterface $storage */
+        $storage = self::$storage;
+        $sql     = 'INSERT INTO ' . $storage->getConnection()->quoteIdentifier($table) . ' (version) VALUES (?)';
+        $storage->begin();
+        try {
+            foreach ($versions as $version) {
+                $storage->execute($sql, [$version]);
+            }
+        } catch (Throwable $exception) {
+            $storage->rollback();
+
+            throw $exception;
+        }
+
+        $storage->commit();
+
+        print Color::success(
+            'Imported ' . count($versions) . " versions from '" . $file . "' into '" . $table . "'. "
+            . 'The file did not change: delete it when the database log works.'
+        ) . PHP_EOL;
     }
 
     /**
@@ -966,21 +1022,8 @@ class Migrations
             }
 
             $logPath = (string) ($options['log-path'] ?? '');
-            if ($logPath !== '') {
-                $path = dirname($logPath);
-            } elseif (empty($options['directory'])) {
-                if (defined('BASE_PATH')) {
-                    $path = constant('BASE_PATH');
-                } elseif (defined('APP_PATH')) {
-                    $path = dirname(constant('APP_PATH'));
-                } else {
-                    $path = '';
-                }
-
-                $path = rtrim($path, '\\/') . '/.phalcon';
-            } else {
-                $path = rtrim($options['directory'], '\\/') . '/.phalcon';
-            }
+            $file    = self::logFilePath($options);
+            $path    = dirname($file);
 
             if (!is_dir($path) && !is_writable(dirname($path))) {
                 throw RuntimeException::cannotWriteDirectory($path);
@@ -999,7 +1042,7 @@ class Migrations
                 chmod($path, 0775);
             }
 
-            self::$storage = $logPath !== '' ? $logPath : $path . '/migration-version';
+            self::$storage = $file;
 
             if (!file_exists(self::$storage)) {
                 if (!is_writable($path)) {
@@ -1009,6 +1052,28 @@ class Migrations
                 touch(self::$storage);
             }
         }
+    }
+
+    /**
+     * The versions of the file log: each line trimmed, with no empty line and
+     * no version two times, in the order of the file
+     */
+    private static function fileLogVersions(array $options): array
+    {
+        $file = self::logFilePath($options);
+        if (!is_file($file)) {
+            return [];
+        }
+
+        $versions = [];
+        foreach ((array) preg_split('/\r\n|\r|\n/', (string) file_get_contents($file)) as $line) {
+            $line = trim((string) $line);
+            if ($line !== '') {
+                $versions[$line] = $line;
+            }
+        }
+
+        return array_values($versions);
     }
 
     /**
@@ -1037,6 +1102,25 @@ class Migrations
                 && strcasecmp($file->getExtension(), 'php') === 0
                 && ModelMigration::isClassFile($file->getPathname())
             ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The database of the log has a table that is not the log table and not
+     * an internal table of the database (SQLite: sqlite_sequence)
+     */
+    private static function hasOtherTables(array $options): bool
+    {
+        /** @var AdapterInterface $storage */
+        $storage  = self::$storage;
+        $logTable = self::getLogTable($options);
+        $schema   = ModelMigration::resolveDbSchema($options['config']) ?? '';
+        foreach ($storage->listTables($schema) as $table) {
+            if ($table !== $logTable && !str_starts_with((string) $table, 'sqlite_')) {
                 return true;
             }
         }
@@ -1085,6 +1169,30 @@ class Migrations
         }
 
         return true;
+    }
+
+    /**
+     * The path of the file log: the "log-path" option, else the file
+     * migration-version in the .phalcon folder of the project
+     */
+    private static function logFilePath(array $options): string
+    {
+        $logPath = (string) ($options['log-path'] ?? '');
+        if ($logPath !== '') {
+            return $logPath;
+        }
+
+        if (!empty($options['directory'])) {
+            $path = (string) $options['directory'];
+        } elseif (defined('BASE_PATH')) {
+            $path = (string) constant('BASE_PATH');
+        } elseif (defined('APP_PATH')) {
+            $path = dirname((string) constant('APP_PATH'));
+        } else {
+            $path = '';
+        }
+
+        return rtrim($path, '\\/') . '/.phalcon/migration-version';
     }
 
     /**

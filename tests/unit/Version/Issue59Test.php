@@ -13,22 +13,34 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Version;
 
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
 use function array_merge;
+use function file_get_contents;
+use function file_put_contents;
+use function mkdir;
 use function ob_end_clean;
+use function ob_get_clean;
 use function ob_start;
 use function restore_error_handler;
 use function set_error_handler;
+use function sort;
 
 use const E_USER_DEPRECATED;
 
 /**
  * The file log is the default in 4.x, and 5.0 uses the database log: a
- * deprecation notice when no setting chose the log.
+ * deprecation notice when no setting chose the log, and the import-log action
+ * that moves the file log into the log table.
  *
  * @see https://github.com/phalcon/migrations/issues/59
  */
@@ -55,6 +67,15 @@ final class Issue59Test extends AbstractTestCase
         parent::tearDown();
     }
 
+    public static function emptyFileProvider(): array
+    {
+        return [
+            'no file'          => [null],
+            'an empty file'    => [''],
+            'only blank lines' => ["\n \r\n\n"],
+        ];
+    }
+
     public function testChosenLogGivesNoNotice(): void
     {
         $migrations = $this->writeVersions('issue_59_chosen');
@@ -74,6 +95,93 @@ final class Issue59Test extends AbstractTestCase
         $messages = $this->deprecations(fn () => Migrations::run($this->options($migrations)));
 
         $this->assertSame([self::NOTICE], $messages);
+    }
+
+    public function testImportLogCleansLines(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog(" 1.0.0 \r\n\r\n1.0.1\r\n1.0.0\n");
+
+        $this->quiet(fn () => Migrations::importLog($this->importOptions($file)));
+
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
+    public function testImportLogCopiesVersions(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n1.0.1\n");
+
+        $output = $this->quiet(fn () => Migrations::importLog($this->importOptions($file)));
+
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+        $this->assertSame("1.0.0\n1.0.1\n", file_get_contents($file));
+        $this->assertStringContainsString(
+            "Imported 2 versions from '" . $file . "' into 'phalcon_migrations'. "
+            . 'The file did not change: delete it when the database log works.',
+            $output
+        );
+    }
+
+    public function testImportLogRefusesEmptyDatabase(): void
+    {
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->assertSame(
+            "The database has no table other than the log table 'phalcon_migrations', so the file log "
+            . 'is not its log. The file log was not imported.',
+            $this->errorOf(fn () => Migrations::importLog($this->importOptions($file)))
+        );
+        $this->assertSame([], $this->logged());
+    }
+
+    #[DataProvider('emptyFileProvider')]
+    public function testImportLogRefusesMissingOrEmptyFile(?string $text): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $text === null ? $this->dir . '/migration-version' : $this->writeFileLog($text);
+
+        $this->assertSame(
+            "The file log '" . $file . "' does not exist or has no version. Nothing was imported.",
+            $this->errorOf(fn () => Migrations::importLog($this->importOptions($file)))
+        );
+    }
+
+    public function testImportLogRefusesTableWithLines(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        Migrations::addCurrentVersion(['config' => $this->config(), 'migrationsInDb' => true], '0.9.0');
+        Migrations::resetStorage();
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->assertSame(
+            "The log table 'phalcon_migrations' is not empty. The file log was not imported.",
+            $this->errorOf(fn () => Migrations::importLog($this->importOptions($file)))
+        );
+        $this->assertSame(['0.9.0'], $this->logged());
+    }
+
+    public function testImportLogUsesDefaultPath(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        mkdir($this->dir . '/.phalcon');
+        file_put_contents($this->dir . '/.phalcon/migration-version', "1.0.0\n");
+
+        $this->quiet(fn () => Migrations::importLog(['config' => $this->config(), 'directory' => $this->dir]));
+
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testImportLogUsesLogTable(): void
+    {
+        $this->db()->execute('CREATE TABLE issue_59_live (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->quiet(
+            fn () => Migrations::importLog($this->importOptions($file) + ['log-table' => 'issue_59_log'])
+        );
+
+        $this->assertSame(['1.0.0'], $this->logged('issue_59_log'));
     }
 
     public function testListAndCleanGiveNotice(): void
@@ -98,6 +206,11 @@ final class Issue59Test extends AbstractTestCase
                 'dbname'  => $this->dir . '/db.sqlite',
             ],
         ]);
+    }
+
+    private function db(): AdapterInterface
+    {
+        return AdapterFactory::create(Connection::fromConfig($this->config()));
     }
 
     /**
@@ -129,6 +242,44 @@ final class Issue59Test extends AbstractTestCase
     }
 
     /**
+     * The message of the RuntimeException of the call, or null
+     */
+    private function errorOf(callable $run): ?string
+    {
+        try {
+            $this->quiet($run);
+        } catch (RuntimeException $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * The options of import-log, with the file log
+     */
+    private function importOptions(string $file): array
+    {
+        return ['config' => $this->config(), 'log-path' => $file];
+    }
+
+    /**
+     * The versions in the log table, sorted as strings
+     */
+    private function logged(string $table = 'phalcon_migrations'): array
+    {
+        $db = $this->db();
+        if (!$db->tableExists($table)) {
+            return [];
+        }
+
+        $versions = array_column($db->fetchAll('SELECT version FROM ' . $table), 'version');
+        sort($versions);
+
+        return $versions;
+    }
+
+    /**
      * The options of a call, with the file log in the output folder
      */
     private function options(string $migrations, array $options = []): array
@@ -138,6 +289,33 @@ final class Issue59Test extends AbstractTestCase
             'log-path'      => $this->dir . '/migration-version',
             'migrationsDir' => [$migrations],
         ], $options);
+    }
+
+    /**
+     * The output of the call
+     */
+    private function quiet(callable $run): string
+    {
+        ob_start();
+        try {
+            $run();
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        return $output;
+    }
+
+    /**
+     * Writes the file log, and returns its path
+     */
+    private function writeFileLog(string $text): string
+    {
+        $file = $this->dir . '/migration-version';
+        file_put_contents($file, $text);
+
+        return $file;
     }
 
     /**
