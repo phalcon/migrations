@@ -24,11 +24,7 @@ use function array_key_exists;
 use function array_merge;
 use function is_array;
 use function microtime;
-use function rmdir;
-use function rtrim;
 use function substr;
-
-use const DIRECTORY_SEPARATOR;
 
 /**
  * CLI options
@@ -102,15 +98,17 @@ class OptionStack implements ArrayAccess
                 $migrationsSubDirList = ModelMigration::scanForVersions($migrationsDir);
 
                 foreach ($migrationsSubDirList as $item) {
-                    if ($item->getVersion() != $versionItem->getVersion()) {
+                    // The same version, also with another name (1.0.0 and 1.0.0.0)
+                    if (VersionCollection::compare($item, $versionItem) !== 0) {
                         continue;
                     }
 
                     if (!$this->options['force']) {
                         throw new LogicException('Version ' . $item->getVersion() . ' already exists');
-                    } else {
-                        rmdir(rtrim($migrationsDir, '\\/') . DIRECTORY_SEPARATOR . $versionItem->getVersion());
                     }
+
+                    // Force: the files of the version folder that exists are overwritten
+                    return $item;
                 }
             }
 
