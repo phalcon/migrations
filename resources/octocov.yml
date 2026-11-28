@@ -1,0 +1,41 @@
+# octocov configuration - https://github.com/k1LoW/octocov
+#
+# Default config: used on pushes (also the default branch). The gate here is a
+# floor only, so a small change of the measured coverage on the default branch
+# does not stop the build. Pull requests use octocov.pr.yml, which adds the
+# no-regression check (diff >= 0). octocov cannot change `acceptable` for a
+# pull request, so the two gates are in two files that the workflow selects.
+#
+# The paths below are relative to the directory of THIS file (resources/), not
+# to the root of the repository, so they start with `../`.
+#
+# `../tests/_output/coverage/clover.xml` is the clover file of the PHP 8.2 job
+# of "run-tests" (`composer test-coverage`, with MySQL, PostgreSQL and SQLite).
+# The SonarQube scan reads the same file.
+#
+# testExecutionTime: the step "Run test suites" of the matrix jobs of
+# "run-tests". octocov collects the steps of this name from all the jobs of
+# the run, and counts the times that overlap one time.
+#
+# The floor is below the measured value (89.15% on 2026-11-28), so ordinary
+# work is not stopped by the floor. Raise it when the figure settles.
+coverage:
+  paths:
+    - ../tests/_output/coverage/clover.xml
+  acceptable: "current >= 88.0%"
+  badge:
+    path: ../tests/_output/coverage/coverage.svg
+testExecutionTime:
+  steps:
+    - Run test suites
+comment:
+  if: is_pull_request
+summary:
+  if: true
+diff:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
+report:
+  if: is_default_branch
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}

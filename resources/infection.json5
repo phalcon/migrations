@@ -1,0 +1,24 @@
+{
+    "$schema": "../vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": [
+            "../src"
+        ]
+    },
+    "logs": {
+        "text": "../tests/_output/infection/infection.log",
+        "summary": "../tests/_output/infection/summary.log"
+    },
+    "tmpDir": "../tests/_output/infection/work",
+    // The configuration of the suite: resources/phpunit.xml.dist (unit, MySQL,
+    // PostgreSQL and SQLite tests). Run with one thread (composer infection):
+    // the MySQL and PostgreSQL tests use one database, and the tests use fixed
+    // output folders, so two mutants at a time would change the same tables
+    // and files. Local runs only: infection/infection is never in require-dev.
+    "phpUnit": {
+        "configDir": "."
+    },
+    "mutators": {
+        "@default": true
+    }
+}

@@ -1,0 +1,26 @@
+# octocov configuration - https://github.com/k1LoW/octocov
+#
+# Pull-request config: the same as octocov.yml, except that the gate adds the
+# no-regression check (diff >= 0), so a pull request cannot lower the coverage
+# of the base branch. Keep the rest of this file the same as octocov.yml, which
+# also has the notes on the paths and the floor.
+coverage:
+  paths:
+    - ../tests/_output/coverage/clover.xml
+  acceptable: "current >= 88.0% && diff >= 0"
+  badge:
+    path: ../tests/_output/coverage/coverage.svg
+testExecutionTime:
+  steps:
+    - Run test suites
+comment:
+  if: is_pull_request
+summary:
+  if: true
+diff:
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
+report:
+  if: is_default_branch
+  datastores:
+    - artifact://${GITHUB_REPOSITORY}
