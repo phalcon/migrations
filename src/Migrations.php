@@ -893,28 +893,31 @@ class Migrations
                         );
                     }
 
-                    // Only two old files (a named class) can have the same class name
-                    if (
-                        $first instanceof IncrementalItem
-                        && $second instanceof IncrementalItem
-                        && self::hasClassFile($first)
-                        && self::hasClassFile($second)
-                    ) {
+                    if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
                         // When only one of the two is in the log, the old order hid the other one
                         $firstLogged  = isset($completedVersions[$first->getVersion()]);
                         $secondLogged = isset($completedVersions[$second->getVersion()]);
-                        $notRun       = match (true) {
-                            $firstLogged && !$secondLogged => $second->getVersion(),
-                            !$firstLogged && $secondLogged => $first->getVersion(),
-                            default                        => '',
+                        $hidden       = match (true) {
+                            $firstLogged && !$secondLogged => $second,
+                            !$firstLogged && $secondLogged => $first,
+                            default                        => null,
                         };
+
+                        // Two old files (a named class) have the same class name. A hidden
+                        // old version would run now, and its morph() can take the tables back.
+                        if (
+                            !(self::hasClassFile($first) && self::hasClassFile($second))
+                            && !($hidden !== null && self::hasClassFile($hidden))
+                        ) {
+                            continue;
+                        }
 
                         throw RuntimeException::versionClassNamesCollide(
                             $first->getVersion(),
                             $first->getPath(),
                             $second->getVersion(),
                             $second->getPath(),
-                            $notRun
+                            $hidden?->getVersion() ?? ''
                         );
                     }
                 }

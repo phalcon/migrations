@@ -278,6 +278,20 @@ final class Issue87Test extends AbstractTestCase
         $this->assertSame(['id'], $this->columns('issue_87_new'));
     }
 
+    public function testRunNewVersionAfterOldVersionWithSameStamp(): void
+    {
+        // The usual update: the old 1.0.10 ran, then generate makes a new 1.1.0
+        $dir = $this->getOutputDir('issue-87-update');
+        $this->writeMigrationFile($dir, '1.0.9', 'issue_87_update', ['id']);
+        $this->writeMigrationFile($dir, '1.0.10', 'issue_87_update', ['id', 'b']);
+        $this->runMigrations([$dir]);
+        $this->writeMigrationFile($dir, '1.1.0', 'issue_87_update', ['id', 'b', 'c'], false);
+
+        $this->runMigrations([$dir]);
+
+        $this->assertSame(['id', 'b', 'c'], $this->columns('issue_87_update'));
+    }
+
     public function testRunOldAndNewFileWithSameOldStamp(): void
     {
         // Both files have the old stamp 110; only the old file has a class name
@@ -315,6 +329,32 @@ final class Issue87Test extends AbstractTestCase
 
         $this->runMigrations([$dir], ['version' => '1.0.10']);
         $this->assertSame(['id', 'b'], $this->columns('issue_87_stamp'));
+    }
+
+    public function testRunStopsForOldVersionThatDidNotRun(): void
+    {
+        // The old order hid the old 1.0.10; 1.1.0 is in the log (now a new file)
+        $dir = $this->getOutputDir('issue-87-hidden');
+        $this->writeMigrationFile($dir, '1.0.9', 'issue_87_hidden', ['id']);
+        $this->writeMigrationFile($dir, '1.1.0', 'issue_87_hidden', ['id', 'b', 'c'], false);
+        $this->runMigrations([$dir]);
+        $this->writeMigrationFile($dir, '1.0.10', 'issue_87_hidden', ['id', 'b']);
+
+        $message = null;
+        try {
+            $this->runMigrations([$dir]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+
+        $this->assertSame(
+            "The versions '1.0.10' (in '" . $dir . "') and '1.1.0' (in '" . $dir . "') have the same old order "
+            . 'number, so before this release only one of the two ran. '
+            . "The version '1.0.10' is not in the log: it did not run on this database. "
+            . 'Remove it, or generate it again.',
+            $message
+        );
+        $this->assertSame(['id', 'b', 'c'], $this->columns('issue_87_hidden'));
     }
 
     /**
