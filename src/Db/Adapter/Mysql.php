@@ -110,6 +110,11 @@ class Mysql extends AbstractAdapter
     ];
     protected string $currentSchemaSql = 'SELECT DATABASE()';
 
+    /**
+     * The session reads the live statistics of information_schema.tables
+     */
+    private bool $liveStatistics = false;
+
     public function dropIndex(string $table, string $schema, string $name): void
     {
         $t = $this->qualifyTable($table, $schema);
@@ -125,6 +130,8 @@ class Mysql extends AbstractAdapter
 
     public function getTableOptions(string $schema, string $table): array
     {
+        $this->useLiveStatistics();
+
         $options = $this->connection->fetchOne(
             "SELECT engine           AS engine,
                     table_collation  AS table_collation,
@@ -422,6 +429,24 @@ class Mysql extends AbstractAdapter
             $callback();
         } finally {
             $this->connection->execute('SET FOREIGN_KEY_CHECKS=' . $checks);
+        }
+    }
+
+    /**
+     * MySQL 8.0 keeps a cache of the statistics of information_schema.tables
+     * (also auto_increment) for information_schema_stats_expiry seconds (the
+     * default is one day), so the value can be old or NULL. Turn the cache off
+     * for this session. MariaDB and MySQL 5.7 have no such cache.
+     */
+    private function useLiveStatistics(): void
+    {
+        if ($this->liveStatistics) {
+            return;
+        }
+
+        $this->liveStatistics = true;
+        if ($this->fetchOne("SHOW VARIABLES LIKE 'information_schema_stats_expiry'") !== []) {
+            $this->connection->execute('SET SESSION information_schema_stats_expiry = 0');
         }
     }
 }
