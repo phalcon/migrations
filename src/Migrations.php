@@ -712,6 +712,7 @@ class Migrations
         /** @var IncrementalItem $initialVersion */
         $initialVersion    = self::getCurrentVersion($optionStack->getOptions());
         $completedVersions = self::getCompletedVersions($optionStack->getOptions());
+        self::checkFileLog($optionStack->getOptions(), $completedVersions);
         $versionItems      = [];
         $migrationsDirList = $optionStack->offsetGet('migrationsDir');
         if (is_array($migrationsDirList)) {
@@ -907,6 +908,31 @@ class Migrations
 
             $initialVersion = $versionItem;
         }
+    }
+
+    /**
+     * Stop before any change when the database log is empty, the file log has
+     * versions, and the database has tables: the file can be the log of this
+     * database (#59)
+     *
+     * @throws RuntimeException
+     */
+    private static function checkFileLog(array $options, array $completedVersions): void
+    {
+        if (empty($options['migrationsInDb']) || $completedVersions !== []) {
+            return;
+        }
+
+        $versions = self::fileLogVersions($options);
+        if ($versions === [] || !self::hasOtherTables($options)) {
+            return;
+        }
+
+        throw RuntimeException::logTableEmptyNextToFileLog(
+            self::getLogTable($options),
+            self::logFilePath($options),
+            count($versions)
+        );
     }
 
     /**
