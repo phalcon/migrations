@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Console;
 
+use LogicException;
 use Phalcon\Migrations\Console\OptionStack;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\IncrementalItem;
@@ -20,7 +21,10 @@ use Phalcon\Migrations\Version\ItemCollection;
 use Phalcon\Migrations\Version\TimestampedItem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function file_put_contents;
 use function mkdir;
+use function restore_error_handler;
+use function set_error_handler;
 
 final class OptionStackTest extends AbstractTestCase
 {
@@ -107,6 +111,26 @@ final class OptionStackTest extends AbstractTestCase
         ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/277
+     */
+    public function testGetVersionNameGeneratingMigrationWithEqualVersionThrows(): void
+    {
+        $dir = $this->getOutputDir('option-stack-equal');
+        mkdir($dir . '/1.0.0');
+
+        $options = new OptionStack([
+            'version'       => '1.0.0.0',
+            'migrationsDir' => [$dir],
+            'force'         => false,
+        ]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Version 1.0.0 already exists');
+
+        $options->getVersionNameGeneratingMigration();
+    }
+
     public function testGetVersionNameGeneratingMigrationWithExplicitVersion(): void
     {
         $options = new OptionStack([
@@ -119,6 +143,55 @@ final class OptionStackTest extends AbstractTestCase
 
         $this->assertInstanceOf(IncrementalItem::class, $version);
         $this->assertSame('2.0.0', $version->getVersion());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/277
+     */
+    public function testGetVersionNameGeneratingMigrationWithForceGivesNoWarning(): void
+    {
+        $dir = $this->getOutputDir('option-stack-force');
+        mkdir($dir . '/1.0.0');
+        file_put_contents($dir . '/1.0.0/users.php', '<?php');
+
+        $options = new OptionStack([
+            'version'       => '1.0.0',
+            'migrationsDir' => [$dir],
+            'force'         => true,
+        ]);
+
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $errstr) use (&$warnings): bool {
+            $warnings[] = $errstr;
+
+            return true;
+        });
+        try {
+            $version = $options->getVersionNameGeneratingMigration();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertSame('1.0.0', $version->getVersion());
+        $this->assertFileExists($dir . '/1.0.0/users.php');
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/277
+     */
+    public function testGetVersionNameGeneratingMigrationWithForceUsesTheExistingVersion(): void
+    {
+        $dir = $this->getOutputDir('option-stack-force-equal');
+        mkdir($dir . '/1.0.0');
+
+        $options = new OptionStack([
+            'version'       => '1.0.0.0',
+            'migrationsDir' => [$dir],
+            'force'         => true,
+        ]);
+
+        $this->assertSame('1.0.0', $options->getVersionNameGeneratingMigration()->getVersion());
     }
 
     public function testGetVersionNameGeneratingMigrationWithTsBasedAndEmptyDescr(): void
