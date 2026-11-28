@@ -408,10 +408,7 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/252
-     */
-    /**
-     * @see https://github.com/phalcon/migrations/issues/72
+     * @see https://github.com/phalcon/migrations/issues/82
      */
     public function testRunCleanWithForceFalseThrows(): void
     {
@@ -431,6 +428,9 @@ final class MigrationCommandTest extends AbstractTestCase
         }
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/72
+     */
     public function testRunCleanWithoutForceThrows(): void
     {
         $dir = $this->getOutputDir('cmd-clean-no-force');
@@ -566,6 +566,9 @@ final class MigrationCommandTest extends AbstractTestCase
         }
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/252
+     */
     public function testRunWithDryThrows(): void
     {
         $dir = $this->getOutputDir('cmd-run-dry');
