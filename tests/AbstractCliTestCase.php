@@ -16,8 +16,12 @@ namespace Phalcon\Migrations\Tests;
 use FilesystemIterator;
 
 use function exec;
+use function fclose;
 use function implode;
 use function is_dir;
+use function proc_close;
+use function proc_open;
+use function stream_get_contents;
 use function unlink;
 
 abstract class AbstractCliTestCase extends AbstractMysqlTestCase
@@ -61,5 +65,22 @@ abstract class AbstractCliTestCase extends AbstractMysqlTestCase
         exec($command . ' 2>&1', $output, $exitCode);
         $this->lastOutput   = implode("\n", $output);
         $this->lastExitCode = $exitCode;
+    }
+
+    /**
+     * Runs a command and returns its stdout and its stderr, each on its own
+     *
+     * @return array{0: string, 1: string}
+     */
+    protected function runCommandSplit(string $command): array
+    {
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $stdout  = (string) stream_get_contents($pipes[1]);
+        $stderr  = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $this->lastExitCode = proc_close($process);
+
+        return [$stdout, $stderr];
     }
 }

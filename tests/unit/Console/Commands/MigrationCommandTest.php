@@ -203,6 +203,16 @@ final class MigrationCommandTest extends AbstractTestCase
         // #59
         $this->assertStringContainsString('migration import-log [--log-path=<file>] [--log-table=<name>]', $output);
         $this->assertStringContainsString('(the default in 5.0)', $output);
+        // #273
+        $this->assertStringContainsString(
+            'Turn off the foreign key checks during the migration, MySQL and PostgreSQL (Running only)',
+            $output
+        );
+        $this->assertStringContainsString(
+            'Path of the migrations log file. With the database log, run reads it when the log table is empty. '
+            . 'Default: .phalcon/migration-version',
+            $output
+        );
     }
 
     public function testGetPossibleParams(): void
