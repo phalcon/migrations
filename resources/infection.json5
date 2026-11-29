@@ -14,7 +14,7 @@
     // PostgreSQL and SQLite tests). Run with one thread (composer infection):
     // the MySQL and PostgreSQL tests use one database, and the tests use fixed
     // output folders, so two mutants at a time would change the same tables
-    // and files. Local runs only: infection/infection is never in require-dev.
+    // and files.
     "phpUnit": {
         "configDir": "."
     },
