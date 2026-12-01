@@ -148,6 +148,41 @@ final class CsvEscapeTest extends AbstractTestCase
         $this->assertSame($expected, file_get_contents($file));
     }
 
+    /**
+     * The text NULL is written as \NULL, a SQL NULL as NULL
+     *
+     * @see https://github.com/phalcon/migrations/issues/328
+     */
+    public function testDumpAndBatchInsertRoundTripKeepsTheTextNull(): void
+    {
+        $expected = [['id' => 1, 'name' => 'NULL'], ['id' => 2, 'name' => null]];
+        foreach ($expected as $row) {
+            Migration::getAdapter()->execute(
+                'INSERT INTO ' . self::TABLE . ' (id, name) VALUES (?, ?)',
+                [$row['id'], $row['name']]
+            );
+        }
+        $dir = $this->getOutputDir('csv-escape-text-null');
+        mkdir($dir . '/1.0.0', 0755);
+
+        (new Generate('sqlite'))->createDumpFiles(
+            self::TABLE,
+            $dir . '/',
+            Migration::getAdapter(),
+            new IncrementalItem('1.0.0'),
+            'always'
+        );
+        $this->assertSame("1,\"\\NULL\"\n2,NULL\n", file_get_contents($dir . '/1.0.0/' . self::TABLE . '.dat'));
+
+        Migration::getAdapter()->execute('DELETE FROM ' . self::TABLE);
+        Migration::setMigrationPath($dir . '/');
+        $fake = new MigrationFake();
+        $fake->setVersion('1.0.0');
+        $fake->batchInsert(self::TABLE, ['id', 'name']);
+
+        $this->assertSame($expected, $this->fetchRows());
+    }
+
     public function testDumpAndBatchInsertRoundTripPreservesSpecialCharacters(): void
     {
         $expected = $this->insertSampleRows();
