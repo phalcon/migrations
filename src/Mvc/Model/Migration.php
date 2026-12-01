@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Mvc\Model;
 
 use DirectoryIterator;
+use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
@@ -308,7 +309,16 @@ class Migration
             if ($driver === 'mysql') {
                 self::$adapter->execute('SET FOREIGN_KEY_CHECKS=0');
             } elseif ($driver === 'pgsql') {
-                self::$adapter->execute("SET session_replication_role = 'replica'");
+                try {
+                    self::$adapter->execute("SET session_replication_role = 'replica'");
+                } catch (PDOException $exception) {
+                    // A role that is not a superuser, and has no SET privilege on the parameter
+                    if ($exception->getCode() === '42501') {
+                        throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
+                    }
+
+                    throw $exception;
+                }
             }
         }
 
