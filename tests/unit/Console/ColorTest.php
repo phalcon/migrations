@@ -16,9 +16,15 @@ namespace Phalcon\Migrations\Tests\Unit\Console;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
+use function getenv;
+use function posix_isatty;
+use function putenv;
+use function str_repeat;
+use function strlen;
 use function substr_count;
 
 use const PHP_EOL;
+use const STDOUT;
 
 final class ColorTest extends AbstractTestCase
 {
@@ -106,9 +112,41 @@ final class ColorTest extends AbstractTestCase
 
         $this->assertSame(3, substr_count($result, PHP_EOL));
     }
+
+    public function testIsSupportedShellIsTheTerminalOfStdout(): void
+    {
+        $term = getenv('TERM');
+        try {
+            // TERM is for Windows only: on other systems, only a terminal gives colors
+            putenv('TERM=xterm');
+
+            $this->assertSame(posix_isatty(STDOUT), Color::isSupportedShell());
+        } finally {
+            putenv($term === false ? 'TERM' : 'TERM=' . $term);
+        }
+    }
+
     public function testIsSupportedShellReturnsBool(): void
     {
         $this->assertIsBool(Color::isSupportedShell());
+    }
+
+    public function testMessagesOfEachStyle(): void
+    {
+        if (Color::isSupportedShell()) {
+            $this->markTestSkipped('Shell supports colors in this environment');
+        }
+
+        // The message, two spaces at each side, and a line of spaces above and below
+        $box = static fn (string $text): string => str_repeat(' ', strlen($text) + 4) . PHP_EOL
+            . '  ' . $text . '  ' . PHP_EOL
+            . str_repeat(' ', strlen($text) + 4) . PHP_EOL;
+
+        $this->assertSame($box('Error: x'), Color::error('x'));
+        $this->assertSame($box('Warning: x'), Color::error('x', 'Warning: '));
+        $this->assertSame($box('Fatal Error: x'), Color::fatal('x'));
+        $this->assertSame($box('Info: x'), Color::info('x'));
+        $this->assertSame($box('Success: x'), Color::success('x'));
     }
 
     public function testSuccessContainsMessage(): void

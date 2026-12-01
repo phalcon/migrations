@@ -87,14 +87,26 @@ final class OptionStackTest extends AbstractTestCase
     {
         $first  = $this->getOutputDir('option-stack-first');
         $second = $this->getOutputDir('option-stack-second');
-        mkdir($first . '/1.0.0');
-        mkdir($second . '/2.0.0');
+        mkdir($first . '/2.0.0');
+        mkdir($second . '/1.0.0');
 
+        // The newest version is in the first folder
         $options = new OptionStack([
             'migrationsDir' => [$first, $second],
         ]);
 
         $this->assertSame('2.0.1', $options->getVersionNameGeneratingMigration()->getVersion());
+    }
+
+    public function testGetVersionNameGeneratingMigrationSetsTheIncrementalType(): void
+    {
+        // An earlier call set the timestamped type
+        ItemCollection::setType(ItemCollection::TYPE_TIMESTAMPED);
+
+        $version = (new OptionStack(['migrationsDir' => []]))->getVersionNameGeneratingMigration();
+
+        $this->assertInstanceOf(IncrementalItem::class, $version);
+        $this->assertSame('1.0.0', $version->getVersion());
     }
 
     public function testGetVersionNameGeneratingMigrationWithDescr(): void
@@ -127,6 +139,21 @@ final class OptionStackTest extends AbstractTestCase
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Version 1.0.0 already exists');
+
+        $options->getVersionNameGeneratingMigration();
+    }
+
+    public function testGetVersionNameGeneratingMigrationWithExistingVersionAmongOthers(): void
+    {
+        $dir = $this->getOutputDir('option-stack-among');
+        foreach (['1.0.0', '1.0.1', '1.0.2', '1.0.3', '1.0.4', '1.0.5'] as $version) {
+            mkdir($dir . '/' . $version);
+        }
+
+        $options = new OptionStack(['version' => '1.0.3', 'migrationsDir' => [$dir], 'force' => false]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Version 1.0.3 already exists');
 
         $options->getVersionNameGeneratingMigration();
     }

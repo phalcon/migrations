@@ -1,0 +1,9 @@
+Help:
+  Updates migration files to use Phalcon\Migrations\Db classes instead of the deprecated Phalcon\Db ones.
+
+Usage:
+  migration migrate-files --migrations=<path>
+
+Options:
+  --migrations=<path>    Path to migrations directory
+  --dry-run             Preview changes without writing files

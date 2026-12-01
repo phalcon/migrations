@@ -215,28 +215,10 @@ final class MigrationCommandTest extends AbstractTestCase
 
         ob_start();
         $command->getHelp();
-        $output = ob_get_clean();
+        // The text with no colors
+        $output = (string) preg_replace('/\e\[[0-9;]*m/', '', (string) ob_get_clean());
 
-        $this->assertStringContainsString('Help', $output);
-        $this->assertStringContainsString('generate', $output);
-        $this->assertStringContainsString('run', $output);
-        $this->assertStringContainsString('list', $output);
-        $this->assertStringContainsString('clean', $output);
-        $this->assertStringContainsString('migration export', $output);
-        $this->assertStringContainsString('--log-in-db=false', $output);
-        // #59
-        $this->assertStringContainsString('migration import-log [--log-path=<file>] [--log-table=<name>]', $output);
-        $this->assertStringContainsString('(the default in 6.0)', $output);
-        // #273
-        $this->assertStringContainsString(
-            'Turn off the foreign key checks during the migration, MySQL and PostgreSQL (Running only)',
-            $output
-        );
-        $this->assertStringContainsString(
-            'Path of the migrations log file. With the database log, run reads it when the log table is empty. '
-            . 'Default: .phalcon/migration-version',
-            $output
-        );
+        $this->assertStringEqualsFile(__DIR__ . '/../../../_data/console/migration-help.txt', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -408,6 +390,17 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertSame('mysql', $config->adapter);
         $this->assertSame('db-host', $config->host);
+    }
+
+    public function testLoadConfigWithJsonFileOfOtherCase(): void
+    {
+        $dir = $this->getOutputDir('migration-cmd-json-case');
+        // The extension in upper case, and a space at the end of the name
+        foreach (['config.JSON', 'config.json '] as $name) {
+            file_put_contents($dir . '/' . $name, json_encode(['database' => ['adapter' => 'sqlite']]));
+
+            $this->assertSame('sqlite', $this->makeCommand([])->publicLoadConfig($dir . '/' . $name)->adapter);
+        }
     }
 
     public function testLoadConfigWithPhpFile(): void
@@ -626,6 +619,37 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame([], glob($dir . '/m/*_config'));
     }
 
+    public function testRunGeneratePassesTheOptions(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, ['namespace' => 'Config\\Ns']);
+        $db = $this->sqliteDb($dir);
+        $db->execute('CREATE TABLE "cmd_gen" ("id" INTEGER NOT NULL)');
+        $db->execute('INSERT INTO "cmd_gen" VALUES (1)');
+        $db->execute('CREATE TABLE "cmd_gen_log" ("version" TEXT)');
+        $base = ['generate', '--directory=' . $dir, '--config=config.php', '--migrations=m', '--log-table=cmd_gen_log'];
+
+        // The version, the data, the namespace of the CLI, and the log table is not a table to generate
+        $this->runAction(array_merge($base, ['--version=2.0.0', '--data=always', '--namespace=Cli\\Ns']));
+        $code = (string) file_get_contents($dir . '/m/2.0.0/cmd_gen.php');
+        // Force writes over the version
+        $this->runAction(array_merge($base, ['--version=2.0.0', '--force']));
+        $this->runAction(array_merge($base, ['--version=3.0.0', '--export-data-from-tables=cmd_gen']));
+        // A dry run writes no files
+        $this->runAction(array_merge($base, ['--version=4.0.0', '--dry']));
+
+        $this->assertFileExists($dir . '/m/2.0.0/cmd_gen.dat');
+        $this->assertFileDoesNotExist($dir . '/m/2.0.0/cmd_gen_log.php');
+        $this->assertStringContainsString("\nnamespace Cli\\Ns;\n", $code);
+        $this->assertStringContainsString(
+            "\nnamespace Config\\Ns;\n",
+            (string) file_get_contents($dir . '/m/2.0.0/cmd_gen.php')
+        );
+        $this->assertFileExists($dir . '/m/3.0.0/cmd_gen.dat');
+        $this->assertDirectoryDoesNotExist($dir . '/m/4.0.0');
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/82
      */
@@ -653,6 +677,27 @@ final class MigrationCommandTest extends AbstractTestCase
 
         // A dotted version, not a timestamp version
         $this->assertDirectoryExists($dir . '/m/1.0.0');
+    }
+
+    public function testRunGivesTheLogOptionsToEachAction(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeMigrationFile($dir . '/m', '1.0.0', 'cmd_log_a', ['id'], false);
+        $this->writeMigrationFile($dir . '/m', '1.0.1', 'cmd_log_b', ['id'], false);
+        $this->writeSqliteConfig($dir, []);
+        $base = ['--directory=' . $dir, '--config=config.php', '--migrations=m', '--log-in-db', '--log-table=cmd_log'];
+
+        // The version and the SQL of verbose
+        $run  = $this->runAction(array_merge(['run'], $base, ['--version=1.0.0', '--verbose']));
+        $list = $this->runAction(array_merge(['list'], $base));
+        $this->runAction(array_merge(['clean'], $base, ['--force']));
+
+        $this->assertStringContainsString('CREATE TABLE "cmd_log_a"', $run);
+        $this->assertStringContainsString('│ 1.0.0                     │            Y │', $list);
+        $this->assertStringContainsString('│ 1.0.1                     │            N │', $list);
+        // clean keeps the log table of its options, and resets it
+        $this->assertSame(['cmd_log'], $this->sqliteDb($dir)->listTables(''));
+        $this->assertSame([], $this->sqliteDb($dir)->fetchAll('SELECT version FROM "cmd_log"'));
     }
 
     public function testRunListPrintsVersionsAndStatus(): void
@@ -739,6 +784,36 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    public function testRunWithAppConfigFolderOrIniFile(): void
+    {
+        // The folder app/config/, and the extension ini
+        $base = $this->getOutputDir('cmd-actions');
+        $app  = $base . '/app';
+        mkdir($app . '/app/config', 0755, true);
+        mkdir($app . '/m');
+        file_put_contents(
+            $app . '/app/config/config.php',
+            "<?php return ['database' => ['adapter' => 'sqlite', 'dbname' => '" . $app . "/db.sqlite'],"
+            . " 'application' => ['migrations' => 'm']];"
+        );
+        $ini = $base . '/ini';
+        mkdir($ini . '/config', 0755, true);
+        mkdir($ini . '/m');
+        file_put_contents(
+            $ini . '/config/config.ini',
+            "[database]\nadapter = sqlite\ndbname = " . $ini . "/db.sqlite\n[application]\nmigrations = m\n"
+        );
+
+        $this->assertStringContainsString(
+            'Migrations were not found at ' . $app . '/m',
+            $this->runAction(['list', '--directory=' . $app])
+        );
+        $this->assertStringContainsString(
+            'Migrations were not found at ' . $ini . '/m',
+            $this->runAction(['list', '--directory=' . $ini])
+        );
     }
 
     #[DataProvider('defaultMigrationsDirProvider')]
@@ -850,6 +925,8 @@ final class MigrationCommandTest extends AbstractTestCase
             'The file log is the default in 5.x. 6.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
             . 'to true, then run import-log, or set it to false to keep the file log.',
         ], $messages);
+        // The file log of the folder
+        $this->assertFileExists($dir . '/.phalcon/migration-version');
     }
 
     public function testRunWithNullActionPrintsHelp(): void
@@ -942,6 +1019,7 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         return new MigrationFake($this->makeParser($argv));
     }
+
     private function makeParser(array $argv): Parser
     {
         $parser = new Parser();
