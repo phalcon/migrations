@@ -135,6 +135,24 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertTrue(Migration::isSameTable($mysql, 'Users', 'users'));
     }
 
+    /**
+     * SQLite has no foreign key checks to turn off in migrate(): the flag
+     * changes nothing
+     *
+     * @see https://github.com/phalcon/migrations/issues/323
+     */
+    public function testMigrateWithSkipForeignChecks(): void
+    {
+        $this->writeMigrationFile($this->dir, '1.0.0', 'mm_skip_sqlite', ['id'], false);
+        $adapter = Migration::getAdapter();
+        $checks  = (int) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys'];
+
+        Migration::migrate('mm_skip_sqlite', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'), true);
+
+        $this->assertTrue($adapter->tableExists('mm_skip_sqlite'));
+        $this->assertSame($checks, (int) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys']);
+    }
+
     public function testMigrateToSameVersionDoesNothing(): void
     {
         $this->writeFile('1.0.0', 'mm_same', "return new class extends Migration {\n"
