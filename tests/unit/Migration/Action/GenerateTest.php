@@ -684,6 +684,34 @@ final class GenerateTest extends AbstractTestCase
         }
     }
 
+    /**
+     * #304: on PostgreSQL the other indexes keep the primary key column
+     */
+    public function testGetIndexesKeepsPrimaryKeyColumnOnPostgresql(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
+        ];
+        $indexes = [
+            'probe_pkey'      => new Index('probe_pkey', ['id'], Index::TYPE_PRIMARY),
+            'probe_name_id'   => new Index('probe_name_id', ['name', 'id'], ''),
+            'probe_id_unique' => new Index('probe_id_unique', ['id'], Index::TYPE_UNIQUE),
+        ];
+
+        $class = new Generate('postgresql', $columns, $indexes);
+        iterator_to_array($class->getColumns());
+
+        $this->assertSame(
+            [
+                'probe_pkey'      => [["'id'"], Index::TYPE_PRIMARY],
+                'probe_name_id'   => [["'name'", "'id'"], ''],
+                'probe_id_unique' => [["'id'"], Index::TYPE_UNIQUE],
+            ],
+            iterator_to_array($class->getIndexes())
+        );
+    }
+
     public function testGetIndexesWithPrimaryAndRegularIndexes(): void
     {
         $indexes = [
