@@ -32,10 +32,13 @@ class RuntimeException extends \InvalidArgumentException
         return new self("Unable to write '{$path}' file. Permission denied");
     }
 
+    /**
+     * The caller gave a config that is not a Config object
+     */
     public static function configMustBeInstance(): self
     {
         return new self(
-            'Internal error. Config should be an instance of Phalcon\\Migrations\\Utils\\Config'
+            'The option config must be an object of Phalcon\\Migrations\\Utils\\Config (Config::fromArray())'
         );
     }
 
@@ -48,6 +51,18 @@ class RuntimeException extends \InvalidArgumentException
         return new self(
             'The option descr needs ts-based: a description is a part of a timestamped version only.'
             . ' Set ts-based, or remove descr.'
+        );
+    }
+
+    /**
+     * The description of a timestamped version: groups of lower case letters
+     * and digits, with _ between them
+     */
+    public static function descrNotValid(string $descr): self
+    {
+        return new self(
+            "The description '{$descr}' is not valid: use lower case letters and digits, in groups with _"
+            . ' between them (for example add_users)'
         );
     }
 
@@ -77,6 +92,15 @@ class RuntimeException extends \InvalidArgumentException
             "The versions '{$first}' (in '{$firstPath}') and '{$second}' (in '{$secondPath}') are the same version. "
             . 'Use one config for each set of migrations, each with its own log (--log-table or --log-path).'
         );
+    }
+
+    /**
+     * The option data (exportData) of generate. The value is in PHP form
+     * (var_export), so a text has quotes and true has none
+     */
+    public static function exportDataNotValid(string $value): self
+    {
+        return new self('The option data (exportData) accepts only always or oncreate, not ' . $value);
     }
 
     public static function failedToAddColumn(

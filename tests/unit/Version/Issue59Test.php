@@ -320,7 +320,7 @@ final class Issue59Test extends AbstractTestCase
         }
 
         $this->assertSame([], $warnings);
-        $this->assertStringStartsWith('Internal error. Config should be an instance of', (string) $error);
+        $this->assertStringStartsWith('The option config must be an object of', (string) $error);
     }
 
     public function testImportLogWithNoDatabaseAdapterThrows(): void

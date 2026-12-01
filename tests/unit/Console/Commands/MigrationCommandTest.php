@@ -124,11 +124,12 @@ final class MigrationCommandTest extends AbstractTestCase
 
     public function testExportFromTablesFromParser(): void
     {
-        $command = $this->makeCommand(['--export-data-from-tables=table1,table2']);
+        $command = $this->makeCommand(['--export-data-from-tables=table1, table2']);
         $config  = Config::fromArray([]);
 
         $tables = $command->publicExportFromTables($config);
 
+        // A space after a comma is not a part of the name (#334)
         $this->assertSame(['table1', 'table2'], $tables);
     }
 

@@ -17,6 +17,7 @@ use Traversable;
 
 use function array_filter;
 use function array_key_exists;
+use function array_map;
 use function explode;
 use function in_array;
 use function is_array;
@@ -70,7 +71,7 @@ final class Config
 
         $exportDataFromTables = self::option($app, 'export-data-from-tables', 'exportDataFromTables') ?? [];
         if (is_string($exportDataFromTables)) {
-            $exportDataFromTables = explode(',', $exportDataFromTables);
+            $exportDataFromTables = array_map('trim', explode(',', $exportDataFromTables));
         }
 
         // Null when the config does not choose the log (a deprecation notice; #59)
