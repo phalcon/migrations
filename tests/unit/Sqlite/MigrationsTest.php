@@ -91,6 +91,19 @@ final class MigrationsTest extends AbstractTestCase
         ];
     }
 
+    /**
+     * The action that reads the version folders, and its other options
+     */
+    public static function shortVersionFolderProvider(): array
+    {
+        return [
+            'export'   => ['export', []],
+            'generate' => ['generate', ['tableName' => '@']],
+            'list'     => ['listAll', ['migrationsInDb' => true, 'tsBased' => false]],
+            'run'      => ['run', ['migrationsInDb' => true]],
+        ];
+    }
+
     #[DataProvider('missingFolderProvider')]
     public function testActionWithMissingFolderThrows(string $action, array $options, bool $asText): void
     {
@@ -123,6 +136,26 @@ final class MigrationsTest extends AbstractTestCase
             'Cannot load database configuration',
             $this->errorOf(fn () => [Migrations::class, $action]($options))
         );
+    }
+
+    /**
+     * #314: the tool reads the folder "1.1" as the version 1.1.0, and the
+     * folder "1.1.0" does not exist. The action stops before any change.
+     */
+    #[DataProvider('shortVersionFolderProvider')]
+    public function testActionWithVersionFolderOfShortNameThrows(string $action, array $options): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'probe_a', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.1', 'probe_b', ['id'], false);
+        $options += ['config' => $this->config(), 'migrationsDir' => [$migrations]];
+
+        $this->assertSame(
+            "The name of the version folder '1.1' (in '" . $migrations . "') is not a full version."
+            . " Rename the folder to '1.1.0'.",
+            $this->errorOf(fn () => [Migrations::class, $action]($options))
+        );
+        $this->assertNotContains('probe_a', $this->db()->listTables(''));
     }
 
     public function testExportLeavesOutFileWithNoMorph(): void

@@ -14,6 +14,7 @@
 - Fixed `listIndexes()` on PostgreSQL giving the columns of an index in no fixed order, not in the order of the index. `generate` wrote this order, so a table made from the file could get a different index. The generated files of such tables change one time ([#308](https://github.com/phalcon/migrations/issues/308))
 - Fixed `listColumns()` on PostgreSQL reading a text column with `DEFAULT NULL` (stored as `NULL::character varying`) with the default text `NULL`. `generate` wrote `'default' => "NULL"`, and a table made from the file got `DEFAULT 'NULL'`. The text `'NULL'` stays a text default. The generated files of such tables change one time ([#305](https://github.com/phalcon/migrations/issues/305))
 - Fixed `listColumns()` on SQLite reading a text default with a quote with two quotes (`it''s` for `it's`), and removing all the quotes at the start and the end of a default. The generated files of such tables change one time ([#306](https://github.com/phalcon/migrations/issues/306))
+- Fixed an incremental version folder with a short name, for example `1.1`: the tool read it as the version `1.1.0` and looked for the folder `1.1.0`. `run` skipped it with no message, `list` showed `1.1.0`, and `export` stopped with a PHP error. Now `run`, `list`, `export` and `generate` stop before any change with an error that tells the user to rename the folder ([#314](https://github.com/phalcon/migrations/issues/314))
 
 ## Changed
 

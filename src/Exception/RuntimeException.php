@@ -311,4 +311,16 @@ class RuntimeException extends \InvalidArgumentException
                 . 'Remove it, or generate it again.')
         );
     }
+
+    /**
+     * The name of a version folder is not the version that the tool reads from
+     * it, for example "1.1" for 1.1.0. The tool cannot find the folder.
+     */
+    public static function versionFolderNotFullVersion(string $folder, string $path, string $version): self
+    {
+        return new self(
+            "The name of the version folder '{$folder}' (in '{$path}') is not a full version. "
+            . "Rename the folder to '{$version}'."
+        );
+    }
 }

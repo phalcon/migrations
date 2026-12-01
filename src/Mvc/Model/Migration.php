@@ -378,7 +378,13 @@ class Migration
                 continue;
             }
 
-            $versions[] = VersionCollection::createItem($filename);
+            // The path of a version is made from its version, not from the name of its folder
+            $version = VersionCollection::createItem($filename);
+            if ($version->getVersion() !== $filename) {
+                throw RuntimeException::versionFolderNotFullVersion($filename, $dir, $version->getVersion());
+            }
+
+            $versions[] = $version;
         }
 
         return $versions;
