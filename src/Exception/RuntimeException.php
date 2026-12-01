@@ -273,6 +273,18 @@ class RuntimeException extends \InvalidArgumentException
         return new self('Migrations directory was not found.');
     }
 
+    /**
+     * PostgreSQL rejects the SET of session_replication_role (SQLSTATE 42501)
+     */
+    public static function skipForeignChecksNeedsPrivilege(string $error): self
+    {
+        return new self(
+            'The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL 15 and later the SET'
+            . ' privilege on session_replication_role (GRANT SET ON PARAMETER session_replication_role TO <role>).'
+            . ' DB error: ' . $error
+        );
+    }
+
     public static function tableMustHaveAtLeastOneColumn(): self
     {
         return new self('Table must have at least one column');
