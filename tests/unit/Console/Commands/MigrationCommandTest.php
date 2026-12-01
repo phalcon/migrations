@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -27,6 +28,7 @@ use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
 use function array_column;
 use function array_merge;
+use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_file;
@@ -37,12 +39,34 @@ use function ob_get_clean;
 use function ob_start;
 use function restore_error_handler;
 use function set_error_handler;
+use function sprintf;
 use function var_export;
 
 use const E_USER_DEPRECATED;
+use const PHP_EOL;
 
 final class MigrationCommandTest extends AbstractTestCase
 {
+    protected function tearDown(): void
+    {
+        // Remove the files of the action tests
+        $this->removeDir($this->getOutputPath('cmd-actions'));
+
+        parent::tearDown();
+    }
+
+    /**
+     * The migrations folder when no option and no config give it
+     */
+    public static function defaultMigrationsDirProvider(): array
+    {
+        return [
+            'app folder'  => ['app/migrations'],
+            'apps folder' => ['apps/migrations'],
+            'no folder'   => ['migrations'],
+        ];
+    }
+
     public static function flagValuesProvider(): array
     {
         return [
@@ -466,6 +490,46 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('--force', $output);
     }
 
+    public function testRunCleanWithDataOnlyEmptiesTheTable(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, ['log-in-db' => true]);
+        $db = $this->sqliteDb($dir);
+        $db->execute('CREATE TABLE cmd_clean_a (id INTEGER NOT NULL PRIMARY KEY)');
+        $db->execute('CREATE TABLE cmd_clean_b (id INTEGER NOT NULL PRIMARY KEY)');
+        $db->execute('INSERT INTO cmd_clean_a (id) VALUES (1)');
+        $db->execute('INSERT INTO cmd_clean_b (id) VALUES (1)');
+
+        $output = $this->runAction([
+            'clean',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--force',
+            '--data-only',
+            '--table=cmd_clean_a',
+        ]);
+
+        $this->assertStringContainsString('The data of table cmd_clean_a was deleted', $output);
+        $this->assertStringNotContainsString('cmd_clean_b', $output);
+        $this->assertSame(['cmd_clean_a', 'cmd_clean_b'], $db->listTables(''));
+        $this->assertSame([], $db->fetchAll('SELECT id FROM cmd_clean_a'));
+        $this->assertCount(1, $db->fetchAll('SELECT id FROM cmd_clean_b'));
+    }
+
+    public function testRunCleanWithForceDropsTables(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, ['log-in-db' => true]);
+        $db = $this->sqliteDb($dir);
+        $db->execute('CREATE TABLE cmd_clean (id INTEGER NOT NULL PRIMARY KEY)');
+
+        $output = $this->runAction(['clean', '--directory=' . $dir, '--config=config.php', '--force']);
+
+        $this->assertStringContainsString('Table cmd_clean was dropped', $output);
+        $this->assertStringContainsString('The migrations log was reset', $output);
+        $this->assertSame([Migrations::MIGRATION_LOG_TABLE], $db->listTables(''));
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/82
      */
@@ -506,6 +570,29 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    public function testRunExportPrintsSqlOfVersion(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, []);
+        $this->writeMigrationFile($dir . '/m', '1.0.0', 'cmd_export', ['id'], false);
+        $this->writeMigrationFile($dir . '/m', '1.0.1', 'cmd_export', ['id', 'code'], false);
+
+        $output = $this->runAction([
+            'export',
+            '--directory=' . $dir,
+            '--config=config.php',
+            '--migrations=m',
+            '--version=1.0.0',
+        ]);
+
+        // The schema of 1.0.0: no "code" column of 1.0.1
+        $this->assertSame(
+            "CREATE TABLE \"cmd_export\" (\n    \"id\" INTEGER NOT NULL,\n    PRIMARY KEY (\"id\")\n);"
+            . PHP_EOL . PHP_EOL,
+            $output
+        );
     }
 
     /**
@@ -568,6 +655,23 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertDirectoryExists($dir . '/m/1.0.0');
     }
 
+    public function testRunListPrintsVersionsAndStatus(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        mkdir($dir . '/m/1.0.1');
+        mkdir($dir . '/.phalcon');
+        file_put_contents($dir . '/.phalcon/migration-version', "1.0.0\n");
+        $this->writeSqliteConfig($dir, ['log-in-db' => false]);
+
+        $output = $this->runAction(['list', '--directory=' . $dir, '--config=config.php', '--migrations=m']);
+
+        $this->assertStringContainsString(
+            sprintf('│ %-25s │ %12s │', '1.0.0', 'Y') . PHP_EOL . sprintf('│ %-25s │ %12s │', '1.0.1', 'N'),
+            $output
+        );
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/82
      */
@@ -597,6 +701,18 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertTrue(is_file($dir . '/.phalcon/migration-version'));
     }
 
+    public function testRunMigrateFilesUpdatesFiles(): void
+    {
+        $dir  = $this->getOutputDir('cmd-actions');
+        $file = $dir . '/migration.php';
+        file_put_contents($file, "<?php\nuse Phalcon\\Db\\Column;\n");
+
+        $output = $this->runAction(['migrate-files', '--migrations=' . $dir]);
+
+        $this->assertStringContainsString('Updated 1 file(s) out of 1 scanned.', $output);
+        $this->assertSame("<?php\nuse Phalcon\\Migrations\\Db\\Column;\n", file_get_contents($file));
+    }
+
     /**
      * An absolute --config does not start in the --directory.
      *
@@ -623,6 +739,18 @@ final class MigrationCommandTest extends AbstractTestCase
         } finally {
             ob_end_clean();
         }
+    }
+
+    #[DataProvider('defaultMigrationsDirProvider')]
+    public function testRunWithDefaultMigrationsDir(string $migrations): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        mkdir($dir . '/' . $migrations, 0755, true);
+        $this->writeSqliteConfig($dir, []);
+
+        $output = $this->runAction(['list', '--directory=' . $dir, '--config=config.php']);
+
+        $this->assertStringContainsString('Migrations were not found at ' . $dir . '/' . $migrations, $output);
     }
 
     /**
@@ -689,6 +817,20 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * A relative folder of the config starts in the --directory
+     */
+    public function testRunWithMigrationsDirOfConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        mkdir($dir . '/db/m', 0755, true);
+        $this->writeSqliteConfig($dir, ['migrations' => 'db/m']);
+
+        $output = $this->runAction(['list', '--directory=' . $dir, '--config=config.php']);
+
+        $this->assertStringContainsString('Migrations were not found at ' . $dir . '/db/m', $output);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/59
      */
     public function testRunWithNoLogSettingGivesNotice(): void
@@ -719,6 +861,21 @@ final class MigrationCommandTest extends AbstractTestCase
         $output = ob_get_clean();
 
         $this->assertStringContainsString('Help', $output);
+    }
+
+    /**
+     * Without --config, the command finds config/config.php in the --directory
+     */
+    public function testRunWithoutConfigOptionFindsConfigFile(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        mkdir($dir . '/config');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir . '/config', ['migrations' => 'm']);
+
+        $output = $this->runAction(['list', '--directory=' . $dir]);
+
+        $this->assertStringContainsString('Migrations were not found at ' . $dir . '/m', $output);
     }
 
     public function testRunWithQuestionMarkPrintsHelp(): void
@@ -791,6 +948,34 @@ final class MigrationCommandTest extends AbstractTestCase
         $parser->parse(array_merge(['script'], $argv));
 
         return $parser;
+    }
+
+    /**
+     * Runs the command and returns its output
+     */
+    private function runAction(array $argv): string
+    {
+        // The log storage is static: a log of an earlier test must not stay
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $this->makeCommand($argv)->run();
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        return $output;
+    }
+
+    /**
+     * The SQLite database of the config of writeSqliteConfig()
+     */
+    private function sqliteDb(string $dir): AdapterInterface
+    {
+        return AdapterFactory::create(Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite'],
+        ])));
     }
 
     private function writePhpConfig(string $file): void
