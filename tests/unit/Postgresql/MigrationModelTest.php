@@ -20,11 +20,14 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Phalcon\Migrations\Version\IncrementalItem;
 
 use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function file_put_contents;
+use function mkdir;
 use function str_starts_with;
 
 /**
@@ -48,6 +51,47 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
             'CREATE TABLE "pg_mm_child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER NOT NULL,'
             . ' CONSTRAINT "fk_pg_mm" FOREIGN KEY ("parent_id") REFERENCES "pg_mm_parent" ("id"))'
         );
+    }
+
+    /**
+     * With skip-foreign-checks, session_replication_role gets back the value of
+     * before the migration, also after an error
+     *
+     * @see https://github.com/phalcon/migrations/issues/323
+     */
+    public function testMigrateWithSkipForeignChecksPutsBackTheRole(): void
+    {
+        $dir = $this->getOutputDir('pg-migrate-skip-role');
+        $this->writeMigrationFile($dir, '1.0.0', 'pg_skip_role', ['id'], false);
+        mkdir($dir . '/1.0.1');
+        file_put_contents(
+            $dir . '/1.0.1/pg_skip_role.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\nreturn new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        throw new \\RuntimeException('Morph failed');\n    }\n};\n"
+        );
+        Migration::setMigrationPath($dir);
+        $adapter = Migration::getAdapter();
+        $role    = fn (): string => (string) $adapter->fetchOne(
+            "SELECT current_setting('session_replication_role') AS role"
+        )['role'];
+
+        try {
+            $adapter->execute("SET session_replication_role = 'local'");
+            Migration::migrate('pg_skip_role', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'), true);
+            $this->assertSame('local', $role());
+
+            $adapter->execute("SET session_replication_role = 'origin'");
+            try {
+                Migration::migrate('pg_skip_role', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.1'), true);
+                $this->fail('No exception for the morph');
+            } catch (\RuntimeException $exception) {
+                $this->assertSame('Morph failed', $exception->getMessage());
+            }
+            $this->assertSame('origin', $role());
+        } finally {
+            $adapter->execute("SET session_replication_role = 'origin'");
+        }
     }
 
     public function testMorphTableChangesColumnsOfForeignKey(): void

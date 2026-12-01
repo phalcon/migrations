@@ -303,60 +303,43 @@ class Migration
             return;
         }
 
-        $driver = strtolower(self::$adapter->getConnection()->getDriverName());
+        $driver   = strtolower(self::$adapter->getConnection()->getDriverName());
+        $previous = $skipForeignChecks ? self::turnOffForeignKeyChecks($driver) : null;
 
-        if ($skipForeignChecks) {
-            if ($driver === 'mysql') {
-                self::$adapter->execute('SET FOREIGN_KEY_CHECKS=0');
-            } elseif ($driver === 'pgsql') {
-                try {
-                    self::$adapter->execute("SET session_replication_role = 'replica'");
-                } catch (PDOException $exception) {
-                    // A role that is not a superuser, and has no SET privilege on the parameter
-                    if ($exception->getCode() === '42501') {
-                        throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
+        try {
+            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
+                $toMigration = self::createClass($toVersion, $tableName);
+
+                if ($toMigration !== null) {
+                    if (method_exists($toMigration, 'morph')) {
+                        $toMigration->morph();
                     }
 
-                    throw $exception;
+                    if (method_exists($toMigration, 'up')) {
+                        $toMigration->up();
+                        if (method_exists($toMigration, 'afterUp')) {
+                            $toMigration->afterUp();
+                        }
+                    }
                 }
-            }
-        }
+            } else {
+                $fromMigration = self::createClass($fromVersion, $tableName);
+                if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
+                    $fromMigration->down();
+                    if (method_exists($fromMigration, 'afterDown')) {
+                        $fromMigration->afterDown();
+                    }
+                }
 
-        if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-            $toMigration = self::createClass($toVersion, $tableName);
-
-            if ($toMigration !== null) {
-                if (method_exists($toMigration, 'morph')) {
+                $toMigration = self::createPrevClassWithMorphMethod($toVersion, $tableName);
+                if ($toMigration !== null && method_exists($toMigration, 'morph')) {
                     $toMigration->morph();
                 }
-
-                if (method_exists($toMigration, 'up')) {
-                    $toMigration->up();
-                    if (method_exists($toMigration, 'afterUp')) {
-                        $toMigration->afterUp();
-                    }
-                }
             }
-        } else {
-            $fromMigration = self::createClass($fromVersion, $tableName);
-            if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
-                $fromMigration->down();
-                if (method_exists($fromMigration, 'afterDown')) {
-                    $fromMigration->afterDown();
-                }
-            }
-
-            $toMigration = self::createPrevClassWithMorphMethod($toVersion, $tableName);
-            if ($toMigration !== null && method_exists($toMigration, 'morph')) {
-                $toMigration->morph();
-            }
-        }
-
-        if ($skipForeignChecks) {
-            if ($driver === 'mysql') {
-                self::$adapter->execute('SET FOREIGN_KEY_CHECKS=1');
-            } elseif ($driver === 'pgsql') {
-                self::$adapter->execute("SET session_replication_role = 'origin'");
+        } finally {
+            // The value of before, also after an error
+            if ($previous !== null) {
+                self::putBackForeignKeyChecks($driver, $previous);
             }
         }
     }
@@ -541,6 +524,56 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * Puts back the value of the foreign key checks of before the migration
+     */
+    private static function putBackForeignKeyChecks(string $driver, string $previous): void
+    {
+        if ($driver === 'mysql') {
+            self::$adapter->execute('SET FOREIGN_KEY_CHECKS=' . (int) $previous);
+
+            return;
+        }
+
+        self::$adapter->execute('SET session_replication_role = ' . self::$adapter->quote($previous));
+    }
+
+    /**
+     * Turns off the foreign key checks for the migration. Gives the value of
+     * before, or null for a driver with no such checks (SQLite).
+     *
+     * @throws RuntimeException
+     */
+    private static function turnOffForeignKeyChecks(string $driver): ?string
+    {
+        if ($driver === 'mysql') {
+            $previous = (string) self::$adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'];
+            self::$adapter->execute('SET FOREIGN_KEY_CHECKS=0');
+
+            return $previous;
+        }
+
+        if ($driver !== 'pgsql') {
+            return null;
+        }
+
+        $previous = (string) self::$adapter->fetchOne(
+            "SELECT current_setting('session_replication_role') AS role"
+        )['role'];
+        try {
+            self::$adapter->execute("SET session_replication_role = 'replica'");
+        } catch (PDOException $exception) {
+            // A role that is not a superuser, and has no SET privilege on the parameter
+            if ($exception->getCode() === '42501') {
+                throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
+            }
+
+            throw $exception;
+        }
+
+        return $previous;
     }
 
     public function batchDelete(string $tableName): void
