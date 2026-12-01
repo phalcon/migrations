@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Migration\Action;
 
 use Nette\PhpGenerator\PhpFile;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\RuntimeException;
@@ -22,15 +23,19 @@ use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_search;
 use function constant;
 use function count;
 use function current;
+use function file_get_contents;
 use function file_put_contents;
 use function in_array;
 use function iterator_to_array;
+use function mkdir;
 use function strpos;
 use function substr_count;
 use function token_get_all;
@@ -341,6 +346,40 @@ final class GenerateTest extends AbstractTestCase
         $this->assertNull($class->getPrimaryColumnName());
     }
 
+    public function testCreateDumpFilesWithConnection(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => [
+                'adapter' => 'sqlite',
+                'dbname'  => ':memory:',
+            ],
+        ]));
+        $connection->execute('CREATE TABLE dump_test (id INTEGER, amount INTEGER, name TEXT)');
+        $connection->execute("INSERT INTO dump_test VALUES (1, NULL, 'a'), (2, 5, NULL), (3, '', '')");
+
+        $class = new Generate('sqlite', [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            new Column('amount', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false]),
+        ]);
+        // Read the columns first: this sets the numeric columns of the export
+        iterator_to_array($class->getColumns());
+
+        $dir = $this->getOutputDir('generate-dump-connection');
+        try {
+            mkdir($dir . '/1.0.0');
+            $class->createDumpFiles('dump_test', $dir . '/', $connection, new IncrementalItem('1.0.0'), 'always');
+
+            // A numeric column writes NULL for an empty value, a text column does not
+            $this->assertSame(
+                "1,NULL,a\n2,5,NULL\n3,NULL,\n",
+                file_get_contents($dir . '/1.0.0/dump_test.dat')
+            );
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/87
      */
@@ -504,6 +543,16 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertInstanceOf(Migration::class, $migration);
         $this->assertSame($table, constant($migration::class . '::TABLE_NAME'));
+    }
+
+    public function testGetCodeThrowsWhenEntityNotCreated(): void
+    {
+        $class = new Generate('mysql');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Migration entity is empty. Call Generate::createEntity()');
+
+        $class->getCode();
     }
 
     public function testGetColumnSizeSkipsForEnumType(): void

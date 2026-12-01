@@ -44,6 +44,28 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter = new Sqlite($this->connection);
     }
 
+    public function testAddForeignKeyIsNoOp(): void
+    {
+        $this->adapter->createTable('lite_addfk_parent', '', [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+        $this->adapter->createTable('lite_addfk_child', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addForeignKey('lite_addfk_child', '', new Reference('fk_lite_addfk', [
+            'referencedTable'   => 'lite_addfk_parent',
+            'columns'           => ['parent_id'],
+            'referencedColumns' => ['id'],
+        ]));
+
+        $this->assertSame([], $this->adapter->listReferences('', 'lite_addfk_child'));
+    }
+
     public function testAddPrimaryKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_addpk_test', '', [
@@ -133,6 +155,41 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame('CASCADE', $references[0]->getOnDelete());
     }
 
+    public function testCreateTableWithNullAndValueDefaults(): void
+    {
+        $this->adapter->createTable('lite_defaults_test', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('code', [
+                    'type'    => Column::TYPE_VARCHAR,
+                    'size'    => 10,
+                    'notNull' => true,
+                    'default' => 'none',
+                ]),
+                new Column('note', [
+                    'type'    => Column::TYPE_VARCHAR,
+                    'size'    => 10,
+                    'notNull' => false,
+                    'default' => null,
+                ]),
+            ],
+        ]);
+
+        $sql = $this->getTableSql('lite_defaults_test');
+        $this->assertStringContainsString('"code" TEXT NOT NULL DEFAULT \'none\'', $sql);
+        $this->assertStringContainsString('"note" TEXT DEFAULT NULL', $sql);
+
+        $this->adapter->execute('INSERT INTO lite_defaults_test (id) VALUES (1)');
+        $this->assertSame(
+            ['code' => 'none', 'note' => null],
+            $this->adapter->fetchOne('SELECT code, note FROM lite_defaults_test')
+        );
+
+        $columns = $this->adapter->listColumns('', 'lite_defaults_test');
+        $this->assertSame('none', $columns['code']->getDefault());
+        $this->assertFalse($columns['note']->hasDefault());
+    }
+
     public function testCreateTableWithPrimaryIndex(): void
     {
         $this->adapter->createTable('lite_pk_test', '', [
@@ -175,6 +232,67 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->execute("INSERT INTO lite_sec_idx_test VALUES (1, 'a@example.com', 'a')");
         $this->expectException(PDOException::class);
         $this->adapter->execute("INSERT INTO lite_sec_idx_test VALUES (2, 'a@example.com', 'b')");
+    }
+
+    public function testDropForeignKeyIsNoOp(): void
+    {
+        $this->adapter->createTable('lite_dropfk_parent', '', [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+        $this->adapter->createTable('lite_dropfk_child', '', [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_lite_dropfk', [
+                    'referencedTable'   => 'lite_dropfk_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $this->adapter->dropForeignKey('lite_dropfk_child', '', 'fk_lite_dropfk_child_0');
+
+        $this->assertArrayHasKey('fk_lite_dropfk_child_0', $this->adapter->listReferences('', 'lite_dropfk_child'));
+    }
+
+    public function testDropIndex(): void
+    {
+        $this->adapter->createTable('lite_dropidx_test', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [new Index('lite_dropidx_name', ['name'], '')],
+        ]);
+        $this->assertArrayHasKey('lite_dropidx_name', $this->adapter->listIndexes('', 'lite_dropidx_test'));
+
+        $this->adapter->dropIndex('lite_dropidx_test', '', 'lite_dropidx_name');
+        $this->assertSame([], $this->adapter->listIndexes('', 'lite_dropidx_test'));
+
+        // IF EXISTS: an index that is not there gives no error
+        $this->adapter->dropIndex('lite_dropidx_test', '', 'lite_dropidx_name');
+        $this->assertSame([], $this->adapter->listIndexes('', 'lite_dropidx_test'));
+    }
+
+    public function testDropPrimaryKeyIsNoOp(): void
+    {
+        $this->adapter->createTable('lite_droppk_test', '', [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->adapter->dropPrimaryKey('lite_droppk_test', '');
+
+        $this->assertTrue($this->adapter->listColumns('', 'lite_droppk_test')['id']->isPrimary());
+    }
+
+    public function testGetCurrentSchema(): void
+    {
+        $this->assertSame('main', $this->adapter->getCurrentSchema());
     }
 
     public function testListIndexesExcludesInternalIndexes(): void

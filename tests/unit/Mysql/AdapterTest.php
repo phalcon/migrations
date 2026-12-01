@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
 use function array_column;
+use function array_keys;
 use function preg_match;
 
 final class AdapterTest extends AbstractMysqlTestCase
@@ -92,6 +93,30 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->adapter->dropForeignKey('adapter_fk_child', $schema, 'fk_test_add');
         $refs = $this->adapter->listReferences($schema, 'adapter_fk_child');
         $this->assertArrayNotHasKey('fk_test_add', $refs);
+    }
+
+    public function testAddColumnFirst(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $table  = 'adapter_first_col_test';
+
+        $this->adapter->createTable($table, $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 50, 'notNull' => false]),
+            ],
+        ]);
+
+        $this->adapter->addColumn($table, $schema, new Column('code', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'first'   => true,
+        ]));
+
+        $columns = $this->adapter->listColumns($schema, $table);
+        $this->assertSame(['code', 'id', 'name'], array_keys($columns));
+        $this->assertTrue($columns['code']->isFirst());
     }
 
     public function testBeginCommitRollback(): void
@@ -224,6 +249,40 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $tables = $this->adapter->listTables($schema);
         $this->assertContains('adapter_full_test', $tables);
+    }
+
+    public function testCreateTableWithUnnamedReference(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+
+        $this->adapter->createTable('adapter_unnamed_parent', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+            ],
+        ]);
+        $this->adapter->createTable('adapter_unnamed_child', $schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('', [
+                    'referencedSchema'  => $schema,
+                    'referencedTable'   => 'adapter_unnamed_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        // InnoDB gives the name <table>_ibfk_<n> to the foreign key
+        $references = $this->adapter->listReferences($schema, 'adapter_unnamed_child');
+        $this->assertSame(['adapter_unnamed_child_ibfk_1'], array_keys($references));
+        $this->assertSame('adapter_unnamed_parent', $references['adapter_unnamed_child_ibfk_1']->getReferencedTable());
+        $this->assertSame(['parent_id'], $references['adapter_unnamed_child_ibfk_1']->getColumns());
     }
 
     public function testDropIndex(): void
