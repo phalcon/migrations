@@ -45,6 +45,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_reverse;
+use function array_unique;
 use function array_values;
 use function chmod;
 use function class_exists;
@@ -296,45 +297,41 @@ class Migrations
         $filter       = $tableName === '@' ? null : explode(',', $tableName);
 
         ModelMigration::setup($config);
+        ModelMigration::setMigrationsDirs($dirs);
         $adapter = ModelMigration::getAdapter();
 
-        $sql = ['tables' => [], 'indexes' => [], 'references' => []];
-        foreach ($dirs as $dir) {
-            ModelMigration::setMigrationPath($dir);
-
-            $tables = [];
-            foreach ($versions as $version) {
-                if (
-                    $version->getPath() !== rtrim($dir, '\\/')
-                    || VersionCollection::compare($version, $finalVersion) > 0
-                ) {
-                    continue;
-                }
-
-                $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
-                foreach (new DirectoryIterator($folder) as $file) {
-                    if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
-                        $tables[$file->getBasename('.php')] = true;
-                    }
-                }
+        // The tables of all the folders: one definition for each table, the newest
+        $tables = [];
+        foreach ($versions as $version) {
+            if (VersionCollection::compare($version, $finalVersion) > 0) {
+                continue;
             }
 
-            $tables = array_keys($tables);
-            sort($tables);
-            foreach ($tables as $table) {
-                if ($filter !== null && !in_array($table, $filter, true)) {
-                    continue;
+            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+            foreach (new DirectoryIterator($folder) as $file) {
+                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
+                    $tables[$file->getBasename('.php')] = true;
                 }
+            }
+        }
 
-                $definition = ModelMigration::getTableDefinition($finalVersion, $table);
-                if ($definition === null) {
-                    continue;
-                }
+        $tables = array_keys($tables);
+        sort($tables);
 
-                // No schema: the SQL can run on a database with another name
-                foreach ($adapter->getCreateTableSql($table, '', $definition) as $part => $statements) {
-                    $sql[$part] = array_merge($sql[$part], $statements);
-                }
+        $sql = ['tables' => [], 'indexes' => [], 'references' => []];
+        foreach ($tables as $table) {
+            if ($filter !== null && !in_array($table, $filter, true)) {
+                continue;
+            }
+
+            $definition = ModelMigration::getTableDefinition($finalVersion, $table);
+            if ($definition === null) {
+                continue;
+            }
+
+            // No schema: the SQL can run on a database with another name
+            foreach ($adapter->getCreateTableSql($table, '', $definition) as $part => $statements) {
+                $sql[$part] = array_merge($sql[$part], $statements);
             }
         }
 
@@ -802,6 +799,10 @@ class Migrations
         }
 
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
+        ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
+            static fn (ItemInterface $item): string => $item->getPath(),
+            $versionItems
+        ))));
         ModelMigration::setTruncate((bool) $optionStack->offsetGet('truncate'));
         self::connectionSetup($optionStack->getOptions());
 

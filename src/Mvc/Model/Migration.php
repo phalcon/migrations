@@ -99,6 +99,12 @@ class Migration
     private static string $migrationPath = '';
 
     /**
+     * All the migrations folders of the action: the earlier definition of a
+     * table can be in any of them (a rollback, export). setup() empties it.
+     */
+    private static array $migrationsDirs = [];
+
+    /**
      * Namespace of the generated migration classes
      */
     private static string $namespace = '';
@@ -132,6 +138,7 @@ class Migration
 
         self::$adapter        = AdapterFactory::create($connection);
         self::$databaseConfig = $config;
+        self::$migrationsDirs = [];
     }
 
     /**
@@ -390,6 +397,15 @@ class Migration
         self::$migrationPath = rtrim($path, '\\/') . DIRECTORY_SEPARATOR;
     }
 
+    /**
+     * All the migrations folders of the action, for the earlier definition of
+     * a table. With no folders, only the folder of setMigrationPath().
+     */
+    public static function setMigrationsDirs(array $dirs): void
+    {
+        self::$migrationsDirs = $dirs;
+    }
+
     public static function setNamespace(string $namespace): void
     {
         self::$namespace = trim($namespace, '\\');
@@ -446,7 +462,13 @@ class Migration
      */
     private static function createClass(ItemInterface $version, string $tableName): ?Migration
     {
-        $fileName = self::$migrationPath . $version->getVersion() . DIRECTORY_SEPARATOR . $tableName . '.php';
+        // A version of a scan of a folder has the folder as its path
+        $folder = self::$migrationPath;
+        if ($version->getPath() !== '') {
+            $folder = rtrim($version->getPath(), '\\/') . DIRECTORY_SEPARATOR;
+        }
+
+        $fileName = $folder . $version->getVersion() . DIRECTORY_SEPARATOR . $tableName . '.php';
         if (!file_exists($fileName)) {
             return null;
         }
@@ -509,10 +531,12 @@ class Migration
         string $tableName
     ): ?Migration {
         $prevVersions = [];
-        $versions     = self::scanForVersions(self::$migrationPath);
-        foreach ($versions as $prevVersion) {
-            if (VersionCollection::compare($prevVersion, $toVersion) <= 0) {
-                $prevVersions[] = $prevVersion;
+        foreach (self::$migrationsDirs !== [] ? self::$migrationsDirs : [self::$migrationPath] as $dir) {
+            foreach (self::scanForVersions($dir) as $prevVersion) {
+                if (VersionCollection::compare($prevVersion, $toVersion) <= 0) {
+                    $prevVersion->setPath(rtrim($dir, '\\/'));
+                    $prevVersions[] = $prevVersion;
+                }
             }
         }
 
