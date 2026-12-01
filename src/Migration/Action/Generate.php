@@ -506,15 +506,8 @@ class Generate
     {
         foreach ($this->indexes as $name => $index) {
             /** @var Index $index */
-            $isPrimary  = $index->getType() === Index::TYPE_PRIMARY
-                || $index->getType() === Index::TYPE_PRIMARY_ALT;
             $definition = [];
             foreach ($index->getColumns() as $column) {
-                // [PostgreSQL] Skip primary key column only from non-primary indexes
-                if (!$isPrimary && $column === $this->getPrimaryColumnName()) {
-                    continue;
-                }
-
                 $definition[] = $this->wrapWithQuotes($column);
             }
 
