@@ -254,6 +254,16 @@ class RuntimeException extends \InvalidArgumentException
         return new self("The file log '{$file}' does not exist or has no version. Nothing was imported.");
     }
 
+    /**
+     * The folder of the file log (.phalcon) is a file of the user
+     */
+    public static function logFolderIsFile(string $path): self
+    {
+        return new self(
+            "The file log needs the folder '{$path}', but it is a file. Move the file, or set the option log-path"
+        );
+    }
+
     public static function logImportNoTables(string $table): self
     {
         return new self(
