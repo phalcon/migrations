@@ -40,6 +40,7 @@ use function fopen;
 use function fputcsv;
 use function implode;
 use function in_array;
+use function is_bool;
 use function is_string;
 use function join;
 use function method_exists;
@@ -327,6 +328,9 @@ class Generate
                         }
                     } elseif (is_string($value)) {
                         $data[] = addslashes($value);
+                    } elseif (is_bool($value)) {
+                        // A PostgreSQL boolean: 1 or 0, not an empty field for false
+                        $data[] = (int) $value;
                     } else {
                         $data[] = $value ?? 'NULL';
                     }

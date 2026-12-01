@@ -203,6 +203,21 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/327
+     */
+    public function testBatchInsertQuotesTheColumnNames(): void
+    {
+        $table = 'mm_batch_columns';
+        $this->getPhalconDb()->execute("CREATE TABLE `{$table}` (`id` INT NOT NULL, `order` INT NOT NULL)");
+
+        // A reserved word as a column name
+        $this->migrationWithData(__FUNCTION__, $table, "1,5\n")->batchInsert($table, ['id', 'order']);
+
+        $row = $this->getPhalconDb()->fetchOne("SELECT `order` FROM `{$table}`");
+        $this->assertSame(['order' => 5], array_map('intval', $row));
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/223
      */
     public function testBatchInsertQuotesTheTableName(): void

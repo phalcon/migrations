@@ -39,6 +39,7 @@ use ReflectionClass;
 use Throwable;
 
 use function array_intersect;
+use function array_keys;
 use function array_map;
 use function class_exists;
 use function count;
@@ -601,6 +602,7 @@ class Migration
 
         $str          = '';
         $pointer      = 1;
+        $booleans     = $this->booleanFields($tableName, $fields);
         $batchHandler = fopen($migrationData, 'r');
         try {
             // DELETE, not TRUNCATE: on MySQL, TRUNCATE ends the transaction
@@ -610,14 +612,20 @@ class Migration
 
             while (($line = fgetcsv($batchHandler, null, ',', '"', '\\')) !== false) {
                 $values = array_map(
-                    static function ($value) use ($connection) {
+                    static function ($value, $position) use ($connection, $booleans) {
                         if ($value === null || $value === 'NULL') {
                             return 'NULL';
                         }
 
+                        // An older file wrote a boolean false as an empty field
+                        if ($value === '' && isset($booleans[$position])) {
+                            return $connection->quote('0');
+                        }
+
                         return $connection->quote(stripslashes($value));
                     },
-                    $line
+                    $line,
+                    array_keys($line)
                 );
 
                 $str .= sprintf('(%s),', implode(',', $values));
@@ -982,10 +990,17 @@ class Migration
 
     protected function executeMultiInsert(string $table, array $columns, string $values): void
     {
-        $cols  = implode(',', $columns);
+        $connection = self::$adapter->getConnection();
+        $cols       = implode(',', array_map(
+            // A name in quotes (a hand-written file) stays as it is
+            static fn ($column): string => preg_match('/^([`"]).*\\1$/s', (string) $column) === 1
+                ? (string) $column
+                : $connection->quoteIdentifier((string) $column),
+            $columns
+        ));
         $query = sprintf(
             "INSERT INTO %s (%s) VALUES %s",
-            self::$adapter->getConnection()->quoteIdentifier($table),
+            $connection->quoteIdentifier($table),
             $cols,
             rtrim($values, ',') . ';'
         );
@@ -1019,6 +1034,24 @@ class Migration
                 $e->getMessage()
             );
         }
+    }
+
+    /**
+     * The positions of the fields of a boolean column of the table
+     */
+    private function booleanFields(string $tableName, array $fields): array
+    {
+        $schema   = self::resolveDbSchema(self::$databaseConfig);
+        $columns  = self::$adapter->listColumns($schema ?? '', $tableName);
+        $booleans = [];
+        foreach ($fields as $position => $field) {
+            $name = trim((string) $field, '`"');
+            if (isset($columns[$name]) && $columns[$name]->getType() === Column::TYPE_BOOLEAN) {
+                $booleans[$position] = true;
+            }
+        }
+
+        return $booleans;
     }
 
     private function dropIndex(string $tableName, string $schemaName, string $indexName): void
