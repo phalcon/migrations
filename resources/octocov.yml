@@ -17,12 +17,11 @@
 # "run-tests". octocov collects the steps of this name from all the jobs of
 # the run, and counts the times that overlap one time.
 #
-# The floor is below the measured value (89.15% on 2026-11-28), so ordinary
-# work is not stopped by the floor. Raise it when the figure settles.
+# The floor is the measured value (99.0% on 2026-12-01, 3033 lines covered).
 coverage:
   paths:
     - ../tests/_output/coverage/clover.xml
-  acceptable: "current >= 88.0%"
+  acceptable: "current >= 99.0%"
   badge:
     path: ../tests/_output/coverage/coverage.svg
 testExecutionTime:
