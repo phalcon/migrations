@@ -637,6 +637,29 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertFalse($cols['name']->hasDefault());
     }
 
+    /**
+     * The file is the truth: no default in the file removes the default
+     *
+     * @see https://github.com/phalcon/migrations/issues/320
+     */
+    public function testModifyColumnRemovesDefaultThatTheFileHasNot(): void
+    {
+        $this->adapter->createTable('pg_moddrop_test', $this->schema, [
+            'columns' => [
+                new Column('status', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'default' => 1]),
+            ],
+        ]);
+
+        $this->adapter->modifyColumn(
+            'pg_moddrop_test',
+            $this->schema,
+            new Column('status', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            new Column('status', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'default' => 1])
+        );
+
+        $this->assertFalse($this->adapter->listColumns($this->schema, 'pg_moddrop_test')['status']->hasDefault());
+    }
+
     public function testModifyColumnRename(): void
     {
         $this->adapter->createTable('pg_rename_test', $this->schema, [

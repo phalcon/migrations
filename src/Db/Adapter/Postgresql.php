@@ -383,6 +383,9 @@ class Postgresql extends AbstractAdapter
                     . $this->connection->quote((string) $default)
                 );
             }
+        } elseif ($current->hasDefault()) {
+            // The file is the truth: no default in the file removes the default
+            $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
         }
 
         if ($new->getComment() !== $current->getComment()) {

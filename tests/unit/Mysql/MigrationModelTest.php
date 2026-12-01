@@ -29,13 +29,16 @@ use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
 
+use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 use function sort;
+use function str_starts_with;
 use function touch;
 
 final class MigrationModelTest extends AbstractMysqlTestCase
@@ -897,6 +900,49 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $fake->morphTable('mm_no_cols', [
             'columns' => [],
         ]);
+    }
+
+    /**
+     * A second morph of the same file sends no DDL: the numeric defaults of the
+     * file (texts) are the same as the defaults of the table
+     *
+     * @see https://github.com/phalcon/migrations/issues/320
+     */
+    public function testMorphTableTwiceChangesNothingTheSecondTime(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_defaults` (`id` INT NOT NULL, `n` INT NOT NULL DEFAULT 0,'
+            . ' `price` DECIMAL(5,2) NOT NULL DEFAULT 1.50, `status` INT NOT NULL DEFAULT 1)'
+        );
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                $this->intColumn('n', ['default' => '0']),
+                new Column('price', [
+                    'type'    => Column::TYPE_DECIMAL,
+                    'size'    => 5,
+                    'scale'   => 2,
+                    'notNull' => true,
+                    'default' => '1.5',
+                ]),
+                $this->intColumn('status'),
+            ],
+        ];
+        (new MigrationFake())->morphTable('mm_defaults', $definition);
+
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable('mm_defaults', $definition);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        $alter = array_filter($logged, fn (string $sql): bool => str_starts_with($sql, 'ALTER'));
+        $this->assertSame([], array_values($alter));
+        $this->assertFalse($this->describeColumns('mm_defaults')[3]->hasDefault());
     }
 
     public function testNewFormatMigrationRunsBothVersions(): void
