@@ -16,16 +16,19 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Db\FakeColumn as PhalconColumn;
 use Phalcon\Migrations\Tests\Fakes\Db\FakeIndex as PhalconIndex;
+use Phalcon\Migrations\Tests\Fakes\Db\FakeReference as PhalconReference;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 
+use function array_keys;
 use function array_map;
 use function file_put_contents;
 use function mkdir;
@@ -290,6 +293,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame($_ENV['MYSQL_TEST_DB_DATABASE'], $schema);
     }
 
+    public function testMorphTableAddsPrimaryKey(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE `mm_add_pk` (`id` INT NOT NULL)');
+
+        (new MigrationFake())->morphTable('mm_add_pk', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertSame(['id'], $this->describeIndexes('mm_add_pk')['PRIMARY']->getColumns());
+    }
+
     public function testMorphTableAltersExistingTableWithNewFormatColumns(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -364,6 +379,63 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertCount(2, $columns);
     }
 
+    public function testMorphTableChangesColumnsOfIndex(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_index_columns` (`id` INT NOT NULL, `a` INT NOT NULL, `b` INT NOT NULL,'
+            . ' PRIMARY KEY (`id`), KEY `mm_index_columns_key` (`a`))'
+        );
+
+        // The index has one column in the file and in the table, but not the same column
+        (new MigrationFake())->morphTable('mm_index_columns', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a'), $this->intColumn('b')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_index_columns_key', ['b']),
+            ],
+        ]);
+
+        $this->assertSame(['b'], $this->describeIndexes('mm_index_columns')['mm_index_columns_key']->getColumns());
+    }
+
+    public function testMorphTableChangesColumnsOfPrimaryKey(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_primary_columns` (`id` INT NOT NULL, `b` INT NOT NULL, PRIMARY KEY (`id`))'
+        );
+
+        (new MigrationFake())->morphTable('mm_primary_columns', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('b')],
+            'indexes' => [new Index('PRIMARY', ['id', 'b'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertSame(['id', 'b'], $this->describeIndexes('mm_primary_columns')['PRIMARY']->getColumns());
+    }
+
+    public function testMorphTableChangesReferencedColumnOfForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE `mm_ref_parent` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' UNIQUE KEY `mm_ref_parent_code` (`code`))'
+        );
+        $db->execute(
+            'CREATE TABLE `mm_ref_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_ref` FOREIGN KEY (`parent_id`) REFERENCES `mm_ref_parent` (`id`))'
+        );
+
+        // Only the referenced column changes
+        (new MigrationFake())->morphTable('mm_ref_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'references' => [$this->reference('fk_mm_ref', 'mm_ref_parent', ['parent_id'], ['code'])],
+        ]);
+
+        $reference = $this->describeReferences('mm_ref_child')['fk_mm_ref'];
+        $this->assertSame('mm_ref_parent', $reference->getReferencedTable());
+        $this->assertSame(['parent_id'], $reference->getColumns());
+        $this->assertSame(['code'], $reference->getReferencedColumns());
+    }
+
     // -------------------------------------------------------------------------
     // morphTable() — new format (Phalcon\Migrations\Db\Column)
     // -------------------------------------------------------------------------
@@ -423,6 +495,142 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertCount(2, $columns);
     }
 
+    public function testMorphTableCreatesTableWithOldFormatReference(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE `mm_old_ref_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+
+        (new MigrationFake())->morphTable('mm_old_ref_child', [
+            'columns'    => [
+                new PhalconColumn('id', ['type' => PhalconColumn::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new PhalconColumn('parent_id', ['type' => PhalconColumn::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'indexes'    => [
+                new PhalconIndex('PRIMARY', ['id'], 'PRIMARY'),
+            ],
+            'references' => [
+                new PhalconReference('fk_mm_old_ref', [
+                    'referencedSchema'  => $_ENV['MYSQL_TEST_DB_DATABASE'],
+                    'referencedTable'   => 'mm_old_ref_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'NO ACTION',
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $reference = $this->describeReferences('mm_old_ref_child')['fk_mm_old_ref'];
+        $this->assertSame('mm_old_ref_parent', $reference->getReferencedTable());
+        $this->assertSame(['parent_id'], $reference->getColumns());
+        $this->assertSame(['id'], $reference->getReferencedColumns());
+        $this->assertSame('CASCADE', $reference->getOnDelete());
+    }
+
+    public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_keep_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_keep_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, `extra` INT NULL,'
+            . ' PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_keep` FOREIGN KEY (`parent_id`) REFERENCES `mm_keep_parent` (`id`))'
+        );
+
+        // The file drops the column "extra", not the column of the foreign key
+        (new MigrationFake())->morphTable('mm_keep_child', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('parent_id')],
+        ]);
+
+        $this->assertSame(['id', 'parent_id'], $this->columnNames('mm_keep_child'));
+        $this->assertSame(['fk_mm_keep'], array_keys($this->describeReferences('mm_keep_child')));
+    }
+
+    public function testMorphTableThrowsWhenAddForeignKeyFails(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_add_fk` (`id` INT NOT NULL, `other_id` INT NOT NULL, PRIMARY KEY (`id`))'
+        );
+
+        $message = $this->morphTableError('mm_add_fk', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('other_id')],
+            'references' => [$this->reference('fk_mm_add', 'mm_add_fk_missing', ['other_id'], ['id'])],
+        ]);
+
+        $this->assertSame(
+            "Failed to add foreign key 'fk_mm_add' in 'mm_add_fk'. In '" . MigrationFake::class . "' migration. "
+            . "DB error: SQLSTATE[HY000]: General error: 1824 Failed to open the referenced table 'mm_add_fk_missing'",
+            $message
+        );
+        $this->assertSame([], $this->describeReferences('mm_add_fk'));
+    }
+
+    public function testMorphTableThrowsWhenAddIndexFails(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_add_index` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute('INSERT INTO `mm_add_index` VALUES (1, 5), (2, 5)');
+
+        // Two rows have the same code: the unique index is not possible
+        $message = $this->morphTableError('mm_add_index', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('code')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_add_index_code', ['code'], Index::TYPE_UNIQUE),
+            ],
+        ]);
+
+        $this->assertStringStartsWith(
+            "Failed to add index 'mm_add_index_code' in 'mm_add_index'. In '" . MigrationFake::class . "' migration. "
+            . "DB error: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '5' for key '",
+            (string) $message
+        );
+        $this->assertSame(['PRIMARY'], array_keys($this->describeIndexes('mm_add_index')));
+    }
+
+    public function testMorphTableThrowsWhenAddPrimaryKeyFails(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_add_pk_fail` (`id` INT NOT NULL)');
+        $db->execute('INSERT INTO `mm_add_pk_fail` VALUES (1), (1)');
+
+        $message = $this->morphTableError('mm_add_pk_fail', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertStringStartsWith(
+            "Failed to add primary key 'PRIMARY' in 'mm_add_pk_fail'. In '" . MigrationFake::class . "' migration. "
+            . "DB error: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '1' for key '",
+            (string) $message
+        );
+        $this->assertSame([], $this->describeIndexes('mm_add_pk_fail'));
+    }
+
+    public function testMorphTableThrowsWhenChangedForeignKeyCannotBeAdded(): void
+    {
+        $db = $this->getPhalconDb();
+        // The column "code" has no index: a foreign key cannot refer to it
+        $db->execute(
+            'CREATE TABLE `mm_fk_change_parent` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`))'
+        );
+        $db->execute(
+            'CREATE TABLE `mm_fk_change_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_fk_change` FOREIGN KEY (`parent_id`) REFERENCES `mm_fk_change_parent` (`id`))'
+        );
+
+        $message = $this->morphTableError('mm_fk_change_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'references' => [$this->reference('fk_mm_fk_change', 'mm_fk_change_parent', ['parent_id'], ['code'])],
+        ]);
+
+        $this->assertSame(
+            "Failed to add foreign key 'fk_mm_fk_change' in 'mm_fk_change_child'. In '" . MigrationFake::class
+            . "' migration. DB error: SQLSTATE[HY000]: General error: 1822 Failed to add the foreign key constraint."
+            . " Missing index for constraint 'fk_mm_fk_change' in the referenced table 'mm_fk_change_parent'",
+            $message
+        );
+    }
+
     public function testMorphTableThrowsWhenColumnIsNotAnObject(): void
     {
         $fake = new MigrationFake();
@@ -433,6 +641,104 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $fake->morphTable('mm_invalid', [
             'columns' => ['not-a-column-object'],
         ]);
+    }
+
+    public function testMorphTableThrowsWhenDropColumnFails(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE `mm_drop_col_parent` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' UNIQUE KEY `mm_drop_col_code` (`code`))'
+        );
+        $db->execute(
+            'CREATE TABLE `mm_drop_col_child` (`id` INT NOT NULL, `parent_code` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_drop_col` FOREIGN KEY (`parent_code`) REFERENCES `mm_drop_col_parent` (`code`))'
+        );
+
+        // The foreign key of the other table needs the column "code"
+        $message = $this->morphTableError('mm_drop_col_parent', ['columns' => [$this->intColumn('id')]]);
+
+        $this->assertSame(
+            "Failed to drop column 'code' in table 'mm_drop_col_parent'. In '" . MigrationFake::class
+            . "' migration. DB error: SQLSTATE[HY000]: General error: 1829 Cannot drop column 'code':"
+            . " needed in a foreign key constraint 'fk_mm_drop_col' of table 'mm_drop_col_child'",
+            $message
+        );
+        $this->assertSame(['id', 'code'], $this->columnNames('mm_drop_col_parent'));
+    }
+
+    public function testMorphTableThrowsWhenDropIndexFails(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_drop_index_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_drop_index_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_drop_index_key` (`parent_id`),'
+            . ' CONSTRAINT `fk_mm_drop_index` FOREIGN KEY (`parent_id`) REFERENCES `mm_drop_index_parent` (`id`))'
+        );
+
+        // A change of the index drops it first, but the foreign key needs it
+        $message = $this->morphTableError('mm_drop_index_child', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_drop_index_key', ['parent_id', 'id']),
+            ],
+        ]);
+
+        $this->assertSame(
+            "Failed to drop index 'mm_drop_index_key' in 'mm_drop_index_child'. In '" . MigrationFake::class
+            . "' migration. DB error: SQLSTATE[HY000]: General error: 1553 Cannot drop index 'mm_drop_index_key':"
+            . ' needed in a foreign key constraint',
+            $message
+        );
+        $this->assertSame(
+            ['parent_id'],
+            $this->describeIndexes('mm_drop_index_child')['mm_drop_index_key']->getColumns()
+        );
+    }
+
+    public function testMorphTableThrowsWhenDropPrimaryKeyFails(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_drop_pk` (`id` INT NOT NULL AUTO_INCREMENT, `b` INT NOT NULL, PRIMARY KEY (`id`))'
+        );
+
+        // An auto increment column must be in a key
+        $message = $this->morphTableError('mm_drop_pk', [
+            'columns' => [$this->intColumn('id', ['autoIncrement' => true]), $this->intColumn('b')],
+            'indexes' => [new Index('PRIMARY', ['id', 'b'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertSame(
+            "Failed to drop primary key in 'mm_drop_pk'. In '" . MigrationFake::class . "' migration."
+            . ' DB error: SQLSTATE[42000]: Syntax error or access violation: 1075 Incorrect table definition;'
+            . ' there can be only one auto column and it must be defined as a key',
+            $message
+        );
+        $this->assertSame(['id'], $this->describeIndexes('mm_drop_pk')['PRIMARY']->getColumns());
+    }
+
+    public function testMorphTableThrowsWhenModifyColumnFails(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_modify` (`id` INT NOT NULL, `name` VARCHAR(10) NULL, PRIMARY KEY (`id`))');
+        $db->execute('INSERT INTO `mm_modify` VALUES (1, NULL)');
+
+        // A row has no name: the column cannot be NOT NULL
+        $message = $this->morphTableError('mm_modify', [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->assertSame(
+            "Failed to modify column 'name' in table 'mm_modify'. In '" . MigrationFake::class . "' migration."
+            . ' DB error: SQLSTATE[22004]: Null value not allowed: 1138 Invalid use of NULL value',
+            $message
+        );
+        $this->assertFalse($this->describeColumns('mm_modify')[1]->isNotNull());
     }
 
     public function testMorphTableThrowsWhenNoColumns(): void
@@ -728,6 +1034,16 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->addToAssertionCount(1);
     }
 
+    private function columnNames(string $table): array
+    {
+        return array_map(fn($c) => $c->getName(), $this->describeColumns($table));
+    }
+
+    private function intColumn(string $name, array $options = []): Column
+    {
+        return new Column($name, $options + ['type' => Column::TYPE_INTEGER, 'notNull' => true]);
+    }
+
     private function migrationWithData(string $name, string $table, string $data): MigrationFake
     {
         $dir = $this->getOutputDir($name);
@@ -739,5 +1055,29 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $migration->setVersion('1.0.0');
 
         return $migration;
+    }
+
+    /**
+     * The message of the RuntimeException of the morph, or null
+     */
+    private function morphTableError(string $table, array $definition): ?string
+    {
+        try {
+            (new MigrationFake())->morphTable($table, $definition);
+        } catch (RuntimeException $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+
+    private function reference(string $name, string $table, array $columns, array $referencedColumns): Reference
+    {
+        return new Reference($name, [
+            'referencedSchema'  => $_ENV['MYSQL_TEST_DB_DATABASE'],
+            'referencedTable'   => $table,
+            'columns'           => $columns,
+            'referencedColumns' => $referencedColumns,
+        ]);
     }
 }

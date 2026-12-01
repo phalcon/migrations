@@ -19,9 +19,11 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function array_map;
 use function count;
 use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 use function str_repeat;
@@ -32,6 +34,7 @@ final class MigrationsTest extends AbstractPostgresqlTestCase
     protected function tearDown(): void
     {
         $this->removeDir($this->getOutputPath('pg-import-log'));
+        $this->removeDir($this->getOutputPath('pg-skip-foreign-checks'));
         parent::tearDown();
     }
 
@@ -151,5 +154,63 @@ final class MigrationsTest extends AbstractPostgresqlTestCase
             $this->getPhalconDb()->tableExists(Migrations::MIGRATION_LOG_TABLE, $this->getDefaultSchema())
         );
         $this->assertSame(1, count($indexes));
+    }
+
+    public function testRunWithSkipForeignChecksAddsRowWithNoParent(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE "pg_skip_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
+        $db->execute(
+            'CREATE TABLE "pg_skip_child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER NOT NULL,'
+            . ' CONSTRAINT "fk_pg_skip" FOREIGN KEY ("parent_id") REFERENCES "pg_skip_parent" ("id"))'
+        );
+
+        // The migration adds a row with no parent row
+        $migrationsDir = $this->getOutputDir('pg-skip-foreign-checks');
+        mkdir($migrationsDir . '/1.0.0');
+        file_put_contents(
+            $migrationsDir . '/1.0.0/pg_skip_child.php',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $this->getConnection()->execute('INSERT INTO "pg_skip_child" VALUES (1, 99)');
+                }
+            };
+            PHP
+        );
+        $options = [
+            'migrationsDir'  => $migrationsDir,
+            'config'         => static::getMigrationsConfig(),
+            'migrationsInDb' => true,
+        ];
+
+        // With the checks, the database stops the row
+        $code = null;
+        try {
+            $this->runQuiet($options);
+        } catch (PDOException $exception) {
+            $code = $exception->getCode();
+        }
+        $this->assertSame('23503', $code);
+
+        $this->runQuiet($options + ['skip-foreign-checks' => true]);
+
+        $this->assertSame(['99'], array_map('strval', $this->grabColumnFromDatabase('pg_skip_child', 'parent_id')));
+        $this->assertSame(['1.0.0'], $this->grabColumnFromDatabase(Migrations::MIGRATION_LOG_TABLE, 'version'));
+    }
+
+    private function runQuiet(array $options): void
+    {
+        ob_start();
+        try {
+            Migrations::run($options);
+        } finally {
+            ob_end_clean();
+        }
     }
 }

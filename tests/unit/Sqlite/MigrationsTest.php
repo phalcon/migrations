@@ -26,12 +26,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_keys;
+use function array_map;
 use function file_put_contents;
 use function glob;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
 use function sort;
+use function sprintf;
 use function str_repeat;
 use function stream_wrapper_register;
 use function stream_wrapper_restore;
@@ -252,6 +254,106 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(['1.0.0'], $this->logged());
     }
 
+    public function testRunBackTakesMorphOfNewestEarlierFileOfTable(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_gap', ['id'], false);
+        // The version 1.0.1 has no file of the table "mig_gap"
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_other', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.2', 'mig_gap', ['id', 'b'], false);
+        $this->runMigrations($migrations, []);
+
+        $output = $this->runMigrations($migrations, ['version' => '1.0.1']);
+
+        $this->assertStringContainsString('Version 1.0.2 was successfully rolled back', $output);
+        $this->assertSame(['id'], $this->columns('mig_gap'));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
+    public function testRunCallsAfterCreateTableOnlyForNewTable(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $code       = <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Db\Column;
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function afterCreateTable(): void
+                {
+                    $this->getConnection()->execute('INSERT INTO mig_created (id) VALUES (%d)');
+                }
+
+                public function morph(): void
+                {
+                    $this->morphTable('mig_created', [
+                        'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                    ]);
+                }
+            };
+            PHP;
+        $this->writeFile($migrations, '1.0.0', 'mig_created', sprintf($code, 1));
+        $this->writeFile($migrations, '1.0.1', 'mig_created', sprintf($code, 2));
+
+        $this->runMigrations($migrations, []);
+
+        // At 1.0.1 the table exists: afterCreateTable() of 1.0.1 does not run
+        $rows = $this->db()->fetchAll('SELECT id FROM mig_created');
+        $this->assertSame([1], array_map('intval', array_column($rows, 'id')));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
+    public function testRunCallsAfterUpAndAfterDown(): void
+    {
+        $this->db()->execute('CREATE TABLE hook_log (name TEXT NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_hooks', ['id'], false);
+        $this->writeFile(
+            $migrations,
+            '1.0.1',
+            'mig_hooks',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function afterDown(): void
+                {
+                    $this->log('afterDown');
+                }
+
+                public function afterUp(): void
+                {
+                    $this->log('afterUp');
+                }
+
+                public function down(): void
+                {
+                    $this->log('down');
+                }
+
+                public function up(): void
+                {
+                    $this->log('up');
+                }
+
+                private function log(string $name): void
+                {
+                    $this->getConnection()->execute('INSERT INTO hook_log (name) VALUES (?)', [$name]);
+                }
+            };
+            PHP
+        );
+
+        $this->runMigrations($migrations, []);
+        $this->assertSame(['up', 'afterUp'], $this->hookLog());
+
+        $this->runMigrations($migrations, ['version' => '1.0.0']);
+        $this->assertSame(['up', 'afterUp', 'down', 'afterDown'], $this->hookLog());
+    }
+
     public function testRunWithPrefixMigratesTablesOfPrefix(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -342,6 +444,14 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * The names of the hook_log table, in the order of the inserts
+     */
+    private function hookLog(): array
+    {
+        return array_column($this->db()->fetchAll('SELECT name FROM hook_log ORDER BY rowid'), 'name');
+    }
+
+    /**
      * The versions in the log table, sorted as strings
      */
     private function logged(): array
@@ -378,5 +488,14 @@ final class MigrationsTest extends AbstractTestCase
             'migrationsDir'  => [$migrations],
             'migrationsInDb' => true,
         ]));
+    }
+
+    /**
+     * Writes a migration file with the given code
+     */
+    private function writeFile(string $dir, string $version, string $table, string $code): void
+    {
+        mkdir($dir . '/' . $version, 0755, true);
+        file_put_contents($dir . '/' . $version . '/' . $table . '.php', $code . "\n");
     }
 }
