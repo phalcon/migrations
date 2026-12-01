@@ -21,8 +21,11 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 
+use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_values;
+use function str_starts_with;
 
 /**
  * The morph on PostgreSQL: the changes of a foreign key and of the primary key.
@@ -127,6 +130,44 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
 
         $this->assertSame($this->dropError(), $message);
         $this->assertSame(['id'], $this->references()['fk_pg_mm']->getReferencedColumns());
+    }
+
+    /**
+     * A second morph of the same file sends no DDL: a numeric default of the
+     * file (a text) is the same as the default of the table, and a default
+     * that the file has not is removed
+     *
+     * @see https://github.com/phalcon/migrations/issues/320
+     */
+    public function testMorphTableTwiceChangesNothingTheSecondTime(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE "pg_mm_defaults" ("id" INTEGER NOT NULL, "n" INTEGER NOT NULL DEFAULT 0,'
+            . ' "status" INTEGER NOT NULL DEFAULT 1)'
+        );
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'default' => '0']),
+                $this->intColumn('status'),
+            ],
+        ];
+        (new MigrationFake())->morphTable('pg_mm_defaults', $definition);
+
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable('pg_mm_defaults', $definition);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        $alter = array_filter($logged, fn (string $sql): bool => str_starts_with($sql, 'ALTER'));
+        $this->assertSame([], array_values($alter));
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), 'pg_mm_defaults');
+        $this->assertFalse($columns['status']->hasDefault());
     }
 
     private function dropError(): string

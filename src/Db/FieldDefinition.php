@@ -14,6 +14,9 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function in_array;
+use function is_float;
+use function is_int;
+use function is_numeric;
 
 class FieldDefinition
 {
@@ -109,7 +112,7 @@ class FieldDefinition
             || $a->isUnsigned()       !== $b->isUnsigned()
             || $a->isAutoIncrement()  !== $b->isAutoIncrement()
             || $a->hasDefault()       !== $b->hasDefault()
-            || $a->getDefault()       !== $b->getDefault()
+            || !$this->isSameDefault($a->getDefault(), $b->getDefault())
             || $a->getComment()       !== $b->getComment()
             || $a->getOnUpdate()      !== $b->getOnUpdate()
             || $a->getOptions()       !== $b->getOptions();
@@ -128,5 +131,19 @@ class FieldDefinition
     public function setPrevious(?FieldDefinition $field = null): void
     {
         $this->previousField = $field;
+    }
+
+    /**
+     * A migration file has a default as a text. The read of a numeric column
+     * gives a number. A number and a text with the same value are the same.
+     */
+    private function isSameDefault(mixed $first, mixed $second): bool
+    {
+        $isNumber = is_int($first) || is_float($first) || is_int($second) || is_float($second);
+        if ($isNumber && is_numeric($first) && is_numeric($second)) {
+            return (float) $first === (float) $second;
+        }
+
+        return $first === $second;
     }
 }

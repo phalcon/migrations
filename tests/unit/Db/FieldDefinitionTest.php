@@ -171,6 +171,30 @@ final class FieldDefinitionTest extends AbstractTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/258
      */
+    /**
+     * The file has a default as a text, the read of a numeric column gives a
+     * number: the same value is no change
+     *
+     * @see https://github.com/phalcon/migrations/issues/320
+     */
+    public function testIsChangedDataComparesNumericDefaultByValue(): void
+    {
+        $column = static fn (string $type, mixed $default): FieldDefinition => new FieldDefinition(
+            new Column('n', ['type' => $type, 'default' => $default])
+        );
+
+        $this->assertFalse($column(Column::TYPE_INTEGER, '0')->isChangedData($column(Column::TYPE_INTEGER, 0)));
+        $this->assertFalse($column(Column::TYPE_INTEGER, 0)->isChangedData($column(Column::TYPE_INTEGER, '0')));
+        $this->assertFalse($column(Column::TYPE_DECIMAL, 1.5)->isChangedData($column(Column::TYPE_DECIMAL, '1.5')));
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '1.5')->isChangedData($column(Column::TYPE_DECIMAL, 1.5)));
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '1.50')->isChangedData($column(Column::TYPE_DECIMAL, 1.5)));
+        $this->assertTrue($column(Column::TYPE_INTEGER, '1')->isChangedData($column(Column::TYPE_INTEGER, 2)));
+        $this->assertTrue($column(Column::TYPE_DECIMAL, 'abc')->isChangedData($column(Column::TYPE_DECIMAL, 1.5)));
+        // A text compares as a text
+        $this->assertTrue($column(Column::TYPE_VARCHAR, '1.0')->isChangedData($column(Column::TYPE_VARCHAR, '1')));
+        $this->assertTrue($column(Column::TYPE_VARCHAR, null)->isChangedData($column(Column::TYPE_VARCHAR, '')));
+    }
+
     public function testIsChangedDataComparesOnUpdate(): void
     {
         $file     = new FieldDefinition(
