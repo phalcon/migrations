@@ -13,11 +13,14 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use PDOException;
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
 use Phalcon\Migrations\Utils\Config;
@@ -27,9 +30,13 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function array_column;
 use function array_keys;
 use function array_map;
+use function file_get_contents;
 use function file_put_contents;
+use function fileperms;
 use function glob;
+use function is_dir;
 use function mkdir;
+use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
 use function sort;
@@ -158,6 +165,71 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertNotContains('probe_a', $this->db()->listTables(''));
     }
 
+    public function testCleanDataOnlyPrintsEachTable(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_rows" ("id" INTEGER)');
+
+        $output = $this->quiet(fn () => Migrations::clean([
+            'config'         => $this->config(),
+            'migrationsInDb' => true,
+            'data-only'      => true,
+        ]));
+
+        $this->assertSame(Color::success('The data of table mig_rows was deleted') . PHP_EOL, $output);
+    }
+
+    public function testCleanPrintsEachTableAndUsesTheLogOfThisCall(): void
+    {
+        $first      = $this->dir . '/first.log';
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_clean', ['id'], false);
+
+        // No reset of the storage between the two calls: clean() uses the log of its options
+        ob_start();
+        Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => false,
+            'log-path'       => $first,
+        ]);
+        ob_end_clean();
+        $second = $this->dir . '/second.log';
+        file_put_contents($second, '1.0.0');
+        $output = $this->quiet(fn () => Migrations::clean([
+            'config'         => $this->config(),
+            'migrationsInDb' => false,
+            'log-path'       => $second,
+        ]));
+        $data = $this->quiet(fn () => Migrations::clean([
+            'config'         => $this->config(),
+            'migrationsInDb' => false,
+            'log-path'       => $second,
+            'data-only'      => true,
+        ]));
+
+        $this->assertSame(
+            Color::success('Table mig_clean was dropped') . PHP_EOL
+            . Color::info('The migrations log was reset') . PHP_EOL,
+            $output
+        );
+        $this->assertSame('', $data);
+        $this->assertSame('1.0.0', file_get_contents($first));
+        $this->assertSame('', file_get_contents($second));
+    }
+
+    public function testCreateLogTableMakesTheColumnsOfTheLog(): void
+    {
+        // The database log of the config is the storage
+        Migrations::getCompletedVersions(['config' => $this->config(), 'migrationsInDb' => true]);
+
+        Migrations::createLogTable('mig_other_log');
+
+        $columns = $this->db()->listColumns('', 'mig_other_log');
+        $this->assertSame(['version', 'start_time', 'end_time'], array_keys($columns));
+        $this->assertTrue($columns['start_time']->isNotNull());
+        $this->assertTrue($columns['end_time']->isNotNull());
+    }
+
     public function testExportLeavesOutFileWithNoMorph(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -183,6 +255,37 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame('', $this->export($migrations, []));
     }
 
+    public function testExportOfFolderWithSeparatorAtTheEnd(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_export_slash', ['id'], false);
+
+        $output = $this->export($migrations . '/', []);
+
+        $this->assertStringContainsString('CREATE TABLE "mig_export_slash"', $output);
+    }
+
+    public function testExportUsesTheAdapterOfItsConfig(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_export_adapter', ['id'], false);
+        // The model has the adapter of another database (MySQL) from an earlier call
+        Migration::setup(Config::fromArray([
+            'database' => [
+                'adapter'  => 'mysql',
+                'host'     => $_ENV['MYSQL_TEST_DB_HOST'],
+                'port'     => $_ENV['MYSQL_TEST_DB_PORT'],
+                'username' => $_ENV['MYSQL_TEST_DB_USER'],
+                'password' => $_ENV['MYSQL_TEST_DB_PASSWORD'],
+                'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
+            ],
+        ]));
+
+        $output = $this->export($migrations, []);
+
+        $this->assertStringContainsString('CREATE TABLE "mig_export_adapter"', $output);
+    }
+
     public function testExportWithTableNamePrintsOnlyThatTable(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -193,6 +296,110 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertStringContainsString('CREATE TABLE "mig_b"', $sql);
         $this->assertStringNotContainsString('mig_a', $sql);
+    }
+
+    public function testGenerateComparesWithNewestVersionOfTable(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_newest" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+        $options    = ['config' => $this->config(), 'migrationsDir' => [$migrations], 'tableName' => '@'];
+        $this->quiet(fn () => Migrations::generate($options));
+        $this->db()->execute('ALTER TABLE "mig_newest" ADD COLUMN "b" INTEGER');
+        $this->quiet(fn () => Migrations::generate($options));
+
+        // The table is the same as in 1.0.1, not as in 1.0.0
+        $output = $this->quiet(fn () => Migrations::generate($options));
+
+        $this->assertStringContainsString('Nothing to generate: no table changed since the last version', $output);
+        $this->assertDirectoryDoesNotExist($migrations . '/1.0.2');
+    }
+
+    public function testGenerateOfEmptyDatabasePrintsNothingToGenerate(): void
+    {
+        $output = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$this->dir . '/migrations'],
+            'tableName'     => '@',
+        ]));
+
+        $this->assertSame(Color::info('Nothing to generate. You should create tables first.') . PHP_EOL, $output);
+    }
+
+    public function testGenerateOfPrefixOfEmptyDatabaseInDryRun(): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $output = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+            'tableName'     => 'shop_*',
+            'verbose'       => true,
+        ]));
+
+        // A dry run makes no folder. The dry run also prints the SQL.
+        $this->assertStringEndsWith(
+            Color::info('No one table is created. You should create tables first.') . PHP_EOL,
+            $output
+        );
+        $this->assertDirectoryDoesNotExist($migrations . '/1.0.0');
+    }
+
+    public function testGeneratePrintsTheVersion(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_gen_a" ("id" INTEGER NOT NULL)');
+        $this->db()->execute('CREATE TABLE "mig_gen_b" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+
+        $output = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => $migrations,
+            'tableName'     => '@',
+        ]));
+        // The folder as a text: the compare finds the version of the first call. With a text,
+        // the next version is 1.0.0 again (#364), so "force" writes over it.
+        $again = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => $migrations,
+            'tableName'     => '@',
+            'force'         => true,
+        ]));
+
+        $this->assertSame(Color::success('Version 1.0.0 was successfully generated') . PHP_EOL, $output);
+        $this->assertSame(
+            Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL,
+            $again
+        );
+    }
+
+    public function testGenerateSkipsMissingFirstFolderOfList(): void
+    {
+        $this->db()->execute('CREATE TABLE mig_gen_first (id INTEGER NOT NULL PRIMARY KEY)');
+        $missing = $this->dir . '/missing';
+        $folder  = $this->dir . '/folder';
+        $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$folder],
+            'tableName'     => '@',
+            'tsBased'       => true,
+        ]));
+
+        // The answer 1 selects the folder that exists. Timestamped: an incremental version
+        // stops on the missing folder (#364).
+        FakeStdinWrapper::$input = "1\n";
+        stream_wrapper_unregister('php');
+        stream_wrapper_register('php', FakeStdinWrapper::class);
+        try {
+            $output = $this->quiet(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$missing, $folder],
+                'tableName'     => '@',
+                'tsBased'       => true,
+            ]));
+        } finally {
+            stream_wrapper_restore('php');
+        }
+
+        $this->assertStringContainsString('Nothing to generate: no table changed since the last version', $output);
     }
 
     public function testGenerateSkipsMissingFolderOfList(): void
@@ -253,6 +460,158 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertFileDoesNotExist($migrations . '/1.0.0/users.php');
     }
 
+    public function testGetCurrentVersionOfDatabaseLogWithNumberVersion(): void
+    {
+        ItemCollection::setType(ItemCollection::TYPE_TIMESTAMPED);
+        $options = ['config' => $this->config(), 'migrationsInDb' => true];
+        $this->quiet(fn () => Migrations::addCurrentVersion($options, '1234567'));
+
+        // The version has only digits: a number key of the log
+        $this->assertSame('1234567', (string) Migrations::getCurrentVersion($options));
+    }
+
+    public function testGetCurrentVersionOfFileLogNotInOrder(): void
+    {
+        $file = $this->dir . '/unsorted.log';
+        file_put_contents($file, "1.0.10\n1.0.9\n");
+
+        $version = Migrations::getCurrentVersion([
+            'config'         => $this->config(),
+            'migrationsInDb' => false,
+            'log-path'       => $file,
+        ]);
+
+        $this->assertSame('1.0.10', (string) $version);
+    }
+
+    public function testImportLogPrintsTheNumberOfVersions(): void
+    {
+        $file = $this->dir . '/import.log';
+        file_put_contents($file, "1.0.0\n1.0.1\n");
+        $this->db()->execute('CREATE TABLE "mig_import_other" ("id" INTEGER)');
+
+        $output = $this->quiet(fn () => Migrations::importLog(['config' => $this->config(), 'log-path' => $file]));
+
+        $this->assertSame(
+            Color::success(
+                "Imported 2 versions from '" . $file . "' into 'phalcon_migrations'. "
+                . 'The file did not change: delete it when the database log works.'
+            ) . PHP_EOL,
+            $output
+        );
+    }
+
+    public function testImportLogRollsBackAfterError(): void
+    {
+        $file = $this->dir . '/import.log';
+        file_put_contents($file, "1.0.0\n1.0.1\n");
+        $this->db()->execute('CREATE TABLE "mig_import_other" ("id" INTEGER)');
+        // The second version breaks a check of the log table
+        $this->db()->execute(
+            'CREATE TABLE "mig_check_log" ("version" VARCHAR(191) NOT NULL PRIMARY KEY CHECK ("version" <> \'1.0.1\'),'
+            . ' "start_time" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,'
+            . ' "end_time" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'
+        );
+        $options = ['config' => $this->config(), 'log-path' => $file, 'log-table' => 'mig_check_log'];
+
+        try {
+            Migrations::importLog($options);
+            $this->fail('No exception for the check');
+        } catch (PDOException) {
+            // The connection of the import does not see the first version
+            $this->assertSame([], Migrations::getCompletedVersions($options + ['migrationsInDb' => true]));
+        }
+    }
+
+    public function testListAllAfterTimestampedCall(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list_type', ['id'], false);
+        $options = ['config' => $this->config(), 'migrationsDir' => [$migrations], 'migrationsInDb' => true];
+
+        $this->quiet(fn () => Migrations::listAll($options + ['tsBased' => true]));
+        $output = $this->quiet(fn () => Migrations::listAll($options + ['tsBased' => false]));
+
+        $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
+    }
+
+    public function testListAllOfFolderWithNoVersions(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        mkdir($migrations);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations . '/'],
+            'migrationsInDb' => true,
+            'tsBased'        => false,
+        ]));
+
+        $this->assertSame(Color::info('Migrations were not found at ' . $migrations), $output);
+    }
+
+    public function testListAllPrintsTheTableOfVersions(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_list', ['id', 'b'], false);
+        $this->runMigrations($migrations, ['version' => '1.0.0']);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+            'tsBased'        => false,
+        ]));
+
+        $this->assertSame(
+            '┌───────────────────────────┬──────────────┐' . PHP_EOL
+            . '│ Version                   │  Was applied │' . PHP_EOL
+            . '├───────────────────────────┼──────────────┤' . PHP_EOL
+            . '│ 1.0.0                     │            Y │' . PHP_EOL
+            . '│ 1.0.1                     │            N │' . PHP_EOL
+            . '└───────────────────────────┴──────────────┘' . PHP_EOL . PHP_EOL,
+            $output
+        );
+    }
+
+    public function testListAllUsesTheLogOfThisCall(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list_log', ['id'], false);
+        // No reset of the storage between the two calls: listAll() uses the log of its options
+        ob_start();
+        Migrations::run(['config' => $this->config(), 'migrationsDir' => [$migrations], 'migrationsInDb' => true]);
+        ob_end_clean();
+
+        // Another database: its log is empty
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config('other.sqlite'),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+            'tsBased'        => false,
+        ]));
+
+        $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
+    }
+
+    public function testListAllWidensVersionColumnAtTheLimit(): void
+    {
+        // 26 characters: one more than the column of 27 characters holds
+        $version    = '1795874588275612_abcdefghi';
+        $migrations = $this->dir . '/migrations';
+        mkdir($migrations . '/' . $version, 0755, true);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+            'tsBased'        => true,
+        ]));
+
+        $this->assertStringContainsString('┌' . str_repeat('─', 28) . '┬', $output);
+    }
+
     public function testListAllWidensVersionColumnForLongVersion(): void
     {
         $version    = '1795874588275612_add_the_long_description';
@@ -268,6 +627,30 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertStringContainsString('┌' . str_repeat('─', strlen($version) + 2) . '┬', $output);
         $this->assertStringContainsString('│ ' . $version . ' │            N │', $output);
+    }
+
+    public function testRemoveCurrentVersionOfDatabaseLog(): void
+    {
+        $options = ['config' => $this->config(), 'migrationsInDb' => true];
+        $this->quiet(fn () => Migrations::addCurrentVersion($options, '1.0.0'));
+
+        // The storage of the call is set up by the call
+        Migrations::removeCurrentVersion($options, '1.0.0');
+
+        $this->assertSame([], $this->logged());
+    }
+
+    public function testRemoveCurrentVersionOfFileLogSortsTheLog(): void
+    {
+        $file = $this->dir . '/remove.log';
+        file_put_contents($file, "1.0.2\n1.0.0\n1.0.1\n");
+
+        Migrations::removeCurrentVersion(
+            ['config' => $this->config(), 'migrationsInDb' => false, 'log-path' => $file],
+            '1.0.1'
+        );
+
+        $this->assertSame("1.0.0\n1.0.2", file_get_contents($file));
     }
 
     public function testRunBackSkipsNewerVersionThatDidNotRun(): void
@@ -387,6 +770,163 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(['up', 'afterUp', 'down', 'afterDown'], $this->hookLog());
     }
 
+    public function testRunDoesNotEmptyTheTableByDefault(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_trunc" ("id" INTEGER NOT NULL)');
+        $this->db()->execute('INSERT INTO "mig_trunc" VALUES (99)');
+        $migrations = $this->dir . '/migrations';
+        $this->writeFile($migrations, '1.0.0', 'mig_trunc', <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $this->batchInsert('mig_trunc', ['id']);
+                }
+            };
+            PHP);
+        file_put_contents($migrations . '/1.0.0/mig_trunc.dat', "1\n2\n");
+
+        $this->runMigrations($migrations, []);
+
+        $ids = array_column($this->db()->fetchAll('SELECT id FROM "mig_trunc" ORDER BY id'), 'id');
+        $this->assertSame([1, 2, 99], array_map('intval', $ids));
+    }
+
+    public function testRunIncrementalAfterTimestamped(): void
+    {
+        $timestamped = $this->dir . '/timestamped';
+        $this->writeMigrationFile($timestamped, '1795874588275612_add', 'mig_ts', ['id'], false);
+        $this->quiet(fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$timestamped],
+            'migrationsInDb' => true,
+            'tsBased'        => true,
+        ]));
+        $this->assertSame(['1795874588275612_add'], $this->logged());
+
+        $incremental = $this->dir . '/incremental';
+        $this->writeMigrationFile($incremental, '1.0.0', 'mig_inc', ['id'], false);
+        $this->quiet(fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$incremental],
+            'migrationsInDb' => true,
+            'log-table'      => 'mig_inc_log',
+        ]));
+
+        $this->assertContains('mig_inc', $this->db()->listTables(''));
+    }
+
+    public function testRunMakesTheFolderOfTheFileLog(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_log_dir', ['id'], false);
+        $directory = $this->dir . '/project';
+        mkdir($directory);
+
+        $this->quiet(fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => false,
+            'directory'      => $directory,
+        ]));
+
+        $this->assertSame(0775, fileperms($directory . '/.phalcon') & 0777);
+        $this->assertSame('1.0.0', file_get_contents($directory . '/.phalcon/migration-version'));
+    }
+
+    public function testRunMigratesTablesOfVersionInOrderOfNames(): void
+    {
+        $this->db()->execute('CREATE TABLE hook_log (name TEXT NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+        foreach (['mig_order_c', 'mig_order_a', 'mig_order_d', 'mig_order_b'] as $table) {
+            $this->writeFile($migrations, '1.0.0', $table, "<?php\n\n"
+                . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+                . "return new class extends Migration {\n"
+                . "    public function up(): void\n    {\n"
+                . "        \$this->getConnection()->execute(\n"
+                . "            'INSERT INTO hook_log (name) VALUES (?)', ['" . $table . "']\n"
+                . "        );\n"
+                . "    }\n};");
+        }
+
+        $this->runMigrations($migrations, []);
+
+        $this->assertSame(['mig_order_a', 'mig_order_b', 'mig_order_c', 'mig_order_d'], $this->hookLog());
+    }
+
+    public function testRunPrintsEachVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_print', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_print', ['id', 'b'], false);
+        $this->runMigrations($migrations, ['version' => '1.0.0']);
+
+        $output = $this->runMigrations($migrations, []);
+        $again  = $this->runMigrations($migrations, []);
+
+        // No SQL: verbose is off by default
+        $this->assertSame(
+            Color::info('Version 1.0.0 was already applied')
+            . Color::success('Version 1.0.1 was successfully migrated'),
+            $output
+        );
+        $this->assertSame(Color::info('Everything is up to date'), $again);
+    }
+
+    public function testRunStopsForClassNamesOfOneGroup(): void
+    {
+        // The three versions have one old order number. The first and the third are old files.
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.20', 'mig_group', ['id']);
+        $this->writeMigrationFile($migrations, '1.1.10', 'mig_group', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.2.0', 'mig_group', ['id']);
+
+        $this->assertSame(
+            "The versions '1.0.20' (in '" . $migrations . "') and '1.2.0' (in '" . $migrations . "') have the same old"
+            . ' order number, so before this release only one of the two ran.'
+            . ' Remove one of the two versions, or generate one of them again.',
+            $this->errorOf(fn () => $this->runMigrations($migrations, []))
+        );
+    }
+
+    public function testRunStopsForOldFileHiddenByLoggedVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.10', 'mig_hidden', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.1.0', 'mig_hidden', ['id', 'b']);
+        $this->runMigrations($migrations, ['version' => '1.0.10']);
+
+        $this->assertSame(
+            "The versions '1.0.10' (in '" . $migrations . "') and '1.1.0' (in '" . $migrations . "') have the same old"
+            . ' order number, so before this release only one of the two ran.'
+            . " The version '1.1.0' is not in the log: it did not run on this database."
+            . ' Remove it, or generate it again.',
+            $this->errorOf(fn () => $this->runMigrations($migrations, []))
+        );
+    }
+
+    public function testRunStopsForSameVersionInTwoFoldersInOrderOfFolders(): void
+    {
+        $first  = $this->dir . '/a';
+        $second = $this->dir . '/b';
+        $this->writeMigrationFile($first, '1.0.0', 'mig_twice', ['id'], false);
+        $this->writeMigrationFile($second, '1.0.0', 'mig_twice', ['id'], false);
+
+        // The folders in another order: the message gives them sorted
+        $this->assertSame(
+            "The versions '1.0.0' (in '" . $first . "') and '1.0.0' (in '" . $second . "') are the same version."
+            . ' Use one config for each set of migrations, each with its own log (--log-table or --log-path).',
+            $this->errorOf(fn () => Migrations::run([
+                'config'         => $this->config(),
+                'migrationsDir'  => [$second, $first],
+                'migrationsInDb' => true,
+            ]))
+        );
+    }
+
     public function testRunWithPrefixMigratesTablesOfPrefix(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -424,7 +964,7 @@ final class MigrationsTest extends AbstractTestCase
             'migrationsInDb' => true,
         ]));
 
-        $this->assertStringContainsString('Warning: Migrations were not found at:' . $migrations, $output);
+        $this->assertSame(Color::error('Migrations were not found at:' . $migrations, 'Warning: '), $output);
         $this->assertSame([], $this->logged());
     }
 
@@ -436,12 +976,12 @@ final class MigrationsTest extends AbstractTestCase
         return array_keys($this->db()->listColumns('', $table));
     }
 
-    private function config(): Config
+    private function config(string $file = 'db.sqlite'): Config
     {
         return Config::fromArray([
             'database' => [
                 'adapter' => 'sqlite',
-                'dbname'  => $this->dir . '/db.sqlite',
+                'dbname'  => $this->dir . '/' . $file,
             ],
         ]);
     }
@@ -528,7 +1068,9 @@ final class MigrationsTest extends AbstractTestCase
      */
     private function writeFile(string $dir, string $version, string $table, string $code): void
     {
-        mkdir($dir . '/' . $version, 0755, true);
+        if (!is_dir($dir . '/' . $version)) {
+            mkdir($dir . '/' . $version, 0755, true);
+        }
         file_put_contents($dir . '/' . $version . '/' . $table . '.php', $code . "\n");
     }
 }
