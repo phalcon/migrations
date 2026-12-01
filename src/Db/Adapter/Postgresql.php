@@ -583,6 +583,12 @@ class Postgresql extends AbstractAdapter
         if (is_string($value)) {
             $parts = explode('::', $value);
             if (count($parts) === 2) {
+                // A NULL with a cast (NULL::character varying) is no default. The
+                // text 'NULL' has quotes.
+                if (strtoupper($parts[0]) === 'NULL') {
+                    return null;
+                }
+
                 $value = trim($parts[0], "'");
             }
         }
