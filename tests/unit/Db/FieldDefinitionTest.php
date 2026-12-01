@@ -82,6 +82,38 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertSame($def, $def->getPairedDefinition($externalFields));
     }
 
+    public function testGetPairedDefinitionFoundByNextField(): void
+    {
+        // The file renames "login" to "username". The next field is the same.
+        $database     = new FieldDefinition(new Column(self::COLUMN_NAME, self::COLUMN_DEF));
+        $databaseNext = $this->createNext($database);
+        $file         = new FieldDefinition(new Column(self::NEW_COLUMN_NAME, self::COLUMN_DEF));
+        $this->createNext($file);
+
+        $databaseFields = [
+            $database->getName()     => $database,
+            $databaseNext->getName() => $databaseNext,
+        ];
+
+        $this->assertSame($database, $file->getPairedDefinition($databaseFields));
+    }
+
+    public function testGetPairedDefinitionReturnsNullWhenDataChanged(): void
+    {
+        // The field in the same position has a different size
+        $database     = new FieldDefinition(new Column(self::COLUMN_NAME, self::COLUMN_DEF));
+        $databasePrev = $this->createPrev($database);
+        $file         = new FieldDefinition(new Column(self::NEW_COLUMN_NAME, self::NEW_COLUMN_DEF));
+        $this->createPrev($file);
+
+        $databaseFields = [
+            $databasePrev->getName() => $databasePrev,
+            $database->getName()     => $database,
+        ];
+
+        $this->assertNull($file->getPairedDefinition($databaseFields));
+    }
+
     public function testGetPreviousAndGetNextReturnNullByDefault(): void
     {
         $column = new Column(self::COLUMN_NAME, self::COLUMN_DEF);

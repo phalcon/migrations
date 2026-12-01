@@ -15,12 +15,16 @@ namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
 use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 
 use function is_dir;
 use function mkdir;
 use function rtrim;
+use function stream_wrapper_register;
+use function stream_wrapper_restore;
+use function stream_wrapper_unregister;
 
 use const DIRECTORY_SEPARATOR;
 
@@ -32,6 +36,24 @@ final class HelperTest extends AbstractTestCase
     {
         parent::setUp();
         $this->helper = new Helper();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeDir($this->getOutputPath('helper-choice'));
+        $this->removeDir($this->getOutputPath('helper-path-missing'));
+
+        parent::tearDown();
+    }
+
+    public function testGetMigrationsDirAbortsOnUnknownChoice(): void
+    {
+        $baseDir = $this->getOutputDir('helper-choice');
+        $dirs    = [$baseDir . DIRECTORY_SEPARATOR . 'a', $baseDir . DIRECTORY_SEPARATOR . 'b'];
+
+        $this->expectOutputString("ABORTING!\n");
+
+        $this->assertFalse($this->askMigrationsDir($dirs, "2\n"));
     }
 
     public function testGetMigrationsDirCreatesNonExistentDirectory(): void
@@ -51,6 +73,19 @@ final class HelperTest extends AbstractTestCase
         $this->expectExceptionMessage('Migrations directory is not defined. Cannot proceed');
 
         $this->helper->getMigrationsDir('');
+    }
+
+    public function testGetMigrationsDirUsesChosenDirectory(): void
+    {
+        $baseDir = $this->getOutputDir('helper-choice');
+        $first   = $baseDir . DIRECTORY_SEPARATOR . 'a';
+        $second  = $baseDir . DIRECTORY_SEPARATOR . 'b';
+
+        $result = $this->askMigrationsDir([$first, $second], "1\n");
+
+        $this->assertSame($second, $result);
+        $this->assertTrue(is_dir($second));
+        $this->assertFalse(is_dir($first));
     }
 
     public function testGetMigrationsDirWithSingleElementArray(): void
@@ -81,6 +116,20 @@ final class HelperTest extends AbstractTestCase
         $expected = rtrim($baseDir, '\\/') . DIRECTORY_SEPARATOR . '1.0.0';
         $this->assertSame($expected, $result);
         $this->assertTrue(is_dir($result));
+    }
+
+    public function testGetMigrationsPathThrowsWhenParentIsNotWritable(): void
+    {
+        // A missing folder is not writable
+        $baseDir = $this->getOutputDir('helper-path-missing') . DIRECTORY_SEPARATOR . 'missing';
+        $version = new IncrementalItem('1.0.0');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            "Unable to write '" . $baseDir . DIRECTORY_SEPARATOR . "1.0.0' directory. Permission denied"
+        );
+
+        $this->helper->getMigrationsPath($version, $baseDir, false, false);
     }
 
     public function testGetMigrationsPathThrowsWhenVersionExists(): void
@@ -120,5 +169,21 @@ final class HelperTest extends AbstractTestCase
         $result = $this->helper->getMigrationsPath($version, $baseDir, false, true);
 
         $this->assertSame($versionDir, $result);
+    }
+
+    /**
+     * Calls getMigrationsDir() with $input as php://stdin
+     */
+    private function askMigrationsDir(array $dirs, string $input): string|false
+    {
+        FakeStdinWrapper::$input = $input;
+        stream_wrapper_unregister('php');
+        stream_wrapper_register('php', FakeStdinWrapper::class);
+
+        try {
+            return $this->helper->getMigrationsDir($dirs);
+        } finally {
+            stream_wrapper_restore('php');
+        }
     }
 }
