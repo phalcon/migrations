@@ -24,8 +24,10 @@ use function ksort;
 use function preg_match;
 use function preg_replace;
 use function str_contains;
+use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function strpos;
 use function strtolower;
 use function strtoupper;
@@ -201,8 +203,12 @@ class Sqlite extends AbstractAdapter
             $default    = null;
             $hasDefault = false;
             if ($defaultRaw !== null && strtolower($defaultRaw) !== 'null') {
-                $default    = trim($defaultRaw, "'");
+                $default    = $defaultRaw;
                 $hasDefault = true;
+                // A text in quotes, with a quote in it as two quotes: 'it''s'
+                if (strlen($default) >= 2 && str_starts_with($default, "'") && str_ends_with($default, "'")) {
+                    $default = str_replace("''", "'", substr($default, 1, -1));
+                }
             }
 
             $definition = [

@@ -295,6 +295,26 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame('main', $this->adapter->getCurrentSchema());
     }
 
+    /**
+     * #306: SQLite stores the default it's as 'it''s'
+     */
+    public function testListColumnsTextDefaultWithQuotes(): void
+    {
+        $this->adapter->createTable('lite_quote_default', '', [
+            'columns' => [
+                new Column('word', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => "it's"]),
+                new Column('quoted', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => "'x'"]),
+                new Column('empty', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => '']),
+            ],
+        ]);
+
+        $columns = $this->adapter->listColumns('', 'lite_quote_default');
+
+        $this->assertSame("it's", $columns['word']->getDefault());
+        $this->assertSame("'x'", $columns['quoted']->getDefault());
+        $this->assertSame('', $columns['empty']->getDefault());
+    }
+
     public function testListIndexesExcludesInternalIndexes(): void
     {
         $this->adapter->createTable('lite_idx_test', '', [
