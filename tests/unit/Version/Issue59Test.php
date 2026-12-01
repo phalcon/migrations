@@ -323,6 +323,14 @@ final class Issue59Test extends AbstractTestCase
         $this->assertStringStartsWith('Internal error. Config should be an instance of', (string) $error);
     }
 
+    public function testImportLogWithNoDatabaseAdapterThrows(): void
+    {
+        $this->assertSame(
+            'Unspecified database Adapter in your configuration!',
+            $this->errorOf(fn () => Migrations::importLog(['config' => Config::fromArray([])]))
+        );
+    }
+
     public function testListAndCleanGiveNotice(): void
     {
         $migrations = $this->writeVersions('issue_59_list');
