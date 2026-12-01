@@ -1,0 +1,382 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Sqlite;
+
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
+use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\ItemCollection;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+use function array_column;
+use function array_keys;
+use function file_put_contents;
+use function glob;
+use function mkdir;
+use function ob_get_clean;
+use function ob_start;
+use function sort;
+use function str_repeat;
+use function stream_wrapper_register;
+use function stream_wrapper_restore;
+use function stream_wrapper_unregister;
+use function strlen;
+
+/**
+ * The actions of Migrations on SQLite: the checks of the options, the table
+ * names and prefixes, and the cases of export, generate, list and run.
+ */
+final class MigrationsTest extends AbstractTestCase
+{
+    private string $dir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Migrations::resetStorage();
+        ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+
+        $this->dir = $this->getOutputDir('sqlite-migrations');
+    }
+
+    protected function tearDown(): void
+    {
+        Migrations::resetStorage();
+        ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+        $this->removeDir($this->dir);
+        parent::tearDown();
+    }
+
+    /**
+     * The action and its other options
+     */
+    public static function actionProvider(): array
+    {
+        return [
+            'clean'  => ['clean', []],
+            'export' => ['export', []],
+            'list'   => ['listAll', ['tsBased' => false]],
+            'run'    => ['run', []],
+        ];
+    }
+
+    /**
+     * The action, its other options, and the folder as a text (not in a list)
+     */
+    public static function missingFolderProvider(): array
+    {
+        return [
+            'export'      => ['export', [], false],
+            'list'        => ['listAll', ['tsBased' => false], false],
+            'run'         => ['run', ['migrationsInDb' => true], false],
+            'run, a text' => ['run', ['migrationsInDb' => true], true],
+        ];
+    }
+
+    #[DataProvider('missingFolderProvider')]
+    public function testActionWithMissingFolderThrows(string $action, array $options, bool $asText): void
+    {
+        $missing = $this->dir . '/missing';
+        $options += ['config' => $this->config(), 'migrationsDir' => $asText ? $missing : [$missing]];
+
+        $this->assertSame(
+            'Migrations directory was not found.',
+            $this->errorOf(fn () => [Migrations::class, $action]($options))
+        );
+    }
+
+    #[DataProvider('actionProvider')]
+    public function testActionWithNoConfigThrows(string $action, array $options): void
+    {
+        $options += ['config' => null];
+
+        $this->assertSame(
+            'Internal error. Config should be an instance of Phalcon\Migrations\Utils\Config',
+            $this->errorOf(fn () => [Migrations::class, $action]($options))
+        );
+    }
+
+    #[DataProvider('actionProvider')]
+    public function testActionWithNoDatabaseAdapterThrows(string $action, array $options): void
+    {
+        $options += ['config' => Config::fromArray([])];
+
+        $this->assertSame(
+            'Cannot load database configuration',
+            $this->errorOf(fn () => [Migrations::class, $action]($options))
+        );
+    }
+
+    public function testExportLeavesOutFileWithNoMorph(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_users', ['id'], false);
+        // A file that only adds rows has no definition of a table
+        file_put_contents(
+            $migrations . '/1.0.0/mig_seed.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function up(): void\n    {\n    }\n};\n"
+        );
+
+        $sql = $this->export($migrations, []);
+
+        $this->assertStringContainsString('CREATE TABLE "mig_users"', $sql);
+        $this->assertStringNotContainsString('mig_seed', $sql);
+    }
+
+    public function testExportOfFolderWithNoVersionsPrintsNothing(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        mkdir($migrations);
+
+        $this->assertSame('', $this->export($migrations, []));
+    }
+
+    public function testExportWithTableNamePrintsOnlyThatTable(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_a', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_b', ['id'], false);
+
+        $sql = $this->export($migrations, ['tableName' => 'mig_b']);
+
+        $this->assertStringContainsString('CREATE TABLE "mig_b"', $sql);
+        $this->assertStringNotContainsString('mig_a', $sql);
+    }
+
+    public function testGenerateSkipsMissingFolderOfList(): void
+    {
+        $this->db()->execute('CREATE TABLE mig_gen (id INTEGER NOT NULL PRIMARY KEY)');
+        $first   = $this->dir . '/first';
+        $second  = $this->dir . '/second';
+        $options = ['config' => $this->config(), 'tableName' => '@', 'tsBased' => true];
+        $this->quiet(fn () => Migrations::generate($options + ['migrationsDir' => [$first]]));
+
+        // The second folder is not made yet. The answer 0 selects the first folder.
+        FakeStdinWrapper::$input = "0\n";
+        stream_wrapper_unregister('php');
+        stream_wrapper_register('php', FakeStdinWrapper::class);
+        try {
+            $output = $this->quiet(fn () => Migrations::generate($options + ['migrationsDir' => [$first, $second]]));
+        } finally {
+            stream_wrapper_restore('php');
+        }
+
+        $this->assertStringContainsString('Nothing to generate: no table changed since the last version', $output);
+        $this->assertCount(1, (array) glob($first . '/*'));
+        $this->assertDirectoryDoesNotExist($second);
+    }
+
+    public function testGenerateWithNoDatabaseAdapterThrows(): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            'Cannot load database configuration',
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => Config::fromArray([]),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations . '/1.0.0');
+    }
+
+    public function testGenerateWithPrefixGeneratesTablesOfPrefix(): void
+    {
+        $db = $this->db();
+        foreach (['shop_items', 'shop_orders', 'users'] as $table) {
+            $db->execute('CREATE TABLE ' . $table . ' (id INTEGER NOT NULL PRIMARY KEY)');
+        }
+        $migrations = $this->dir . '/migrations';
+
+        $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+            'tableName'     => 'shop_*',
+            'version'       => '1.0.0',
+        ]));
+
+        $this->assertFileExists($migrations . '/1.0.0/shop_items.php');
+        $this->assertFileExists($migrations . '/1.0.0/shop_orders.php');
+        $this->assertFileDoesNotExist($migrations . '/1.0.0/users.php');
+    }
+
+    public function testListAllWidensVersionColumnForLongVersion(): void
+    {
+        $version    = '1795874588275612_add_the_long_description';
+        $migrations = $this->dir . '/migrations';
+        mkdir($migrations . '/' . $version, 0755, true);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+            'tsBased'        => true,
+        ]));
+
+        $this->assertStringContainsString('┌' . str_repeat('─', strlen($version) + 2) . '┬', $output);
+        $this->assertStringContainsString('│ ' . $version . ' │            N │', $output);
+    }
+
+    public function testRunBackSkipsNewerVersionThatDidNotRun(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_back', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_back', ['id', 'b'], false);
+        $this->writeMigrationFile($migrations, '1.0.2', 'mig_back', ['id', 'b', 'c'], false);
+        $this->runMigrations($migrations, ['version' => '1.0.1']);
+
+        $output = $this->runMigrations($migrations, ['version' => '1.0.0']);
+
+        $this->assertStringContainsString('Version 1.0.2 was already rolled back', $output);
+        $this->assertStringNotContainsString('Version 1.0.2 was successfully rolled back', $output);
+        $this->assertStringContainsString('Version 1.0.1 was successfully rolled back', $output);
+        $this->assertSame(['id'], $this->columns('mig_back'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testRunWithPrefixMigratesTablesOfPrefix(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        foreach (['shop_items', 'shop_orders', 'users'] as $table) {
+            $this->writeMigrationFile($migrations, '1.0.0', $table, ['id'], false);
+        }
+
+        $output = $this->runMigrations($migrations, ['tableName' => 'shop_*']);
+
+        $this->assertStringContainsString('Version 1.0.0 was successfully migrated', $output);
+        $this->assertSame(['phalcon_migrations', 'shop_items', 'shop_orders'], $this->db()->listTables(''));
+    }
+
+    public function testRunWithTableNamesMigratesOnlyThoseTables(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        foreach (['mig_a', 'mig_b', 'mig_c'] as $table) {
+            $this->writeMigrationFile($migrations, '1.0.0', $table, ['id'], false);
+        }
+
+        $output = $this->runMigrations($migrations, ['tableName' => 'mig_a,mig_c']);
+
+        $this->assertStringContainsString('Version 1.0.0 was successfully migrated', $output);
+        $this->assertSame(['mig_a', 'mig_c', 'phalcon_migrations'], $this->db()->listTables(''));
+    }
+
+    public function testRunWithTextFolderOfNoVersionsPrintsWarning(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        mkdir($migrations);
+
+        $output = $this->quiet(fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => $migrations,
+            'migrationsInDb' => true,
+        ]));
+
+        $this->assertStringContainsString('Warning: Migrations were not found at:' . $migrations, $output);
+        $this->assertSame([], $this->logged());
+    }
+
+    /**
+     * The column names of the table
+     */
+    private function columns(string $table): array
+    {
+        return array_keys($this->db()->listColumns('', $table));
+    }
+
+    private function config(): Config
+    {
+        return Config::fromArray([
+            'database' => [
+                'adapter' => 'sqlite',
+                'dbname'  => $this->dir . '/db.sqlite',
+            ],
+        ]);
+    }
+
+    private function db(): AdapterInterface
+    {
+        return AdapterFactory::create(Connection::fromConfig($this->config()));
+    }
+
+    /**
+     * The message of the RuntimeException of the call, or null
+     */
+    private function errorOf(callable $run): ?string
+    {
+        try {
+            $this->quiet($run);
+        } catch (RuntimeException $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * The SQL that export prints for the migrations folder
+     */
+    private function export(string $migrations, array $options): string
+    {
+        return $this->quiet(fn () => Migrations::export($options + [
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+        ]));
+    }
+
+    /**
+     * The versions in the log table, sorted as strings
+     */
+    private function logged(): array
+    {
+        $versions = array_column($this->db()->fetchAll('SELECT version FROM phalcon_migrations'), 'version');
+        sort($versions);
+
+        return $versions;
+    }
+
+    /**
+     * The output of the call
+     */
+    private function quiet(callable $run): string
+    {
+        ob_start();
+        try {
+            $run();
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        return $output;
+    }
+
+    /**
+     * Runs the migrations of the folder with the database log, and returns the output
+     */
+    private function runMigrations(string $migrations, array $options): string
+    {
+        return $this->quiet(fn () => Migrations::run($options + [
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+        ]));
+    }
+}

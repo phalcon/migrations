@@ -14,18 +14,27 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Exception;
+use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
 use function count;
 use function file_get_contents;
+use function file_put_contents;
 use function ob_end_clean;
 use function ob_start;
+use function str_repeat;
 use function substr_count;
 
 final class MigrationsTest extends AbstractPostgresqlTestCase
 {
+    protected function tearDown(): void
+    {
+        $this->removeDir($this->getOutputPath('pg-import-log'));
+        parent::tearDown();
+    }
+
     /**
      * @throws Exception
      */
@@ -72,6 +81,31 @@ final class MigrationsTest extends AbstractPostgresqlTestCase
             file_get_contents($migrationsDir . '/1.0.0/' . $tableName . '.dat')
         );
     }
+
+    public function testImportLogCopiesNoVersionWhenOneFails(): void
+    {
+        $this->getPhalconDb()->createTable('pg_import_log', $this->getDefaultSchema(), [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true])],
+        ]);
+        // The second version is longer than the version column (191 characters)
+        $file = $this->getOutputDir('pg-import-log') . '/migration-version';
+        file_put_contents($file, "1.0.0\n1795874588275612_" . str_repeat('a', 200) . "\n");
+
+        $code = null;
+        ob_start();
+        try {
+            Migrations::importLog(['config' => static::getMigrationsConfig(), 'log-path' => $file]);
+        } catch (PDOException $exception) {
+            $code = $exception->getCode();
+        } finally {
+            ob_end_clean();
+        }
+
+        // 22001: the value is too long for the column
+        $this->assertSame('22001', $code);
+        $this->assertSame([], $this->grabColumnFromDatabase(Migrations::MIGRATION_LOG_TABLE, 'version'));
+    }
+
     /**
      * @throws Exception
      */
