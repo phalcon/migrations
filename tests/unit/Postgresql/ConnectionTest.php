@@ -13,10 +13,12 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Utils\Config;
 
 final class ConnectionTest extends AbstractPostgresqlTestCase
 {
@@ -78,6 +80,23 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertSame('1', (string) $result);
     }
 
+    public function testFromConfigUsesDefaultPort(): void
+    {
+        // The test server listens on the default port 5432
+        $connection = Connection::fromConfig($this->config(['port' => null]));
+
+        $this->assertSame('1', (string) $connection->fetchValue('SELECT 1'));
+    }
+
+    public function testFromConfigUsesPortOfConfig(): void
+    {
+        $connection = Connection::fromConfig($this->config(['port' => 1]));
+
+        $this->expectException(PDOException::class);
+
+        $connection->connect();
+    }
+
     public function testGetDriverName(): void
     {
         $this->assertSame('pgsql', $this->connection->getDriverName());
@@ -91,6 +110,11 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         }
 
         $this->assertCount(2, $rows);
+    }
+
+    public function testQuoteIdentifierForPgsqlDoublesQuote(): void
+    {
+        $this->assertSame('"a""b"', $this->connection->quoteIdentifier('a"b'));
     }
 
     public function testQuoteIdentifierForPgsqlUsesDoubleQuotes(): void
@@ -112,5 +136,22 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertNotEmpty($logged);
 
         $this->connection->setLogger(null);
+    }
+
+    /**
+     * The config of the test database, with other values for the keys of the database block
+     */
+    private function config(array $database): Config
+    {
+        return Config::fromArray([
+            'database' => $database + [
+                'adapter'  => 'postgresql',
+                'host'     => $_ENV['POSTGRES_TEST_DB_HOST'],
+                'port'     => $_ENV['POSTGRES_TEST_DB_PORT'],
+                'username' => $_ENV['POSTGRES_TEST_DB_USER'],
+                'password' => $_ENV['POSTGRES_TEST_DB_PASSWORD'],
+                'dbname'   => $_ENV['POSTGRES_TEST_DB_DATABASE'],
+            ],
+        ]);
     }
 }

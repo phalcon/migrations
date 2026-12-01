@@ -20,6 +20,27 @@ use Phalcon\Migrations\Tests\Fakes\Db\FakeColumn as PhalconColumn;
 
 final class PhalconColumnBridgeTest extends AbstractTestCase
 {
+    public function testFromPhalconCopiesFlagsAndPosition(): void
+    {
+        $phalconCol = new PhalconColumn('code', [
+            'type'     => PhalconColumn::TYPE_INTEGER,
+            'notNull'  => false,
+            'unsigned' => true,
+            'after'    => 'id',
+            'size'     => 0,
+            'scale'    => 0,
+        ]);
+
+        $col = PhalconColumnBridge::fromPhalcon($phalconCol);
+
+        $this->assertFalse($col->isNotNull());
+        $this->assertTrue($col->isUnsigned());
+        $this->assertSame('id', $col->getAfterPosition());
+        // A size or a scale of 0 is no size or scale
+        $this->assertNull($col->getSize());
+        $this->assertNull($col->getScale());
+    }
+
     public function testFromPhalconWithAutoIncrementPrimary(): void
     {
         $phalconCol = new PhalconColumn('id', [

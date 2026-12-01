@@ -135,6 +135,19 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertTrue($fieldDefinition->isChangedData($fieldDefinitionChanged));
     }
 
+    public function testIsChangedDataComparesAutoIncrementAndDefaultOneByOne(): void
+    {
+        $base          = new FieldDefinition(new Column('id', ['type' => Column::TYPE_INTEGER]));
+        $autoIncrement = new FieldDefinition(
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'autoIncrement' => true])
+        );
+        // A default of null: only hasDefault() changes, getDefault() stays null
+        $nullDefault   = new FieldDefinition(new Column('id', ['type' => Column::TYPE_INTEGER, 'default' => null]));
+
+        $this->assertTrue($autoIncrement->isChangedData($base));
+        $this->assertTrue($nullDefault->isChangedData($base));
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/89
      */
