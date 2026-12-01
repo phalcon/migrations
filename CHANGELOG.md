@@ -1,3 +1,9 @@
+# [Unreleased]
+
+## Changed
+
+- Changed the code for the small SonarQube code smell findings: constants for repeated texts, `include` with no parentheses, the checks for an empty array, no nested ternary, and the arguments of the descending sort. No change of behavior ([#297](https://github.com/phalcon/migrations/issues/297))
+
 # [5.0.0](https://github.com/phalcon/migrations/releases/tag/v5.0.0) (2026-11-30)
 
 ## Added
