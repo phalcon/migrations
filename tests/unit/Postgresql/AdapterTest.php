@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
 use function array_filter;
+use function array_keys;
 
 final class AdapterTest extends AbstractPostgresqlTestCase
 {
@@ -143,6 +144,52 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         );
     }
 
+    public function testCreateTableWithDecimalScale(): void
+    {
+        $this->adapter->createTable('pg_scale_test', $this->schema, [
+            'columns' => [
+                new Column('price', [
+                    'type'    => Column::TYPE_DECIMAL,
+                    'size'    => 10,
+                    'scale'   => 2,
+                    'notNull' => true,
+                    'first'   => true,
+                ]),
+            ],
+        ]);
+
+        $column = $this->adapter->listColumns($this->schema, 'pg_scale_test')['price'];
+        $this->assertSame(Column::TYPE_DECIMAL, $column->getType());
+        $this->assertSame(10, $column->getSize());
+        $this->assertSame(2, $column->getScale());
+
+        $this->adapter->execute('INSERT INTO pg_scale_test (price) VALUES (12.345)');
+        $this->assertSame('12.35', (string) $this->adapter->fetchOne('SELECT price FROM pg_scale_test')['price']);
+    }
+
+    public function testCreateTableWithNullDefault(): void
+    {
+        $definition = [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('note', [
+                    'type'    => Column::TYPE_VARCHAR,
+                    'size'    => 20,
+                    'notNull' => false,
+                    'default' => null,
+                ]),
+            ],
+        ];
+
+        $sql = $this->adapter->getCreateTableSql('pg_null_default_test', $this->schema, $definition);
+        $this->assertStringContainsString('"note" CHARACTER VARYING(20) DEFAULT NULL', $sql['tables'][0]);
+
+        $this->adapter->createTable('pg_null_default_test', $this->schema, $definition);
+        $this->adapter->execute('INSERT INTO pg_null_default_test (id) VALUES (1)');
+
+        $this->assertNull($this->adapter->fetchOne('SELECT note FROM pg_null_default_test')['note']);
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/221
      */
@@ -170,6 +217,35 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->adapter->execute("INSERT INTO pg_sec_idx_test VALUES (1, 'a@example.com', 'a')");
         $this->expectException(PDOException::class);
         $this->adapter->execute("INSERT INTO pg_sec_idx_test VALUES (2, 'a@example.com', 'b')");
+    }
+
+    public function testCreateTableWithUnnamedReference(): void
+    {
+        $this->adapter->createTable('pg_unnamed_parent', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            ],
+        ]);
+        $this->adapter->createTable('pg_unnamed_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_unnamed_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        // PostgreSQL gives the name <table>_<column>_fkey to the foreign key
+        $references = $this->adapter->listReferences($this->schema, 'pg_unnamed_child');
+        $this->assertSame(['pg_unnamed_child_parent_id_fkey'], array_keys($references));
+        $this->assertSame('pg_unnamed_parent', $references['pg_unnamed_child_parent_id_fkey']->getReferencedTable());
+        $this->assertSame(['parent_id'], $references['pg_unnamed_child_parent_id_fkey']->getColumns());
     }
 
     /**
@@ -478,6 +554,33 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/',
             (string) $row['created_at']
         );
+    }
+
+    public function testModifyColumnWithScale(): void
+    {
+        $old = new Column('price', [
+            'type'    => Column::TYPE_DECIMAL,
+            'size'    => 10,
+            'scale'   => 2,
+            'notNull' => true,
+            'first'   => true,
+        ]);
+        $this->adapter->createTable('pg_modscale_test', $this->schema, ['columns' => [$old]]);
+        $this->adapter->execute('INSERT INTO pg_modscale_test (price) VALUES (1.5)');
+
+        $new = new Column('price', [
+            'type'    => Column::TYPE_DECIMAL,
+            'size'    => 12,
+            'scale'   => 4,
+            'notNull' => true,
+            'first'   => true,
+        ]);
+        $this->adapter->modifyColumn('pg_modscale_test', $this->schema, $new, $old);
+
+        $column = $this->adapter->listColumns($this->schema, 'pg_modscale_test')['price'];
+        $this->assertSame(12, $column->getSize());
+        $this->assertSame(4, $column->getScale());
+        $this->assertSame('1.5000', (string) $this->adapter->fetchOne('SELECT price FROM pg_modscale_test')['price']);
     }
 
     public function testTableExists(): void
