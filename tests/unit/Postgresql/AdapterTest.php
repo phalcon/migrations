@@ -392,6 +392,28 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertNotEmpty($indexes);
     }
 
+    /**
+     * #308: the columns come in the order of the index, not of the table
+     */
+    public function testListIndexesKeepsTheColumnOrderOfTheIndex(): void
+    {
+        $this->adapter->createTable('pg_idx_order', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
+            ],
+            'indexes' => [
+                new Index('pg_idx_order_pkey', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_idx_order_name_code_id', ['name', 'code', 'id'], ''),
+            ],
+        ]);
+
+        $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_order');
+
+        $this->assertSame(['name', 'code', 'id'], $indexes['pg_idx_order_name_code_id']->getColumns());
+    }
+
     public function testListReferences(): void
     {
         $this->adapter->createTable('pg_ref_parent', $this->schema, [
