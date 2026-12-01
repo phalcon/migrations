@@ -42,6 +42,7 @@
   - A logged version with no folder (for example a version of another branch) stopped `run` with no message. Now `run` prints a warning for each such version, and starts from the highest logged version that has a folder. The "Everything is up to date" check compares the sets of versions, not only their number.
   - An incremental version folder is now only a version (`^\d+(\.\d+)+$`). Before, each folder name with a version in it (for example the backup `1.0.0-old`) ran as a version. Such a folder is now skipped with a notice.
   - `list` with many folders continues after a folder with no versions.
+- Fixed the file log deleting a file named `.phalcon` in the project folder (when no `log-path` is set). Now the action stops with an error that tells the user to move the file or to set `log-path` ([#336](https://github.com/phalcon/migrations/issues/336))
 
 ## Changed
 

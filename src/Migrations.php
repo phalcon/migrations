@@ -84,7 +84,6 @@ use function strlen;
 use function touch;
 use function trigger_error;
 use function trim;
-use function unlink;
 use function usort;
 use function var_export;
 
@@ -1162,13 +1161,12 @@ class Migrations
                 throw RuntimeException::cannotWriteDirectory($path);
             }
 
+            // A file .phalcon is a file of the user: do not delete it (decision D6.5)
             if ($logPath === '' && is_file($path)) {
-                unlink($path);
-                if (!mkdir($path) && !is_dir($path)) {
-                    throw RuntimeException::directoryNotCreated($path);
-                }
-                chmod($path, 0775);
-            } elseif (!is_dir($path)) {
+                throw RuntimeException::logFolderIsFile($path);
+            }
+
+            if (!is_dir($path)) {
                 if (!mkdir($path) && !is_dir($path)) {
                     throw RuntimeException::directoryNotCreated($path);
                 }

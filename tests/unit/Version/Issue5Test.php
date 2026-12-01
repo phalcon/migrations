@@ -116,6 +116,30 @@ final class Issue5Test extends AbstractTestCase
         $this->assertSame('notes', file_get_contents($directory . '/logs'));
     }
 
+    /**
+     * A file .phalcon is a file of the user: the file log does not delete it,
+     * and stops with an error (decision D6.5)
+     *
+     * @see https://github.com/phalcon/migrations/issues/336
+     */
+    public function testFileLogStopsForPhalconFile(): void
+    {
+        $directory = $this->getOutputDir('issue-5-log/phalcon-file');
+        file_put_contents($directory . '/.phalcon', 'notes');
+
+        $error = $this->errorOf(fn () => Migrations::addCurrentVersion(
+            ['directory' => $directory, 'migrationsInDb' => false],
+            '1.0.1'
+        ));
+
+        $this->assertSame(
+            "The file log needs the folder '" . $directory . "/.phalcon', but it is a file."
+            . ' Move the file, or set the option log-path',
+            $error
+        );
+        $this->assertSame('notes', file_get_contents($directory . '/.phalcon'));
+    }
+
     public function testFileLogStopsForReadOnlyLogFolder(): void
     {
         $this->skipForRoot();
