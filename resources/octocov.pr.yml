@@ -7,7 +7,7 @@
 coverage:
   paths:
     - ../tests/_output/coverage/clover.xml
-  acceptable: "current >= 88.0% && diff >= 0"
+  acceptable: "current >= 99.0% && diff >= 0"
   badge:
     path: ../tests/_output/coverage/coverage.svg
 testExecutionTime:
