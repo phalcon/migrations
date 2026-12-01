@@ -16,17 +16,31 @@ namespace Phalcon\Migrations\Tests\Unit\Utils;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
+use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdoutFilter;
 use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 
+use function fileperms;
+use function in_array;
 use function is_dir;
 use function mkdir;
+use function restore_error_handler;
 use function rtrim;
+use function set_error_handler;
+use function stream_filter_append;
+use function stream_filter_register;
+use function stream_filter_remove;
+use function stream_get_filters;
 use function stream_wrapper_register;
 use function stream_wrapper_restore;
 use function stream_wrapper_unregister;
+use function umask;
 
 use const DIRECTORY_SEPARATOR;
+use const E_WARNING;
+use const PHP_EOL;
+use const STDOUT;
+use const STREAM_FILTER_WRITE;
 
 final class HelperTest extends AbstractTestCase
 {
@@ -56,15 +70,50 @@ final class HelperTest extends AbstractTestCase
         $this->assertFalse($this->askMigrationsDir($dirs, "2\n"));
     }
 
+    public function testGetMigrationsDirAsksWhichDirectory(): void
+    {
+        $baseDir = $this->getOutputDir('helper-choice');
+        $first   = $baseDir . DIRECTORY_SEPARATOR . 'a';
+        $second  = $baseDir . DIRECTORY_SEPARATOR . 'b';
+
+        FakeStdoutFilter::$output = '';
+        if (!in_array(FakeStdoutFilter::NAME, stream_get_filters(), true)) {
+            stream_filter_register(FakeStdoutFilter::NAME, FakeStdoutFilter::class);
+        }
+
+        // With a filter, posix_isatty() cannot use STDOUT: a warning, and no colors
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        $filter = stream_filter_append(STDOUT, FakeStdoutFilter::NAME, STREAM_FILTER_WRITE);
+        try {
+            $this->askMigrationsDir([$first, $second], "0\n");
+        } finally {
+            stream_filter_remove($filter);
+            restore_error_handler();
+        }
+
+        $this->assertStringContainsString(
+            'Info: Which migrations path would you like to use?' . PHP_EOL
+            . ' [0] ' . $first . PHP_EOL
+            . ' [1] ' . $second . PHP_EOL . '  ',
+            FakeStdoutFilter::$output
+        );
+    }
+
     public function testGetMigrationsDirCreatesNonExistentDirectory(): void
     {
         $baseDir = $this->getOutputDir('helper-create');
         $newDir  = $baseDir . DIRECTORY_SEPARATOR . 'new-subdir';
 
-        $result = $this->helper->getMigrationsDir($newDir);
+        $umask = umask(0022);
+        try {
+            $result = $this->helper->getMigrationsDir($newDir);
+        } finally {
+            umask($umask);
+        }
 
         $this->assertSame($newDir, $result);
         $this->assertTrue(is_dir($newDir));
+        $this->assertSame(0755, fileperms($newDir) & 0777);
     }
 
     public function testGetMigrationsDirThrowsOnEmptyString(): void
@@ -92,7 +141,8 @@ final class HelperTest extends AbstractTestCase
     {
         $dir = $this->getOutputDir('helper-array');
 
-        $result = $this->helper->getMigrationsDir([$dir]);
+        // No question for one folder: the answer is not read
+        $result = $this->askMigrationsDir([$dir], "5\n");
 
         $this->assertSame($dir, $result);
     }
@@ -144,6 +194,16 @@ final class HelperTest extends AbstractTestCase
         $this->expectExceptionMessage('Version 1.0.0 already exists');
 
         $this->helper->getMigrationsPath($version, $baseDir, false, false);
+    }
+
+    public function testGetMigrationsPathTrimsSeparatorAtEndOfDirectory(): void
+    {
+        $baseDir = $this->getOutputDir('helper-path-trim');
+        $version = new IncrementalItem('1.0.0');
+
+        $result = $this->helper->getMigrationsPath($version, $baseDir . DIRECTORY_SEPARATOR, false, false);
+
+        $this->assertSame($baseDir . DIRECTORY_SEPARATOR . '1.0.0', $result);
     }
 
     public function testGetMigrationsPathVerboseSkipsDirectoryCreation(): void

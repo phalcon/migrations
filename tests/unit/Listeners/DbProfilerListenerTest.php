@@ -17,6 +17,9 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
+use function ob_get_clean;
+use function ob_start;
+
 final class DbProfilerListenerTest extends AbstractMysqlTestCase
 {
     public function testAttachSetsProfilerOnConnection(): void
@@ -26,7 +29,11 @@ final class DbProfilerListenerTest extends AbstractMysqlTestCase
 
         $listener->attach($connection);
 
-        $this->assertTrue(true);
+        ob_start();
+        $connection->fetchValue('SELECT 1');
+        $output = (string) ob_get_clean();
+
+        $this->assertStringContainsString(': SELECT 1  => ', $output);
     }
 
     public function testListenerCanBeInstantiated(): void

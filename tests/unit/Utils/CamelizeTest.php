@@ -26,6 +26,9 @@ final class CamelizeTest extends AbstractTestCase
             ['CUSTOMER-orders', null, false, 'CustomerOrders'],
             ['customer_orders', null, true, 'customerOrders'],
             ['customer orders', ' ', true, 'customerOrders'],
+            // A dash between two delimiters is a dash, not a range
+            ['customer_orders-items.list', '_-.', false, 'CustomerOrdersItemsList'],
+            ['CAFÉ_menu', null, false, 'CaféMenu'],
         ];
     }
 
