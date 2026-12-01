@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
+use function array_keys;
 use function array_values;
 
 final class AdapterTest extends AbstractTestCase
@@ -75,6 +76,49 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->addPrimaryKey('lite_addpk_test', '', new Index('PRIMARY', ['id'], 'PRIMARY'));
 
         $this->assertTrue($this->adapter->tableExists('lite_addpk_test'));
+    }
+
+    public function testCreateTableSqlOfColumnsAndReferences(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('lite_sql_child', '', [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                // A type with no DDL name
+                new Column('place', ['type' => 'point', 'notNull' => false]),
+            ],
+            'indexes'    => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+            'references' => [
+                // A quote in the name of the referenced table
+                new Reference('fk_lite_sql', [
+                    'referencedTable'   => 'lite"parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                    'onUpdate'          => 'RESTRICT',
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'lite"parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"lite_sql_child\" (\n"
+                . "    \"id\" INTEGER NOT NULL,\n"
+                . "    \"parent_id\" INTEGER NOT NULL,\n"
+                . "    \"place\" POINT,\n"
+                . "    PRIMARY KEY (\"id\"),\n"
+                . "    CONSTRAINT \"fk_lite_sql\" FOREIGN KEY (\"parent_id\") REFERENCES \"lite\"\"parent\" (\"id\")"
+                . " ON DELETE CASCADE ON UPDATE RESTRICT,\n"
+                . "    FOREIGN KEY (\"parent_id\") REFERENCES \"lite\"\"parent\" (\"id\")\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
     }
 
     public function testCreateTableWithAutoIncrementPrimaryColumn(): void
@@ -290,6 +334,33 @@ final class AdapterTest extends AbstractTestCase
         $this->assertTrue($this->adapter->listColumns('', 'lite_droppk_test')['id']->isPrimary());
     }
 
+    public function testDropTablesWithForeignKeyChecksOff(): void
+    {
+        foreach ([1, 0] as $checks) {
+            $this->createParentAndChildWithRow();
+            $this->adapter->execute('PRAGMA foreign_keys = ' . ($checks === 1 ? 'ON' : 'OFF'));
+
+            // A row of the child refers to the parent: with the checks on, SQLite does not drop the parent
+            $this->adapter->dropTables(['lite_fk_parent']);
+
+            $this->assertFalse($this->adapter->tableExists('lite_fk_parent'));
+            $this->assertSame($checks, $this->foreignKeyChecks());
+            $this->adapter->execute('DROP TABLE "lite_fk_child"');
+        }
+    }
+
+    public function testEmptyTablesPutsBackForeignKeyChecksAfterError(): void
+    {
+        $this->adapter->execute('PRAGMA foreign_keys = ON');
+
+        try {
+            $this->adapter->emptyTables(['lite_missing']);
+            $this->fail('No error for a missing table');
+        } catch (PDOException) {
+            $this->assertSame(1, $this->foreignKeyChecks());
+        }
+    }
+
     public function testGetCurrentSchema(): void
     {
         $this->assertSame('main', $this->adapter->getCurrentSchema());
@@ -298,6 +369,28 @@ final class AdapterTest extends AbstractTestCase
     /**
      * #306: SQLite stores the default it's as 'it''s'
      */
+    public function testListColumnsOfDeclaredTypes(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "lite_types" ('
+            . '"id" INTEGER PRIMARY KEY autoincrement, "price" DECIMAL(10, 2), "name" VARCHAR(20) NOT NULL,'
+            . ' "data" BLOB DEFAULT X\'00\')'
+        );
+
+        $columns = $this->adapter->listColumns('', 'lite_types');
+
+        // The keyword in lower case, and one primary key column of four
+        $this->assertTrue($columns['id']->isAutoIncrement());
+        $this->assertTrue($columns['id']->isFirst());
+        $this->assertSame(Column::TYPE_DECIMAL, $columns['price']->getType());
+        $this->assertSame(10, $columns['price']->getSize());
+        $this->assertSame(2, $columns['price']->getScale());
+        $this->assertFalse($columns['name']->isFirst());
+        $this->assertSame(20, $columns['name']->getSize());
+        // A blob literal ends with a quote, but it is not a text in quotes
+        $this->assertSame("X'00'", $columns['data']->getDefault());
+    }
+
     public function testListColumnsTextDefaultWithQuotes(): void
     {
         $this->adapter->createTable('lite_quote_default', '', [
@@ -331,6 +424,38 @@ final class AdapterTest extends AbstractTestCase
         $this->assertCount(1, $indexes);
     }
 
+    public function testListIndexesTypes(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "lite_idx_types" ("id" INTEGER NOT NULL, "code" TEXT UNIQUE, "name" TEXT, "mail" TEXT)'
+        );
+        $this->adapter->execute('CREATE INDEX "lite_idx_name" ON "lite_idx_types" ("name")');
+        $this->adapter->execute('CREATE UNIQUE INDEX "lite_idx_mail" ON "lite_idx_types" ("mail")');
+
+        $indexes = $this->adapter->listIndexes('', 'lite_idx_types');
+
+        $this->assertSame(['lite_idx_mail', 'lite_idx_name'], array_keys($indexes));
+        $this->assertSame(Index::TYPE_UNIQUE, $indexes['lite_idx_mail']->getType());
+        $this->assertSame('', $indexes['lite_idx_name']->getType());
+    }
+
+    public function testListReferencesOfTwoForeignKeys(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_ref_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
+        $this->adapter->execute(
+            'CREATE TABLE "lite_ref_child" ("id" INTEGER NOT NULL, "a_id" INTEGER, "b_id" INTEGER,'
+            . ' FOREIGN KEY ("a_id") REFERENCES "lite_ref_parent" ("id"),'
+            . ' FOREIGN KEY ("b_id") REFERENCES "lite_ref_parent" ("id"))'
+        );
+
+        $references = $this->adapter->listReferences('', 'lite_ref_child');
+
+        $this->assertCount(2, $references);
+        foreach ($references as $reference) {
+            $this->assertSame('', $reference->getReferencedSchema());
+        }
+    }
+
     public function testTableExists(): void
     {
         $this->adapter->createTable('lite_exists_test', '', [
@@ -340,6 +465,25 @@ final class AdapterTest extends AbstractTestCase
         $this->assertTrue($this->adapter->tableExists('lite_exists_test'));
         $this->assertTrue($this->adapter->tableExists('lite_exists_test', 'main'));
         $this->assertFalse($this->adapter->tableExists('lite_missing'));
+    }
+
+    private function createParentAndChildWithRow(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_fk_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
+        $this->adapter->execute(
+            'CREATE TABLE "lite_fk_child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER NOT NULL'
+            . ' REFERENCES "lite_fk_parent" ("id"))'
+        );
+        $this->adapter->execute('INSERT INTO "lite_fk_parent" VALUES (1)');
+        $this->adapter->execute('INSERT INTO "lite_fk_child" VALUES (1, 1)');
+    }
+
+    /**
+     * The value of PRAGMA foreign_keys of the connection
+     */
+    private function foreignKeyChecks(): int
+    {
+        return (int) $this->adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys'];
     }
 
     private function getTableSql(string $table): string

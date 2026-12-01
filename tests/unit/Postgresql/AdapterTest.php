@@ -122,6 +122,56 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertCount(1, $rows);
     }
 
+    public function testCreateTableSqlOfColumnsAndReferences(): void
+    {
+        $this->adapter->execute('CREATE TABLE "pg_sql_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
+
+        $logged = $this->logged(fn () => $this->adapter->createTable('pg_sql_child', $this->schema, [
+            'columns'    => [
+                new Column('id', [
+                    'type'          => Column::TYPE_INTEGER,
+                    'notNull'       => true,
+                    'primary'       => true,
+                    'autoIncrement' => true,
+                ]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                // A type with no DDL name, and the defaults of a function
+                new Column('place', ['type' => 'point', 'notNull' => false]),
+                new Column('created', ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false, 'default' => 'now()']),
+                new Column('changed', [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'notNull' => false,
+                    'default' => 'CURRENT_TIMESTAMP',
+                ]),
+            ],
+            'references' => [
+                new Reference('fk_pg_sql', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_sql_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ]));
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"{$this->schema}\".\"pg_sql_child\" (\n"
+                . "    \"id\" SERIAL,\n"
+                . "    \"parent_id\" INTEGER NOT NULL,\n"
+                . "    \"place\" POINT,\n"
+                . "    \"created\" TIMESTAMP DEFAULT NOW(),\n"
+                . "    \"changed\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                . "    PRIMARY KEY (\"id\"),\n"
+                . "    CONSTRAINT \"fk_pg_sql\" FOREIGN KEY (\"parent_id\")"
+                . " REFERENCES \"{$this->schema}\".\"pg_sql_parent\" (\"id\") ON DELETE CASCADE\n"
+                . ')',
+            ],
+            $logged
+        );
+    }
+
     public function testCreateTableWithCurrentTimestampDefault(): void
     {
         $this->adapter->createTable('pg_ts_default_test', $this->schema, [
@@ -309,6 +359,22 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertCount(0, $pkeys);
     }
 
+    public function testDropTablesOfOtherSchema(): void
+    {
+        // The tests set search_path to the test schema. A table of another schema needs its schema.
+        $this->adapter->execute('DROP SCHEMA IF EXISTS "mig_other_schema" CASCADE');
+        $this->adapter->execute('CREATE SCHEMA "mig_other_schema"');
+        try {
+            $this->adapter->execute('CREATE TABLE "mig_other_schema"."pg_other_table" ("id" INTEGER)');
+
+            $this->adapter->dropTables(['pg_other_table'], 'mig_other_schema');
+
+            $this->assertFalse($this->adapter->tableExists('pg_other_table', 'mig_other_schema'));
+        } finally {
+            $this->adapter->execute('DROP SCHEMA IF EXISTS "mig_other_schema" CASCADE');
+        }
+    }
+
     public function testGetCurrentSchema(): void
     {
         $schema = $this->adapter->getCurrentSchema();
@@ -400,6 +466,28 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertNull($columns['ref']->getSize());
     }
 
+    public function testListColumnsWithComments(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "pg_comment_cols" ("id" SERIAL PRIMARY KEY, "amount" NUMERIC(10,2) NULL)'
+        );
+        $this->adapter->execute('COMMENT ON COLUMN "pg_comment_cols"."id" IS \'The id\'');
+        $this->adapter->execute('COMMENT ON COLUMN "pg_comment_cols"."amount" IS \'The amount\'');
+
+        $columns = $this->adapter->listColumns($this->schema, 'pg_comment_cols');
+
+        // A column with a comment keeps all the values of the column
+        $this->assertSame('The id', $columns['id']->getComment());
+        $this->assertTrue($columns['id']->isAutoIncrement());
+        $this->assertTrue($columns['id']->isPrimary());
+        $this->assertTrue($columns['id']->isFirst());
+        $this->assertSame('The amount', $columns['amount']->getComment());
+        $this->assertSame(10, $columns['amount']->getSize());
+        $this->assertSame(2, $columns['amount']->getScale());
+        $this->assertFalse($columns['amount']->isNotNull());
+        $this->assertSame('id', $columns['amount']->getAfterPosition());
+    }
+
     public function testListIndexes(): void
     {
         $this->adapter->createTable('pg_idx_test', $this->schema, [
@@ -471,9 +559,16 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             ],
         ]);
 
+        $this->adapter->addForeignKey('pg_ref_child', $this->schema, new Reference('fk_pg_ref_other', [
+            'referencedSchema'  => $this->schema,
+            'referencedTable'   => 'pg_ref_parent',
+            'columns'           => ['id'],
+            'referencedColumns' => ['id'],
+        ]));
+
         $refs = $this->adapter->listReferences($this->schema, 'pg_ref_child');
 
-        $this->assertArrayHasKey('fk_pg_ref', $refs);
+        $this->assertSame(['fk_pg_ref', 'fk_pg_ref_other'], array_keys($refs));
     }
 
     public function testListTables(): void
@@ -539,7 +634,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->adapter->modifyColumn('pg_modnull_test', $this->schema, $new, $old);
 
         $cols = $this->adapter->listColumns($this->schema, 'pg_modnull_test');
-        $this->assertArrayHasKey('name', $cols);
+        $this->assertFalse($cols['name']->hasDefault());
     }
 
     public function testModifyColumnRename(): void
@@ -561,6 +656,41 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertArrayNotHasKey('old_name', $cols);
     }
 
+    public function testModifyColumnSqlOfTypeWithNoSize(): void
+    {
+        $this->adapter->createTable('pg_modsql_test', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('note', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = $this->logged(function (): void {
+            // A type with no DDL name
+            $this->adapter->modifyColumn(
+                'pg_modsql_test',
+                $this->schema,
+                new Column('id', ['type' => 'int8', 'notNull' => true]),
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])
+            );
+            // TEXT has no size, also when the file gives one
+            $this->adapter->modifyColumn(
+                'pg_modsql_test',
+                $this->schema,
+                new Column('note', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
+                new Column('note', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true])
+            );
+        });
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"id\" TYPE INT8",
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"note\" TYPE TEXT",
+            ],
+            $logged
+        );
+    }
+
     public function testModifyColumnWithDefaultChange(): void
     {
         $this->adapter->createTable('pg_moddef_test', $this->schema, [
@@ -576,7 +706,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->adapter->modifyColumn('pg_moddef_test', $this->schema, $new, $old);
 
         $cols = $this->adapter->listColumns($this->schema, 'pg_moddef_test');
-        $this->assertArrayHasKey('name', $cols);
+        $this->assertSame('test', $cols['name']->getDefault());
     }
 
     public function testModifyColumnWithFunctionDefault(): void
@@ -637,5 +767,23 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $this->assertTrue($this->adapter->tableExists('pg_exists_test', $this->schema));
         $this->assertFalse($this->adapter->tableExists('pg_missing', $this->schema));
+    }
+
+    /**
+     * The SQL that the connection runs in the call
+     */
+    private function logged(callable $call): array
+    {
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $call();
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        return $logged;
     }
 }

@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use PDOException;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
@@ -21,8 +22,10 @@ use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
 use function array_column;
+use function array_filter;
 use function array_keys;
 use function preg_match;
+use function str_starts_with;
 
 final class AdapterTest extends AbstractMysqlTestCase
 {
@@ -187,6 +190,76 @@ final class AdapterTest extends AbstractMysqlTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/218
      */
+    public function testCreateTableSqlOfKeysReferencesAndOptions(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_sql_parent', $schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->createTable('adapter_sql_child', $schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'autoIncrement' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => false]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                // A type with no DDL name, and a lower case CURRENT_TIMESTAMP
+                new Column('place', ['type' => 'point', 'notNull' => false]),
+                new Column('changed', [
+                    'type'     => Column::TYPE_TIMESTAMP,
+                    'default'  => 'current_timestamp',
+                    'onUpdate' => 'current_timestamp',
+                ]),
+            ],
+            'indexes'    => [
+                // The name PRIMARY makes the primary key, also with no type
+                new Index('PRIMARY', ['id'], ''),
+                new Index('code_unique', ['code'], Index::TYPE_UNIQUE),
+                new Index('name_index', ['name'], ''),
+            ],
+            'references' => [
+                new Reference('fk_sql_parent', [
+                    'referencedSchema'  => $schema,
+                    'referencedTable'   => 'adapter_sql_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                    'onUpdate'          => 'RESTRICT',
+                ]),
+            ],
+            // Keys in lower case; TABLE_TYPE is not a table option
+            'options'    => [
+                'engine'          => 'InnoDB',
+                'table_collation' => 'utf8mb4_general_ci',
+                'table_type'      => 'BASE TABLE',
+            ],
+        ]);
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE `{$schema}`.`adapter_sql_child` (\n"
+                . "    `id` INT NOT NULL AUTO_INCREMENT,\n"
+                . "    `code` VARCHAR(10) NOT NULL,\n"
+                . "    `name` VARCHAR(20) NULL,\n"
+                . "    `parent_id` INT NOT NULL,\n"
+                . "    `place` POINT NULL,\n"
+                . "    `changed` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n"
+                . "    PRIMARY KEY (`id`),\n"
+                . "    UNIQUE KEY `code_unique` (`code`),\n"
+                . "    KEY `name_index` (`name`),\n"
+                . "    CONSTRAINT `fk_sql_parent` FOREIGN KEY (`parent_id`) REFERENCES `{$schema}`.`adapter_sql_parent`"
+                . " (`id`) ON DELETE CASCADE ON UPDATE RESTRICT\n"
+                . ") ENGINE=InnoDB COLLATE=utf8mb4_general_ci",
+            ],
+            $logged
+        );
+    }
+
     public function testCreateTableWithBooleanSize(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -322,6 +395,34 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertArrayNotHasKey('PRIMARY', $indexes);
     }
 
+    public function testDropTablesWithForeignKeyChecksOff(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->createParentAndChild($schema);
+
+        foreach ([1, 0] as $checks) {
+            $this->adapter->execute('SET FOREIGN_KEY_CHECKS=' . $checks);
+            // The child refers to the parent: with the checks on, MySQL does not drop the parent
+            $this->adapter->dropTables(['adapter_fk_parent'], $schema);
+
+            $this->assertFalse($this->adapter->tableExists('adapter_fk_parent', $schema));
+            $this->assertSame($checks, $this->foreignKeyChecks());
+            $this->createParentAndChild($schema);
+        }
+    }
+
+    public function testEmptyTablesPutsBackForeignKeyChecksAfterError(): void
+    {
+        $this->adapter->execute('SET FOREIGN_KEY_CHECKS=1');
+
+        try {
+            $this->adapter->emptyTables(['adapter_missing'], $_ENV['MYSQL_TEST_DB_DATABASE']);
+            $this->fail('No error for a missing table');
+        } catch (PDOException) {
+            $this->assertSame(1, $this->foreignKeyChecks());
+        }
+    }
+
     public function testGetConnection(): void
     {
         $this->assertSame($this->connection, $this->adapter->getConnection());
@@ -347,6 +448,27 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertIsArray($options);
     }
 
+    public function testGetTableOptionsTurnsStatisticsCacheOffOneTime(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_stats_test', $schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->getTableOptions($schema, 'adapter_stats_test');
+        $this->adapter->getTableOptions($schema, 'adapter_stats_test');
+        $this->connection->setLogger(null);
+
+        $this->assertCount(
+            1,
+            array_filter($logged, fn(string $sql): bool => str_starts_with($sql, 'SHOW VARIABLES'))
+        );
+    }
+
     public function testListColumns(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -355,6 +477,7 @@ final class AdapterTest extends AbstractMysqlTestCase
             'columns' => [
                 new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true, 'first' => true]),
                 new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => false]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'default' => 'abc']),
             ],
             'indexes' => [
                 new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
@@ -363,8 +486,12 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $columns = $this->adapter->listColumns($schema, 'adapter_cols_test');
 
-        $this->assertArrayHasKey('id', $columns);
-        $this->assertArrayHasKey('name', $columns);
+        $this->assertSame(['id', 'name', 'code'], array_keys($columns));
+        $this->assertTrue($columns['id']->isFirst());
+        $this->assertFalse($columns['name']->isFirst());
+        $this->assertSame('abc', $columns['code']->getDefault());
+        // On MySQL, a default is a value, not an expression
+        $this->assertFalse($columns['code']->isDefaultExpression());
     }
 
     /**
@@ -408,6 +535,26 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(20, $columns['c_name']->getSize());
     }
 
+    public function testListColumnsNumericDefaults(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_num_defaults_test` (
+                `c_big` BIGINT NOT NULL DEFAULT 5,
+                `c_int` INT NOT NULL DEFAULT 6,
+                `c_dec` DECIMAL(5,2) NOT NULL DEFAULT 1.50,
+                `c_dbl` DOUBLE NOT NULL DEFAULT 2.5
+            )'
+        );
+
+        $columns = $this->adapter->listColumns($schema, 'adapter_num_defaults_test');
+
+        $this->assertSame(5, $columns['c_big']->getDefault());
+        $this->assertSame(6, $columns['c_int']->getDefault());
+        $this->assertSame(1.5, $columns['c_dec']->getDefault());
+        $this->assertSame(2.5, $columns['c_dbl']->getDefault());
+    }
+
     public function testListIndexes(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -415,15 +562,21 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->adapter->createTable('adapter_idx_test', $schema, [
             'columns' => [
                 new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true, 'first' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
             ],
             'indexes' => [
                 new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('code_unique', ['code'], Index::TYPE_UNIQUE),
+                new Index('name_index', ['name'], ''),
             ],
         ]);
 
         $indexes = $this->adapter->listIndexes($schema, 'adapter_idx_test');
 
-        $this->assertArrayHasKey('PRIMARY', $indexes);
+        $this->assertSame(Index::TYPE_PRIMARY, $indexes['PRIMARY']->getType());
+        $this->assertSame(Index::TYPE_UNIQUE, $indexes['code_unique']->getType());
+        $this->assertSame('', $indexes['name_index']->getType());
     }
 
     public function testListReferences(): void
@@ -443,6 +596,7 @@ final class AdapterTest extends AbstractMysqlTestCase
             'columns' => [
                 new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true, 'first' => true]),
                 new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
+                new Column('other_id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
             ],
             'references' => [
                 new Reference('fk_adapter_ref', [
@@ -453,12 +607,18 @@ final class AdapterTest extends AbstractMysqlTestCase
                     'onUpdate'          => 'NO ACTION',
                     'onDelete'          => 'NO ACTION',
                 ]),
+                new Reference('fk_adapter_ref_other', [
+                    'referencedSchema'  => $schema,
+                    'referencedTable'   => 'adapter_ref_parent',
+                    'columns'           => ['other_id'],
+                    'referencedColumns' => ['id'],
+                ]),
             ],
         ]);
 
         $refs = $this->adapter->listReferences($schema, 'adapter_ref_child');
 
-        $this->assertArrayHasKey('fk_adapter_ref', $refs);
+        $this->assertSame(['fk_adapter_ref', 'fk_adapter_ref_other'], array_keys($refs));
     }
 
     public function testListTables(): void
@@ -511,5 +671,24 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $this->assertTrue($this->adapter->tableExists('adapter_exists_test', $schema));
         $this->assertFalse($this->adapter->tableExists('adapter_missing_table', $schema));
+    }
+
+    private function createParentAndChild(string $schema): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE IF NOT EXISTS `adapter_fk_parent` (`id` INT NOT NULL PRIMARY KEY)'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE IF NOT EXISTS `adapter_fk_child` (`id` INT NOT NULL PRIMARY KEY, `parent_id` INT NOT NULL,'
+            . ' CONSTRAINT `fk_adapter_fk` FOREIGN KEY (`parent_id`) REFERENCES `adapter_fk_parent` (`id`))'
+        );
+    }
+
+    /**
+     * The value of FOREIGN_KEY_CHECKS of the session
+     */
+    private function foreignKeyChecks(): int
+    {
+        return (int) $this->adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'];
     }
 }
