@@ -135,6 +135,17 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertTrue(Migration::isSameTable($mysql, 'Users', 'users'));
     }
 
+    public function testMigrateToSameVersionDoesNothing(): void
+    {
+        $this->writeFile('1.0.0', 'mm_same', "return new class extends Migration {\n"
+            . "    public function down(): void\n    {\n"
+            . "        throw new \\RuntimeException('No down for the same version');\n    }\n};");
+
+        Migration::migrate('mm_same', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.0'));
+
+        $this->assertFalse(Migration::getAdapter()->tableExists('mm_same'));
+    }
+
     /**
      * SQLite has no foreign key checks to turn off in migrate(): the flag
      * changes nothing
@@ -151,17 +162,6 @@ final class MigrationModelTest extends AbstractTestCase
 
         $this->assertTrue($adapter->tableExists('mm_skip_sqlite'));
         $this->assertSame($checks, (int) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys']);
-    }
-
-    public function testMigrateToSameVersionDoesNothing(): void
-    {
-        $this->writeFile('1.0.0', 'mm_same', "return new class extends Migration {\n"
-            . "    public function down(): void\n    {\n"
-            . "        throw new \\RuntimeException('No down for the same version');\n    }\n};");
-
-        Migration::migrate('mm_same', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.0'));
-
-        $this->assertFalse(Migration::getAdapter()->tableExists('mm_same'));
     }
 
     public function testNamedClassWithNamespaceTextInAComment(): void
