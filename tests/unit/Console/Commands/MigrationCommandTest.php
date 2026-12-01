@@ -202,7 +202,7 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertStringContainsString('--log-in-db=false', $output);
         // #59
         $this->assertStringContainsString('migration import-log [--log-path=<file>] [--log-table=<name>]', $output);
-        $this->assertStringContainsString('(the default in 5.0)', $output);
+        $this->assertStringContainsString('(the default in 6.0)', $output);
         // #273
         $this->assertStringContainsString(
             'Turn off the foreign key checks during the migration, MySQL and PostgreSQL (Running only)',
@@ -705,7 +705,7 @@ final class MigrationCommandTest extends AbstractTestCase
         ]));
 
         $this->assertSame([
-            'The file log is the default in 4.x. 5.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
+            'The file log is the default in 5.x. 6.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
             . 'to true, then run import-log, or set it to false to keep the file log.',
         ], $messages);
     }

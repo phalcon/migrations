@@ -43,7 +43,7 @@ use function sort;
 use const E_USER_DEPRECATED;
 
 /**
- * The file log is the default in 4.x, and 5.0 uses the database log: a
+ * The file log is the default in 5.x, and 6.0 uses the database log: a
  * deprecation notice when no setting chose the log, and the import-log action
  * that moves the file log into the log table.
  *
@@ -51,7 +51,7 @@ use const E_USER_DEPRECATED;
  */
 final class Issue59Test extends AbstractTestCase
 {
-    private const NOTICE = 'The file log is the default in 4.x. 5.0 uses the database log. '
+    private const NOTICE = 'The file log is the default in 5.x. 6.0 uses the database log. '
         . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
         . 'or set it to false to keep the file log.';
 
