@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Console\Commands\MigrateFiles;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -21,9 +22,13 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use function array_merge;
 use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function preg_replace;
+
+use const PHP_EOL;
 
 final class MigrateFilesTest extends AbstractTestCase
 {
@@ -33,11 +38,10 @@ final class MigrateFilesTest extends AbstractTestCase
 
         ob_start();
         $command->getHelp();
-        $output = ob_get_clean();
+        // The text with no colors
+        $output = (string) preg_replace('/\e\[[0-9;]*m/', '', (string) ob_get_clean());
 
-        $this->assertStringContainsString('Help', $output);
-        $this->assertStringContainsString('migrate-files', $output);
-        $this->assertStringContainsString('--migrations', $output);
+        $this->assertStringEqualsFile(__DIR__ . '/../../../_data/console/migrate-files-help.txt', $output);
     }
 
     public function testGetPossibleParams(): void
@@ -49,6 +53,27 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertIsArray($params);
         $this->assertArrayHasKey('migrations=s', $params);
         $this->assertArrayHasKey('dry-run', $params);
+    }
+
+    public function testRunPrintsEachUpdatedFile(): void
+    {
+        $dir = $this->getOutputDir('migrate-files-print');
+        mkdir($dir . '/1.0.0');
+        // Files with no old names, and one file in a folder with old names
+        foreach (['a', 'b', 'c', 'd', 'e'] as $name) {
+            file_put_contents($dir . '/' . $name . '.php', "<?php\nuse Phalcon\\Migrations\\Db\\Column;\n");
+        }
+        file_put_contents($dir . '/1.0.0/users.php', "<?php\nuse Phalcon\\Db\\Column;\n");
+
+        $output = $this->runCommand(['--migrations=' . $dir]);
+        $dryRun = $this->runCommand(['--migrations=' . $dir, '--dry-run']);
+
+        $this->assertSame(
+            Color::success('Updated: 1.0.0/users.php') . PHP_EOL
+            . PHP_EOL . Color::colorize('Updated 1 file(s) out of 6 scanned.') . PHP_EOL,
+            $output
+        );
+        $this->assertSame(PHP_EOL . Color::colorize('Would update 0 file(s) out of 6 scanned.') . PHP_EOL, $dryRun);
     }
 
     public function testRunSkipsFilesWithoutMatches(): void
@@ -135,6 +160,20 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertStringContainsString('use Phalcon\\Migrations\\Db\\Column;', (string) file_get_contents($file));
     }
 
+    public function testRunWithDryRunPrintsEachFile(): void
+    {
+        $dir = $this->getOutputDir('migrate-files-dry-print');
+        file_put_contents($dir . '/users.php', "<?php\nuse Phalcon\\Db\\Column;\n");
+
+        $output = $this->runCommand(['--migrations=' . $dir, '--dry-run']);
+
+        $this->assertSame(
+            Color::info('[dry-run] Would update: users.php') . PHP_EOL
+            . PHP_EOL . Color::colorize('Would update 1 file(s) out of 1 scanned.') . PHP_EOL,
+            $output
+        );
+    }
+
     public function testRunWithDryRunReportsChanges(): void
     {
         $dir = $this->getOutputDir('migrate-files-dry');
@@ -182,11 +221,27 @@ final class MigrateFilesTest extends AbstractTestCase
         $content = file_get_contents($dir . '/m.php');
         $this->assertStringContainsString('use Phalcon\\Migrations\\Db\\Reference;', $content);
     }
+
     private function makeParser(array $argv): Parser
     {
         $parser = new Parser();
         $parser->parse(array_merge(['script'], $argv));
 
         return $parser;
+    }
+
+    /**
+     * The output of the command
+     */
+    private function runCommand(array $argv): string
+    {
+        ob_start();
+        try {
+            (new MigrateFiles($this->makeParser($argv)))->run();
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 }
