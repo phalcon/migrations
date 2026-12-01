@@ -352,6 +352,20 @@ class Migration
         }
     }
 
+    /**
+     * The default state of the model, except the connection: each action of
+     * Migrations calls it at its start (many actions in one process, D4.3)
+     */
+    public static function reset(): void
+    {
+        self::$collected      = null;
+        self::$migrationPath  = '';
+        self::$migrationsDirs = [];
+        self::$namespace      = '';
+        self::$skipAI         = true;
+        self::$truncate       = false;
+    }
+
     public static function resolveDbSchema(Config $config): ?string
     {
         if ($config->schema !== null) {

@@ -160,6 +160,9 @@ class Migrations
      */
     public static function clean(array $options): void
     {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
         $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
             throw RuntimeException::configMustBeInstance();
@@ -168,9 +171,6 @@ class Migrations
         if ($config->adapter === null) {
             throw RuntimeException::cannotLoadDatabaseConfiguration();
         }
-
-        // The log of this call, also after another call in this process
-        self::resetStorage();
 
         $adapter   = AdapterFactory::create(Connection::fromConfig($config));
         $schema    = (string) ModelMigration::resolveDbSchema($config);
@@ -254,6 +254,9 @@ class Migrations
      */
     public static function export(array $options): void
     {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
         $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
             throw RuntimeException::configMustBeInstance();
@@ -350,6 +353,9 @@ class Migrations
      */
     public static function generate(array $options): void
     {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
         $helper      = new Helper();
         $optionStack = new OptionStack($options);
         $listTables  = new ListTablesDb();
@@ -533,13 +539,15 @@ class Migrations
      */
     public static function importLog(array $options): void
     {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
         if (!($options['config'] ?? null) instanceof Config) {
             throw RuntimeException::configMustBeInstance();
         }
 
-        // The database log of this config, also after another call in this process
+        // The database log of this config
         $options['migrationsInDb'] = true;
-        self::resetStorage();
 
         self::connectionSetup($options);
 
@@ -599,8 +607,8 @@ class Migrations
      */
     public static function listAll(array $options): void
     {
-        // The log of this call, also after another call in this process
-        self::resetStorage();
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
 
         // Define versioning type to be used
         if (true === $options['tsBased']) {
@@ -715,8 +723,8 @@ class Migrations
      */
     public static function run(array $options): void
     {
-        // The log of this call, also after another call in this process
-        self::resetStorage();
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
 
         $optionStack = new OptionStack($options);
         $listTables  = new ListTablesIterator();
@@ -1304,6 +1312,16 @@ class Migrations
         } else {
             file_put_contents((string) self::$storage, '');
         }
+    }
+
+    /**
+     * The default state of the log and of the model: many actions in one
+     * process do not see the state of the actions before (decision D4.3)
+     */
+    private static function resetState(): void
+    {
+        self::resetStorage();
+        ModelMigration::reset();
     }
 
     /**
