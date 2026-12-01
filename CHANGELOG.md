@@ -10,6 +10,7 @@
 
 - Fixed `generate` on PostgreSQL removing the primary key column from the other indexes: a composite index `(id, name)` was written as `(name)`, and a unique index on the primary key column was not written. The generated files of such tables change one time ([#304](https://github.com/phalcon/migrations/issues/304))
 - Fixed `listIndexes()` on PostgreSQL giving the columns of an index in no fixed order, not in the order of the index. `generate` wrote this order, so a table made from the file could get a different index. The generated files of such tables change one time ([#308](https://github.com/phalcon/migrations/issues/308))
+- Fixed `listColumns()` on PostgreSQL reading a text column with `DEFAULT NULL` (stored as `NULL::character varying`) with the default text `NULL`. `generate` wrote `'default' => "NULL"`, and a table made from the file got `DEFAULT 'NULL'`. The text `'NULL'` stays a text default. The generated files of such tables change one time ([#305](https://github.com/phalcon/migrations/issues/305))
 
 ## Changed
 
