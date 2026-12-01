@@ -36,9 +36,11 @@ use SplFileInfo;
 use Throwable;
 
 use function array_column;
+use function array_diff_key;
 use function array_filter;
 use function array_flip;
 use function array_intersect;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -646,9 +648,14 @@ class Migrations
 
             if (!isset($versionItem[0])) {
                 print Color::info('Migrations were not found at ' . $migrationsDir);
-                return;
+                continue;
             }
             $versionItems = array_merge($versionItems, $versionItem);
+        }
+
+        // The list continues after a folder with no versions
+        if ($versionItems === []) {
+            return;
         }
 
         ModelMigration::setup($config);
@@ -758,8 +765,6 @@ class Migrations
         // One connection for the migration and the log (decision D4.4)
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
 
-        /** @var IncrementalItem $initialVersion */
-        $initialVersion    = self::getCurrentVersion($optionStack->getOptions());
         $completedVersions = self::getCompletedVersions($optionStack->getOptions());
         self::checkFileLog($optionStack->getOptions(), $completedVersions);
         $versionItems      = [];
@@ -805,6 +810,10 @@ class Migrations
             return;
         }
 
+        // A logged version with no folder is not the start (decision D6.1)
+        $completedVersions = self::completedWithFolder($completedVersions, $versionItems);
+        $initialVersion    = self::startVersion($completedVersions, $versionItems);
+
         // Set default final version
         if ($finalVersion === null) {
             $finalVersion = VersionCollection::maximum($versionItems);
@@ -823,7 +832,9 @@ class Migrations
         self::connectionSetup($optionStack->getOptions());
 
         /**
-         * Everything is up-to-date
+         * Everything is up-to-date. Each logged version has a folder, and two
+         * folders are not one version (checkVersions()), so the same number is
+         * the same set
          */
         if (
             VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
@@ -1088,6 +1099,29 @@ class Migrations
                 }
             }
         }
+    }
+
+    /**
+     * The logged versions that have a folder. A logged version with no folder
+     * (for example a version of another branch) gives a warning (decision D6.1)
+     *
+     * @param ItemInterface[] $versionItems
+     */
+    private static function completedWithFolder(array $completedVersions, array $versionItems): array
+    {
+        $folders = [];
+        foreach ($versionItems as $versionItem) {
+            $folders[(string) $versionItem] = true;
+        }
+
+        foreach (array_keys(array_diff_key($completedVersions, $folders)) as $version) {
+            print Color::error(
+                self::VERSION . $version . ' is in the log, but it has no folder: run does not start from it',
+                'Warning: '
+            );
+        }
+
+        return array_intersect_key($completedVersions, $folders);
     }
 
     /**
@@ -1359,6 +1393,24 @@ class Migrations
     {
         self::resetStorage();
         ModelMigration::reset();
+    }
+
+    /**
+     * The start of run: the highest logged version that has a folder
+     * (decision D6.1)
+     *
+     * @param ItemInterface[] $versionItems
+     */
+    private static function startVersion(
+        array $completedVersions,
+        array $versionItems
+    ): IncrementalItem|TimestampedItem {
+        $logged = array_filter(
+            $versionItems,
+            static fn (ItemInterface $versionItem): bool => isset($completedVersions[(string) $versionItem])
+        );
+
+        return VersionCollection::createItem((string) VersionCollection::maximum($logged));
     }
 
     /**

@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Mvc\Model;
 
 use DirectoryIterator;
 use PDOException;
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
@@ -115,6 +116,11 @@ class Migration
     private static string $namespace = '';
 
     private static bool $skipAI = true;
+
+    /**
+     * The folders that scanForVersions() skipped with a notice in this action
+     */
+    private static array $skippedFolders = [];
 
     /**
      * Empty each table before batchInsert() loads its data
@@ -378,6 +384,7 @@ class Migration
         self::$migrationsDirs = [];
         self::$namespace      = '';
         self::$skipAI         = true;
+        self::$skippedFolders = [];
         self::$truncate       = false;
     }
 
@@ -405,7 +412,12 @@ class Migration
         $iterator = new DirectoryIterator($dir);
         foreach ($iterator as $fileInfo) {
             $filename = $fileInfo->getFilename();
-            if (!$fileInfo->isDir() || $fileInfo->isDot() || !VersionCollection::isCorrectVersion($filename)) {
+            if (!$fileInfo->isDir() || $fileInfo->isDot()) {
+                continue;
+            }
+
+            if (!VersionCollection::isCorrectVersion($filename)) {
+                self::noticeSkippedFolder($fileInfo->getPathname(), $filename);
                 continue;
             }
 
@@ -578,6 +590,23 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * A folder with a version in its name, which is not a version (for example
+     * the backup 1.0.0-old), is skipped with a notice, one time in an action
+     * (decision D6.2)
+     */
+    private static function noticeSkippedFolder(string $path, string $filename): void
+    {
+        if (isset(self::$skippedFolders[$path]) || !VersionCollection::containsVersion($filename)) {
+            return;
+        }
+
+        self::$skippedFolders[$path] = true;
+        print Color::info(
+            'The folder ' . $path . ' is skipped: the name of a version folder is only its version (for example 1.0.0)'
+        );
     }
 
     /**

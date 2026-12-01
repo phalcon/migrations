@@ -101,6 +101,15 @@ class ItemCollection
     }
 
     /**
+     * A name with an incremental version in it, for example the backup folder
+     * 1.0.0-old. The pattern before decision D6.2 took it as a version.
+     */
+    public static function containsVersion(string $name): bool
+    {
+        return self::TYPE_INCREMENTAL === self::$type && 1 === preg_match('#\d+(?:\.\d+)+#', $name);
+    }
+
+    /**
      * Create new version item
      */
     public static function createItem(?string $version = null): TimestampedItem|IncrementalItem
@@ -124,7 +133,7 @@ class ItemCollection
     public static function isCorrectVersion(string $version): bool
     {
         if (self::TYPE_INCREMENTAL === self::$type) {
-            return 1 === preg_match('#[0-9]+(\.[z0-9]+)+#', $version);
+            return 1 === preg_match('#^\d+(?:\.\d+)+$#', $version);
         } elseif (self::TYPE_TIMESTAMPED === self::$type) {
             return 1 === preg_match('#^[\d]{7,}(?:\_[a-z0-9]+)*$#', $version);
         }

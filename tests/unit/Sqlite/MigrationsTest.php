@@ -56,6 +56,8 @@ use function substr_count;
  * The actions of Migrations on SQLite: the checks of the options, the table
  * names and prefixes, and the cases of export, generate, list and run.
  */
+use const DIRECTORY_SEPARATOR;
+
 final class MigrationsTest extends AbstractTestCase
 {
     private string $dir = '';
@@ -716,6 +718,28 @@ final class MigrationsTest extends AbstractTestCase
      *
      * @see https://github.com/phalcon/migrations/issues/334
      */
+    /**
+     * A folder with no versions gives its message, and the list continues
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testListAllContinuesAfterFolderWithNoVersions(): void
+    {
+        $empty      = $this->dir . '/empty';
+        $migrations = $this->dir . '/migrations';
+        mkdir($empty);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list_after', ['id'], false);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$empty, $migrations],
+            'migrationsInDb' => true,
+        ]));
+
+        $this->assertStringContainsString(Color::info('Migrations were not found at ' . $empty), $output);
+        $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
+    }
+
     public function testListAllOfFolderAsText(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -872,6 +896,26 @@ final class MigrationsTest extends AbstractTestCase
         );
 
         $this->assertSame("1.0.0\n1.0.2", file_get_contents($file));
+    }
+
+    /**
+     * A rollback scans the folders again: the notice of a backup folder is
+     * one time in the action
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testRunBackPrintsNoticeOfBackupFolderOneTime(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_back_once', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.0-old', 'mig_back_once', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_back_once', ['id', 'name'], false);
+        $this->runMigrations($migrations, []);
+
+        $output = $this->runMigrations($migrations, ['version' => '1.0.0']);
+
+        $this->assertStringContainsString('Version 1.0.1 was successfully rolled back', $output);
+        $this->assertSame(1, substr_count($output, 'The folder ' . $migrations . DIRECTORY_SEPARATOR . '1.0.0-old'));
     }
 
     public function testRunBackSkipsNewerVersionThatDidNotRun(): void
@@ -1061,12 +1105,6 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertContains('mig_inc', $this->db()->listTables(''));
     }
 
-    /**
-     * One connection for each action: on SQLite :memory:, the tables and the
-     * log are in the one database of the connection
-     *
-     * @see https://github.com/phalcon/migrations/issues/332
-     */
     public function testRunInMemoryDatabaseKeepsTablesAndLogTogether(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -1083,6 +1121,36 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(['mig_memory', 'phalcon_migrations'], $adapter->listTables(''));
         $logged  = $adapter->fetchAll('SELECT version FROM phalcon_migrations');
         $this->assertSame(['1.0.0'], array_column($logged, 'version'));
+    }
+
+    /**
+     * One connection for each action: on SQLite :memory:, the tables and the
+     * log are in the one database of the connection
+     *
+     * @see https://github.com/phalcon/migrations/issues/332
+     */
+    /**
+     * The same number of logged versions and folders is not up to date when
+     * the two sets are not the same (decision D6.1)
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testRunIsNotUpToDateForOtherSetOfSameSize(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_set_a', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.2', 'mig_set_c', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->db()->execute("INSERT INTO phalcon_migrations (version) VALUES ('0.9.0')");
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_set_b', ['id'], false);
+
+        $output = $this->runMigrations($migrations, []);
+
+        $this->assertStringNotContainsString('Everything is up to date', $output);
+        $this->assertSame(
+            ['mig_set_a', 'mig_set_b', 'mig_set_c', 'phalcon_migrations'],
+            $this->db()->listTables('')
+        );
     }
 
     public function testRunMakesTheFolderOfTheFileLog(): void
@@ -1142,6 +1210,34 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(Color::info('Everything is up to date'), $again);
     }
 
+    /**
+     * A backup folder is not a version: run skips it with a notice (decision D6.2)
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testRunSkipsBackupFolderWithNotice(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_backup', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.0-old', 'mig_backup_old', ['id'], false);
+
+        $output = $this->runMigrations($migrations, []);
+
+        $this->assertSame(
+            1,
+            substr_count(
+                $output,
+                Color::info(
+                    'The folder ' . $migrations . DIRECTORY_SEPARATOR . '1.0.0-old is skipped:'
+                    . ' the name of a version folder is only its version (for example 1.0.0)'
+                )
+            )
+        );
+        $this->assertSame(['mig_backup', 'phalcon_migrations'], $this->db()->listTables(''));
+        $logged = $this->db()->fetchAll('SELECT version FROM phalcon_migrations');
+        $this->assertSame(['1.0.0'], array_column($logged, 'version'));
+    }
+
     public function testRunStopsForClassNamesOfOneGroup(): void
     {
         // The three versions have one old order number. The first and the third are old files.
@@ -1191,6 +1287,29 @@ final class MigrationsTest extends AbstractTestCase
                 'migrationsInDb' => true,
             ]))
         );
+    }
+
+    /**
+     * A logged version with no folder (for example of another branch) is not
+     * the start: run warns, and applies the next versions (decision D6.1)
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testRunWarnsForLoggedVersionWithNoFolder(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_branch_a', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->db()->execute("INSERT INTO phalcon_migrations (version) VALUES ('1.0.5')");
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_branch_b', ['id'], false);
+
+        $output = $this->runMigrations($migrations, []);
+
+        $this->assertStringContainsString(
+            Color::error('Version 1.0.5 is in the log, but it has no folder: run does not start from it', 'Warning: '),
+            $output
+        );
+        $this->assertSame(['mig_branch_a', 'mig_branch_b', 'phalcon_migrations'], $this->db()->listTables(''));
     }
 
     public function testRunWithPrefixMigratesTablesOfPrefix(): void
