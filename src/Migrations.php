@@ -1352,17 +1352,14 @@ class Migrations
     }
 
     /**
-     * The parts of a migration that change with each version, but not with
-     * the structure: the version in the class name, and the AUTO_INCREMENT
-     * value (MySQL)
+     * The part of a migration that changes, but not with the structure: the
+     * AUTO_INCREMENT value (MySQL). A file in the old format (a named class)
+     * is not the same as a new file, so the first generate after it writes
+     * one new version (#337)
      */
     private static function normalizeMigration(string $migration): string
     {
-        return (string) preg_replace(
-            ['/Migration_[0-9A-Za-z]+/', "/'AUTO_INCREMENT' => '[0-9]*'/"],
-            ['Migration_', "'AUTO_INCREMENT' => ''"],
-            $migration
-        );
+        return (string) preg_replace("/'AUTO_INCREMENT' => '[0-9]*'/", "'AUTO_INCREMENT' => ''", $migration);
     }
 
     /**

@@ -398,6 +398,31 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertStringNotContainsString('mig_a', $sql);
     }
 
+    /**
+     * The newest file of a table is in the old format (a named class): the
+     * first generate writes one new version in the new format, and the next
+     * generate writes nothing
+     *
+     * @see https://github.com/phalcon/migrations/issues/337
+     */
+    public function testGenerateAfterOldFormatFileWritesOneNewVersion(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_old_format" ("id" INTEGER NOT NULL PRIMARY KEY)');
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_old_format', ['id']);
+        $options = ['config' => $this->config(), 'migrationsDir' => [$migrations], 'tableName' => '@'];
+
+        $this->quiet(fn () => Migrations::generate($options));
+        $output = $this->quiet(fn () => Migrations::generate($options));
+
+        $this->assertStringContainsString(
+            'return new class extends Migration',
+            (string) file_get_contents($migrations . '/1.0.1/mig_old_format.php')
+        );
+        $this->assertStringContainsString('Nothing to generate: no table changed since the last version', $output);
+        $this->assertDirectoryDoesNotExist($migrations . '/1.0.2');
+    }
+
     public function testGenerateComparesWithNewestVersionOfTable(): void
     {
         $this->db()->execute('CREATE TABLE "mig_newest" ("id" INTEGER NOT NULL)');
@@ -468,6 +493,28 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(
             Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL,
             $again
+        );
+    }
+
+    /**
+     * A change of a name with Migration_ in it is a change
+     *
+     * @see https://github.com/phalcon/migrations/issues/337
+     */
+    public function testGenerateSeesChangeOfNameWithMigrationInIt(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_names" ("id" INTEGER NOT NULL, "Migration_a" INTEGER)');
+        $migrations = $this->dir . '/migrations';
+        $options    = ['config' => $this->config(), 'migrationsDir' => [$migrations], 'tableName' => '@'];
+        $this->quiet(fn () => Migrations::generate($options));
+        $this->db()->execute('ALTER TABLE "mig_names" RENAME COLUMN "Migration_a" TO "Migration_b"');
+
+        $this->quiet(fn () => Migrations::generate($options));
+
+        $this->assertFileExists($migrations . '/1.0.1/mig_names.php');
+        $this->assertStringContainsString(
+            "'Migration_b'",
+            (string) file_get_contents($migrations . '/1.0.1/mig_names.php')
         );
     }
 
