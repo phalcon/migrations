@@ -14,11 +14,14 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use InvalidArgumentException;
+use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
+
+use function iterator_to_array;
 
 final class ConnectionTest extends AbstractMysqlTestCase
 {
@@ -86,6 +89,13 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertSame('1', (string) $result);
     }
 
+    public function testFromConfigAcceptsAdapterNameInUpperCase(): void
+    {
+        $connection = Connection::fromConfig($this->config(['adapter' => 'MySQL']));
+
+        $this->assertSame('mysql', $connection->getDriverName());
+    }
+
     public function testFromConfigThrowsOnUnsupportedAdapter(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -93,6 +103,23 @@ final class ConnectionTest extends AbstractMysqlTestCase
         Connection::fromConfig(Config::fromArray([
             'database' => ['adapter' => 'oracle', 'host' => 'localhost', 'dbname' => 'test'],
         ]));
+    }
+
+    public function testFromConfigUsesDefaultPort(): void
+    {
+        // The test server listens on the default port 3306
+        $connection = Connection::fromConfig($this->config(['port' => null]));
+
+        $this->assertSame('1', (string) $connection->fetchValue('SELECT 1'));
+    }
+
+    public function testFromConfigUsesPortOfConfig(): void
+    {
+        $connection = Connection::fromConfig($this->config(['port' => 1]));
+
+        $this->expectException(PDOException::class);
+
+        $connection->connect();
     }
 
     public function testGetDriverName(): void
@@ -122,6 +149,11 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertCount(2, $rows);
     }
 
+    public function testQuoteIdentifierForMysqlDoublesBacktick(): void
+    {
+        $this->assertSame('`a``b`', $this->connection->quoteIdentifier('a`b'));
+    }
+
     public function testQuoteIdentifierForMysqlUseBackticks(): void
     {
         $result = $this->connection->quoteIdentifier('column_name');
@@ -134,6 +166,34 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $result = $this->connection->quote('hello');
 
         $this->assertStringContainsString('hello', $result);
+    }
+
+    public function testSetLoggerIsInvokedOnEachQuery(): void
+    {
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+
+        $this->connection->fetchAll('SELECT 1 AS a, 2 AS b');
+        $this->connection->fetchColumn('SELECT 1 AS a, 3 AS b');
+        $this->connection->fetchOne('SELECT 1 AS a, 4 AS b');
+        $this->connection->fetchPairs('SELECT 1 AS a, 5 AS b');
+        $this->connection->fetchValue('SELECT 1 AS a, 6 AS b');
+        iterator_to_array($this->connection->iterate('SELECT 1 AS a, 7 AS b'));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                'SELECT 1 AS a, 2 AS b',
+                'SELECT 1 AS a, 3 AS b',
+                'SELECT 1 AS a, 4 AS b',
+                'SELECT 1 AS a, 5 AS b',
+                'SELECT 1 AS a, 6 AS b',
+                'SELECT 1 AS a, 7 AS b',
+            ],
+            $logged
+        );
     }
 
     public function testSetLoggerIsInvokedOnExecute(): void
@@ -149,5 +209,22 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertStringContainsString('SELECT 1', $logged[0]);
 
         $this->connection->setLogger(null);
+    }
+
+    /**
+     * The config of the test database, with other values for the keys of the database block
+     */
+    private function config(array $database): Config
+    {
+        return Config::fromArray([
+            'database' => $database + [
+                'adapter'  => 'mysql',
+                'host'     => $_ENV['MYSQL_TEST_DB_HOST'],
+                'port'     => $_ENV['MYSQL_TEST_DB_PORT'],
+                'username' => $_ENV['MYSQL_TEST_DB_USER'],
+                'password' => $_ENV['MYSQL_TEST_DB_PASSWORD'],
+                'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
+            ],
+        ]);
     }
 }
