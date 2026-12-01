@@ -26,6 +26,7 @@ use Phalcon\Migrations\Tests\Fakes\Db\FakeIndex as PhalconIndex;
 use Phalcon\Migrations\Tests\Fakes\Db\FakeReference as PhalconReference;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
 
 use function array_keys;
@@ -159,9 +160,10 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         Migration::setMigrationPath($dir . '/');
         $fake = new MigrationFake();
         $fake->setVersion('1.0.0');
+        $this->getPhalconDb()->execute('INSERT INTO `mm_batch_del_skip` VALUES (1)');
         $fake->batchDelete('mm_batch_del_skip');
 
-        $this->assertTrue(true);
+        $this->assertNumRecords(1, 'mm_batch_del_skip');
     }
 
     public function testBatchInsertInsertsRowsFromDatFile(): void
@@ -236,7 +238,8 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         try {
             $migration->batchInsert($table, ['id'], 1);
             $this->fail('batchInsert() must throw for a duplicate key');
-        } catch (PDOException) {
+        } catch (PDOException $exception) {
+            $this->assertStringContainsString('Duplicate entry', $exception->getMessage());
         }
 
         $this->assertNoOpenTransaction();
@@ -272,6 +275,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertNumRecords(0, 'mm_batch_skip');
     }
 
+    public function testGenerateWritesReferencedSchemaByDefault(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->createParentAndChild('mm_gen_parent', 'mm_gen_child');
+
+        $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_child');
+        $all  = Migration::generateAll(new IncrementalItem('1.0.0'));
+
+        $this->assertStringContainsString("'referencedSchema' => '{$schema}'", $code);
+        $this->assertStringContainsString("'referencedSchema' => '{$schema}'", $all['mm_gen_child']);
+    }
+
     public function testGetAdapterReturnsAdapter(): void
     {
         $adapter = Migration::getAdapter();
@@ -293,6 +308,46 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame($_ENV['MYSQL_TEST_DB_DATABASE'], $schema);
     }
 
+    public function testMigrateWithoutSkipForeignChecksKeepsTheChecks(): void
+    {
+        $dir = $this->getOutputDir('mm-migrate-checks');
+        $this->writeMigrationFile($dir, '1.0.0', 'mm_migrate_checks', ['id'], false);
+        Migration::setMigrationPath($dir);
+
+        $adapter = Migration::getAdapter();
+        $adapter->execute('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            Migration::migrate('mm_migrate_checks', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
+
+            $this->assertSame(0, (int) $adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks']);
+        } finally {
+            $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
+        }
+    }
+
+    public function testMorphTableAddsOldFormatReferenceToExistingTable(): void
+    {
+        $this->createParentAndChild('mm_old_add_parent', 'mm_old_add_child', false);
+
+        (new MigrationFake())->morphTable('mm_old_add_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'references' => [
+                new PhalconReference('fk_mm_old_add', [
+                    'referencedSchema'  => $_ENV['MYSQL_TEST_DB_DATABASE'],
+                    'referencedTable'   => 'mm_old_add_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'CASCADE',
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $reference = $this->describeReferences('mm_old_add_child')['fk_mm_old_add'];
+        $this->assertSame('CASCADE', $reference->getOnUpdate());
+        $this->assertSame('CASCADE', $reference->getOnDelete());
+    }
+
     public function testMorphTableAddsPrimaryKey(): void
     {
         $this->getPhalconDb()->execute('CREATE TABLE `mm_add_pk` (`id` INT NOT NULL)');
@@ -303,6 +358,43 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         ]);
 
         $this->assertSame(['id'], $this->describeIndexes('mm_add_pk')['PRIMARY']->getColumns());
+    }
+
+    public function testMorphTableAddsPrimaryKeyFromNameOrType(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_pk_name` (`id` INT NOT NULL)');
+        $db->execute('CREATE TABLE `mm_pk_type` (`id` INT NOT NULL)');
+
+        // The name PRIMARY with no type, and the type with another name
+        (new MigrationFake())->morphTable('mm_pk_name', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], '')],
+        ]);
+        (new MigrationFake())->morphTable('mm_pk_type', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('pk_mm_pk_type', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertSame(['id'], $this->describeIndexes('mm_pk_name')['PRIMARY']->getColumns());
+        $this->assertSame(['id'], $this->describeIndexes('mm_pk_type')['PRIMARY']->getColumns());
+    }
+
+    public function testMorphTableAddsTwoForeignKeys(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_two_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute('CREATE TABLE `mm_two_child` (`id` INT NOT NULL, `a_id` INT NOT NULL, `b_id` INT NOT NULL)');
+
+        (new MigrationFake())->morphTable('mm_two_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('a_id'), $this->intColumn('b_id')],
+            'references' => [
+                $this->reference('fk_mm_two_a', 'mm_two_parent', ['a_id'], ['id']),
+                $this->reference('fk_mm_two_b', 'mm_two_parent', ['b_id'], ['id']),
+            ],
+        ]);
+
+        $this->assertSame(['fk_mm_two_a', 'fk_mm_two_b'], array_keys($this->describeReferences('mm_two_child')));
     }
 
     public function testMorphTableAltersExistingTableWithNewFormatColumns(): void
@@ -412,6 +504,20 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame(['id', 'b'], $this->describeIndexes('mm_primary_columns')['PRIMARY']->getColumns());
     }
 
+    public function testMorphTableChangesPrimaryKeyNamedPrimaryWithNoType(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_pk_no_type` (`id` INT NOT NULL, `b` INT NOT NULL, PRIMARY KEY (`id`))'
+        );
+
+        (new MigrationFake())->morphTable('mm_pk_no_type', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('b')],
+            'indexes' => [new Index('PRIMARY', ['id', 'b'], '')],
+        ]);
+
+        $this->assertSame(['id', 'b'], $this->describeIndexes('mm_pk_no_type')['PRIMARY']->getColumns());
+    }
+
     public function testMorphTableChangesReferencedColumnOfForeignKey(): void
     {
         $db = $this->getPhalconDb();
@@ -439,6 +545,25 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     // -------------------------------------------------------------------------
     // morphTable() — new format (Phalcon\Migrations\Db\Column)
     // -------------------------------------------------------------------------
+
+    public function testMorphTableChangesReferencedTableOfForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_fkt_a` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute('CREATE TABLE `mm_fkt_b` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_fkt_child` (`id` INT NOT NULL, `a_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_fkt` FOREIGN KEY (`a_id`) REFERENCES `mm_fkt_a` (`id`))'
+        );
+
+        // Only the referenced table changes. A change of the columns: see #361 (MySQL) and the PostgreSQL test.
+        (new MigrationFake())->morphTable('mm_fkt_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('a_id')],
+            'references' => [$this->reference('fk_mm_fkt', 'mm_fkt_b', ['a_id'], ['id'])],
+        ]);
+
+        $this->assertSame('mm_fkt_b', $this->describeReferences('mm_fkt_child')['fk_mm_fkt']->getReferencedTable());
+    }
 
     public function testMorphTableCreatesTableWithNewFormatColumns(): void
     {
@@ -524,6 +649,27 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame(['parent_id'], $reference->getColumns());
         $this->assertSame(['id'], $reference->getReferencedColumns());
         $this->assertSame('CASCADE', $reference->getOnDelete());
+    }
+
+    public function testMorphTableDropsColumnOfSecondForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_drop2_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_drop2_child` (`id` INT NOT NULL, `a_id` INT NOT NULL, `b_id` INT NOT NULL,'
+            . ' PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_drop2_a` FOREIGN KEY (`a_id`) REFERENCES `mm_drop2_parent` (`id`),'
+            . ' CONSTRAINT `fk_mm_drop2_b` FOREIGN KEY (`b_id`) REFERENCES `mm_drop2_parent` (`id`))'
+        );
+
+        // The first foreign key stays, the column of the second one is dropped
+        (new MigrationFake())->morphTable('mm_drop2_child', [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('a_id')],
+            'references' => [$this->reference('fk_mm_drop2_a', 'mm_drop2_parent', ['a_id'], ['id'])],
+        ]);
+
+        $this->assertSame(['id', 'a_id'], $this->columnNames('mm_drop2_child'));
+        $this->assertSame(['fk_mm_drop2_a'], array_keys($this->describeReferences('mm_drop2_child')));
     }
 
     public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
@@ -1037,6 +1183,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     private function columnNames(string $table): array
     {
         return array_map(fn($c) => $c->getName(), $this->describeColumns($table));
+    }
+
+    private function createParentAndChild(string $parent, string $child, bool $withForeignKey = true): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute("CREATE TABLE `{$parent}` (`id` INT NOT NULL, PRIMARY KEY (`id`))");
+        $foreignKey = ", CONSTRAINT `fk_{$child}` FOREIGN KEY (`parent_id`) REFERENCES `{$parent}` (`id`)";
+        $db->execute(
+            "CREATE TABLE `{$child}` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`)"
+            . ($withForeignKey ? $foreignKey : '')
+            . ')'
+        );
     }
 
     private function intColumn(string $name, array $options = []): Column
