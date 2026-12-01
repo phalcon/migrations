@@ -22,7 +22,6 @@ use Phalcon\Migrations\Version\ItemInterface;
 
 use function array_key_exists;
 use function array_merge;
-use function is_array;
 use function microtime;
 use function substr;
 
@@ -85,7 +84,8 @@ class OptionStack implements ArrayAccess
         }
 
         VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
-        $migrationsDirList = is_array($this->options['migrationsDir']) ? $this->options['migrationsDir'] : [];
+        // The folders as a list or as a text
+        $migrationsDirList = (array) ($this->options['migrationsDir'] ?? []);
 
         /**
          * Elsewhere, use old-style incremental versioning.
@@ -103,7 +103,7 @@ class OptionStack implements ArrayAccess
                         continue;
                     }
 
-                    if (!$this->options['force']) {
+                    if (empty($this->options['force'])) {
                         throw new LogicException('Version ' . $item->getVersion() . ' already exists');
                     }
 

@@ -19,6 +19,7 @@ use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Utils\Config;
 
+use function array_map;
 use function explode;
 use function file_exists;
 use function file_get_contents;
@@ -314,7 +315,7 @@ class Migration implements CommandsInterface
     protected function exportFromTables(Config $config): array
     {
         if ($this->parser->has('export-data-from-tables')) {
-            return explode(',', $this->parser->get('export-data-from-tables'));
+            return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
         }
 
         if ($this->parser->has('exportDataFromTables')) {
@@ -323,7 +324,7 @@ class Migration implements CommandsInterface
                 E_USER_DEPRECATED
             );
 
-            return explode(',', $this->parser->get('exportDataFromTables'));
+            return array_map('trim', explode(',', $this->parser->get('exportDataFromTables')));
         }
 
         return $config->exportDataFromTables;

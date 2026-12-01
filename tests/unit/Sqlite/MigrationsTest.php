@@ -41,6 +41,8 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function restore_error_handler;
+use function set_error_handler;
 use function sort;
 use function sprintf;
 use function str_repeat;
@@ -130,6 +132,17 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * The value of exportData, and the value in the message
+     */
+    public static function wrongExportDataProvider(): array
+    {
+        return [
+            'text'     => ['alway', "'alway'"],
+            'no value' => [true, 'true'],
+        ];
+    }
+
+    /**
      * Many actions in one process: each action starts with the default state
      * of the model and of the log (decision D4.3). The config has no adapter,
      * so each action stops early.
@@ -187,13 +200,13 @@ final class MigrationsTest extends AbstractTestCase
         );
     }
 
-    #[DataProvider('actionProvider')]
+    #[DataProvider('everyActionProvider')]
     public function testActionWithNoConfigThrows(string $action, array $options): void
     {
         $options += ['config' => null];
 
         $this->assertSame(
-            'Internal error. Config should be an instance of Phalcon\Migrations\Utils\Config',
+            'The option config must be an object of Phalcon\Migrations\Utils\Config (Config::fromArray())',
             $this->errorOf(fn () => [Migrations::class, $action]($options))
         );
     }
@@ -534,6 +547,49 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertDirectoryDoesNotExist($migrations);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    public function testGenerateWithDescrOfWrongFormThrows(): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            "The description 'Add-Users' is not valid: use lower case letters and digits, in groups with _"
+            . ' between them (for example add_users)',
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+                'tsBased'       => true,
+                'descr'         => 'Add-Users',
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations);
+    }
+
+    /**
+     * A wrong text, and --data with no value (true)
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    #[DataProvider('wrongExportDataProvider')]
+    public function testGenerateWithExportDataOfWrongValueThrows(bool|string $exportData, string $shown): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            'The option data (exportData) accepts only always or oncreate, not ' . $shown,
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+                'exportData'    => $exportData,
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations);
+    }
+
     public function testGenerateWithNoDatabaseAdapterThrows(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -655,6 +711,25 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
     }
 
+    /**
+     * A folder as a text, as in run
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    public function testListAllOfFolderAsText(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list_text', ['id'], false);
+
+        $output = $this->quiet(fn () => Migrations::listAll([
+            'config'         => $this->config(),
+            'migrationsDir'  => $migrations,
+            'migrationsInDb' => true,
+        ]));
+
+        $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
+    }
+
     public function testListAllOfFolderWithNoVersions(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -747,6 +822,32 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertStringContainsString('┌' . str_repeat('─', strlen($version) + 2) . '┬', $output);
         $this->assertStringContainsString('│ ' . $version . ' │            N │', $output);
+    }
+
+    /**
+     * No PHP warning for a missing key: only the error of the config
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    public function testListAllWithNoOptionsGivesNoWarning(): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $error = $this->errorOf(fn () => Migrations::listAll([]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertSame(
+            'The option config must be an object of Phalcon\Migrations\Utils\Config (Config::fromArray())',
+            $error
+        );
     }
 
     public function testRemoveCurrentVersionOfDatabaseLog(): void
@@ -1116,6 +1217,23 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertStringContainsString('Version 1.0.0 was successfully migrated', $output);
         $this->assertSame(['mig_a', 'mig_c', 'phalcon_migrations'], $this->db()->listTables(''));
+    }
+
+    /**
+     * A space after a comma is not a part of the name
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    public function testRunWithTableNamesWithSpaces(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        foreach (['mig_space_a', 'mig_space_b'] as $table) {
+            $this->writeMigrationFile($migrations, '1.0.0', $table, ['id'], false);
+        }
+
+        $this->runMigrations($migrations, ['tableName' => 'mig_space_a, mig_space_b']);
+
+        $this->assertSame(['mig_space_a', 'mig_space_b', 'phalcon_migrations'], $this->db()->listTables(''));
     }
 
     public function testRunWithTextFolderOfNoVersionsPrintsWarning(): void

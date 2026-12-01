@@ -258,10 +258,11 @@ final class ConfigTest extends AbstractTestCase
     {
         $config = Config::fromArray([
             'application' => [
-                'export-data-from-tables' => 'table1,table2,table3',
+                'export-data-from-tables' => 'table1, table2,table3',
             ],
         ]);
 
+        // A space after a comma is not a part of the name (#334)
         $this->assertSame(['table1', 'table2', 'table3'], $config->exportDataFromTables);
     }
 

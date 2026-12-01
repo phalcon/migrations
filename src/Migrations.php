@@ -68,6 +68,7 @@ use function is_writable;
 use function join;
 use function mkdir;
 use function natsort;
+use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function realpath;
@@ -83,6 +84,7 @@ use function trigger_error;
 use function trim;
 use function unlink;
 use function usort;
+use function var_export;
 
 use const DIRECTORY_SEPARATOR;
 use const E_USER_DEPRECATED;
@@ -182,7 +184,7 @@ class Migrations
             static fn (string $table): bool => !self::isLogTable($table, $options)
         );
         if ($tableName !== '@') {
-            $tables = array_intersect($tables, explode(',', $tableName));
+            $tables = array_intersect($tables, self::tableNames($tableName));
         }
 
         $tables = array_values($tables);
@@ -299,7 +301,7 @@ class Migrations
         }
 
         $tableName    = (string) ($options['tableName'] ?? '@');
-        $filter       = $tableName === '@' ? null : explode(',', $tableName);
+        $filter       = $tableName === '@' ? null : self::tableNames($tableName);
 
         ModelMigration::setup($config);
         ModelMigration::setMigrationsDirs($dirs);
@@ -358,10 +360,7 @@ class Migrations
         // Many actions in one process: each one starts with the default state (D4.3)
         self::resetState();
 
-        // A description is a part of a timestamped version only (decision D5.1)
-        if ((string) ($options['descr'] ?? '') !== '' && empty($options['tsBased'])) {
-            throw RuntimeException::descrNeedsTsBased();
-        }
+        self::checkGenerateOptions($options);
 
         $helper      = new Helper();
         $optionStack = new OptionStack($options);
@@ -433,7 +432,7 @@ class Migrations
             }
 
             $migrations = [];
-            foreach (explode(',', $optionStack->offsetGet('tableName')) as $table) {
+            foreach (self::tableNames($optionStack->offsetGet('tableName')) as $table) {
                 $migrations[$table] = ModelMigration::generate(
                     $versionItem,
                     $table,
@@ -619,13 +618,13 @@ class Migrations
         self::resetState();
 
         // Define versioning type to be used
-        if (true === $options['tsBased']) {
+        if (true === ($options['tsBased'] ?? false)) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
         } else {
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
         }
 
-        $config = $options['config'];
+        $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
             throw RuntimeException::configMustBeInstance();
         }
@@ -636,21 +635,20 @@ class Migrations
         }
 
         $versionItems      = [];
-        $migrationsDirList = $options['migrationsDir'];
-        if (is_array($migrationsDirList)) {
-            foreach ($migrationsDirList as $migrationsDir) {
-                $migrationsDir = rtrim($migrationsDir, '/');
-                if (!file_exists($migrationsDir)) {
-                    throw RuntimeException::migrationsDirNotFound();
-                }
-                $versionItem = ModelMigration::scanForVersions($migrationsDir);
-
-                if (!isset($versionItem[0])) {
-                    print Color::info('Migrations were not found at ' . $migrationsDir);
-                    return;
-                }
-                $versionItems = array_merge($versionItems, $versionItem);
+        // The folders as a list or as a text, as in run
+        $migrationsDirList = (array) ($options['migrationsDir'] ?? []);
+        foreach ($migrationsDirList as $migrationsDir) {
+            $migrationsDir = rtrim($migrationsDir, '/');
+            if (!file_exists($migrationsDir)) {
+                throw RuntimeException::migrationsDirNotFound();
             }
+            $versionItem = ModelMigration::scanForVersions($migrationsDir);
+
+            if (!isset($versionItem[0])) {
+                print Color::info('Migrations were not found at ' . $migrationsDir);
+                return;
+            }
+            $versionItems = array_merge($versionItems, $versionItem);
         }
 
         ModelMigration::setup($config);
@@ -941,7 +939,7 @@ class Migrations
                     $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
                 }
 
-                $tables = explode(',', $optionStack->offsetGet('tableName'));
+                $tables = self::tableNames($optionStack->offsetGet('tableName'));
                 foreach ($tables as $tableName) {
                     ModelMigration::migrate(
                         $tableName,
@@ -987,6 +985,34 @@ class Migrations
             self::logFilePath($options),
             count($versions)
         );
+    }
+
+    /**
+     * The checks of the options of generate, before it writes a file
+     *
+     * @throws RuntimeException
+     */
+    private static function checkGenerateOptions(array $options): void
+    {
+        if (!($options['config'] ?? null) instanceof Config) {
+            throw RuntimeException::configMustBeInstance();
+        }
+
+        // A description is a part of a timestamped version only (decision D5.1)
+        $descr = (string) ($options['descr'] ?? '');
+        if ($descr !== '' && empty($options['tsBased'])) {
+            throw RuntimeException::descrNeedsTsBased();
+        }
+
+        if ($descr !== '' && preg_match('/^[a-z0-9]+(?:_[a-z0-9]+)*$/', $descr) !== 1) {
+            throw RuntimeException::descrNotValid($descr);
+        }
+
+        // An empty value is no value, as in generate
+        $exportData = $options['exportData'] ?? null;
+        if (!empty($exportData) && !in_array($exportData, ['always', 'oncreate'], true)) {
+            throw RuntimeException::exportDataNotValid(var_export($exportData, true));
+        }
     }
 
     /**
@@ -1333,6 +1359,15 @@ class Migrations
     {
         self::resetStorage();
         ModelMigration::reset();
+    }
+
+    /**
+     * The names of a list of table names: a space after a comma is not a part
+     * of a name
+     */
+    private static function tableNames(string $tableName): array
+    {
+        return array_map('trim', explode(',', $tableName));
     }
 
     /**

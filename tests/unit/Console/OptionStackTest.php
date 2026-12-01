@@ -38,6 +38,7 @@ final class OptionStackTest extends AbstractTestCase
             ['test2', 'bar-foo', 'bar-foo'],
         ];
     }
+
     /**
      * @see testSetOptionAndGetOption11
      */
@@ -170,6 +171,39 @@ final class OptionStackTest extends AbstractTestCase
 
         $this->assertInstanceOf(IncrementalItem::class, $version);
         $this->assertSame('2.0.0', $version->getVersion());
+    }
+
+    /**
+     * A folder as a text, and an existing version with no force key: no PHP warning
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
+    public function testGetVersionNameGeneratingMigrationWithFolderAsText(): void
+    {
+        $dir = $this->getOutputDir('option-stack-text');
+        mkdir($dir . '/1.0.0');
+
+        $this->assertSame(
+            '1.0.1',
+            (new OptionStack(['migrationsDir' => $dir]))->getVersionNameGeneratingMigration()->getVersion()
+        );
+
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            (new OptionStack(['migrationsDir' => $dir, 'version' => '1.0.0']))->getVersionNameGeneratingMigration();
+            $this->fail('No exception for a version that exists');
+        } catch (LogicException $exception) {
+            $this->assertSame('Version 1.0.0 already exists', $exception->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
     }
 
     /**
