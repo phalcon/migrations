@@ -733,6 +733,53 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame(['fk_mm_drop2_a'], array_keys($this->describeReferences('mm_drop2_child')));
     }
 
+    /**
+     * The morph drops in the schema of the config, the same schema as it adds
+     * in, also when it is not the database of the connection
+     *
+     * @see https://github.com/phalcon/migrations/issues/324
+     */
+    public function testMorphTableDropsInTheSchemaOfTheConfig(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('DROP DATABASE IF EXISTS `mig_other`');
+        $db->execute('CREATE DATABASE `mig_other`');
+        try {
+            $db->execute('CREATE TABLE `mig_other`.`mm_schema_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+            $db->execute(
+                'CREATE TABLE `mig_other`.`mm_schema_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL,'
+                . ' `old` INT NOT NULL, PRIMARY KEY (`id`), KEY `mm_schema_old` (`old`),'
+                . ' CONSTRAINT `fk_mm_schema` FOREIGN KEY (`parent_id`)'
+                . ' REFERENCES `mig_other`.`mm_schema_parent` (`id`))'
+            );
+            Migration::setup(Config::fromArray([
+                'database' => [
+                    'adapter'  => 'mysql',
+                    'host'     => $_ENV['MYSQL_TEST_DB_HOST'],
+                    'port'     => $_ENV['MYSQL_TEST_DB_PORT'],
+                    'username' => $_ENV['MYSQL_TEST_DB_USER'],
+                    'password' => $_ENV['MYSQL_TEST_DB_PASSWORD'],
+                    'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
+                    'schema'   => 'mig_other',
+                ],
+            ]));
+
+            // The file has no column "old", no index "mm_schema_old" and no foreign key
+            (new MigrationFake())->morphTable('mm_schema_child', [
+                'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+                'indexes'    => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+                'references' => [],
+            ]);
+
+            $adapter = Migration::getAdapter();
+            $this->assertSame(['id', 'parent_id'], array_keys($adapter->listColumns('mig_other', 'mm_schema_child')));
+            $this->assertSame(['PRIMARY'], array_keys($adapter->listIndexes('mig_other', 'mm_schema_child')));
+            $this->assertSame([], $adapter->listReferences('mig_other', 'mm_schema_child'));
+        } finally {
+            $db->execute('DROP DATABASE IF EXISTS `mig_other`');
+        }
+    }
+
     public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
     {
         $db = $this->getPhalconDb();

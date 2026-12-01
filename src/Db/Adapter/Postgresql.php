@@ -158,12 +158,22 @@ class Postgresql extends AbstractAdapter
         $this->connection->execute("DROP INDEX IF EXISTS {$n}");
     }
 
+    /**
+     * The name of the primary key is from the catalog: a renamed table keeps
+     * the first name of its primary key (<old table>_pkey)
+     */
     public function dropPrimaryKey(string $table, string $schema): void
     {
-        $constraintName = $table . '_pkey';
-        $t = $this->qualifyTable($table, $schema);
-        $n = $this->connection->quoteIdentifier($constraintName);
-        $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}");
+        $t    = $this->qualifyTable($table, $schema);
+        $name = $this->connection->fetchValue(
+            "SELECT conname FROM pg_catalog.pg_constraint WHERE conrelid = CAST(:table AS regclass) AND contype = 'p'",
+            ['table' => $t]
+        );
+        if (!is_string($name)) {
+            return;
+        }
+
+        $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT " . $this->connection->quoteIdentifier($name));
     }
 
     /**

@@ -359,6 +359,23 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertCount(0, $pkeys);
     }
 
+    /**
+     * The primary key of a renamed table keeps its first name
+     *
+     * @see https://github.com/phalcon/migrations/issues/324
+     */
+    public function testDropPrimaryKeyOfRenamedTable(): void
+    {
+        $this->adapter->execute('CREATE TABLE "pg_pk_a" ("id" INTEGER PRIMARY KEY, "code" INTEGER NOT NULL)');
+        $this->adapter->execute('ALTER TABLE "pg_pk_a" RENAME TO "pg_pk_b"');
+
+        $this->adapter->dropPrimaryKey('pg_pk_b', $this->schema);
+        // No primary key: nothing to drop, and no error
+        $this->adapter->dropPrimaryKey('pg_pk_b', $this->schema);
+
+        $this->assertSame([], $this->adapter->listIndexes($this->schema, 'pg_pk_b'));
+    }
+
     public function testDropTablesOfOtherSchema(): void
     {
         // The tests set search_path to the test schema. A table of another schema needs its schema.

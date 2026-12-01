@@ -798,7 +798,7 @@ class Migration
 
                 foreach ($droppedColumns as $columnName) {
                     try {
-                        self::$adapter->dropColumn($tableName, '', $columnName);
+                        self::$adapter->dropColumn($tableName, $tableSchema, $columnName);
                     } catch (Throwable $e) {
                         throw RuntimeException::failedToDropColumn(
                             $columnName,
@@ -910,7 +910,7 @@ class Migration
             foreach ($localReferences as $refName => $_) {
                 if (!isset($references[$refName])) {
                     try {
-                        self::$adapter->dropForeignKey($tableName, '', $refName);
+                        self::$adapter->dropForeignKey($tableName, $tableSchema, $refName);
                     } catch (Throwable $e) {
                         throw RuntimeException::failedToDropForeignKey(
                             $refName,
@@ -974,7 +974,7 @@ class Migration
 
             foreach ($localIndexes as $indexName => $_) {
                 if (!isset($indexes[$indexName])) {
-                    $this->dropIndex($tableName, '', $indexName);
+                    $this->dropIndex($tableName, $tableSchema, $indexName);
                 }
             }
         }
