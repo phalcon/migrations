@@ -401,6 +401,41 @@ final class GenerateTest extends AbstractTestCase
         $this->assertNull($class->getPrimaryColumnName());
     }
 
+    /**
+     * The rows in the order of the primary key: two exports of the same data
+     * give the same file
+     *
+     * @see https://github.com/phalcon/migrations/issues/329
+     */
+    public function testCreateDumpFilesSortsByThePrimaryKey(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
+        ]));
+        // A text primary key: SQLite gives the rows in the order of the inserts
+        $connection->execute('CREATE TABLE dump_order (code TEXT NOT NULL PRIMARY KEY, n INTEGER)');
+        $connection->execute("INSERT INTO dump_order VALUES ('c', 3), ('a', 1), ('b', 2)");
+        $columns = [
+            new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true, 'primary' => true]),
+            new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
+        ];
+        $dir = $this->getOutputDir('generate-dump-order');
+
+        // The primary key from the column, and from an index of each kind
+        $generates = [
+            '1.0.0' => new Generate('sqlite', $columns),
+            '1.0.1' => new Generate('sqlite', [], [new Index('pk_order', ['code'], Index::TYPE_PRIMARY)]),
+            '1.0.2' => new Generate('sqlite', [], [new Index('pk_order', ['code'], Index::TYPE_PRIMARY_ALT)]),
+            '1.0.3' => new Generate('sqlite', [], [new Index('PRIMARY', ['code'], '')]),
+        ];
+        foreach ($generates as $version => $generate) {
+            mkdir($dir . '/' . $version);
+            $generate->createDumpFiles('dump_order', $dir . '/', $connection, new IncrementalItem($version), 'always');
+
+            $this->assertSame("a,1\nb,2\nc,3\n", file_get_contents($dir . '/' . $version . '/dump_order.dat'));
+        }
+    }
+
     public function testCreateDumpFilesWithConnection(): void
     {
         $connection = Connection::fromConfig(Config::fromArray([

@@ -21,6 +21,8 @@ use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
 
 use function assert;
+use function class_exists;
+use function constant;
 use function is_array;
 use function is_int;
 use function microtime;
@@ -160,14 +162,34 @@ final class Connection
         return $this->pdo !== null;
     }
 
+    /**
+     * The rows one at a time. On MySQL the query is not buffered, so that a
+     * large result is not all in memory: the connection runs no other query
+     * until the end of the rows.
+     */
     public function iterate(string $sql, array $values = []): Generator
     {
         $this->log($sql);
-        $sth = $this->perform($sql, $values);
-        $sth->setFetchMode(PDO::FETCH_ASSOC);
 
-        while ($row = $sth->fetch()) {
-            yield $row;
+        $buffered = $this->getDriverName() === 'mysql' ? $this->bufferedQueryAttribute() : null;
+        $previous = $buffered === null ? null : $this->pdo()->getAttribute($buffered);
+        if ($buffered !== null) {
+            $this->pdo()->setAttribute($buffered, false);
+        }
+
+        $sth = null;
+        try {
+            $sth = $this->perform($sql, $values);
+            $sth->setFetchMode(PDO::FETCH_ASSOC);
+
+            while ($row = $sth->fetch()) {
+                yield $row;
+            }
+        } finally {
+            if ($buffered !== null) {
+                $sth?->closeCursor();
+                $this->pdo()->setAttribute($buffered, $previous);
+            }
         }
     }
 
@@ -200,6 +222,17 @@ final class Connection
     public function setProfiler(?Profiler $profiler): void
     {
         $this->profiler = $profiler;
+    }
+
+    /**
+     * The PDO attribute of the buffered query of MySQL: a constant of Pdo\Mysql
+     * since PHP 8.4 (PDO::MYSQL_ATTR_USE_BUFFERED_QUERY is deprecated in 8.5)
+     */
+    private function bufferedQueryAttribute(): int
+    {
+        $prefix = class_exists('Pdo\\Mysql') ? 'Pdo\\Mysql::ATTR_' : 'PDO::MYSQL_ATTR_';
+
+        return (int) constant($prefix . 'USE_BUFFERED_QUERY');
     }
 
     private function log(string $sql): void

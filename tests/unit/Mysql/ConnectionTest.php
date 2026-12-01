@@ -139,6 +139,28 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertTrue($this->connection->isConnected());
     }
 
+    /**
+     * On MySQL, the query of iterate() is not buffered: the connection runs no
+     * other query until the end of the rows, and runs queries again after it
+     *
+     * @see https://github.com/phalcon/migrations/issues/329
+     */
+    public function testIterateIsUnbufferedOnMysql(): void
+    {
+        foreach ($this->connection->iterate('SELECT 1 AS n UNION SELECT 2') as $row) {
+            try {
+                $this->connection->fetchValue('SELECT 3');
+                $this->fail('The query of iterate() is buffered');
+            } catch (PDOException $exception) {
+                $this->assertStringContainsString('unbuffered', $exception->getMessage());
+            }
+
+            break;
+        }
+
+        $this->assertSame('3', (string) $this->connection->fetchValue('SELECT 3'));
+    }
+
     public function testIterateYieldsRows(): void
     {
         $rows = [];

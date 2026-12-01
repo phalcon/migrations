@@ -317,7 +317,7 @@ class Generate
         $numericColumns = $this->getNumericColumns();
         if ($exportData === 'always' || $exportData === 'oncreate' || $shouldExportDataFromTable) {
             $fileHandler = fopen($migrationPath . $version->getVersion() . '/' . $table . '.dat', 'w');
-            foreach ($conn->iterate('SELECT * FROM ' . $conn->quoteIdentifier($table)) as $row) {
+            foreach ($conn->iterate($this->exportQuery($conn, $table)) as $row) {
                 $data = [];
                 foreach ($row as $key => $value) {
                     if (isset($numericColumns[$key])) {
@@ -638,6 +638,44 @@ class Generate
         }
 
         return $columnsSize ?: 1;
+    }
+
+    /**
+     * The query of the data export: in the order of the primary key, when the
+     * table has one, so that two exports of the same data give the same file
+     */
+    private function exportQuery(Connection $connection, string $table): string
+    {
+        $primary = [];
+        foreach ($this->indexes as $index) {
+            if (
+                $index->getType() === Index::TYPE_PRIMARY
+                || $index->getType() === Index::TYPE_PRIMARY_ALT
+                || $index->getName() === 'PRIMARY'
+            ) {
+                $primary = $index->getColumns();
+                break;
+            }
+        }
+
+        // SQLite has no index for a primary key of one column
+        if ($primary === []) {
+            foreach ($this->columns as $column) {
+                if ($column->isPrimary()) {
+                    $primary[] = $column->getName();
+                }
+            }
+        }
+
+        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
+        if ($primary !== []) {
+            $sql .= ' ORDER BY ' . implode(', ', array_map(
+                static fn (string $column): string => $connection->quoteIdentifier($column),
+                $primary
+            ));
+        }
+
+        return $sql;
     }
 
     /**
