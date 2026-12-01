@@ -327,7 +327,8 @@ class Generate
                             $data[] = $value;
                         }
                     } elseif (is_string($value)) {
-                        $data[] = addslashes($value);
+                        // The text NULL is \NULL: the field NULL is a SQL NULL
+                        $data[] = $value === 'NULL' ? '\\NULL' : addslashes($value);
                     } elseif (is_bool($value)) {
                         // A PostgreSQL boolean: 1 or 0, not an empty field for false
                         $data[] = (int) $value;
