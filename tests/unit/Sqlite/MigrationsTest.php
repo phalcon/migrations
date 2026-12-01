@@ -545,6 +545,17 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertFileDoesNotExist($migrations . '/1.0.0/users.php');
     }
 
+    public function testGetCompletedVersionsWithNoDatabaseAdapterThrows(): void
+    {
+        $this->assertSame(
+            'Unspecified database Adapter in your configuration!',
+            $this->errorOf(fn () => Migrations::getCompletedVersions([
+                'config'         => Config::fromArray([]),
+                'migrationsInDb' => true,
+            ]))
+        );
+    }
+
     public function testGetCurrentVersionOfDatabaseLogWithNumberVersion(): void
     {
         ItemCollection::setType(ItemCollection::TYPE_TIMESTAMPED);
@@ -923,6 +934,30 @@ final class MigrationsTest extends AbstractTestCase
         ]));
 
         $this->assertContains('mig_inc', $this->db()->listTables(''));
+    }
+
+    /**
+     * One connection for each action: on SQLite :memory:, the tables and the
+     * log are in the one database of the connection
+     *
+     * @see https://github.com/phalcon/migrations/issues/332
+     */
+    public function testRunInMemoryDatabaseKeepsTablesAndLogTogether(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_memory', ['id'], false);
+        $config = Config::fromArray(['database' => ['adapter' => 'sqlite', 'dbname' => ':memory:']]);
+
+        $this->quiet(fn () => Migrations::run([
+            'config'         => $config,
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+        ]));
+
+        $adapter = Migration::getAdapter();
+        $this->assertSame(['mig_memory', 'phalcon_migrations'], $adapter->listTables(''));
+        $logged  = $adapter->fetchAll('SELECT version FROM phalcon_migrations');
+        $this->assertSame(['1.0.0'], array_column($logged, 'version'));
     }
 
     public function testRunMakesTheFolderOfTheFileLog(): void

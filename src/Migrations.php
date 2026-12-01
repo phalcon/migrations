@@ -172,7 +172,9 @@ class Migrations
             throw RuntimeException::cannotLoadDatabaseConfiguration();
         }
 
-        $adapter   = AdapterFactory::create(Connection::fromConfig($config));
+        // One connection for the tables and the log (decision D4.4)
+        ModelMigration::setup($config);
+        $adapter   = ModelMigration::getAdapter();
         $schema    = (string) ModelMigration::resolveDbSchema($config);
         $tableName = (string) ($options['tableName'] ?? '@');
         $tables    = array_filter(
@@ -546,8 +548,9 @@ class Migrations
             throw RuntimeException::configMustBeInstance();
         }
 
-        // The database log of this config
+        // The database log of this config, on the connection of the action (decision D4.4)
         $options['migrationsInDb'] = true;
+        ModelMigration::setup($options['config']);
 
         self::connectionSetup($options);
 
@@ -749,6 +752,9 @@ class Migrations
             throw RuntimeException::cannotLoadDatabaseConfiguration();
         }
 
+        // One connection for the migration and the log (decision D4.4)
+        ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
+
         /** @var IncrementalItem $initialVersion */
         $initialVersion    = self::getCurrentVersion($optionStack->getOptions());
         $completedVersions = self::getCompletedVersions($optionStack->getOptions());
@@ -806,7 +812,6 @@ class Migrations
             return;
         }
 
-        ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
         ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
             static fn (ItemInterface $item): string => $item->getPath(),
             $versionItems
@@ -1073,8 +1078,9 @@ class Migrations
                 throw RuntimeException::unspecifiedDatabaseAdapter();
             }
 
-            $connection    = Connection::fromConfig($config);
-            self::$storage = AdapterFactory::create($connection);
+            // The connection of the migration, when the action has one (decision D4.4)
+            self::$storage = ModelMigration::getAdapterFor($config)
+                ?? AdapterFactory::create(Connection::fromConfig($config));
 
             $logTable = self::getLogTable($options);
             if (!self::$storage->tableExists($logTable)) {
