@@ -38,6 +38,10 @@
   - `listAll` gives no PHP warning for a missing `tsBased` or `config`, and reads a `migrationsDir` text, as `run` does. The version guess of `generate` also reads a `migrationsDir` text, and gives no PHP warning for a missing `force`.
   - `generate` checks that `config` is a `Config` object, as the other actions do. The message of this check now says that the caller gave a wrong `config`.
   - The table names of `--table` and `--export-data-from-tables` are trimmed, so `a, b` is the tables `a` and `b`.
+- Fixed `run`, `list` and the version folders ([#335](https://github.com/phalcon/migrations/issues/335)):
+  - A logged version with no folder (for example a version of another branch) stopped `run` with no message. Now `run` prints a warning for each such version, and starts from the highest logged version that has a folder. The "Everything is up to date" check compares the sets of versions, not only their number.
+  - An incremental version folder is now only a version (`^\d+(\.\d+)+$`). Before, each folder name with a version in it (for example the backup `1.0.0-old`) ran as a version. Such a folder is now skipped with a notice.
+  - `list` with many folders continues after a folder with no versions.
 
 ## Changed
 
