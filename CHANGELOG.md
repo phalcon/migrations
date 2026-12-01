@@ -4,6 +4,7 @@
 
 - Added tests for the code coverage of the small classes: `ListTablesDb`, `Helper` (the choice of a migrations folder, a parent folder that is not writable), `Camelize`, `FieldDefinition` (the pairing of a renamed column), `InvalidArgumentException` and `Color`, and the fake `tests/Fakes/Utils/FakeStdinWrapper` for `php://stdin` ([#299](https://github.com/phalcon/migrations/issues/299))
 - Added tests for the code coverage of the CLI command: the `clean`, `export`, `list` and `migrate-files` actions, the default migrations folders, a relative migrations folder of the config, and the search for `config/config.php` ([#301](https://github.com/phalcon/migrations/issues/301))
+- Added tests for the code coverage of the adapters and `Generate`: the SQLite no-op methods (foreign keys, the primary key), `dropIndex()`, `getCurrentSchema()` and the defaults; the PostgreSQL scale, `DEFAULT NULL` and a reference with no name; the MySQL `first` column position and a reference with no name; `Generate::createDumpFiles()` with a connection and `getCode()` before `createEntity()` ([#303](https://github.com/phalcon/migrations/issues/303))
 
 ## Changed
 
