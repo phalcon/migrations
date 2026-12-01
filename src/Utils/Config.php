@@ -102,7 +102,7 @@ final class Config
 
     /**
      * Returns the value of a config option. The new name wins. The old name
-     * gives a deprecation notice (5.0 removes it).
+     * gives a deprecation notice (6.0 removes it).
      */
     private static function option(array $app, string $name, string $deprecated, mixed $default = null): mixed
     {

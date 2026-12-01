@@ -124,7 +124,7 @@ class Migration implements CommandsInterface
             'data-only'                 => 'Delete the data and keep the tables (clean only)',
             'ts-based'                  => 'Timestamp based migration version',
             'log-in-db'                 => 'Keep migrations log in the database ' .
-                'table rather than in file (the default in 5.0)',
+                'table rather than in file (the default in 6.0)',
             'log-path=s'                => 'Path of the migrations log file. With the ' .
                 'database log, run reads it when the log table is empty. ' .
                 'Default: .phalcon/migration-version',

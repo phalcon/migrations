@@ -1092,7 +1092,7 @@ class Migrations
     }
 
     /**
-     * No setting chose the log: 5.0 uses the database log (#59)
+     * No setting chose the log: 6.0 uses the database log (#59)
      */
     private static function fileLogNotice(array $options): void
     {
@@ -1101,7 +1101,7 @@ class Migrations
         }
 
         trigger_error(
-            'The file log is the default in 4.x. 5.0 uses the database log. '
+            'The file log is the default in 5.x. 6.0 uses the database log. '
             . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
             . 'or set it to false to keep the file log.',
             E_USER_DEPRECATED

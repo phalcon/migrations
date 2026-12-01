@@ -341,7 +341,7 @@ class Generate
 
     /**
      * @param string $className Not used: a migration file returns an object of
-     *                          an anonymous class. 5.0 removes the parameter.
+     *                          an anonymous class. 6.0 removes the parameter.
      */
     public function createEntity(string $className, bool $recreate = false, string $namespace = ''): self
     {
