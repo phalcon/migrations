@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -24,8 +25,9 @@ use function array_keys;
 use function array_map;
 
 /**
+ * The morph on PostgreSQL: the changes of a foreign key and of the primary key.
  * The morph stops with the name of the foreign key when the database does not
- * drop the foreign key. Here, another session reads the table in an open
+ * drop the foreign key: another session reads the table in an open
  * transaction, and the DDL of the morph stops at the lock timeout.
  */
 final class MigrationModelTest extends AbstractPostgresqlTestCase
@@ -43,6 +45,46 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
             'CREATE TABLE "pg_mm_child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER NOT NULL,'
             . ' CONSTRAINT "fk_pg_mm" FOREIGN KEY ("parent_id") REFERENCES "pg_mm_parent" ("id"))'
         );
+    }
+
+    public function testMorphTableChangesColumnsOfForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE "pg_mm_fkc_parent" ("id" INTEGER NOT NULL PRIMARY KEY, "x" INTEGER NOT NULL,'
+            . ' UNIQUE ("id", "x"))'
+        );
+        $db->execute(
+            'CREATE TABLE "pg_mm_fkc_child" ("id" INTEGER NOT NULL PRIMARY KEY, "a_id" INTEGER NOT NULL,'
+            . ' "b_id" INTEGER NOT NULL, "x" INTEGER NOT NULL,'
+            . ' CONSTRAINT "fk_pg_mm_fkc" FOREIGN KEY ("a_id") REFERENCES "pg_mm_fkc_parent" ("id"))'
+        );
+        $columns = [$this->intColumn('id'), $this->intColumn('a_id'), $this->intColumn('b_id'), $this->intColumn('x')];
+
+        // Only the name of the column changes
+        $this->morphChild($columns, ['b_id'], ['id']);
+        $this->assertSame(['b_id'], $this->references('pg_mm_fkc_child')['fk_pg_mm_fkc']->getColumns());
+
+        // The number of the columns changes
+        $this->morphChild($columns, ['a_id', 'x'], ['id', 'x']);
+        $this->assertSame(['a_id', 'x'], $this->references('pg_mm_fkc_child')['fk_pg_mm_fkc']->getColumns());
+    }
+
+    public function testMorphTableChangesPrimaryKeyOfOtherName(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE "pg_mm_pk" ("id" INTEGER NOT NULL, "code" INTEGER NOT NULL,'
+            . ' CONSTRAINT "pg_mm_pk_pkey" PRIMARY KEY ("id"))'
+        );
+
+        // The name is not PRIMARY: the type makes it the primary key
+        (new MigrationFake())->morphTable('pg_mm_pk', [
+            'columns' => [$this->intColumn('id'), $this->intColumn('code')],
+            'indexes' => [new Index('pg_mm_pk_pkey', ['id', 'code'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $indexes = $this->getPhalconDb()->listIndexes($this->getDefaultSchema(), 'pg_mm_pk');
+        $this->assertSame(['id', 'code'], $indexes['pg_mm_pk_pkey']->getColumns());
     }
 
     public function testMorphTableThrowsWhenDropOfForeignKeyNotInFileFails(): void
@@ -98,6 +140,21 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         return new Column($name, ['type' => Column::TYPE_INTEGER, 'notNull' => true]);
     }
 
+    private function morphChild(array $columns, array $referenceColumns, array $referencedColumns): void
+    {
+        (new MigrationFake())->morphTable('pg_mm_fkc_child', [
+            'columns'    => $columns,
+            'references' => [
+                new Reference('fk_pg_mm_fkc', [
+                    'referencedSchema'  => $this->getDefaultSchema(),
+                    'referencedTable'   => 'pg_mm_fkc_parent',
+                    'columns'           => $referenceColumns,
+                    'referencedColumns' => $referencedColumns,
+                ]),
+            ],
+        ]);
+    }
+
     /**
      * The message of the RuntimeException of the morph, or null
      */
@@ -121,8 +178,8 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         return null;
     }
 
-    private function references(): array
+    private function references(string $table = 'pg_mm_child'): array
     {
-        return $this->getPhalconDb()->listReferences($this->getDefaultSchema(), 'pg_mm_child');
+        return $this->getPhalconDb()->listReferences($this->getDefaultSchema(), $table);
     }
 }

@@ -1,0 +1,248 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Sqlite;
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\RuntimeException as MigrationsException;
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Phalcon\Migrations\Utils\Config;
+use Phalcon\Migrations\Version\IncrementalItem;
+use Phalcon\Migrations\Version\ItemCollection;
+use RuntimeException;
+
+use function array_map;
+use function file_put_contents;
+use function implode;
+use function mkdir;
+use function ob_get_clean;
+use function ob_start;
+use function range;
+use function str_starts_with;
+use function substr_count;
+
+/**
+ * Mvc\Model\Migration on SQLite: the profiler, the batches of the data, the
+ * collect mode of the export, the namespace and the class loader.
+ */
+final class MigrationModelTest extends AbstractTestCase
+{
+    private string $dir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Migrations::resetStorage();
+        ItemCollection::setType(ItemCollection::TYPE_INCREMENTAL);
+
+        $this->dir = $this->getOutputDir('sqlite-model');
+        Migration::setup($this->config());
+        Migration::setMigrationPath($this->dir);
+    }
+
+    protected function tearDown(): void
+    {
+        Migration::getAdapter()->getConnection()->setLogger(null);
+        Migration::setNamespace('');
+        Migrations::resetStorage();
+        $this->removeDir($this->dir);
+        parent::tearDown();
+    }
+
+    public function testBatchInsertRunsOneInsertForEachBatch(): void
+    {
+        Migration::getAdapter()->execute('CREATE TABLE "mm_batch" ("id" INTEGER NOT NULL)');
+
+        // Size 2 and five rows: 2, 2 and 1 rows. The default size is 1024.
+        $this->assertSame([2, 2, 1], $this->insertSizes(5, 2));
+        $this->assertSame([1024, 1], $this->insertSizes(1025));
+    }
+
+    public function testGenerateWithAdapterNameInUpperCase(): void
+    {
+        Migration::setup($this->config('SQLite'));
+        Migration::getAdapter()->execute('CREATE TABLE "mm_gen_case" ("id" INTEGER NOT NULL PRIMARY KEY)');
+
+        $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_case');
+
+        // SQLite keeps the primary key in the columns
+        $this->assertStringContainsString("'primary' => true", $code);
+    }
+
+    public function testGenerateWithNamespaceInBackslashes(): void
+    {
+        Migration::getAdapter()->execute('CREATE TABLE "mm_gen_ns" ("id" INTEGER NOT NULL)');
+        Migration::setNamespace('\\App\\Migrations\\');
+
+        $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_ns');
+
+        $this->assertStringContainsString("\nnamespace App\\Migrations;\n", $code);
+    }
+
+    public function testGetTableDefinitionDoesNotChangeTheDatabase(): void
+    {
+        $this->writeMigrationFile($this->dir, '1.0.0', 'mm_collect', ['id'], false);
+
+        $definition = Migration::getTableDefinition(new IncrementalItem('1.0.0'), 'mm_collect');
+
+        $this->assertSame(['id'], array_map(fn ($column) => $column->getName(), $definition['columns']));
+        $this->assertFalse(Migration::getAdapter()->tableExists('mm_collect'));
+    }
+
+    public function testGetTableDefinitionStopsCollectingAfterError(): void
+    {
+        $this->writeFile('1.0.0', 'mm_collect_error', "return new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        throw new \\RuntimeException('Morph failed');\n    }\n};");
+
+        try {
+            Migration::getTableDefinition(new IncrementalItem('1.0.0'), 'mm_collect_error');
+            $this->fail('No exception for the morph');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Morph failed', $exception->getMessage());
+        }
+
+        // The collect mode is off: the morph creates the table
+        (new MigrationFake())->morphTable('mm_after_error', [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+        ]);
+        $this->assertTrue(Migration::getAdapter()->tableExists('mm_after_error'));
+    }
+
+    public function testIsSameTableOnPostgresqlKeepsTheCase(): void
+    {
+        foreach (['postgresql', 'PostgreSQL'] as $adapter) {
+            $config = Config::fromArray(['database' => ['adapter' => $adapter]]);
+
+            $this->assertFalse(Migration::isSameTable($config, 'Users', 'users'));
+            $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
+        }
+
+        $mysql = Config::fromArray(['database' => ['adapter' => 'mysql']]);
+        $this->assertTrue(Migration::isSameTable($mysql, 'Users', 'users'));
+    }
+
+    public function testMigrateToSameVersionDoesNothing(): void
+    {
+        $this->writeFile('1.0.0', 'mm_same', "return new class extends Migration {\n"
+            . "    public function down(): void\n    {\n"
+            . "        throw new \\RuntimeException('No down for the same version');\n    }\n};");
+
+        Migration::migrate('mm_same', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.0'));
+
+        $this->assertFalse(Migration::getAdapter()->tableExists('mm_same'));
+    }
+
+    public function testNamedClassWithNamespaceTextInAComment(): void
+    {
+        // Only a namespace statement at the start of a line gives the namespace
+        $this->writeFile('1.0.0', 'mm_named_ns', "// The namespace of the file: namespace Wrong;\n"
+            . "class MmNamedNsMigration_100 extends Migration\n{\n"
+            . "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('mm_named_ns', ['columns' => [\n"
+            . "            new \\Phalcon\\Migrations\\Db\\Column('id', ['type' => 'integer', 'notNull' => true]),\n"
+            . "        ]]);\n    }\n}");
+
+        Migration::migrate('mm_named_ns', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
+
+        $this->assertTrue(Migration::getAdapter()->tableExists('mm_named_ns'));
+    }
+
+    public function testPathInMessageHasOneSeparator(): void
+    {
+        Migration::setMigrationPath($this->dir . '/');
+        $this->writeFile('1.0.0', 'mm_no_object', 'return 1;');
+
+        try {
+            Migration::migrate('mm_no_object', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
+            $this->fail('No exception for a file with no migration object');
+        } catch (MigrationsException $exception) {
+            $this->assertSame(
+                "The migration file '" . $this->dir . "/1.0.0/mm_no_object.php' does not return a Migration object",
+                $exception->getMessage()
+            );
+        }
+    }
+
+    public function testRollbackOverFirstVersionOfTable(): void
+    {
+        $this->writeMigrationFile($this->dir, '1.0.0', 'mm_first', ['id'], false);
+        Migration::migrate('mm_first', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
+
+        // No earlier version of the table has a morph
+        Migration::migrate('mm_first', new IncrementalItem('1.0.0'), new IncrementalItem('0.0.0'));
+
+        $this->assertTrue(Migration::getAdapter()->tableExists('mm_first'));
+    }
+
+    public function testSetupWithVerboseAttachesTheProfiler(): void
+    {
+        Migration::setup($this->config(), true);
+
+        ob_start();
+        Migration::getAdapter()->fetchAll('SELECT 1');
+        $output = (string) ob_get_clean();
+
+        $this->assertStringContainsString(': SELECT 1  => ', $output);
+    }
+
+    private function config(string $adapter = 'sqlite'): Config
+    {
+        return Config::fromArray([
+            'database' => [
+                'adapter' => $adapter,
+                'dbname'  => $this->dir . '/db.sqlite',
+            ],
+        ]);
+    }
+
+    /**
+     * The number of rows of each INSERT of batchInsert() for $rows rows
+     */
+    private function insertSizes(int $rows, ?int $size = null): array
+    {
+        Migration::getAdapter()->execute('DELETE FROM "mm_batch"');
+        mkdir($this->dir . '/1.0.' . $rows, 0755, true);
+        file_put_contents($this->dir . '/1.0.' . $rows . '/mm_batch.dat', implode("\n", range(1, $rows)) . "\n");
+
+        $migration = new MigrationFake();
+        $migration->setVersion('1.0.' . $rows);
+
+        $sizes = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$sizes): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $sizes[] = substr_count($sql, '),(') + 1;
+            }
+        });
+        if ($size === null) {
+            $migration->batchInsert('mm_batch', ['"id"']);
+        } else {
+            $migration->batchInsert('mm_batch', ['"id"'], $size);
+        }
+        Migration::getAdapter()->getConnection()->setLogger(null);
+
+        return $sizes;
+    }
+
+    private function writeFile(string $version, string $table, string $code): void
+    {
+        mkdir($this->dir . '/' . $version, 0755, true);
+        file_put_contents(
+            $this->dir . '/' . $version . '/' . $table . '.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n" . $code . "\n"
+        );
+    }
+}

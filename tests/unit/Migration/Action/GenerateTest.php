@@ -58,6 +58,7 @@ final class GenerateTest extends AbstractTestCase
     {
         $columns = [
             new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
         ];
 
         $class = new Generate('mysql', $columns);
@@ -69,6 +70,10 @@ final class GenerateTest extends AbstractTestCase
         $code = $class->getCode();
 
         $this->assertStringContainsString('afterCreateTable', $code);
+        $this->assertStringContainsString(
+            "\$this->batchInsert(self::TABLE_NAME, [\n            'id',\n            'name',\n        ]);",
+            $code
+        );
     }
 
     public function testAddAfterCreateTableWithoutOnCreate(): void
@@ -89,6 +94,8 @@ final class GenerateTest extends AbstractTestCase
         $code = $class->getCode();
 
         $this->assertStringContainsString('function down', $code);
+        // No data by default
+        $this->assertStringNotContainsString('batchDelete', $code);
     }
 
     public function testAddDownWithAlwaysExportData(): void
@@ -100,6 +107,25 @@ final class GenerateTest extends AbstractTestCase
         $code = $class->getCode();
 
         $this->assertStringContainsString('batchDelete', $code);
+    }
+
+    public function testAddMethodsThrowWhenEntityNotCreated(): void
+    {
+        $calls = [
+            'addAfterCreateTable' => fn (Generate $class) => $class->addAfterCreateTable('test_table', 'oncreate'),
+            'addDown'             => fn (Generate $class) => $class->addDown('test_table'),
+            'addMorph'            => fn (Generate $class) => $class->addMorph(new Snippet(), 'test_table'),
+            'addUp'               => fn (Generate $class) => $class->addUp('test_table'),
+            'checkEntityExists'   => fn (Generate $class) => $class->checkEntityExists(),
+        ];
+        foreach ($calls as $name => $call) {
+            try {
+                $call(new Generate('mysql'));
+                $this->fail('No exception for ' . $name);
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Migration entity is empty. Call Generate::createEntity()', $exception->getMessage());
+            }
+        }
     }
 
     public function testAddMorphGeneratesMorphMethod(): void
@@ -160,6 +186,32 @@ final class GenerateTest extends AbstractTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/107
      */
+    public function testAddMorphWritesPartsInOrderWithDefaults(): void
+    {
+        $columns    = [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])];
+        $indexes    = [new Index('id_index', ['id'], '')];
+        $references = [
+            'fk_test' => new Reference('fk_test', [
+                'referencedTable'   => 'parent',
+                'referencedSchema'  => 'public',
+                'columns'           => ['id'],
+                'referencedColumns' => ['id'],
+            ]),
+        ];
+        $options = ['auto_increment' => '7', 'engine' => 'InnoDB'];
+        $class   = new Generate('mysql', $columns, $indexes, $references, $options);
+        $class->createEntity('TestMigration');
+
+        // The defaults: the referenced schema is written, the auto increment value is not
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString("'referencedSchema' => 'public'", $code);
+        $this->assertStringContainsString("'AUTO_INCREMENT' => ''", $code);
+        $this->assertLessThan(strpos($code, "'indexes' => ["), strpos($code, "'columns' => ["));
+        $this->assertLessThan(strpos($code, "'references' => ["), strpos($code, "'indexes' => ["));
+        $this->assertLessThan(strpos($code, "'options' => ["), strpos($code, "'references' => ["));
+    }
+
     public function testAddUpAndDownUseTheTableNameConstant(): void
     {
         $columns = [
@@ -189,6 +241,8 @@ final class GenerateTest extends AbstractTestCase
         $code = $class->getCode();
 
         $this->assertStringContainsString('function up', $code);
+        // No data by default
+        $this->assertStringNotContainsString('batchInsert', $code);
     }
 
     public function testAddUpWithAlwaysExportData(): void
@@ -265,6 +319,7 @@ final class GenerateTest extends AbstractTestCase
         $this->assertSame($expected, $array5[1]);
         $this->assertFalse(in_array($expected, $array6));
     }
+
     /**
      * @throws UnknownColumnTypeException
      */
@@ -375,6 +430,11 @@ final class GenerateTest extends AbstractTestCase
                 "1,NULL,a\n2,5,NULL\n3,NULL,\n",
                 file_get_contents($dir . '/1.0.0/dump_test.dat')
             );
+
+            // With no export, no data file
+            mkdir($dir . '/1.0.1');
+            $class->createDumpFiles('dump_test', $dir . '/', $connection, new IncrementalItem('1.0.1'));
+            $this->assertFileDoesNotExist($dir . '/1.0.1/dump_test.dat');
         } finally {
             $this->removeDir($dir);
         }
@@ -389,17 +449,17 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity('TestMigration');
 
         $this->assertStringContainsString('declare(strict_types=1);', $class->getCode());
+        $this->assertTrue($class->getEntity()->hasStrictTypes());
     }
 
     public function testCreateEntityIsIdempotent(): void
     {
         $class = new Generate('mysql');
         $class->createEntity('TestMigration');
+        $first = $class->getEntity();
         $class->createEntity('TestMigration');
 
-        $entity = $class->getEntity();
-
-        $this->assertInstanceOf(PhpFile::class, $entity);
+        $this->assertSame($first, $class->getEntity());
     }
 
     public function testCreateEntityReturnsPhpFile(): void
@@ -555,6 +615,14 @@ final class GenerateTest extends AbstractTestCase
         $class->getCode();
     }
 
+    public function testGetColumnSizeOfColumnWithNoSize(): void
+    {
+        // A text column with no size gets the size 1
+        $class = new Generate('mysql', [new Column('code', ['type' => Column::TYPE_VARCHAR, 'notNull' => true])]);
+
+        $this->assertContains("'size' => 1", iterator_to_array($class->getColumns())['code']);
+    }
+
     public function testGetColumnSizeSkipsForEnumType(): void
     {
         $columns = [
@@ -682,6 +750,23 @@ final class GenerateTest extends AbstractTestCase
         foreach ($result['id'] as $item) {
             $this->assertStringNotContainsString("'size'", $item, 'UUID column should have no size');
         }
+    }
+
+    public function testGetColumnsTypeAndPrimaryOfEachAdapter(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('rate', ['type' => Column::TYPE_DOUBLE, 'notNull' => true]),
+        ];
+
+        $mysql = iterator_to_array((new Generate('mysql', $columns))->getColumns());
+        $pgsql = iterator_to_array((new Generate('postgresql', $columns))->getColumns());
+
+        // MySQL keeps the primary key in the indexes; PostgreSQL writes DOUBLE as FLOAT
+        $this->assertNotContains("'primary' => true", $mysql['id']);
+        $this->assertContains("'type' => Column::TYPE_DOUBLE", $mysql['rate']);
+        $this->assertContains("'primary' => true", $pgsql['id']);
+        $this->assertContains("'type' => Column::TYPE_FLOAT", $pgsql['rate']);
     }
 
     /**
@@ -876,6 +961,33 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(count($references), count($generatedReferences));
         $this->assertFalse($schemaFound);
+    }
+
+    public function testGetReferencesWritesEachValue(): void
+    {
+        $references = [
+            'fk_test' => new Reference('fk_test', [
+                'referencedTable'   => 'parent',
+                'columns'           => ['a', 'a', 'b'],
+                'referencedColumns' => ['x', 'x', 'y'],
+                'onUpdate'          => 'CASCADE',
+                'onDelete'          => 'SET NULL',
+            ]),
+        ];
+
+        $generated = iterator_to_array((new Generate('mysql', [], [], $references))->getReferences());
+
+        // A column two times is written one time
+        $this->assertSame(
+            [
+                "'referencedTable' => 'parent'",
+                "'columns' => ['a','b']",
+                "'referencedColumns' => ['x','y']",
+                "'onUpdate' => 'CASCADE'",
+                "'onDelete' => 'SET NULL'",
+            ],
+            $generated['fk_test']
+        );
     }
 
     public function testThrowUnknownColumnTypeException(): void
