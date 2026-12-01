@@ -311,6 +311,25 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame($_ENV['MYSQL_TEST_DB_DATABASE'], $schema);
     }
 
+    public function testMigrateWithoutSkipForeignChecksChecksTheForeignKeys(): void
+    {
+        $this->createParentAndChild('mm_fk_on_parent', 'mm_fk_on_child');
+        $dir = $this->getOutputDir('mm-migrate-fk-on');
+        mkdir($dir . '/1.0.0');
+        // A row of the child with no parent
+        file_put_contents(
+            $dir . '/1.0.0/mm_fk_on_child.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\nreturn new class extends Migration {\n"
+            . "    public function up(): void\n    {\n"
+            . "        \$this->getConnection()->execute('INSERT INTO mm_fk_on_child VALUES (1, 99)');\n    }\n};\n"
+        );
+        Migration::setMigrationPath($dir);
+
+        $this->expectException(PDOException::class);
+
+        Migration::migrate('mm_fk_on_child', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
+    }
+
     public function testMigrateWithoutSkipForeignChecksKeepsTheChecks(): void
     {
         $dir = $this->getOutputDir('mm-migrate-checks');
@@ -323,6 +342,45 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             Migration::migrate('mm_migrate_checks', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
 
             $this->assertSame(0, (int) $adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks']);
+        } finally {
+            $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
+        }
+    }
+
+    /**
+     * With skip-foreign-checks, the checks get back the value of before the
+     * migration, also when it was off, and also after an error
+     *
+     * @see https://github.com/phalcon/migrations/issues/323
+     */
+    public function testMigrateWithSkipForeignChecksPutsBackTheChecks(): void
+    {
+        $dir = $this->getOutputDir('mm-migrate-skip-checks');
+        $this->writeMigrationFile($dir, '1.0.0', 'mm_skip_checks', ['id'], false);
+        mkdir($dir . '/1.0.1');
+        file_put_contents(
+            $dir . '/1.0.1/mm_skip_checks.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\nreturn new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        throw new \\RuntimeException('Morph failed');\n    }\n};\n"
+        );
+        Migration::setMigrationPath($dir);
+        $adapter = Migration::getAdapter();
+        $checks  = fn (): int => (int) $adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'];
+
+        try {
+            $adapter->execute('SET FOREIGN_KEY_CHECKS=0');
+            Migration::migrate('mm_skip_checks', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'), true);
+            $this->assertSame(0, $checks());
+
+            $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
+            try {
+                Migration::migrate('mm_skip_checks', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.1'), true);
+                $this->fail('No exception for the morph');
+            } catch (\RuntimeException $exception) {
+                $this->assertSame('Morph failed', $exception->getMessage());
+            }
+            $this->assertSame(1, $checks());
         } finally {
             $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
         }
