@@ -15,18 +15,22 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Exception;
 use Faker\Factory as FakerFactory;
+use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
 use function count;
 use function current;
 use function date;
 use function file_exists;
 use function file_get_contents;
+use function file_put_contents;
 use function is_dir;
+use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 use function scandir;
@@ -35,6 +39,12 @@ use function substr_count;
 
 final class MigrationsTest extends AbstractMysqlTestCase
 {
+    protected function tearDown(): void
+    {
+        $this->removeDir($this->getOutputPath('mysql-skip-foreign-checks'));
+        parent::tearDown();
+    }
+
     public static function specificMigrationsDataProvider(): array
     {
         return [
@@ -391,6 +401,54 @@ final class MigrationsTest extends AbstractMysqlTestCase
         $this->assertNumRecords(4, 'phalcon_migrations');
     }
 
+    public function testRunWithSkipForeignChecksAddsRowWithNoParent(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `skip_fk_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `skip_fk_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_skip_fk` FOREIGN KEY (`parent_id`) REFERENCES `skip_fk_parent` (`id`))'
+        );
+
+        // The migration adds a row with no parent row
+        $migrationsDir = $this->getOutputDir('mysql-skip-foreign-checks');
+        mkdir($migrationsDir . '/1.0.0');
+        file_put_contents(
+            $migrationsDir . '/1.0.0/skip_fk_child.php',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            return new class extends Migration {
+                public function up(): void
+                {
+                    $this->getConnection()->execute('INSERT INTO `skip_fk_child` VALUES (1, 99)');
+                }
+            };
+            PHP
+        );
+        $options = [
+            'migrationsDir'  => $migrationsDir,
+            'config'         => static::getMigrationsConfig(),
+            'migrationsInDb' => true,
+        ];
+
+        // With the checks, the database stops the row
+        $code = null;
+        try {
+            $this->runQuiet($options);
+        } catch (PDOException $exception) {
+            $code = $exception->getCode();
+        }
+        $this->assertSame('23000', $code);
+
+        $this->runQuiet($options + ['skip-foreign-checks' => true]);
+
+        $this->assertSame(['99'], array_map('strval', $this->grabColumnFromDatabase('skip_fk_child', 'parent_id')));
+        $this->assertSame(['1.0.0'], $this->grabColumnFromDatabase(Migrations::MIGRATION_LOG_TABLE, 'version'));
+    }
+
     /**
      * @throws Exception
      */
@@ -552,5 +610,15 @@ final class MigrationsTest extends AbstractMysqlTestCase
             'migrationsInDb' => true,
         ]);
         ob_end_clean();
+    }
+
+    private function runQuiet(array $options): void
+    {
+        ob_start();
+        try {
+            Migrations::run($options);
+        } finally {
+            ob_end_clean();
+        }
     }
 }

@@ -226,6 +226,36 @@ final class Issue87Test extends AbstractTestCase
         $this->assertSame(['id'], $this->columns('issue_87_comment'));
     }
 
+    public function testNewFileWithNoReturnStops(): void
+    {
+        // The file makes the object, but does not return it
+        $dir  = $this->getOutputDir('issue-87-no-return');
+        $file = $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_no_return',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            new class extends Migration {
+            };
+            PHP
+        );
+
+        $message = null;
+        try {
+            $this->runMigrations([$dir]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+        $this->removeDir($dir);
+
+        $this->assertSame("The migration file '" . $file . "' does not return a Migration object", $message);
+        $this->assertSame([], $this->logged());
+    }
+
     public function testNewFileWithTopLevelVariablesLoads(): void
     {
         // The variables of the file do not change the variables of the loader
@@ -297,6 +327,37 @@ final class Issue87Test extends AbstractTestCase
         $this->runMigrations([$dir]);
 
         $this->assertSame(['id'], $this->columns('issue_87_inner'));
+    }
+
+    public function testOldFileWithOtherClassNameStops(): void
+    {
+        // The name of the class is not <Table>Migration_<stamp>
+        $dir  = $this->getOutputDir('issue-87-other-name');
+        $file = $this->writeFile(
+            $dir,
+            '1.0.0',
+            'issue_87_other_name',
+            <<<'PHP'
+            <?php
+
+            use Phalcon\Migrations\Mvc\Model\Migration;
+
+            class Issue87RenamedMigration_100 extends Migration
+            {
+            }
+            PHP
+        );
+
+        $message = null;
+        try {
+            $this->runMigrations([$dir]);
+        } catch (RuntimeException $exception) {
+            $message = $exception->getMessage();
+        }
+        $this->removeDir($dir);
+
+        $this->assertSame('Migration class cannot be found Issue87OtherNameMigration_100 at ' . $file, $message);
+        $this->assertSame([], $this->logged());
     }
 
     public function testRunNewFiles(): void
