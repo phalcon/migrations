@@ -595,7 +595,8 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $dir = $this->getOutputDir('cmd-descr-cli-wins');
         mkdir($dir . '/m');
-        $this->writeSqliteConfig($dir, ['descr' => 'config']);
+        // A description needs ts-based (#333)
+        $this->writeSqliteConfig($dir, ['descr' => 'config', 'ts-based' => true]);
 
         $command = $this->makeCommand([
             'generate',

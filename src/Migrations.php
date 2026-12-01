@@ -358,6 +358,11 @@ class Migrations
         // Many actions in one process: each one starts with the default state (D4.3)
         self::resetState();
 
+        // A description is a part of a timestamped version only (decision D5.1)
+        if ((string) ($options['descr'] ?? '') !== '' && empty($options['tsBased'])) {
+            throw RuntimeException::descrNeedsTsBased();
+        }
+
         $helper      = new Helper();
         $optionStack = new OptionStack($options);
         $listTables  = new ListTablesDb();

@@ -39,6 +39,18 @@ class RuntimeException extends \InvalidArgumentException
         );
     }
 
+    /**
+     * generate with a description and no ts-based: the folder would be a
+     * timestamped version, which run, list and export do not see
+     */
+    public static function descrNeedsTsBased(): self
+    {
+        return new self(
+            'The option descr needs ts-based: a description is a part of a timestamped version only.'
+            . ' Set ts-based, or remove descr.'
+        );
+    }
+
     public static function directoryNotCreated(string $path): self
     {
         return new self(sprintf('Directory "%s" was not created', $path));
