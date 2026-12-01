@@ -6,6 +6,10 @@
 - Added tests for the code coverage of the CLI command: the `clean`, `export`, `list` and `migrate-files` actions, the default migrations folders, a relative migrations folder of the config, and the search for `config/config.php` ([#301](https://github.com/phalcon/migrations/issues/301))
 - Added tests for the code coverage of the adapters and `Generate`: the SQLite no-op methods (foreign keys, the primary key), `dropIndex()`, `getCurrentSchema()` and the defaults; the PostgreSQL scale, `DEFAULT NULL` and a reference with no name; the MySQL `first` column position and a reference with no name; `Generate::createDumpFiles()` with a connection and `getCode()` before `createEntity()` ([#303](https://github.com/phalcon/migrations/issues/303))
 
+## Fixed
+
+- Fixed `generate` on PostgreSQL removing the primary key column from the other indexes: a composite index `(id, name)` was written as `(name)`, and a unique index on the primary key column was not written. The generated files of such tables change one time ([#304](https://github.com/phalcon/migrations/issues/304))
+
 ## Changed
 
 - Changed the code for the small SonarQube code smell findings: constants for repeated texts, `include` with no parentheses, the checks for an empty array, no nested ternary, and the arguments of the descending sort. No change of behavior ([#297](https://github.com/phalcon/migrations/issues/297))
