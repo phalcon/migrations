@@ -86,6 +86,11 @@ class Migration
     private static AdapterInterface $adapter;
 
     /**
+     * The config of the adapter of setup()
+     */
+    private static ?Config $adapterConfig = null;
+
+    /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
      * definitions here and changes nothing
      */
@@ -137,6 +142,7 @@ class Migration
         }
 
         self::$adapter        = AdapterFactory::create($connection);
+        self::$adapterConfig  = $config;
         self::$databaseConfig = $config;
         self::$migrationsDirs = [];
     }
@@ -225,6 +231,15 @@ class Migration
     public static function getAdapter(): AdapterInterface
     {
         return self::$adapter;
+    }
+
+    /**
+     * The adapter of setup() when the model has this config: an action uses
+     * one connection for the migration and the log (decision D4.4)
+     */
+    public static function getAdapterFor(Config $config): ?AdapterInterface
+    {
+        return self::$adapterConfig === $config ? self::$adapter : null;
     }
 
     public static function getSchema(): ?string

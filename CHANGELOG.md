@@ -31,6 +31,7 @@
 - Fixed the text `NULL` (the four letters) of a text column loading as SQL `NULL`. The data file now has the text `NULL` as `\NULL`; a field `NULL` stays SQL `NULL`, so the older files keep their meaning ([#328](https://github.com/phalcon/migrations/issues/328))
 - Fixed the rollback and `export` with two or more migrations folders. A rollback looked for the earlier definition of a table only in the folder of the version that it rolled back, so the table kept the newer structure; `export` gave a `CREATE TABLE` for each folder of a table. Now both take the newest definition, not higher than the version, of all the folders ([#330](https://github.com/phalcon/migrations/issues/330))
 - Fixed many actions in one PHP process depending on the static state of the actions before. Each action (`generate`, `run`, `list`, `export`, `clean`, `import-log`) now starts with the default state of the log and of `Mvc\Model\Migration` (`Migration::reset()`, new). An old-format migration file (a named class) still loads one time for each process ([#331](https://github.com/phalcon/migrations/issues/331))
+- Fixed each action opening more than one connection to the database. `run`, `list`, `clean` and `import-log` now use one connection for the migration and the database log, so SQLite `:memory:` keeps the tables and the log in one database. With `--verbose`, the SQL of the log is now also printed ([#332](https://github.com/phalcon/migrations/issues/332))
 
 ## Changed
 
