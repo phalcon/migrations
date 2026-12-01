@@ -43,6 +43,7 @@
   - An incremental version folder is now only a version (`^\d+(\.\d+)+$`). Before, each folder name with a version in it (for example the backup `1.0.0-old`) ran as a version. Such a folder is now skipped with a notice.
   - `list` with many folders continues after a folder with no versions.
 - Fixed the file log deleting a file named `.phalcon` in the project folder (when no `log-path` is set). Now the action stops with an error that tells the user to move the file or to set `log-path` ([#336](https://github.com/phalcon/migrations/issues/336))
+- Fixed `generate` not seeing a change of a name with `Migration_` in it (for example a column `Migration_a` renamed to `Migration_b`). The "no change" check no longer changes the text of the class names. When the newest file of a table is in the old format (a named class), the first `generate` writes one new version in the new format; the next `generate` writes nothing if no table changed ([#337](https://github.com/phalcon/migrations/issues/337))
 
 ## Changed
 
