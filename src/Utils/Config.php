@@ -76,8 +76,14 @@ final class Config
         // Null when the config does not choose the log (a deprecation notice; #59)
         $logInDb = self::option($app, 'log-in-db', 'logInDb');
 
+        // The PDO name pgsql is an alias of postgresql: one name for the dialect
+        $adapter = $db['adapter'] ?? null;
+        if (is_string($adapter) && strtolower($adapter) === 'pgsql') {
+            $adapter = 'postgresql';
+        }
+
         return new self(
-            adapter:              $db['adapter']   ?? null,
+            adapter:              $adapter,
             charset:              $db['charset']   ?? null,
             dbname:               $db['dbname']    ?? null,
             descr:                $app['descr']    ?? null,

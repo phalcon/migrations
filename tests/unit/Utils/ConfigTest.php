@@ -120,6 +120,22 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame($expected, $config->truncate);
     }
 
+    /**
+     * The PDO name pgsql is an alias of postgresql
+     *
+     * @see https://github.com/phalcon/migrations/issues/326
+     */
+    public function testFromArrayTakesPgsqlAsPostgresql(): void
+    {
+        foreach (['pgsql', 'PgSQL'] as $adapter) {
+            $this->assertSame('postgresql', Config::fromArray(['database' => ['adapter' => $adapter]])->adapter);
+        }
+
+        // Other names do not change
+        $this->assertSame('MySQL', Config::fromArray(['database' => ['adapter' => 'MySQL']])->adapter);
+        $this->assertNull(Config::fromArray([])->adapter);
+    }
+
     public function testFromArrayWithApplicationFields(): void
     {
         $config = Config::fromArray([

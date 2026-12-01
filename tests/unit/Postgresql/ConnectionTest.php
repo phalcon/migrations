@@ -97,6 +97,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $connection->connect();
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/326
+     */
+    public function testFromConfigWithPgsqlAlias(): void
+    {
+        $connection = Connection::fromConfig($this->config(['adapter' => 'pgsql']));
+
+        $this->assertSame('pgsql', $connection->getDriverName());
+    }
+
     public function testGetDriverName(): void
     {
         $this->assertSame('pgsql', $this->connection->getDriverName());
