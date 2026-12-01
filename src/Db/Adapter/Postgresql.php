@@ -231,7 +231,7 @@ class Postgresql extends AbstractAdapter
              WHERE t.relkind   = 'r'
              AND   t.relname   = :table
              AND   n.nspname   = :schema
-             ORDER BY i.relname",
+             ORDER BY i.relname, array_position(ix.indkey::int2[], a.attnum)",
             ['schema' => $schema, 'table' => $table]
         );
 
