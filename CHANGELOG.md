@@ -33,6 +33,11 @@
 - Fixed many actions in one PHP process depending on the static state of the actions before. Each action (`generate`, `run`, `list`, `export`, `clean`, `import-log`) now starts with the default state of the log and of `Mvc\Model\Migration` (`Migration::reset()`, new). An old-format migration file (a named class) still loads one time for each process ([#331](https://github.com/phalcon/migrations/issues/331))
 - Fixed each action opening more than one connection to the database. `run`, `list`, `clean` and `import-log` now use one connection for the migration and the database log, so SQLite `:memory:` keeps the tables and the log in one database. With `--verbose`, the SQL of the log is now also printed ([#332](https://github.com/phalcon/migrations/issues/332))
 - Fixed `generate` with a `descr` (from `--descr` or the config) and no `ts-based` writing a timestamped version that `run`, `list` and `export` do not see. Now `generate` stops with an error and writes nothing ([#333](https://github.com/phalcon/migrations/issues/333))
+- Fixed the checks of the options of the actions ([#334](https://github.com/phalcon/migrations/issues/334)):
+  - `generate` stops with a clear error for a `descr` that is not of the timestamped form (lower case letters and digits, in groups with `_` between them), and for a `data` (`exportData`) value that is not `always` or `oncreate`. Before, a wrong `data` value wrote a new version with no data each time.
+  - `listAll` gives no PHP warning for a missing `tsBased` or `config`, and reads a `migrationsDir` text, as `run` does. The version guess of `generate` also reads a `migrationsDir` text, and gives no PHP warning for a missing `force`.
+  - `generate` checks that `config` is a `Config` object, as the other actions do. The message of this check now says that the caller gave a wrong `config`.
+  - The table names of `--table` and `--export-data-from-tables` are trimmed, so `a, b` is the tables `a` and `b`.
 
 ## Changed
 
