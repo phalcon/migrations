@@ -510,6 +510,30 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertDirectoryDoesNotExist($second);
     }
 
+    /**
+     * A description is a part of a timestamped version only: with no ts-based,
+     * generate stops and writes nothing (decision D5.1)
+     *
+     * @see https://github.com/phalcon/migrations/issues/333
+     */
+    public function testGenerateWithDescrAndNoTsBasedThrows(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_descr" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            "The option descr needs ts-based: a description is a part of a timestamped version only."
+            . ' Set ts-based, or remove descr.',
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+                'descr'         => 'add_users',
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations);
+    }
+
     public function testGenerateWithNoDatabaseAdapterThrows(): void
     {
         $migrations = $this->dir . '/migrations';
