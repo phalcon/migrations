@@ -96,7 +96,7 @@ class IncrementalItem implements ItemInterface
      */
     public static function maximum(array $versions): ?IncrementalItem
     {
-        if (count($versions) === 0) {
+        if ($versions === []) {
             return null;
         }
 

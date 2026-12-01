@@ -389,7 +389,7 @@ class Migration implements CommandsInterface
 
         switch ($extension) {
             case 'php':
-                $data = include($fileName);
+                $data = include $fileName;
                 return Config::fromArray(is_array($data) ? $data : []);
 
             case 'ini':

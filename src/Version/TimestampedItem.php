@@ -78,7 +78,7 @@ class TimestampedItem implements ItemInterface
      */
     public function isFullVersion(): bool
     {
-        return !!$this->isFullVersion;
+        return $this->isFullVersion;
     }
 
     /**

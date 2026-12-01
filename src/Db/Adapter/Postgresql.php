@@ -435,15 +435,12 @@ class Postgresql extends AbstractAdapter
 
         if ($column->hasDefault()) {
             $default = $column->getDefault();
-            if ($default === null) {
-                $sql .= ' DEFAULT NULL';
-            } elseif ($column->isDefaultExpression()) {
-                $sql .= ' DEFAULT ' . $default;
-            } elseif ($this->isCurrentTimestampDefault($default)) {
-                $sql .= ' DEFAULT ' . $this->functionDefaultSql((string) $default);
-            } else {
-                $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
-            }
+            $sql     .= ' DEFAULT ' . match (true) {
+                $default === null                          => 'NULL',
+                $column->isDefaultExpression()             => $default,
+                $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
+                default                                    => $this->connection->quote((string) $default),
+            };
         }
 
         return $sql;
