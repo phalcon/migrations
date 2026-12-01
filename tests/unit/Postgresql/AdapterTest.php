@@ -188,6 +188,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->adapter->execute('INSERT INTO pg_null_default_test (id) VALUES (1)');
 
         $this->assertNull($this->adapter->fetchOne('SELECT note FROM pg_null_default_test')['note']);
+        // #305: the read gives no default
+        $this->assertFalse($this->adapter->listColumns($this->schema, 'pg_null_default_test')['note']->hasDefault());
     }
 
     /**
@@ -358,6 +360,28 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame('CURRENT_TIMESTAMP', $columns['created']->getDefault());
         // A default with a precision needs the precision of the column, which is not read
         $this->assertFalse($columns['changed']->hasDefault());
+    }
+
+    /**
+     * #305: PostgreSQL stores DEFAULT NULL of a text as NULL::character varying
+     */
+    public function testListColumnsNullDefault(): void
+    {
+        $this->adapter->execute(
+            "CREATE TABLE pg_null_default_test (
+                id INTEGER NOT NULL PRIMARY KEY,
+                note VARCHAR(20) DEFAULT NULL,
+                word VARCHAR(20) DEFAULT 'NULL'
+            )"
+        );
+
+        $columns = $this->adapter->listColumns($this->schema, 'pg_null_default_test');
+
+        $this->assertFalse($columns['note']->hasDefault());
+        $this->assertNull($columns['note']->getDefault());
+        // The text "NULL" stays a text
+        $this->assertTrue($columns['word']->hasDefault());
+        $this->assertSame('NULL', $columns['word']->getDefault());
     }
 
     /**
