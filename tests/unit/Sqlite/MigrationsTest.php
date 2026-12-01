@@ -26,6 +26,8 @@ use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
+use Throwable;
 
 use function array_column;
 use function array_keys;
@@ -87,6 +89,21 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * Each action, and its other options
+     */
+    public static function everyActionProvider(): array
+    {
+        return [
+            'clean'      => ['clean', []],
+            'export'     => ['export', []],
+            'generate'   => ['generate', []],
+            'import-log' => ['importLog', []],
+            'list'       => ['listAll', ['tsBased' => false]],
+            'run'        => ['run', []],
+        ];
+    }
+
+    /**
      * The action, its other options, and the folder as a text (not in a list)
      */
     public static function missingFolderProvider(): array
@@ -110,6 +127,52 @@ final class MigrationsTest extends AbstractTestCase
             'list'     => ['listAll', ['migrationsInDb' => true, 'tsBased' => false]],
             'run'      => ['run', ['migrationsInDb' => true]],
         ];
+    }
+
+    /**
+     * Many actions in one process: each action starts with the default state
+     * of the model and of the log (decision D4.3). The config has no adapter,
+     * so each action stops early.
+     *
+     * @see https://github.com/phalcon/migrations/issues/331
+     */
+    #[DataProvider('everyActionProvider')]
+    public function testActionResetsTheStaticState(string $action, array $options): void
+    {
+        Migration::setMigrationPath($this->dir . '/old');
+        Migration::setMigrationsDirs([$this->dir . '/old']);
+        Migration::setNamespace('App\\Old');
+        Migration::setSkipAutoIncrement(false);
+        Migration::setTruncate(true);
+        $this->setStatic(Migrations::class, 'storage', $this->dir . '/old.log');
+
+        try {
+            $this->quiet(fn () => [Migrations::class, $action]($options + [
+                'config'        => Config::fromArray([]),
+                'migrationsDir' => [$this->dir . '/migrations'],
+                'tableName'     => '@',
+            ]));
+        } catch (Throwable) {
+        }
+
+        $this->assertSame(
+            [
+                'migrationPath'  => '',
+                'migrationsDirs' => [],
+                'namespace'      => '',
+                'skipAI'         => true,
+                'truncate'       => false,
+                'storage'        => null,
+            ],
+            [
+                'migrationPath'  => $this->getStatic(Migration::class, 'migrationPath'),
+                'migrationsDirs' => $this->getStatic(Migration::class, 'migrationsDirs'),
+                'namespace'      => $this->getStatic(Migration::class, 'namespace'),
+                'skipAI'         => $this->getStatic(Migration::class, 'skipAI'),
+                'truncate'       => $this->getStatic(Migration::class, 'truncate'),
+                'storage'        => $this->getStatic(Migrations::class, 'storage'),
+            ]
+        );
     }
 
     #[DataProvider('missingFolderProvider')]
@@ -1060,6 +1123,14 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * The value of a private static property
+     */
+    private function getStatic(string $class, string $property): mixed
+    {
+        return (new ReflectionProperty($class, $property))->getValue();
+    }
+
+    /**
      * The names of the hook_log table, in the order of the inserts
      */
     private function hookLog(): array
@@ -1104,6 +1175,11 @@ final class MigrationsTest extends AbstractTestCase
             'migrationsDir'  => [$migrations],
             'migrationsInDb' => true,
         ]));
+    }
+
+    private function setStatic(string $class, string $property, mixed $value): void
+    {
+        (new ReflectionProperty($class, $property))->setValue(null, $value);
     }
 
     /**
