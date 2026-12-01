@@ -1,5 +1,9 @@
 # [Unreleased]
 
+## Added
+
+- Added tests for the code coverage of the small classes: `ListTablesDb`, `Helper` (the choice of a migrations folder, a parent folder that is not writable), `Camelize`, `FieldDefinition` (the pairing of a renamed column), `InvalidArgumentException` and `Color`, and the fake `tests/Fakes/Utils/FakeStdinWrapper` for `php://stdin` ([#299](https://github.com/phalcon/migrations/issues/299))
+
 ## Changed
 
 - Changed the code for the small SonarQube code smell findings: constants for repeated texts, `include` with no parentheses, the checks for an empty array, no nested ternary, and the arguments of the descending sort. No change of behavior ([#297](https://github.com/phalcon/migrations/issues/297))

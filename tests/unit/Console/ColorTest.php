@@ -39,10 +39,9 @@ final class ColorTest extends AbstractTestCase
             $this->markTestSkipped('Shell does not support colors in this environment');
         }
 
-        $result = Color::colorize('hello', Color::FG_GREEN);
+        $result = Color::colorize('hello', Color::FG_GREEN, Color::AT_BOLD, Color::BG_RED);
 
-        $this->assertStringContainsString('hello', $result);
-        $this->assertStringContainsString("\033[", $result);
+        $this->assertSame("\033[0;32m\033[41m\033[1mhello\033[0m", $result);
     }
 
     public function testErrorContainsMessage(): void
