@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Mvc\Model;
 use DirectoryIterator;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\FieldDefinition;
@@ -416,6 +417,37 @@ class Migration
     }
 
     /**
+     * The column of the migration file for the compare with the table. SQLite
+     * makes TEXT of a TYPE_VARCHAR column, and reads TEXT as TYPE_TEXT with no
+     * size (decision D1.2). The DDL of SQLite is the same for the two types.
+     */
+    private static function columnToCompare(Column $column): Column
+    {
+        if (!self::$adapter instanceof Sqlite || $column->getType() !== Column::TYPE_VARCHAR) {
+            return $column;
+        }
+
+        $definition = [
+            'type'              => Column::TYPE_TEXT,
+            'notNull'           => $column->isNotNull(),
+            'unsigned'          => $column->isUnsigned(),
+            'autoIncrement'     => $column->isAutoIncrement(),
+            'primary'           => $column->isPrimary(),
+            'first'             => $column->isFirst(),
+            'after'             => $column->getAfterPosition(),
+            'comment'           => $column->getComment(),
+            'onUpdate'          => $column->getOnUpdate(),
+            'options'           => $column->getOptions(),
+            'defaultExpression' => $column->isDefaultExpression(),
+        ];
+        if ($column->hasDefault()) {
+            $definition['default'] = $column->getDefault();
+        }
+
+        return new Column($column->getName(), $definition);
+    }
+
+    /**
      * @throws RuntimeException
      */
     private static function createClass(ItemInterface $version, string $tableName): ?Migration
@@ -600,7 +632,7 @@ class Migration
                     }
                 }
 
-                $field = new FieldDefinition($tableColumn);
+                $field = new FieldDefinition(self::columnToCompare($tableColumn));
                 $field->setPrevious($previousField);
                 if ($previousField !== null) {
                     $previousField->setNext($field);
