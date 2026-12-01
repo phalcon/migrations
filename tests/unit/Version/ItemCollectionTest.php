@@ -145,6 +145,22 @@ final class ItemCollectionTest extends AbstractTestCase
         );
     }
 
+    /**
+     * A name with an incremental version in it; a timestamped type has no such name
+     *
+     * @see https://github.com/phalcon/migrations/issues/335
+     */
+    public function testContainsVersion(): void
+    {
+        $this->assertTrue(ItemCollection::containsVersion('1.0.0-old'));
+        $this->assertTrue(ItemCollection::containsVersion('backup-1.0'));
+        $this->assertFalse(ItemCollection::containsVersion('old'));
+
+        ItemCollection::setType(ItemCollection::TYPE_TIMESTAMPED);
+
+        $this->assertFalse(ItemCollection::containsVersion('1.0.0-old'));
+    }
+
     public function testCreateItemIncrementalWithDefaultVersion(): void
     {
         $item = ItemCollection::createItem();
@@ -200,12 +216,18 @@ final class ItemCollectionTest extends AbstractTestCase
     {
         $this->assertFalse(ItemCollection::isCorrectVersion('abc'));
         $this->assertFalse(ItemCollection::isCorrectVersion(''));
+        // A name with a version in it is not a version (#335)
+        $this->assertFalse(ItemCollection::isCorrectVersion('1.0.0-old'));
+        $this->assertFalse(ItemCollection::isCorrectVersion('backup-1.0'));
+        $this->assertFalse(ItemCollection::isCorrectVersion('v2.1'));
+        $this->assertFalse(ItemCollection::isCorrectVersion('1.z'));
     }
 
     public function testIsCorrectVersionIncrementalValid(): void
     {
         $this->assertTrue(ItemCollection::isCorrectVersion('1.0.0'));
         $this->assertTrue(ItemCollection::isCorrectVersion('10.20.30'));
+        $this->assertTrue(ItemCollection::isCorrectVersion('1.1'));
     }
 
     public function testIsCorrectVersionReturnsFalseForUnknownType(): void
