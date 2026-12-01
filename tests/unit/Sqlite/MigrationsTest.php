@@ -46,6 +46,7 @@ use function stream_wrapper_register;
 use function stream_wrapper_restore;
 use function stream_wrapper_unregister;
 use function strlen;
+use function substr_count;
 
 /**
  * The actions of Migrations on SQLite: the checks of the options, the table
@@ -263,6 +264,27 @@ final class MigrationsTest extends AbstractTestCase
         $output = $this->export($migrations . '/', []);
 
         $this->assertStringContainsString('CREATE TABLE "mig_export_slash"', $output);
+    }
+
+    /**
+     * One CREATE TABLE for each table: the newest definition of all the folders
+     *
+     * @see https://github.com/phalcon/migrations/issues/330
+     */
+    public function testExportOfTwoFoldersGivesOneTableForEachTable(): void
+    {
+        $first  = $this->dir . '/a';
+        $second = $this->dir . '/b';
+        $this->writeMigrationFile($first, '1.0.0', 'mig_two_folders', ['id'], false);
+        $this->writeMigrationFile($second, '1.0.1', 'mig_two_folders', ['id', 'name'], false);
+
+        $output = $this->quiet(fn () => Migrations::export([
+            'config'        => $this->config(),
+            'migrationsDir' => [$first, $second],
+        ]));
+
+        $this->assertSame(1, substr_count($output, 'CREATE TABLE "mig_two_folders"'));
+        $this->assertStringContainsString('"name"', $output);
     }
 
     public function testExportUsesTheAdapterOfItsConfig(): void
@@ -667,6 +689,27 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertStringNotContainsString('Version 1.0.2 was successfully rolled back', $output);
         $this->assertStringContainsString('Version 1.0.1 was successfully rolled back', $output);
         $this->assertSame(['id'], $this->columns('mig_back'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The rollback takes the earlier definition of the table from all the folders
+     *
+     * @see https://github.com/phalcon/migrations/issues/330
+     */
+    public function testRunBackTakesMorphOfEarlierVersionOfOtherFolder(): void
+    {
+        $first  = $this->dir . '/a';
+        $second = $this->dir . '/b';
+        $this->writeMigrationFile($first, '1.0.0', 'mig_back_folders', ['id'], false);
+        $this->writeMigrationFile($second, '1.0.1', 'mig_back_folders', ['id', 'name'], false);
+        $options = ['config' => $this->config(), 'migrationsDir' => [$first, $second], 'migrationsInDb' => true];
+        $this->quiet(fn () => Migrations::run($options));
+        $this->assertSame(['id', 'name'], $this->columns('mig_back_folders'));
+
+        $this->quiet(fn () => Migrations::run($options + ['version' => '1.0.0']));
+
+        $this->assertSame(['id'], $this->columns('mig_back_folders'));
         $this->assertSame(['1.0.0'], $this->logged());
     }
 
