@@ -51,6 +51,11 @@ use function strtoupper;
  */
 class Generate
 {
+    /**
+     * The return tag of the methods of a generated migration
+     */
+    private const RETURN_VOID = '@return void';
+
     protected array $noSizeColumnTypes = [
         Column::TYPE_BLOB,
         Column::TYPE_BOOLEAN,
@@ -177,7 +182,7 @@ class Generate
 
             $this->class?->addMethod('afterCreateTable')
                 ->addComment("This method is called after the table was created\n")
-                ->addComment('@return void')
+                ->addComment(self::RETURN_VOID)
                 ->setReturnType('void')
                 ->setBody($body);
         }
@@ -196,7 +201,7 @@ class Generate
 
         $this->class?->addMethod('down')
             ->addComment("Reverse the migrations\n")
-            ->addComment('@return void')
+            ->addComment(self::RETURN_VOID)
             ->setReturnType('void')
             ->setBody($body);
 
@@ -259,7 +264,7 @@ class Generate
 
         $this->class?->addMethod('morph')
             ->addComment("Define the table structure\n")
-            ->addComment('@return void')
+            ->addComment(self::RETURN_VOID)
             ->addComment('@throws \Exception')
             ->setReturnType('void')
             ->setBody($body);
@@ -282,7 +287,7 @@ class Generate
 
         $this->class?->addMethod('up')
             ->addComment("Run the migrations\n")
-            ->addComment('@return void')
+            ->addComment(self::RETURN_VOID)
             ->setReturnType('void')
             ->setBody($body);
 
@@ -634,9 +639,7 @@ class Generate
             return null;
         }
 
-        $size = $columnsSize ?: 1;
-
-        return $size;
+        return $columnsSize ?: 1;
     }
 
     /**

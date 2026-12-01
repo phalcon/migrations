@@ -68,6 +68,11 @@ final class Color
     public const FG_YELLOW       = 14;
 
     /**
+     * The start of an ANSI escape sequence
+     */
+    private const ESCAPE = "\033[";
+
+    /**
      * Map of supported attributes
      */
     private static array $at = [
@@ -132,21 +137,21 @@ final class Color
 
         // Check if given foreground color is supported
         if (isset(static::$fg[$fg])) {
-            $colored .= "\033[" . static::$fg[$fg] . "m";
+            $colored .= self::ESCAPE . static::$fg[$fg] . "m";
         }
 
         // Check if given background color is supported
         if (isset(static::$bg[$bg])) {
-            $colored .= "\033[" . static::$bg[$bg] . "m";
+            $colored .= self::ESCAPE . static::$bg[$bg] . "m";
         }
 
         // Check if given attribute is supported
         if (isset(static::$at[$at])) {
-            $colored .= "\033[" . static::$at[$at] . "m";
+            $colored .= self::ESCAPE . static::$at[$at] . "m";
         }
 
         // Add string and end coloring
-        $colored .= $string . "\033[0m";
+        $colored .= $string . self::ESCAPE . "0m";
 
         return $colored;
     }

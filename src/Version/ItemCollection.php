@@ -137,7 +137,7 @@ class ItemCollection
      */
     public static function maximum(array $versions): ?ItemInterface
     {
-        if (count($versions) === 0) {
+        if ($versions === []) {
             return null;
         }
 
@@ -181,7 +181,7 @@ class ItemCollection
     {
         usort(
             $versions,
-            static fn (ItemInterface $first, ItemInterface $second): int => self::compare($second, $first)
+            static fn (ItemInterface $first, ItemInterface $second): int => -self::compare($first, $second)
         );
 
         return $versions;

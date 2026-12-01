@@ -99,6 +99,16 @@ class Migrations
     public const MIGRATION_LOG_TABLE = 'phalcon_migrations';
 
     /**
+     * The date format of the start and end times in the log
+     */
+    private const DATE_FORMAT = 'Y-m-d H:i:s';
+
+    /**
+     * The start of the messages about a version
+     */
+    private const VERSION = 'Version ';
+
+    /**
      * Filename or db adapter to store migrations log
      *
      * @var string|AdapterInterface|null
@@ -119,8 +129,8 @@ class Migrations
     ): void {
         self::connectionSetup($options);
 
-        $startTime = $startTime === null ? date('Y-m-d H:i:s') : $startTime;
-        $endTime = date('Y-m-d H:i:s');
+        $startTime = $startTime === null ? date(self::DATE_FORMAT) : $startTime;
+        $endTime = date(self::DATE_FORMAT);
 
         if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
             /** @var AdapterInterface $storage */
@@ -362,8 +372,12 @@ class Migrations
         $force       = $optionStack->offsetGet('force');
 
         // A dry run ("verbose") writes no files, also no data files
-        $exportData   = $verbose ? null : ($optionStack->offsetGet('exportData') ?: null);
-        $exportTables = $verbose ? [] : ($optionStack->offsetGet('exportDataFromTables') ?: []);
+        $exportData   = null;
+        $exportTables = [];
+        if (!$verbose) {
+            $exportData   = $optionStack->offsetGet('exportData') ?: null;
+            $exportTables = $optionStack->offsetGet('exportDataFromTables') ?: [];
+        }
 
         // The checks of the version folder. The folder is made only when a file is written.
         $migrationPath = $helper->getMigrationsPath($versionItem, $migrationsDir, true, $force);
@@ -443,7 +457,9 @@ class Migrations
 
         if (self::isConsole()) {
             if ($wasMigrated) {
-                print Color::success('Version ' . $versionItem->getVersion() . ' was successfully generated') . PHP_EOL;
+                print Color::success(
+                    self::VERSION . $versionItem->getVersion() . ' was successfully generated'
+                ) . PHP_EOL;
             } elseif (!$verbose) {
                 print Color::info('Nothing to generate. You should create tables first.') . PHP_EOL;
             }
@@ -843,7 +859,7 @@ class Migrations
                 ModelMigration::DIRECTION_FORWARD === $direction
                 && isset($completedVersions[(string) $versionItem])
             ) {
-                print Color::info('Version ' . (string) $versionItem . ' was already applied');
+                print Color::info(self::VERSION . (string) $versionItem . ' was already applied');
                 continue;
             }
 
@@ -851,7 +867,7 @@ class Migrations
                 ModelMigration::DIRECTION_BACK === $direction
                 && !isset($completedVersions[(string) $initialVersion])
             ) {
-                print Color::info('Version ' . (string) $initialVersion . ' was already rolled back');
+                print Color::info(self::VERSION . (string) $initialVersion . ' was already rolled back');
                 $initialVersion = $versionItem;
                 continue;
             }
@@ -879,7 +895,7 @@ class Migrations
                 break;
             }
 
-            $migrationStartTime = date('Y-m-d H:i:s');
+            $migrationStartTime = date(self::DATE_FORMAT);
 
             if ($optionStack->offsetGet('tableName') === '@') {
                 $migrationFiles = [];
@@ -919,10 +935,10 @@ class Migrations
 
             if (ModelMigration::DIRECTION_FORWARD === $direction) {
                 self::addCurrentVersion($optionStack->getOptions(), (string) $versionItem, $migrationStartTime);
-                print Color::success('Version ' . (string) $versionItem . ' was successfully migrated');
+                print Color::success(self::VERSION . (string) $versionItem . ' was successfully migrated');
             } else {
                 self::removeCurrentVersion($optionStack->getOptions(), (string) $initialVersion);
-                print Color::success('Version ' . (string) $initialVersion . ' was successfully rolled back');
+                print Color::success(self::VERSION . (string) $initialVersion . ' was successfully rolled back');
             }
 
             $initialVersion = $versionItem;
