@@ -111,6 +111,16 @@ final class ItemCollectionTest extends AbstractTestCase
         $this->assertSame('1.0.0', $result[2]->getVersion());
     }
 
+    public function testCompareMixedItemsByStamp(): void
+    {
+        // The stamps: 900 and 100. Part by part, 9 is less than 100.
+        $incremental = new IncrementalItem('9.0.0');
+        $timestamped = new TimestampedItem('0000100');
+
+        $this->assertSame(1, ItemCollection::compare($incremental, $timestamped) <=> 0);
+        $this->assertSame(-1, ItemCollection::compare($timestamped, $incremental) <=> 0);
+    }
+
     #[DataProvider('compareProvider')]
     public function testCompareOrdersPartByPart(string $first, string $second, int $expected): void
     {
@@ -211,6 +221,8 @@ final class ItemCollectionTest extends AbstractTestCase
 
         $this->assertFalse(ItemCollection::isCorrectVersion('123456'));
         $this->assertFalse(ItemCollection::isCorrectVersion('abc'));
+        $this->assertFalse(ItemCollection::isCorrectVersion('v1234567'));
+        $this->assertFalse(ItemCollection::isCorrectVersion('1234567-old'));
     }
 
     public function testIsCorrectVersionTimestampedValid(): void

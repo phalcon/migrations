@@ -20,6 +20,8 @@ use function microtime;
 use function ob_get_clean;
 use function ob_start;
 
+use const PHP_EOL;
+
 final class ProfilerTest extends AbstractTestCase
 {
     public function testEndOutputsDuration(): void
@@ -32,8 +34,7 @@ final class ProfilerTest extends AbstractTestCase
         $profiler->end('SELECT 1', $startTime, $endTime);
         $output = ob_get_clean();
 
-        $this->assertStringContainsString((string) $endTime, $output);
-        $this->assertStringContainsString('0.5', $output);
+        $this->assertSame('  => 1000.5 (0.5)' . PHP_EOL, $output);
     }
 
     public function testStartNormalizesWhitespaceInSql(): void

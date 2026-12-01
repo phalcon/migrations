@@ -36,6 +36,18 @@ final class TimestampedItemTest extends AbstractTestCase
         new TimestampedItem('123456');
     }
 
+    public function testConstructorThrowsOnTextAroundVersion(): void
+    {
+        foreach (['v1234567', '1234567-old'] as $version) {
+            try {
+                new TimestampedItem($version);
+                $this->fail('No exception for ' . $version);
+            } catch (InvalidArgumentException $exception) {
+                $this->assertSame('Wrong version number provided', $exception->getMessage());
+            }
+        }
+    }
+
     public function testConstructorWithFullVersion(): void
     {
         $item = new TimestampedItem('1234567_abc');

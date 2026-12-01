@@ -18,8 +18,6 @@ use InvalidArgumentException;
 use Phalcon\Migrations\Mvc\Model\Migration\TableAware\ListTablesIterator;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
-use function array_unique;
-use function array_values;
 use function explode;
 use function touch;
 
@@ -42,8 +40,7 @@ final class ListTablesIteratorTest extends AbstractTestCase
         $dirIterator = new DirectoryIterator($dir);
         $result      = $this->iterator->listTablesForPrefix('prefix_', $dirIterator);
 
-        $tables = explode(',', $result);
-        $this->assertSame(['prefix_table1'], array_values(array_unique($tables)));
+        $this->assertSame('prefix_table1', $result);
     }
 
     public function testListTablesForPrefixFiltersFiles(): void

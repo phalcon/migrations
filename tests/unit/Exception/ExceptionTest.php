@@ -75,6 +75,13 @@ final class ExceptionTest extends AbstractTestCase
         $this->assertSame('test_col', $exception->getColumn()->getName());
     }
 
+    public function testUnsupportedDatabaseAdapterContainsAdapter(): void
+    {
+        $exception = InvalidArgumentException::unsupportedDatabaseAdapter('oci');
+
+        $this->assertSame('Unsupported database adapter: oci', $exception->getMessage());
+    }
+
     public function testUnsupportedDatabaseDriverContainsDriver(): void
     {
         $exception = InvalidArgumentException::unsupportedDatabaseDriver('oci');
