@@ -12,6 +12,7 @@ The normal form of a column is the form in which its database stores it
 | G | `testGeneratedFileSendsNoChange` | the file that `generate` writes from the table sends no statement other than a read |
 | R | `testRenameKeepsTheData` | a rename of the column under test keeps its value (column cases only) |
 | N | `testReadEqualsTheFile` | the normal form of the file column equals the normal form of the read column, attribute by attribute except the name and the position, and the normal form is stable (column cases only; #342) |
+| K | `testReadKeysEqualTheFile` | the normal form of each key of the file (the primary key, also of the column flags, the indexes and the foreign keys) equals the normal form of a key that the database gives back (#393) |
 
 A read is a statement that starts with `SELECT` or `SHOW`, or with `PRAGMA` and has no `=`. A
 logger on the connection records the statements.
