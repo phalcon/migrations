@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Tests\RoundTrip\RoundTripCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripTrait;
 
 /**
@@ -30,7 +32,42 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 
     protected static function databaseCases(): array
     {
-        return [];
+        $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+        return [
+            'comment'            => RoundTripCase::column(
+                'comment',
+                ['type' => Column::TYPE_VARCHAR, 'size' => 32, 'notNull' => true, 'comment' => 'The title'],
+                'abc'
+            ),
+            // A comment and a default expression together (Postgresql::columnToDefinition())
+            'comment_default_expression' => RoundTripCase::column(
+                'comment_default_expression',
+                [
+                    'type'              => Column::TYPE_UUID,
+                    'notNull'           => true,
+                    'default'           => 'gen_random_uuid()',
+                    'defaultExpression' => true,
+                    'comment'           => 'The key',
+                ],
+                $uuid
+            ),
+            'default_expression' => RoundTripCase::column(
+                'default_expression',
+                [
+                    'type'              => Column::TYPE_UUID,
+                    'notNull'           => true,
+                    'default'           => 'gen_random_uuid()',
+                    'defaultExpression' => true,
+                ],
+                $uuid
+            ),
+            'uuid'               => RoundTripCase::column(
+                'uuid',
+                ['type' => Column::TYPE_UUID, 'notNull' => true],
+                $uuid
+            ),
+        ];
     }
 
     protected static function knownFailures(): array

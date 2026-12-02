@@ -35,7 +35,32 @@ final class RoundTripTest extends AbstractMysqlTestCase
     {
         return [
             // The common sample '1' is a binary string for MySQL (0x31): too long for BIT(1)
-            'bit' => RoundTripCase::column('bit', ['type' => Column::TYPE_BIT, 'notNull' => true], "\x01"),
+            'bit'       => RoundTripCase::column('bit', ['type' => Column::TYPE_BIT, 'notNull' => true], "\x01"),
+            'comment'   => RoundTripCase::column(
+                'comment',
+                ['type' => Column::TYPE_VARCHAR, 'size' => 32, 'notNull' => true, 'comment' => 'The title'],
+                'abc'
+            ),
+            'on_update' => RoundTripCase::column(
+                'on_update',
+                [
+                    'type'     => Column::TYPE_TIMESTAMP,
+                    'notNull'  => true,
+                    'default'  => 'CURRENT_TIMESTAMP',
+                    'onUpdate' => 'CURRENT_TIMESTAMP',
+                ],
+                '2026-12-02 10:20:30'
+            ),
+            'set'       => RoundTripCase::column(
+                'set',
+                ['type' => Column::TYPE_SET, 'notNull' => true, 'options' => ['a', 'b', 'c']],
+                'a,b'
+            ),
+            'unsigned'  => RoundTripCase::column(
+                'unsigned',
+                ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'unsigned' => true],
+                5
+            ),
         ];
     }
 
