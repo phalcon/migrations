@@ -47,6 +47,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
    the size of a `TIMESTAMP`, `DATETIME` or `TIME` column is now its precision, for example `0` on
    MySQL and `6` on PostgreSQL for a column with no precision
    ([#339](https://github.com/phalcon/migrations/issues/339)).
+10. Before the first `run`, compare the keys of your migration files with the database, for example
+    with `generate` to another folder. The morph now applies each difference of the column order
+    or the type of an index, and of the actions or the referenced schema of a foreign key. Version
+    5.0.0 did not see these differences ([#393](https://github.com/phalcon/migrations/issues/393)). Generate again the PostgreSQL files that
+    version 5.0.0 or earlier made for tables with indexes of more than one column: the column order
+    of such an index can be wrong in the file ([#308](https://github.com/phalcon/migrations/issues/308)).
 
 ### Changes you can see
 
@@ -81,3 +87,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#343](https://github.com/phalcon/migrations/issues/343)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
+- The morph applies a change of the column order or the type of an index, and of the actions or
+  the referenced schema of a foreign key. It drops the foreign keys first and adds them last, so
+  the order of the statements with `--verbose` changes ([#393](https://github.com/phalcon/migrations/issues/393)).
+- PostgreSQL: a primary key index with the name `PRIMARY` in the file is the primary key
+  `<table>_pkey` of the table. A second morph changes nothing ([#386](https://github.com/phalcon/migrations/issues/386)).
+- MySQL: the morph keeps the index that MySQL made for a foreign key, also when the file does not
+  list it ([#405](https://github.com/phalcon/migrations/issues/405)), and it changes the columns of a foreign key ([#361](https://github.com/phalcon/migrations/issues/361)).
+- The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
+  indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
