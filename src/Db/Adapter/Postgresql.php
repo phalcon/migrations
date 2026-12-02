@@ -570,8 +570,14 @@ class Postgresql extends AbstractAdapter
 
     private function functionDefaultSql(string $default): string
     {
-        // PostgreSQL rejects the parenthesized CURRENT_TIMESTAMP() spelling
-        return strtoupper($default) === 'NOW()' ? 'NOW()' : 'CURRENT_TIMESTAMP';
+        // PostgreSQL rejects the parenthesized CURRENT_TIMESTAMP() spelling; a
+        // precision stays (#339)
+        $default = strtoupper($default);
+        if ($default === 'NOW()' || preg_match('/^CURRENT_TIMESTAMP\(\d\)$/', $default) === 1) {
+            return $default;
+        }
+
+        return 'CURRENT_TIMESTAMP';
     }
 
     private function qualifyTables(array $tables, string $schema): string

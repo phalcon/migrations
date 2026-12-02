@@ -27,7 +27,6 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_BLOB,
         Column::TYPE_BOOLEAN,
         Column::TYPE_DATE,
-        Column::TYPE_DATETIME,
         Column::TYPE_DOUBLE,
         Column::TYPE_FLOAT,
         Column::TYPE_INTEGER,
@@ -40,8 +39,6 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_MEDIUMTEXT,
         Column::TYPE_SMALLINTEGER,
         Column::TYPE_TEXT,
-        Column::TYPE_TIME,
-        Column::TYPE_TIMESTAMP,
         Column::TYPE_TINYBLOB,
         Column::TYPE_TINYINTEGER,
         Column::TYPE_TINYTEXT,
@@ -82,6 +79,14 @@ final class PostgresqlDialect extends AbstractDialect
     protected const DEFAULT_SIZES = [
         Column::TYPE_BIT  => 1,
         Column::TYPE_CHAR => 1,
+    ];
+
+    /**
+     * A time type with no precision has the precision 6 (#339)
+     */
+    protected const IMPLIED_SIZES = [
+        Column::TYPE_TIME      => 6,
+        Column::TYPE_TIMESTAMP => 6,
     ];
 
     protected const KEEPS_ON_UPDATE = false;

@@ -28,7 +28,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 {
     use RoundTripTrait;
 
-    private const RENAMED_COLUMN_ADD = 'Failed to add column \'field_renamed\'';
     // Invalid table definition: a second primary key
     private const SECOND_PRIMARY_KEY = 'SQLSTATE[42P16]';
 
@@ -53,6 +52,17 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                     'comment'           => 'The key',
                 ],
                 $uuid
+            ),
+            // A default with the precision of the column (#339)
+            'default_current_timestamp_precision' => RoundTripCase::column(
+                'default_current_timestamp_precision',
+                [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'notNull' => true,
+                    'size'    => 3,
+                    'default' => 'CURRENT_TIMESTAMP(3)',
+                ],
+                '2026-12-02 10:20:30.123'
             ),
             'default_expression' => RoundTripCase::column(
                 'default_expression',
@@ -101,31 +111,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
     protected static function knownFailures(): array
     {
         return [
-            'N:datetime_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'getSize: 3, read: NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'N:timestamp_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'getSize: 3, read: NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'R:datetime_precision' => [
-                'issues' => ['#339', '#340'],
-                'text'   => self::RENAMED_COLUMN_ADD,
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'R:timestamp_precision' => [
-                'issues' => ['#339', '#340'],
-                'text'   => self::RENAMED_COLUMN_ADD,
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'S:datetime_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
             'S:index_primary_column_and_other' => [
                 'issues' => ['#386'],
                 'text'   => self::SECOND_PRIMARY_KEY,
@@ -140,11 +125,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 'issues' => ['#386'],
                 'text'   => self::SECOND_PRIMARY_KEY,
                 'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
-            ],
-            'S:timestamp_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
         ];
     }

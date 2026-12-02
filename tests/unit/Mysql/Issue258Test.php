@@ -37,8 +37,9 @@ final class Issue258Test extends AbstractMysqlTestCase
 
         $this->assertSame('CURRENT_TIMESTAMP', $columns['updated']->getOnUpdate());
         $this->assertNull($columns['created']->getOnUpdate());
-        // A precision needs the precision of the column, which is not read
-        $this->assertNull($columns['precise']->getOnUpdate());
+        // The precision of the column is read, and so is an ON UPDATE with a precision (#339)
+        $this->assertSame(6, $columns['precise']->getSize());
+        $this->assertSame('CURRENT_TIMESTAMP(6)', $columns['precise']->getOnUpdate());
     }
 
     public function testRunAppliesOnUpdate(): void

@@ -41,8 +41,9 @@ final class Issue155Test extends AbstractMysqlTestCase
         $this->assertSame(['a', 'b,c', "it's"], $columns['kind']->getOptions());
         $this->assertSame('b,c', $columns['kind']->getDefault());
         $this->assertSame('CURRENT_TIMESTAMP', $columns['created']->getDefault());
-        // A default with a precision needs the precision of the column, which is not read
-        $this->assertFalse($columns['changed']->hasDefault());
+        // The precision of the column is read, and so is a default with a precision (#339)
+        $this->assertSame(6, $columns['changed']->getSize());
+        $this->assertSame('CURRENT_TIMESTAMP(6)', $columns['changed']->getDefault());
     }
 
     public function testRunCreatesSameTable(): void

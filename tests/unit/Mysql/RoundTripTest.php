@@ -28,11 +28,6 @@ final class RoundTripTest extends AbstractMysqlTestCase
 {
     use RoundTripTrait;
 
-    private const INVALID_DATETIME = 'Invalid datetime format';
-
-    // The rename lost the data: the morph dropped the old column
-    private const OLD_COLUMN_DROP = 'DROP COLUMN `field`';
-
     protected static function databaseCases(): array
     {
         return [
@@ -73,6 +68,28 @@ final class RoundTripTest extends AbstractMysqlTestCase
                     'DROP DATABASE IF EXISTS `rt_other`',
                 ]
             ),
+            // A default and an ON UPDATE with the precision of the column (#339)
+            'default_current_timestamp_precision' => RoundTripCase::column(
+                'default_current_timestamp_precision',
+                [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'notNull' => true,
+                    'size'    => 3,
+                    'default' => 'CURRENT_TIMESTAMP(3)',
+                ],
+                '2026-12-02 10:20:30.123'
+            ),
+            'on_update_precision' => RoundTripCase::column(
+                'on_update_precision',
+                [
+                    'type'     => Column::TYPE_TIMESTAMP,
+                    'notNull'  => true,
+                    'size'     => 3,
+                    'default'  => 'CURRENT_TIMESTAMP(3)',
+                    'onUpdate' => 'CURRENT_TIMESTAMP(3)',
+                ],
+                '2026-12-02 10:20:30.123'
+            ),
             'on_update' => RoundTripCase::column(
                 'on_update',
                 [
@@ -98,37 +115,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
 
     protected static function knownFailures(): array
     {
-        return [
-            'N:datetime_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'getSize: 3, read: NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'N:timestamp_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'getSize: 3, read: NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'R:datetime_precision' => [
-                'issues' => ['#339', '#340'],
-                'text'   => self::INVALID_DATETIME,
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'R:timestamp_precision' => [
-                'issues' => ['#339', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'S:datetime_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'CHANGE COLUMN `field` `field` DATETIME NOT NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'S:timestamp_precision' => [
-                'issues' => ['#339'],
-                'text'   => 'CHANGE COLUMN `field` `field` TIMESTAMP NOT NULL',
-                'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-        ];
+        // No known failure on MySQL since #339
+        return [];
     }
 }

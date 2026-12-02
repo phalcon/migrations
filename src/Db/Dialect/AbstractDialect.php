@@ -52,6 +52,12 @@ abstract class AbstractDialect implements DialectInterface
      */
     protected const DEFAULT_SIZES = [];
 
+    /**
+     * @var array<string, int> The size that a type has when the DDL writes none: the same
+     *                         as no size (the precision of a time type, #339)
+     */
+    protected const IMPLIED_SIZES = [];
+
     protected const KEEPS_COMMENT = true;
 
     protected const KEEPS_ON_UPDATE = true;
@@ -140,6 +146,11 @@ abstract class AbstractDialect implements DialectInterface
             return null;
         }
 
-        return $size ?? (static::DEFAULT_SIZES[$type] ?? null);
+        $size ??= static::DEFAULT_SIZES[$type] ?? null;
+        if ($size !== null && isset(static::IMPLIED_SIZES[$type]) && (int) $size === static::IMPLIED_SIZES[$type]) {
+            return null;
+        }
+
+        return $size;
     }
 }
