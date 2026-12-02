@@ -103,94 +103,196 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
     protected static function knownFailures(): array
     {
         return [
-            // generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53
-            'G:double' => ['issues' => ['#389'], 'text' => 'ALTER COLUMN "field" TYPE FLOAT'],
-            // generate writes the size 1 for a VARCHAR with no length
-            'G:enum' => ['issues' => ['#390'], 'text' => 'ALTER COLUMN "field" TYPE CHARACTER VARYING(1)'],
-            // generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53
-            'G:float' => ['issues' => ['#389'], 'text' => 'ALTER COLUMN "field" TYPE FLOAT'],
-            // The read gives the size 1 to a BIT with no size; the rename adds a new column
-            'R:bit' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: DATETIME is stored as TIMESTAMP; the rename adds a new column
-            'R:datetime' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision; the rename adds a new column
-            'R:datetime_precision' => ['issues' => ['#342', '#339', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The file has the default null, the read has no default; the rename adds a new column
-            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
-            // The read gives the size 53 to DOUBLE, the file has none; the rename adds a new column
-            'R:double' => ['issues' => ['#389', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: ENUM is stored as VARCHAR; the rename adds a new column
-            'R:enum' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: FLOAT is stored as DOUBLE, with the size 53; the rename adds a new column
-            'R:float' => ['issues' => ['#342', '#389', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: LONGBLOB is stored as BYTEA; the rename adds a new column
-            'R:longblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: LONGTEXT is stored as TEXT; the rename adds a new column
-            'R:longtext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: MEDIUMBLOB is stored as BYTEA; the rename adds a new column
-            'R:mediumblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: MEDIUMINTEGER is stored as INTEGER; the rename adds a new column
-            'R:mediuminteger' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: MEDIUMTEXT is stored as TEXT; the rename adds a new column
-            'R:mediumtext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The DDL writes no time precision, and the read gives none; the rename adds a new column
-            'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: TINYBLOB is stored as BYTEA; the rename adds a new column
-            'R:tinyblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: TINYINTEGER is stored as SMALLINT; the rename adds a new column
-            'R:tinyinteger' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The fold: TINYTEXT is stored as TEXT; the rename adds a new column
-            'R:tinytext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
-            // The read gives the size 1 to a BIT with no size
-            'S:bit' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BIT'],
-            // The fold: DATETIME is stored as TIMESTAMP
-            'S:datetime' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TIMESTAMP'],
-            // The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision
+            'G:double' => [
+                'issues' => ['#389'],
+                'text'   => 'ALTER COLUMN "field" TYPE FLOAT',
+                'cause'  => 'generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53',
+            ],
+            'G:enum' => [
+                'issues' => ['#390'],
+                'text'   => 'ALTER COLUMN "field" TYPE CHARACTER VARYING(1)',
+                'cause'  => 'generate writes the size 1 for a VARCHAR with no length',
+            ],
+            'G:float' => [
+                'issues' => ['#389'],
+                'text'   => 'ALTER COLUMN "field" TYPE FLOAT',
+                'cause'  => 'generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53',
+            ],
+            'R:bit' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The read gives the size 1 to a BIT with no size',
+            ],
+            'R:datetime' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: DATETIME is stored as TIMESTAMP',
+            ],
+            'R:datetime_precision' => [
+                'issues' => ['#342', '#339', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision',
+            ],
+            'R:default_null' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::OLD_COLUMN_DROP,
+                'cause'  => 'The file has the default null, the read has no default',
+            ],
+            'R:double' => [
+                'issues' => ['#389', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The read gives the size 53 to DOUBLE, the file has none',
+            ],
+            'R:enum' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: ENUM is stored as VARCHAR',
+            ],
+            'R:float' => [
+                'issues' => ['#342', '#389', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: FLOAT is stored as DOUBLE, with the size 53',
+            ],
+            'R:longblob' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: LONGBLOB is stored as BYTEA',
+            ],
+            'R:longtext' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: LONGTEXT is stored as TEXT',
+            ],
+            'R:mediumblob' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: MEDIUMBLOB is stored as BYTEA',
+            ],
+            'R:mediuminteger' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: MEDIUMINTEGER is stored as INTEGER',
+            ],
+            'R:mediumtext' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: MEDIUMTEXT is stored as TEXT',
+            ],
+            'R:timestamp_precision' => [
+                'issues' => ['#339', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
+            ],
+            'R:tinyblob' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: TINYBLOB is stored as BYTEA',
+            ],
+            'R:tinyinteger' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: TINYINTEGER is stored as SMALLINT',
+            ],
+            'R:tinytext' => [
+                'issues' => ['#342', '#340'],
+                'text'   => self::RENAMED_COLUMN_ADD,
+                'cause'  => 'The fold: TINYTEXT is stored as TEXT',
+            ],
+            'S:bit' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE BIT',
+                'cause'  => 'The read gives the size 1 to a BIT with no size',
+            ],
+            'S:datetime' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
+                'cause'  => 'The fold: DATETIME is stored as TIMESTAMP',
+            ],
             'S:datetime_precision' => [
                 'issues' => ['#342', '#339'],
                 'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
+                'cause'  => 'The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision',
             ],
-            // The file has the default null, the read has no default
             'S:default_null' => [
                 'issues' => ['#342'],
                 'text'   => 'ALTER COLUMN "field" DROP DEFAULT',
+                'cause'  => 'The file has the default null, the read has no default',
             ],
-            // The read gives the size 53 to DOUBLE, the file has none
-            'S:double' => ['issues' => ['#389'], 'text' => 'ALTER COLUMN "field" TYPE DOUBLE PRECISION'],
-            // The fold: ENUM is stored as VARCHAR
-            'S:enum' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE VARCHAR'],
-            // The fold: FLOAT is stored as DOUBLE, with the size 53
-            'S:float' => ['issues' => ['#342', '#389'], 'text' => 'ALTER COLUMN "field" TYPE FLOAT'],
-            // The live primary key is <table>_pkey: the morph adds PRIMARY again
+            'S:double' => [
+                'issues' => ['#389'],
+                'text'   => 'ALTER COLUMN "field" TYPE DOUBLE PRECISION',
+                'cause'  => 'The read gives the size 53 to DOUBLE, the file has none',
+            ],
+            'S:enum' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE VARCHAR',
+                'cause'  => 'The fold: ENUM is stored as VARCHAR',
+            ],
+            'S:float' => [
+                'issues' => ['#342', '#389'],
+                'text'   => 'ALTER COLUMN "field" TYPE FLOAT',
+                'cause'  => 'The fold: FLOAT is stored as DOUBLE, with the size 53',
+            ],
             'S:index_primary_column_and_other' => [
                 'issues' => ['#386'],
                 'text'   => self::SECOND_PRIMARY_KEY,
+                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
             ],
-            // The fold: LONGBLOB is stored as BYTEA
-            'S:longblob' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BYTEA'],
-            // The fold: LONGTEXT is stored as TEXT
-            'S:longtext' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TEXT'],
-            // The fold: MEDIUMBLOB is stored as BYTEA
-            'S:mediumblob' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BYTEA'],
-            // The fold: MEDIUMINTEGER is stored as INTEGER
-            'S:mediuminteger' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE INTEGER'],
-            // The fold: MEDIUMTEXT is stored as TEXT
-            'S:mediumtext' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TEXT'],
-            // The live primary key is <table>_pkey: the morph adds PRIMARY again
-            'S:primary_named_primary' => ['issues' => ['#386'], 'text' => self::SECOND_PRIMARY_KEY],
-            // The live primary key is <table>_pkey: the morph adds PRIMARY again
-            'S:primary_two_columns' => ['issues' => ['#386'], 'text' => self::SECOND_PRIMARY_KEY],
-            // The DDL writes no time precision, and the read gives none
+            'S:longblob' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE BYTEA',
+                'cause'  => 'The fold: LONGBLOB is stored as BYTEA',
+            ],
+            'S:longtext' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE TEXT',
+                'cause'  => 'The fold: LONGTEXT is stored as TEXT',
+            ],
+            'S:mediumblob' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE BYTEA',
+                'cause'  => 'The fold: MEDIUMBLOB is stored as BYTEA',
+            ],
+            'S:mediuminteger' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE INTEGER',
+                'cause'  => 'The fold: MEDIUMINTEGER is stored as INTEGER',
+            ],
+            'S:mediumtext' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE TEXT',
+                'cause'  => 'The fold: MEDIUMTEXT is stored as TEXT',
+            ],
+            'S:primary_named_primary' => [
+                'issues' => ['#386'],
+                'text'   => self::SECOND_PRIMARY_KEY,
+                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
+            ],
+            'S:primary_two_columns' => [
+                'issues' => ['#386'],
+                'text'   => self::SECOND_PRIMARY_KEY,
+                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
+            ],
             'S:timestamp_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
-            // The fold: TINYBLOB is stored as BYTEA
-            'S:tinyblob' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BYTEA'],
-            // The fold: TINYINTEGER is stored as SMALLINT
-            'S:tinyinteger' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE SMALLINT'],
-            // The fold: TINYTEXT is stored as TEXT
-            'S:tinytext' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TEXT'],
+            'S:tinyblob' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE BYTEA',
+                'cause'  => 'The fold: TINYBLOB is stored as BYTEA',
+            ],
+            'S:tinyinteger' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE SMALLINT',
+                'cause'  => 'The fold: TINYINTEGER is stored as SMALLINT',
+            ],
+            'S:tinytext' => [
+                'issues' => ['#342'],
+                'text'   => 'ALTER COLUMN "field" TYPE TEXT',
+                'cause'  => 'The fold: TINYTEXT is stored as TEXT',
+            ],
         ];
     }
 }
