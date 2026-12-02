@@ -26,10 +26,15 @@ class FieldDefinition
 
     private ?FieldDefinition $previousField;
 
+    /**
+     * @param Column|null $compareColumn The column for the compare (the normal form of #342); the
+     *                                   current column is the column of the DDL
+     */
     public function __construct(
         private Column $currentColumn,
         ?FieldDefinition $previousField = null,
-        ?FieldDefinition $nextField = null
+        ?FieldDefinition $nextField = null,
+        private ?Column $compareColumn = null
     ) {
         $this->name          = $currentColumn->getName();
         $this->previousField = $previousField;
@@ -98,8 +103,8 @@ class FieldDefinition
 
     public function isChangedData(FieldDefinition $other): bool
     {
-        $a = $this->currentColumn;
-        $b = $other->getColumn();
+        $a = $this->compareColumn ?? $this->currentColumn;
+        $b = $other->compareColumn ?? $other->getColumn();
 
         // For an integer, the size and the scale do not change the storage.
         // The primary key is not compared: the index sync changes it.

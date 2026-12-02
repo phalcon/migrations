@@ -64,6 +64,26 @@ final class FieldDefinitionTest extends AbstractTestCase
         ];
     }
 
+    /**
+     * The morph compares the normal forms, and the DDL uses the file column
+     *
+     * @see https://github.com/phalcon/migrations/issues/342
+     */
+    public function testComparesTheCompareColumns(): void
+    {
+        $varchar = new Column(self::COLUMN_NAME, ['type' => Column::TYPE_VARCHAR, 'size' => 10]);
+        $text    = new Column(self::COLUMN_NAME, ['type' => Column::TYPE_TEXT]);
+        $normal  = new Column(self::COLUMN_NAME, ['type' => Column::TYPE_TEXT]);
+
+        $file = new FieldDefinition($varchar, compareColumn: $normal);
+        $read = new FieldDefinition($text, compareColumn: $normal);
+
+        $this->assertFalse($file->isChangedData($read));
+        $this->assertSame($varchar, $file->getColumn());
+        // With no compare column, the compare is as before
+        $this->assertTrue((new FieldDefinition($varchar))->isChangedData(new FieldDefinition($text)));
+    }
+
     public function testCreate(): void
     {
         $column          = new Column(self::COLUMN_NAME, self::COLUMN_DEF);
