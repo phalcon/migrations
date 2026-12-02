@@ -428,6 +428,10 @@ trait RoundTripTrait
             if ($entry['text'] === '') {
                 $errors[] = $key . ': the text is empty';
             }
+
+            if (($entry['cause'] ?? '') === '') {
+                $errors[] = $key . ': the cause is empty';
+            }
         }
 
         $this->assertSame([], $errors);
@@ -471,10 +475,10 @@ trait RoundTripTrait
     abstract protected static function databaseCases(): array;
 
     /**
-     * The known failures. The key is "<step>:<case>". The value has the issues
-     * and a part of the failure message, on any line of the message.
+     * The known failures. The key is "<step>:<case>". The value has the issues,
+     * a part of the failure message (on any line of the message) and the cause.
      *
-     * @return array<string, array{issues: list<string>, text: string}>
+     * @return array<string, array{issues: list<string>, text: string, cause: string}>
      */
     abstract protected static function knownFailures(): array;
 
