@@ -24,6 +24,17 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
  */
 final class MysqlDialectTest extends AbstractDialectTestCase
 {
+    public static function ddlProvider(): array
+    {
+        return [
+            'integer' => [Column::TYPE_INTEGER, 'INT', true],
+            'boolean' => [Column::TYPE_BOOLEAN, 'TINYINT(1)', false],
+            'text' => [Column::TYPE_TEXT, 'TEXT', false],
+            'varchar' => [Column::TYPE_VARCHAR, 'VARCHAR', true],
+            'timestamp' => [Column::TYPE_TIMESTAMP, 'TIMESTAMP', false],
+        ];
+    }
+
     public static function readProvider(): array
     {
         $rows = [

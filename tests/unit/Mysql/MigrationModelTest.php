@@ -293,6 +293,24 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertNumRecords(0, 'mm_batch_skip');
     }
 
+    /**
+     * generate() prints the normal form of each column: the read gives sizes
+     * that MySQL does not store (#342, #389)
+     */
+    public function testGeneratePrintsTheNormalForm(): void
+    {
+        Migration::getAdapter()->execute(
+            'CREATE TABLE `mm_gen_normal` (`id` INT NOT NULL, `body` TEXT NOT NULL, `rate` DOUBLE NOT NULL,'
+            . ' PRIMARY KEY (`id`))'
+        );
+
+        $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_normal');
+
+        $this->assertStringContainsString("'type' => Column::TYPE_TEXT", $code);
+        $this->assertStringNotContainsString("'size' => 65535", $code);
+        $this->assertStringNotContainsString("'size' => 22", $code);
+    }
+
     public function testGenerateWritesReferencedSchemaByDefault(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];

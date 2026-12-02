@@ -19,6 +19,7 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_map;
+use function strtoupper;
 
 /**
  * The rules that each dialect keeps: a stable normal form, and a normal form
@@ -60,6 +61,14 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
             'unsigned'          => $column->isUnsigned(),
         ];
     }
+
+
+    /**
+     * The DDL name and the size of some types of the dialect
+     *
+     * @return array<string, array{string, string, bool}>
+     */
+    abstract public static function ddlProvider(): array;
     /**
      * Each Column::TYPE_* that the dialect maps, with the name that the
      * database gives back for its DDL type
@@ -68,6 +77,31 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      */
     abstract public static function readProvider(): array;
 
+    #[DataProvider('ddlProvider')]
+    public function testDdlTypeAndSize(string $type, string $ddlType, bool $hasSize): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame($ddlType, $dialect->ddlType($type));
+        $this->assertSame($hasSize, $dialect->ddlHasSize($type));
+    }
+
+    public function testKeepsTheNameThePositionAndTheDefaultExpression(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('created', [
+            'type'              => Column::TYPE_TIMESTAMP,
+            'first'             => true,
+            'after'             => 'id',
+            'default'           => 'CURRENT_TIMESTAMP',
+            'defaultExpression' => true,
+        ]));
+
+        $this->assertSame('created', $column->getName());
+        $this->assertTrue($column->isFirst());
+        $this->assertSame('id', $column->getAfterPosition());
+        $this->assertTrue($column->isDefaultExpression());
+        $this->assertSame('CURRENT_TIMESTAMP', $column->getDefault());
+    }
 
     #[DataProvider('typeProvider')]
     public function testNormalFormIsStable(string $type): void
@@ -98,6 +132,8 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $dialect = $this->dialect();
 
         $this->assertSame($dialect->normalType($type), $dialect->normalType($dialect->readType($readName)));
+        // The case of the name does not matter
+        $this->assertSame($dialect->readType($readName), $dialect->readType(strtoupper($readName)));
     }
 
     #[DataProvider('typeProvider')]

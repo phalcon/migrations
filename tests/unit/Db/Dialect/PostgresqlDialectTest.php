@@ -25,6 +25,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class PostgresqlDialectTest extends AbstractDialectTestCase
 {
+    public static function ddlProvider(): array
+    {
+        return [
+            'double' => [Column::TYPE_DOUBLE, 'DOUBLE PRECISION', false],
+            'enum' => [Column::TYPE_ENUM, 'VARCHAR', true],
+            'integer' => [Column::TYPE_INTEGER, 'INTEGER', false],
+            'varchar' => [Column::TYPE_VARCHAR, 'CHARACTER VARYING', true],
+            'blob' => [Column::TYPE_BLOB, 'BYTEA', false],
+        ];
+    }
     /**
      * @return array<string, array{string, string}>
      */
@@ -84,6 +94,21 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         }
 
         return $data;
+    }
+
+    /**
+     * Only SQLite makes the auto increment primary key NOT NULL in the normal form
+     */
+    public function testAutoIncrementPrimaryKeyKeepsItsNotNull(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('id', [
+            'type'          => Column::TYPE_INTEGER,
+            'notNull'       => false,
+            'primary'       => true,
+            'autoIncrement' => true,
+        ]));
+
+        $this->assertFalse($column->isNotNull());
     }
 
     public function testDropsTheAttributesThatAreNotStored(): void

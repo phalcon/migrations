@@ -25,6 +25,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class SqliteDialectTest extends AbstractDialectTestCase
 {
+    public static function ddlProvider(): array
+    {
+        return [
+            'varchar' => [Column::TYPE_VARCHAR, 'TEXT', false],
+            'biginteger' => [Column::TYPE_BIGINTEGER, 'INTEGER', false],
+            'double' => [Column::TYPE_DOUBLE, 'REAL', false],
+            'char' => [Column::TYPE_CHAR, 'CHARACTER', false],
+            'decimal' => [Column::TYPE_DECIMAL, 'NUMERIC', false],
+        ];
+    }
     /**
      * @return array<string, array{string, string}>
      */
