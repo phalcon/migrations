@@ -50,6 +50,7 @@
 - Changed the code for the small SonarQube code smell findings: constants for repeated texts, `include` with no parentheses, the checks for an empty array, no nested ternary, and the arguments of the descending sort. No change of behavior ([#297](https://github.com/phalcon/migrations/issues/297))
 - Changed the octocov coverage floor from 88.0% to the measured value, 99.0% ([#351](https://github.com/phalcon/migrations/issues/351))
 - Changed the data export of `generate --data`: the rows are in the order of the primary key, when the table has one, so that two exports of the same data give the same file (the `.dat` files can change one time at the next `generate`). On MySQL, the export reads the rows one at a time (an unbuffered query), so that a large table is not all in memory ([#329](https://github.com/phalcon/migrations/issues/329))
+- Changed the database servers of the tests to versions that have support: MySQL 8.4 (was 8.0) in CI and in `docker-compose.yml`, and PostgreSQL 18 (was 14) in CI. The local `docker-compose.yml` already used PostgreSQL 18. MySQL 8.0 and PostgreSQL 14 are at end of life ([#387](https://github.com/phalcon/migrations/issues/387))
 
 # [5.0.0](https://github.com/phalcon/migrations/releases/tag/v5.0.0) (2026-11-30)
 
