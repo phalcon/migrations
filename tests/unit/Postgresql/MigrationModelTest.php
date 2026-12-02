@@ -214,6 +214,32 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         $this->assertFalse($columns['status']->hasDefault());
     }
 
+    /**
+     * A file that generate wrote before #342 has TYPE_FLOAT for a DOUBLE
+     * PRECISION column: its morph sends no change
+     *
+     * @see https://github.com/phalcon/migrations/issues/389
+     */
+    public function testOldGeneratedTypesCompareEqual(): void
+    {
+        $double = new Column('rate', ['type' => Column::TYPE_DOUBLE, 'notNull' => true]);
+        (new MigrationFake())->morphTable('pg_mm_old_float', ['columns' => [$this->intColumn('id'), $double]]);
+
+        $old    = new Column('rate', ['type' => Column::TYPE_FLOAT, 'notNull' => true]);
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable('pg_mm_old_float', ['columns' => [$this->intColumn('id'), $old]]);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        $alter = array_filter($logged, fn (string $sql): bool => str_starts_with($sql, 'ALTER'));
+        $this->assertSame([], array_values($alter));
+    }
+
     private function dropError(): string
     {
         return "Failed to drop foreign key 'fk_pg_mm' in 'pg_mm_child'. In '" . MigrationFake::class . "' migration."

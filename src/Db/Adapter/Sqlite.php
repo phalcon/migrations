@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 
@@ -36,57 +37,7 @@ use function trim;
 
 class Sqlite extends AbstractAdapter
 {
-    private const DDL_TYPE_MAP = [
-        Column::TYPE_BIGINTEGER   => 'INTEGER',
-        Column::TYPE_BIT          => 'INTEGER',
-        Column::TYPE_BLOB         => 'BLOB',
-        Column::TYPE_BOOLEAN      => 'INTEGER',
-        Column::TYPE_CHAR         => 'CHARACTER',
-        Column::TYPE_DATE         => 'DATE',
-        Column::TYPE_DATETIME     => 'DATETIME',
-        Column::TYPE_DECIMAL      => 'NUMERIC',
-        Column::TYPE_DOUBLE       => 'REAL',
-        Column::TYPE_ENUM         => 'TEXT',
-        Column::TYPE_FLOAT        => 'REAL',
-        Column::TYPE_INTEGER      => 'INTEGER',
-        Column::TYPE_JSON         => 'TEXT',
-        Column::TYPE_JSONB        => 'TEXT',
-        Column::TYPE_LONGBLOB     => 'BLOB',
-        Column::TYPE_LONGTEXT     => 'TEXT',
-        Column::TYPE_MEDIUMBLOB   => 'BLOB',
-        Column::TYPE_MEDIUMINTEGER => 'INTEGER',
-        Column::TYPE_MEDIUMTEXT   => 'TEXT',
-        Column::TYPE_SMALLINTEGER => 'INTEGER',
-        Column::TYPE_TEXT         => 'TEXT',
-        Column::TYPE_TIME         => 'TEXT',
-        Column::TYPE_TIMESTAMP    => 'DATETIME',
-        Column::TYPE_TINYBLOB     => 'BLOB',
-        Column::TYPE_TINYINTEGER  => 'INTEGER',
-        Column::TYPE_TINYTEXT     => 'TEXT',
-        Column::TYPE_VARCHAR      => 'TEXT',
-    ];
-    private const TYPE_MAP = [
-        'bigint'   => Column::TYPE_BIGINTEGER,
-        'blob'     => Column::TYPE_BLOB,
-        'boolean'  => Column::TYPE_BOOLEAN,
-        'char'     => Column::TYPE_CHAR,
-        'date'     => Column::TYPE_DATE,
-        'datetime' => Column::TYPE_DATETIME,
-        'decimal'  => Column::TYPE_DECIMAL,
-        'double'   => Column::TYPE_DOUBLE,
-        'float'    => Column::TYPE_FLOAT,
-        'integer'  => Column::TYPE_INTEGER,
-        'int'      => Column::TYPE_INTEGER,
-        'longtext' => Column::TYPE_LONGTEXT,
-        'numeric'  => Column::TYPE_DECIMAL,
-        'real'     => Column::TYPE_FLOAT,
-        'smallint' => Column::TYPE_SMALLINTEGER,
-        'text'     => Column::TYPE_TEXT,
-        'time'     => Column::TYPE_TIME,
-        'timestamp' => Column::TYPE_TIMESTAMP,
-        'tinyint'  => Column::TYPE_TINYINTEGER,
-        'varchar'  => Column::TYPE_VARCHAR,
-    ];
+    protected const DIALECT = SqliteDialect::class;
 
     public function addForeignKey(string $table, string $schema, Reference $reference): void
     {
@@ -197,7 +148,7 @@ class Sqlite extends AbstractAdapter
 
             $pos = strpos($rawType, '(');
             $baseType = $pos !== false ? substr($rawType, 0, $pos) : $rawType;
-            $type     = self::TYPE_MAP[$baseType] ?? Column::TYPE_VARCHAR;
+            $type     = $this->dialect->readType($baseType);
 
             $defaultRaw = $row['dflt_value'];
             $default    = null;
@@ -372,7 +323,7 @@ class Sqlite extends AbstractAdapter
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
         $type    = $column->getType();
-        $ddlType = self::DDL_TYPE_MAP[$type] ?? strtoupper($type);
+        $ddlType = $this->dialect->ddlType($type);
         $sql     = "{$name} {$ddlType}";
 
         if ($column->isPrimary() && $column->isAutoIncrement()) {
@@ -447,7 +398,7 @@ class Sqlite extends AbstractAdapter
 
     protected function mapType(string $infoType, string $extended): string
     {
-        return self::TYPE_MAP[strtolower($infoType)] ?? Column::TYPE_VARCHAR;
+        return $this->dialect->readType($infoType);
     }
 
     /**

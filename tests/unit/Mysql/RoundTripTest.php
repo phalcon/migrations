@@ -99,205 +99,35 @@ final class RoundTripTest extends AbstractMysqlTestCase
     protected static function knownFailures(): array
     {
         return [
-            'G:blob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` BLOB NOT NULL',
-                'cause'  => 'The read gives a size to BLOB, the file has none',
+            'N:datetime_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
-            'G:double' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` DOUBLE NOT NULL',
-                'cause'  => 'The read gives a size to DOUBLE, the file has none',
-            ],
-            'G:float' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` FLOAT NOT NULL',
-                'cause'  => 'The read gives a size to FLOAT, the file has none',
-            ],
-            'G:longblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` LONGBLOB NOT NULL',
-                'cause'  => 'The read gives a size to LONGBLOB, the file has none',
-            ],
-            'G:longtext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` LONGTEXT NOT NULL',
-                'cause'  => 'The read gives a size to LONGTEXT, the file has none',
-            ],
-            'G:mediumblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` MEDIUMBLOB NOT NULL',
-                'cause'  => 'The read gives a size to MEDIUMBLOB, the file has none',
-            ],
-            'G:mediumtext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` MEDIUMTEXT NOT NULL',
-                'cause'  => 'The read gives a size to MEDIUMTEXT, the file has none',
-            ],
-            'G:text' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TEXT NOT NULL',
-                'cause'  => 'The read gives a size to TEXT, the file has none',
-            ],
-            'G:tinyblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TINYBLOB NOT NULL',
-                'cause'  => 'The read gives a size to TINYBLOB, the file has none',
-            ],
-            'G:tinytext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TINYTEXT NOT NULL',
-                'cause'  => 'The read gives a size to TINYTEXT, the file has none',
-            ],
-            'R:bit' => [
-                'issues' => ['#342', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives the size 1 to a BIT with no size',
-            ],
-            'R:blob' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to BLOB, the file has none',
+            'N:timestamp_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
             'R:datetime_precision' => [
                 'issues' => ['#339', '#340'],
                 'text'   => self::INVALID_DATETIME,
                 'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
-            'R:default_null' => [
-                'issues' => ['#342', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The file has the default null, the read has no default',
-            ],
-            'R:double' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to DOUBLE, the file has none',
-            ],
-            'R:float' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to FLOAT, the file has none',
-            ],
-            'R:jsonb' => [
-                'issues' => ['#342', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The fold: JSONB is stored as JSON',
-            ],
-            'R:longblob' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to LONGBLOB, the file has none',
-            ],
-            'R:longtext' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to LONGTEXT, the file has none',
-            ],
-            'R:mediumblob' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to MEDIUMBLOB, the file has none',
-            ],
-            'R:mediumtext' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to MEDIUMTEXT, the file has none',
-            ],
-            'R:text' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to TEXT, the file has none',
-            ],
             'R:timestamp_precision' => [
                 'issues' => ['#339', '#340'],
                 'text'   => self::OLD_COLUMN_DROP,
                 'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'R:tinyblob' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to TINYBLOB, the file has none',
-            ],
-            'R:tinytext' => [
-                'issues' => ['#389', '#340'],
-                'text'   => self::OLD_COLUMN_DROP,
-                'cause'  => 'The read gives a size to TINYTEXT, the file has none',
-            ],
-            'S:bit' => [
-                'issues' => ['#342'],
-                'text'   => 'CHANGE COLUMN `field` `field` BIT NOT NULL',
-                'cause'  => 'The read gives the size 1 to a BIT with no size',
-            ],
-            'S:blob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` BLOB NOT NULL',
-                'cause'  => 'The read gives a size to BLOB, the file has none',
             ],
             'S:datetime_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'CHANGE COLUMN `field` `field` DATETIME NOT NULL',
                 'cause'  => 'The DDL writes no time precision, and the read gives none',
             ],
-            'S:default_null' => [
-                'issues' => ['#342'],
-                'text'   => 'CHANGE COLUMN `field` `field` VARCHAR(32) NULL DEFAULT NULL',
-                'cause'  => 'The file has the default null, the read has no default',
-            ],
-            'S:double' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` DOUBLE NOT NULL',
-                'cause'  => 'The read gives a size to DOUBLE, the file has none',
-            ],
-            'S:float' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` FLOAT NOT NULL',
-                'cause'  => 'The read gives a size to FLOAT, the file has none',
-            ],
-            'S:jsonb' => [
-                'issues' => ['#342'],
-                'text'   => 'CHANGE COLUMN `field` `field` JSON NOT NULL',
-                'cause'  => 'The fold: JSONB is stored as JSON',
-            ],
-            'S:longblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` LONGBLOB NOT NULL',
-                'cause'  => 'The read gives a size to LONGBLOB, the file has none',
-            ],
-            'S:longtext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` LONGTEXT NOT NULL',
-                'cause'  => 'The read gives a size to LONGTEXT, the file has none',
-            ],
-            'S:mediumblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` MEDIUMBLOB NOT NULL',
-                'cause'  => 'The read gives a size to MEDIUMBLOB, the file has none',
-            ],
-            'S:mediumtext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` MEDIUMTEXT NOT NULL',
-                'cause'  => 'The read gives a size to MEDIUMTEXT, the file has none',
-            ],
-            'S:text' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TEXT NOT NULL',
-                'cause'  => 'The read gives a size to TEXT, the file has none',
-            ],
             'S:timestamp_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'CHANGE COLUMN `field` `field` TIMESTAMP NOT NULL',
                 'cause'  => 'The DDL writes no time precision, and the read gives none',
-            ],
-            'S:tinyblob' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TINYBLOB NOT NULL',
-                'cause'  => 'The read gives a size to TINYBLOB, the file has none',
-            ],
-            'S:tinytext' => [
-                'issues' => ['#389'],
-                'text'   => 'CHANGE COLUMN `field` `field` TINYTEXT NOT NULL',
-                'cause'  => 'The read gives a size to TINYTEXT, the file has none',
             ],
         ];
     }

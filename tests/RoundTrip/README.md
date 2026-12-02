@@ -3,11 +3,15 @@
 The round-trip tests check the contract of the morph (`Mvc\Model\Migration::morphTable()`) on
 MySQL, PostgreSQL and SQLite (#341). Each case is a table as a user writes it in a migration file.
 
+The normal form of a column is the form in which its database stores it
+(`Phalcon\Migrations\Db\Dialect`, #342). The morph compares normal forms.
+
 | Step | The test | It passes when |
 |------|----------|----------------|
 | S | `testSecondMorphSendsNoChange` | a second morph with the same definition sends no statement other than a read |
 | G | `testGeneratedFileSendsNoChange` | the file that `generate` writes from the table sends no statement other than a read |
 | R | `testRenameKeepsTheData` | a rename of the column under test keeps its value (column cases only) |
+| N | `testReadEqualsTheFile` | the normal form of the file column equals the normal form of the read column, attribute by attribute except the name and the position, and the normal form is stable (column cases only; #342) |
 
 A read is a statement that starts with `SELECT` or `SHOW`, or with `PRAGMA` and has no `=`. A
 logger on the connection records the statements.

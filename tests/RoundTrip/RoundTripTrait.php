@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\RoundTrip;
 
 use Closure;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -36,6 +37,7 @@ use function file_put_contents;
 use function implode;
 use function in_array;
 use function is_file;
+use function is_numeric;
 use function is_resource;
 use function ltrim;
 use function preg_grep;
@@ -45,6 +47,7 @@ use function str_starts_with;
 use function stream_get_contents;
 use function strtoupper;
 use function unlink;
+use function var_export;
 
 /**
  * The round-trip contract of the morph, for each database (#341):
@@ -238,6 +241,47 @@ trait RoundTripTrait
     private static function commonCases(): array
     {
         return array_merge(self::columnCases(), self::foreignKeyCases(), self::indexCases());
+    }
+
+    /**
+     * One line for each attribute that differs: "<getter>: <file>, read: <read>".
+     * The name and the position are not compared: the place of a column comes
+     * from the table, and the pairing checks it. A default compares by value,
+     * as the morph does.
+     *
+     * @return list<string>
+     */
+    private static function differences(Column $file, Column $read): array
+    {
+        $getters = [
+            'getComment',
+            'getDefault',
+            'getOnUpdate',
+            'getOptions',
+            'getScale',
+            'getSize',
+            'getType',
+            'hasDefault',
+            'isAutoIncrement',
+            'isDefaultExpression',
+            'isNotNull',
+            'isPrimary',
+            'isUnsigned',
+        ];
+
+        $lines = [];
+        foreach ($getters as $getter) {
+            $first  = $file->$getter();
+            $second = $read->$getter();
+            $same   = is_numeric($first) && is_numeric($second)
+                ? (float) $first === (float) $second
+                : $first === $second;
+            if (!$same) {
+                $lines[] = $getter . ': ' . var_export($first, true) . ', read: ' . var_export($second, true);
+            }
+        }
+
+        return $lines;
     }
 
     /**
@@ -437,10 +481,10 @@ trait RoundTripTrait
         $errors = [];
         foreach (static::knownFailures() as $key => $entry) {
             [$step, $name] = explode(':', $key, 2) + [1 => ''];
-            if (!in_array($step, ['G', 'R', 'S'], true) || !isset($cases[$name])) {
+            if (!in_array($step, ['G', 'N', 'R', 'S'], true) || !isset($cases[$name])) {
                 $errors[] = $key . ': no such step or case';
-            } elseif ($step === 'R' && $cases[$name][0]->column === null) {
-                $errors[] = $key . ': the step R is only for a column case';
+            } elseif (in_array($step, ['N', 'R'], true) && $cases[$name][0]->column === null) {
+                $errors[] = $key . ': the steps N and R are only for a column case';
             }
 
             if ($entry['issues'] === [] || preg_grep('/^#\d+$/', $entry['issues'], PREG_GREP_INVERT) !== []) {
@@ -457,6 +501,33 @@ trait RoundTripTrait
         }
 
         $this->assertSame([], $errors);
+    }
+
+    /**
+     * The step N: the normal form of the file column equals the normal form of
+     * the column that the database gives back, and the normal form is stable
+     */
+    #[DataProvider('columnCaseProvider')]
+    public function testReadEqualsTheFile(RoundTripCase $case): void
+    {
+        $this->runStep('N', $case, function () use ($case): void {
+            $dialect = DialectFactory::create((string) static::getMigrationsConfig()->adapter);
+            $name    = (string) $case->column;
+            $file    = null;
+            foreach ($case->tables[$case->table()]['columns'] as $column) {
+                if ($column->getName() === $name) {
+                    $file = $column;
+                }
+            }
+
+            $read        = Migration::getAdapter()->listColumns(Migration::getSchema() ?? '', $case->table())[$name];
+            $normal      = $dialect->normalizeColumn($read);
+            $differences = self::differences($dialect->normalizeColumn($file), $normal);
+            $this->assertSame([], $differences, implode("\n", $differences));
+
+            $unstable = self::differences($dialect->normalizeColumn($normal), $normal);
+            $this->assertSame([], $unstable, 'The normal form is not stable: ' . implode("\n", $unstable));
+        });
     }
 
     #[DataProvider('columnCaseProvider')]

@@ -33,7 +33,6 @@ use function addcslashes;
 use function addslashes;
 use function array_map;
 use function array_merge;
-use function array_replace;
 use function array_unique;
 use function fclose;
 use function fopen;
@@ -56,33 +55,6 @@ class Generate
      * The return tag of the methods of a generated migration
      */
     private const RETURN_VOID = '@return void';
-
-    protected array $noSizeColumnTypes = [
-        Column::TYPE_BLOB,
-        Column::TYPE_BOOLEAN,
-        Column::TYPE_DATE,
-        Column::TYPE_DATETIME,
-        Column::TYPE_DOUBLE,
-        Column::TYPE_FLOAT,
-        Column::TYPE_JSON,
-        Column::TYPE_JSONB,
-        Column::TYPE_LONGBLOB,
-        Column::TYPE_LONGTEXT,
-        Column::TYPE_MEDIUMBLOB,
-        Column::TYPE_MEDIUMTEXT,
-        Column::TYPE_TEXT,
-        Column::TYPE_TIME,
-        Column::TYPE_TIMESTAMP,
-        Column::TYPE_TINYBLOB,
-        Column::TYPE_TINYTEXT,
-        Column::TYPE_UUID,
-    ];
-
-    protected array $noSizeColumnTypesPostgreSQL = [
-        Column::TYPE_BIGINTEGER,
-        Column::TYPE_BOOLEAN,
-        Column::TYPE_INTEGER,
-    ];
 
     /**
      * Numeric columns
@@ -136,14 +108,6 @@ class Generate
         Column::TYPE_TINYTEXT     => 'TYPE_TINYTEXT',
         Column::TYPE_UUID         => 'TYPE_UUID',
         Column::TYPE_VARCHAR      => 'TYPE_VARCHAR',
-    ];
-
-    protected array $supportedColumnTypesMysql = [
-        Column::TYPE_DOUBLE => 'TYPE_DOUBLE',
-    ];
-
-    protected array $supportedColumnTypesPgsql = [
-        Column::TYPE_DOUBLE => 'TYPE_FLOAT',
     ];
 
     /**
@@ -402,14 +366,8 @@ class Generate
      */
     public function getColumns(): Generator
     {
-        $currentColumnName = null;
-        if ($this->adapter === Migration::DB_ADAPTER_POSTGRESQL) {
-            $supportedColumnTypes = array_replace($this->supportedColumnTypes, $this->supportedColumnTypesPgsql);
-        } elseif ($this->adapter === Migration::DB_ADAPTER_MYSQL) {
-            $supportedColumnTypes = array_replace($this->supportedColumnTypes, $this->supportedColumnTypesMysql);
-        } else {
-            $supportedColumnTypes = $this->supportedColumnTypes;
-        }
+        $currentColumnName    = null;
+        $supportedColumnTypes = $this->supportedColumnTypes;
 
         foreach ($this->columns as $column) {
             /** @var Column $column */
@@ -439,12 +397,10 @@ class Generate
                 $definition[] = "'onUpdate' => " . $this->wrapWithQuotes($column->getOnUpdate(), '"');
             }
 
-            if ($this->adapter === Migration::DB_ADAPTER_POSTGRESQL && $column->isPrimary()) {
+            // The normal form keeps the flag where the columns hold the primary key (#342)
+            if ($column->isPrimary()) {
                 $definition[] = "'primary' => true";
                 $this->primaryColumnName = $column->getName();
-            } elseif ($this->adapter === Migration::DB_ADAPTER_SQLITE && $column->isPrimary()) {
-                // SQLite has no index for the primary key, so the columns keep it
-                $definition[] = "'primary' => true";
             }
 
             if ($column->isUnsigned()) {
@@ -605,39 +561,11 @@ class Generate
     }
 
     /**
-     * Get column size basing on its type
+     * The size of the column: the normal form of the dialect decides it (#342)
      */
     protected function getColumnSize(Column $column): null|int|string
     {
-        $columnType = $column->getType();
-        $columnsSize = $column->getSize();
-
-        /**
-         * Check Postgres
-         */
-        if (
-            $this->adapter === Migration::DB_ADAPTER_POSTGRESQL &&
-            in_array($columnType, $this->noSizeColumnTypesPostgreSQL)
-        ) {
-            return null;
-        }
-
-        if ($columnType === Column::TYPE_ENUM || $columnType === Column::TYPE_SET) {
-            return null;
-        }
-
-        if (
-            $this->adapter === Migration::DB_ADAPTER_MYSQL &&
-            in_array($columnType, $this->numericColumnTypes)
-        ) {
-            return $columnsSize ?: null;
-        }
-
-        if (in_array($columnType, $this->noSizeColumnTypes)) {
-            return null;
-        }
-
-        return $columnsSize ?: 1;
+        return $column->getSize();
     }
 
     /**

@@ -1,0 +1,145 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Db\Dialect;
+
+use Phalcon\Migrations\Db\Column;
+
+use function in_array;
+use function strtolower;
+use function strtoupper;
+
+/**
+ * The normal form of a column, from the tables and the flags of a dialect.
+ * The normal form removes only what the database does not store.
+ *
+ * @internal
+ *
+ * @see https://github.com/phalcon/migrations/issues/342
+ */
+abstract class AbstractDialect implements DialectInterface
+{
+    /**
+     * The primary key column with an auto increment cannot hold a null, also
+     * when the DDL writes no NOT NULL (SQLite)
+     */
+    protected const AUTO_INCREMENT_NOT_NULL = false;
+
+    /**
+     * @var list<string> The types for which the DDL writes no size
+     */
+    protected const DDL_NO_SIZE = [];
+
+    /**
+     * @var array<string, string> Column::TYPE_* to the type of the DDL
+     */
+    protected const DDL_TYPES = [];
+
+    protected const DDL_WRITES_SIZE = true;
+
+    /**
+     * @var array<string, int> The size that the database gives to a type with no size
+     */
+    protected const DEFAULT_SIZES = [];
+
+    protected const KEEPS_COMMENT = true;
+
+    protected const KEEPS_ON_UPDATE = true;
+
+    protected const KEEPS_PRIMARY = true;
+
+    protected const KEEPS_UNSIGNED = true;
+
+    /**
+     * @var array<string, string> Column::TYPE_* to the type that the database stores; a type that
+     *                            is not here is its own normal type
+     */
+    protected const NORMAL_TYPES = [];
+
+    /**
+     * @var array<string, string> The name of a type that the database gives to Column::TYPE_*
+     */
+    protected const READ_TYPES = [];
+
+    /**
+     * @var list<string> The normal types whose size the database does not store
+     */
+    protected const STORED_NO_SIZE = [];
+
+    protected const STORES_SIZE = true;
+
+    public function ddlHasSize(string $type): bool
+    {
+        return static::DDL_WRITES_SIZE && !in_array($type, static::DDL_NO_SIZE, true);
+    }
+
+    public function ddlType(string $type): string
+    {
+        return static::DDL_TYPES[$type] ?? strtoupper($type);
+    }
+
+    public function normalizeColumn(Column $column): Column
+    {
+        $type = $this->normalType($column->getType());
+        $size = $this->normalSize($type, $column->getSize());
+
+        $definition = [
+            'type'              => $type,
+            'size'              => $size,
+            'scale'             => $size === null ? null : $column->getScale(),
+            'notNull'           => $column->isNotNull() || $this->isAutoIncrementKey($column),
+            'unsigned'          => static::KEEPS_UNSIGNED && $column->isUnsigned(),
+            'autoIncrement'     => $column->isAutoIncrement(),
+            'primary'           => static::KEEPS_PRIMARY && $column->isPrimary(),
+            'first'             => $column->isFirst(),
+            'after'             => $column->getAfterPosition(),
+            'comment'           => static::KEEPS_COMMENT ? $column->getComment() : '',
+            'onUpdate'          => static::KEEPS_ON_UPDATE ? $column->getOnUpdate() : null,
+            'options'           => in_array($type, [Column::TYPE_ENUM, Column::TYPE_SET], true)
+                ? $column->getOptions()
+                : null,
+            'defaultExpression' => $column->isDefaultExpression(),
+        ];
+
+        // A null default is no default: the database stores the same column
+        if ($column->hasDefault() && $column->getDefault() !== null) {
+            $definition['default'] = $column->getDefault();
+        }
+
+        return new Column($column->getName(), $definition);
+    }
+
+    public function normalType(string $type): string
+    {
+        return static::NORMAL_TYPES[$type] ?? $type;
+    }
+
+    public function readType(string $databaseType): string
+    {
+        return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
+    }
+
+    private function isAutoIncrementKey(Column $column): bool
+    {
+        return static::AUTO_INCREMENT_NOT_NULL && $column->isPrimary() && $column->isAutoIncrement();
+    }
+
+    private function normalSize(string $type, int|string|null $size): int|string|null
+    {
+        if (!static::STORES_SIZE || in_array($type, static::STORED_NO_SIZE, true)) {
+            return null;
+        }
+
+        return $size ?? (static::DEFAULT_SIZES[$type] ?? null);
+    }
+}

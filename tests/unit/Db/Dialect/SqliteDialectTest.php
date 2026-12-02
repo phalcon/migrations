@@ -1,0 +1,169 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Dialect\SqliteDialect;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * The normal form of a column on SQLite
+ *
+ * @see https://github.com/phalcon/migrations/issues/342
+ */
+final class SqliteDialectTest extends AbstractDialectTestCase
+{
+    public static function ddlProvider(): array
+    {
+        return [
+            'varchar' => [Column::TYPE_VARCHAR, 'TEXT', false],
+            'biginteger' => [Column::TYPE_BIGINTEGER, 'INTEGER', false],
+            'double' => [Column::TYPE_DOUBLE, 'REAL', false],
+            'char' => [Column::TYPE_CHAR, 'CHARACTER', false],
+            'decimal' => [Column::TYPE_DECIMAL, 'NUMERIC', false],
+        ];
+    }
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function foldProvider(): array
+    {
+        return [
+            'biginteger'    => [Column::TYPE_BIGINTEGER, Column::TYPE_INTEGER],
+            'bit'           => [Column::TYPE_BIT, Column::TYPE_INTEGER],
+            'boolean'       => [Column::TYPE_BOOLEAN, Column::TYPE_INTEGER],
+            'char'          => [Column::TYPE_CHAR, Column::TYPE_TEXT],
+            'double'        => [Column::TYPE_DOUBLE, Column::TYPE_FLOAT],
+            'enum'          => [Column::TYPE_ENUM, Column::TYPE_TEXT],
+            'json'          => [Column::TYPE_JSON, Column::TYPE_TEXT],
+            'jsonb'         => [Column::TYPE_JSONB, Column::TYPE_TEXT],
+            'longblob'      => [Column::TYPE_LONGBLOB, Column::TYPE_BLOB],
+            'longtext'      => [Column::TYPE_LONGTEXT, Column::TYPE_TEXT],
+            'mediumblob'    => [Column::TYPE_MEDIUMBLOB, Column::TYPE_BLOB],
+            'mediuminteger' => [Column::TYPE_MEDIUMINTEGER, Column::TYPE_INTEGER],
+            'mediumtext'    => [Column::TYPE_MEDIUMTEXT, Column::TYPE_TEXT],
+            'smallinteger'  => [Column::TYPE_SMALLINTEGER, Column::TYPE_INTEGER],
+            'time'          => [Column::TYPE_TIME, Column::TYPE_TEXT],
+            'timestamp'     => [Column::TYPE_TIMESTAMP, Column::TYPE_DATETIME],
+            'tinyblob'      => [Column::TYPE_TINYBLOB, Column::TYPE_BLOB],
+            'tinyinteger'   => [Column::TYPE_TINYINTEGER, Column::TYPE_INTEGER],
+            'tinytext'      => [Column::TYPE_TINYTEXT, Column::TYPE_TEXT],
+            'varchar'       => [Column::TYPE_VARCHAR, Column::TYPE_TEXT],
+        ];
+    }
+
+    public static function readProvider(): array
+    {
+        $rows = [
+            Column::TYPE_BIGINTEGER    => 'integer',
+            Column::TYPE_BIT           => 'integer',
+            Column::TYPE_BLOB          => 'blob',
+            Column::TYPE_BOOLEAN       => 'integer',
+            Column::TYPE_CHAR          => 'character',
+            Column::TYPE_DATE          => 'date',
+            Column::TYPE_DATETIME      => 'datetime',
+            Column::TYPE_DECIMAL       => 'numeric',
+            Column::TYPE_DOUBLE        => 'real',
+            Column::TYPE_ENUM          => 'text',
+            Column::TYPE_FLOAT         => 'real',
+            Column::TYPE_INTEGER       => 'integer',
+            Column::TYPE_JSON          => 'text',
+            Column::TYPE_JSONB         => 'text',
+            Column::TYPE_LONGBLOB      => 'blob',
+            Column::TYPE_LONGTEXT      => 'text',
+            Column::TYPE_MEDIUMBLOB    => 'blob',
+            Column::TYPE_MEDIUMINTEGER => 'integer',
+            Column::TYPE_MEDIUMTEXT    => 'text',
+            Column::TYPE_SMALLINTEGER  => 'integer',
+            Column::TYPE_TEXT          => 'text',
+            Column::TYPE_TIME          => 'text',
+            Column::TYPE_TIMESTAMP     => 'datetime',
+            Column::TYPE_TINYBLOB      => 'blob',
+            Column::TYPE_TINYINTEGER   => 'integer',
+            Column::TYPE_TINYTEXT      => 'text',
+            Column::TYPE_VARCHAR       => 'text',
+        ];
+
+        $data = [];
+        foreach ($rows as $type => $readName) {
+            $data[$type] = [$type, $readName];
+        }
+
+        return $data;
+    }
+
+    public function testAutoIncrementPrimaryKeyIsNotNull(): void
+    {
+        $dialect = $this->dialect();
+        $key     = $dialect->normalizeColumn(new Column('id', [
+            'type'          => Column::TYPE_INTEGER,
+            'notNull'       => false,
+            'primary'       => true,
+            'autoIncrement' => true,
+        ]));
+        $plain   = $dialect->normalizeColumn(new Column('id', [
+            'type'    => Column::TYPE_INTEGER,
+            'notNull' => false,
+            'primary' => true,
+        ]));
+
+        $this->assertTrue($key->isNotNull());
+        $this->assertFalse($plain->isNotNull());
+    }
+
+    public function testDropsEverySize(): void
+    {
+        $dialect = $this->dialect();
+        $varchar = $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR, 'size' => 100]));
+        $decimal = $dialect->normalizeColumn(new Column('field', [
+            'type'  => Column::TYPE_DECIMAL,
+            'size'  => 10,
+            'scale' => 2,
+        ]));
+
+        $this->assertNull($varchar->getSize());
+        $this->assertNull($decimal->getSize());
+        $this->assertNull($decimal->getScale());
+    }
+
+    public function testDropsTheAttributesThatAreNotStored(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'     => Column::TYPE_INTEGER,
+            'unsigned' => true,
+            'comment'  => 'The count',
+            'onUpdate' => 'CURRENT_TIMESTAMP',
+            'primary'  => true,
+        ]));
+
+        $this->assertFalse($column->isUnsigned());
+        $this->assertSame('', $column->getComment());
+        $this->assertNull($column->getOnUpdate());
+        $this->assertTrue($column->isPrimary());
+    }
+
+    #[DataProvider('foldProvider')]
+    public function testFoldsTheType(string $type, string $expected): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => $type]));
+
+        $this->assertSame($expected, $column->getType());
+    }
+
+    protected function dialect(): DialectInterface
+    {
+        return new SqliteDialect();
+    }
+}

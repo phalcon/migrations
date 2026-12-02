@@ -1,0 +1,185 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * The normal form of a column on PostgreSQL
+ *
+ * @see https://github.com/phalcon/migrations/issues/342
+ */
+final class PostgresqlDialectTest extends AbstractDialectTestCase
+{
+    public static function ddlProvider(): array
+    {
+        return [
+            'double' => [Column::TYPE_DOUBLE, 'DOUBLE PRECISION', false],
+            'enum' => [Column::TYPE_ENUM, 'VARCHAR', true],
+            'integer' => [Column::TYPE_INTEGER, 'INTEGER', false],
+            'varchar' => [Column::TYPE_VARCHAR, 'CHARACTER VARYING', true],
+            'blob' => [Column::TYPE_BLOB, 'BYTEA', false],
+        ];
+    }
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function foldProvider(): array
+    {
+        return [
+            'tinyinteger'   => [Column::TYPE_TINYINTEGER, Column::TYPE_SMALLINTEGER],
+            'mediuminteger' => [Column::TYPE_MEDIUMINTEGER, Column::TYPE_INTEGER],
+            'datetime'      => [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP],
+            'enum'          => [Column::TYPE_ENUM, Column::TYPE_VARCHAR],
+            'float'         => [Column::TYPE_FLOAT, Column::TYPE_DOUBLE],
+            'longblob'      => [Column::TYPE_LONGBLOB, Column::TYPE_BLOB],
+            'mediumblob'    => [Column::TYPE_MEDIUMBLOB, Column::TYPE_BLOB],
+            'tinyblob'      => [Column::TYPE_TINYBLOB, Column::TYPE_BLOB],
+            'longtext'      => [Column::TYPE_LONGTEXT, Column::TYPE_TEXT],
+            'mediumtext'    => [Column::TYPE_MEDIUMTEXT, Column::TYPE_TEXT],
+            'tinytext'      => [Column::TYPE_TINYTEXT, Column::TYPE_TEXT],
+        ];
+    }
+
+    public static function readProvider(): array
+    {
+        $rows = [
+            Column::TYPE_BIGINTEGER    => 'bigint',
+            Column::TYPE_BIT           => 'bit',
+            Column::TYPE_BLOB          => 'bytea',
+            Column::TYPE_BOOLEAN       => 'boolean',
+            Column::TYPE_CHAR          => 'character',
+            Column::TYPE_DATE          => 'date',
+            Column::TYPE_DATETIME      => 'timestamp without time zone',
+            Column::TYPE_DECIMAL       => 'numeric',
+            Column::TYPE_DOUBLE        => 'double precision',
+            Column::TYPE_ENUM          => 'character varying',
+            Column::TYPE_FLOAT         => 'double precision',
+            Column::TYPE_INTEGER       => 'integer',
+            Column::TYPE_JSON          => 'json',
+            Column::TYPE_JSONB         => 'jsonb',
+            Column::TYPE_LONGBLOB      => 'bytea',
+            Column::TYPE_LONGTEXT      => 'text',
+            Column::TYPE_MEDIUMBLOB    => 'bytea',
+            Column::TYPE_MEDIUMINTEGER => 'integer',
+            Column::TYPE_MEDIUMTEXT    => 'text',
+            Column::TYPE_SMALLINTEGER  => 'smallint',
+            Column::TYPE_TEXT          => 'text',
+            Column::TYPE_TIME          => 'time without time zone',
+            Column::TYPE_TIMESTAMP     => 'timestamp without time zone',
+            Column::TYPE_TINYBLOB      => 'bytea',
+            Column::TYPE_TINYINTEGER   => 'smallint',
+            Column::TYPE_TINYTEXT      => 'text',
+            Column::TYPE_UUID          => 'uuid',
+            Column::TYPE_VARCHAR       => 'character varying',
+        ];
+
+        $data = [];
+        foreach ($rows as $type => $readName) {
+            $data[$type] = [$type, $readName];
+        }
+
+        return $data;
+    }
+
+    /**
+     * Only SQLite makes the auto increment primary key NOT NULL in the normal form
+     */
+    public function testAutoIncrementPrimaryKeyKeepsItsNotNull(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('id', [
+            'type'          => Column::TYPE_INTEGER,
+            'notNull'       => false,
+            'primary'       => true,
+            'autoIncrement' => true,
+        ]));
+
+        $this->assertFalse($column->isNotNull());
+    }
+
+    public function testDropsTheAttributesThatAreNotStored(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'     => Column::TYPE_ENUM,
+            'unsigned' => true,
+            'comment'  => 'The kind',
+            'onUpdate' => 'CURRENT_TIMESTAMP',
+            'options'  => ['a', 'b'],
+            'primary'  => true,
+        ]));
+
+        $this->assertFalse($column->isUnsigned());
+        $this->assertNull($column->getOnUpdate());
+        $this->assertNull($column->getOptions());
+        $this->assertSame('The kind', $column->getComment());
+        $this->assertTrue($column->isPrimary());
+    }
+
+    public function testDropsTheSizeThatIsNotStored(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_INTEGER => 32, Column::TYPE_DOUBLE => 53, Column::TYPE_TEXT => 10] as $type => $size) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => $size]));
+            $this->assertNull($column->getSize(), $type);
+        }
+
+        $this->assertSame(
+            255,
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR, 'size' => 255]))->getSize()
+        );
+    }
+
+    #[DataProvider('foldProvider')]
+    public function testFoldsTheType(string $type, string $expected): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => $type]));
+
+        $this->assertSame($expected, $column->getType());
+    }
+
+    public function testGivesTheDefaultSize(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT]))->getSize());
+        $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_CHAR]))->getSize());
+    }
+
+    public function testTimeTypesKeepTheirSize(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_DATETIME, Column::TYPE_TIME, Column::TYPE_TIMESTAMP] as $type) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 3]));
+            $this->assertSame(3, $column->getSize(), $type);
+        }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/390
+     */
+    public function testVarcharWithNoLengthHasNoSize(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR]));
+
+        $this->assertNull($column->getSize());
+    }
+
+    protected function dialect(): DialectInterface
+    {
+        return new PostgresqlDialect();
+    }
+}

@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 
@@ -28,86 +29,8 @@ use function strtoupper;
 
 class Mysql extends AbstractAdapter
 {
-    /** @var array<string,string> maps Column::TYPE_* → SQL DDL type */
-    private const DDL_TYPE_MAP = [
-        Column::TYPE_BIGINTEGER   => 'BIGINT',
-        Column::TYPE_BIT          => 'BIT',
-        Column::TYPE_BLOB         => 'BLOB',
-        Column::TYPE_BOOLEAN      => 'TINYINT(1)',
-        Column::TYPE_CHAR         => 'CHAR',
-        Column::TYPE_DATE         => 'DATE',
-        Column::TYPE_DATETIME     => 'DATETIME',
-        Column::TYPE_DECIMAL      => 'DECIMAL',
-        Column::TYPE_DOUBLE       => 'DOUBLE',
-        Column::TYPE_ENUM         => 'ENUM',
-        Column::TYPE_FLOAT        => 'FLOAT',
-        Column::TYPE_INTEGER      => 'INT',
-        Column::TYPE_JSON         => 'JSON',
-        Column::TYPE_JSONB        => 'JSON',
-        Column::TYPE_LONGBLOB     => 'LONGBLOB',
-        Column::TYPE_LONGTEXT     => 'LONGTEXT',
-        Column::TYPE_MEDIUMBLOB   => 'MEDIUMBLOB',
-        Column::TYPE_MEDIUMINTEGER => 'MEDIUMINT',
-        Column::TYPE_MEDIUMTEXT   => 'MEDIUMTEXT',
-        Column::TYPE_SET          => 'SET',
-        Column::TYPE_SMALLINTEGER => 'SMALLINT',
-        Column::TYPE_TEXT         => 'TEXT',
-        Column::TYPE_TIME         => 'TIME',
-        Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
-        Column::TYPE_TINYBLOB     => 'TINYBLOB',
-        Column::TYPE_TINYINTEGER  => 'TINYINT',
-        Column::TYPE_TINYTEXT     => 'TINYTEXT',
-        Column::TYPE_VARCHAR      => 'VARCHAR',
-    ];
+    protected const DIALECT = MysqlDialect::class;
 
-    private const NO_SIZE_TYPES = [
-        Column::TYPE_BLOB,
-        Column::TYPE_BOOLEAN,
-        Column::TYPE_DATE,
-        Column::TYPE_DATETIME,
-        Column::TYPE_DOUBLE,
-        Column::TYPE_FLOAT,
-        Column::TYPE_JSON,
-        Column::TYPE_LONGBLOB,
-        Column::TYPE_LONGTEXT,
-        Column::TYPE_MEDIUMBLOB,
-        Column::TYPE_MEDIUMTEXT,
-        Column::TYPE_TEXT,
-        Column::TYPE_TIME,
-        Column::TYPE_TIMESTAMP,
-        Column::TYPE_TINYBLOB,
-        Column::TYPE_TINYTEXT,
-    ];
-
-    /** @var array<string,string> maps info_schema data_type → Column::TYPE_* */
-    private const TYPE_MAP = [
-        'bigint'            => Column::TYPE_BIGINTEGER,
-        'bit'               => Column::TYPE_BIT,
-        'blob'              => Column::TYPE_BLOB,
-        'char'              => Column::TYPE_CHAR,
-        'date'              => Column::TYPE_DATE,
-        'datetime'          => Column::TYPE_DATETIME,
-        'decimal'           => Column::TYPE_DECIMAL,
-        'double'            => Column::TYPE_DOUBLE,
-        'enum'              => Column::TYPE_ENUM,
-        'float'             => Column::TYPE_FLOAT,
-        'int'               => Column::TYPE_INTEGER,
-        'json'              => Column::TYPE_JSON,
-        'longblob'          => Column::TYPE_LONGBLOB,
-        'longtext'          => Column::TYPE_LONGTEXT,
-        'mediumblob'        => Column::TYPE_MEDIUMBLOB,
-        'mediumint'         => Column::TYPE_MEDIUMINTEGER,
-        'mediumtext'        => Column::TYPE_MEDIUMTEXT,
-        'set'               => Column::TYPE_SET,
-        'smallint'          => Column::TYPE_SMALLINTEGER,
-        'text'              => Column::TYPE_TEXT,
-        'time'              => Column::TYPE_TIME,
-        'timestamp'         => Column::TYPE_TIMESTAMP,
-        'tinyblob'          => Column::TYPE_TINYBLOB,
-        'tinyint'           => Column::TYPE_TINYINTEGER,
-        'tinytext'          => Column::TYPE_TINYTEXT,
-        'varchar'           => Column::TYPE_VARCHAR,
-    ];
     protected string $currentSchemaSql = 'SELECT DATABASE()';
 
     /**
@@ -295,7 +218,7 @@ class Mysql extends AbstractAdapter
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
         $type    = $column->getType();
-        $ddlType = self::DDL_TYPE_MAP[$type] ?? strtoupper($type);
+        $ddlType = $this->dialect->ddlType($type);
 
         $sql = "{$name} {$ddlType}";
 
@@ -305,7 +228,7 @@ class Mysql extends AbstractAdapter
                 $column->getOptions()
             ));
             $sql = "{$name} {$ddlType}({$values})";
-        } elseif (!in_array($type, self::NO_SIZE_TYPES, true) && $column->getSize() !== null) {
+        } elseif ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
             $sql .= sprintf('(%s', $column->getSize());
             if ($column->getScale() !== null) {
                 $sql .= sprintf(',%d', $column->getScale());
@@ -408,13 +331,12 @@ class Mysql extends AbstractAdapter
 
     protected function mapType(string $infoType, string $extended): string
     {
-        $base = strtolower($infoType);
-
-        if ($base === 'tinyint' && str_contains($extended, 'tinyint(1)')) {
-            return Column::TYPE_BOOLEAN;
+        // TINYINT(1) is a boolean (a row of the read table)
+        if (strtolower($infoType) === 'tinyint' && str_contains($extended, 'tinyint(1)')) {
+            return $this->dialect->readType('tinyint(1)');
         }
 
-        return self::TYPE_MAP[$base] ?? Column::TYPE_VARCHAR;
+        return $this->dialect->readType($infoType);
     }
 
     /**

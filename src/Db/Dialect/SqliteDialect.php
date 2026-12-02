@@ -1,0 +1,116 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Db\Dialect;
+
+use Phalcon\Migrations\Db\Column;
+
+/**
+ * The rules of SQLite
+ *
+ * @internal
+ */
+final class SqliteDialect extends AbstractDialect
+{
+    // SQLite writes no NOT NULL for the INTEGER PRIMARY KEY column
+    protected const AUTO_INCREMENT_NOT_NULL = true;
+
+    protected const DDL_TYPES = [
+        Column::TYPE_BIGINTEGER   => 'INTEGER',
+        Column::TYPE_BIT          => 'INTEGER',
+        Column::TYPE_BLOB         => 'BLOB',
+        Column::TYPE_BOOLEAN      => 'INTEGER',
+        Column::TYPE_CHAR         => 'CHARACTER',
+        Column::TYPE_DATE         => 'DATE',
+        Column::TYPE_DATETIME     => 'DATETIME',
+        Column::TYPE_DECIMAL      => 'NUMERIC',
+        Column::TYPE_DOUBLE       => 'REAL',
+        Column::TYPE_ENUM         => 'TEXT',
+        Column::TYPE_FLOAT        => 'REAL',
+        Column::TYPE_INTEGER      => 'INTEGER',
+        Column::TYPE_JSON         => 'TEXT',
+        Column::TYPE_JSONB        => 'TEXT',
+        Column::TYPE_LONGBLOB     => 'BLOB',
+        Column::TYPE_LONGTEXT     => 'TEXT',
+        Column::TYPE_MEDIUMBLOB   => 'BLOB',
+        Column::TYPE_MEDIUMINTEGER => 'INTEGER',
+        Column::TYPE_MEDIUMTEXT   => 'TEXT',
+        Column::TYPE_SMALLINTEGER => 'INTEGER',
+        Column::TYPE_TEXT         => 'TEXT',
+        Column::TYPE_TIME         => 'TEXT',
+        Column::TYPE_TIMESTAMP    => 'DATETIME',
+        Column::TYPE_TINYBLOB     => 'BLOB',
+        Column::TYPE_TINYINTEGER  => 'INTEGER',
+        Column::TYPE_TINYTEXT     => 'TEXT',
+        Column::TYPE_VARCHAR      => 'TEXT',
+    ];
+
+    protected const DDL_WRITES_SIZE = false;
+
+    protected const KEEPS_COMMENT = false;
+
+    protected const KEEPS_ON_UPDATE = false;
+
+    protected const KEEPS_UNSIGNED = false;
+
+    protected const NORMAL_TYPES = [
+        Column::TYPE_BIGINTEGER    => Column::TYPE_INTEGER,
+        Column::TYPE_BIT           => Column::TYPE_INTEGER,
+        Column::TYPE_BOOLEAN       => Column::TYPE_INTEGER,
+        // A CHARACTER column has the text affinity, and it reads as VARCHAR
+        Column::TYPE_CHAR          => Column::TYPE_TEXT,
+        Column::TYPE_DOUBLE        => Column::TYPE_FLOAT,
+        Column::TYPE_ENUM          => Column::TYPE_TEXT,
+        Column::TYPE_JSON          => Column::TYPE_TEXT,
+        Column::TYPE_JSONB         => Column::TYPE_TEXT,
+        Column::TYPE_LONGBLOB      => Column::TYPE_BLOB,
+        Column::TYPE_LONGTEXT      => Column::TYPE_TEXT,
+        Column::TYPE_MEDIUMBLOB    => Column::TYPE_BLOB,
+        Column::TYPE_MEDIUMINTEGER => Column::TYPE_INTEGER,
+        Column::TYPE_MEDIUMTEXT    => Column::TYPE_TEXT,
+        Column::TYPE_SMALLINTEGER  => Column::TYPE_INTEGER,
+        Column::TYPE_TIME          => Column::TYPE_TEXT,
+        Column::TYPE_TIMESTAMP     => Column::TYPE_DATETIME,
+        Column::TYPE_TINYBLOB      => Column::TYPE_BLOB,
+        Column::TYPE_TINYINTEGER   => Column::TYPE_INTEGER,
+        Column::TYPE_TINYTEXT      => Column::TYPE_TEXT,
+        // D1.2
+        Column::TYPE_VARCHAR       => Column::TYPE_TEXT,
+    ];
+
+    protected const READ_TYPES = [
+        'bigint'   => Column::TYPE_BIGINTEGER,
+        'blob'     => Column::TYPE_BLOB,
+        'boolean'  => Column::TYPE_BOOLEAN,
+        'char'     => Column::TYPE_CHAR,
+        'date'     => Column::TYPE_DATE,
+        'datetime' => Column::TYPE_DATETIME,
+        'decimal'  => Column::TYPE_DECIMAL,
+        'double'   => Column::TYPE_DOUBLE,
+        'float'    => Column::TYPE_FLOAT,
+        'integer'  => Column::TYPE_INTEGER,
+        'int'      => Column::TYPE_INTEGER,
+        'longtext' => Column::TYPE_LONGTEXT,
+        'numeric'  => Column::TYPE_DECIMAL,
+        'real'     => Column::TYPE_FLOAT,
+        'smallint' => Column::TYPE_SMALLINTEGER,
+        'text'     => Column::TYPE_TEXT,
+        'time'     => Column::TYPE_TIME,
+        'timestamp' => Column::TYPE_TIMESTAMP,
+        'tinyint'  => Column::TYPE_TINYINTEGER,
+        'varchar'  => Column::TYPE_VARCHAR,
+    ];
+
+    // The DDL writes no size
+    protected const STORES_SIZE = false;
+}

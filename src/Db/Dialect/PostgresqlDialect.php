@@ -1,0 +1,156 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Db\Dialect;
+
+use Phalcon\Migrations\Db\Column;
+
+/**
+ * The rules of PostgreSQL
+ *
+ * @internal
+ */
+final class PostgresqlDialect extends AbstractDialect
+{
+    protected const DDL_NO_SIZE = [
+        Column::TYPE_BIGINTEGER,
+        Column::TYPE_BLOB,
+        Column::TYPE_BOOLEAN,
+        Column::TYPE_DATE,
+        Column::TYPE_DATETIME,
+        Column::TYPE_DOUBLE,
+        Column::TYPE_FLOAT,
+        Column::TYPE_INTEGER,
+        Column::TYPE_JSON,
+        Column::TYPE_JSONB,
+        Column::TYPE_LONGBLOB,
+        Column::TYPE_LONGTEXT,
+        Column::TYPE_MEDIUMBLOB,
+        Column::TYPE_MEDIUMINTEGER,
+        Column::TYPE_MEDIUMTEXT,
+        Column::TYPE_SMALLINTEGER,
+        Column::TYPE_TEXT,
+        Column::TYPE_TIME,
+        Column::TYPE_TIMESTAMP,
+        Column::TYPE_TINYBLOB,
+        Column::TYPE_TINYINTEGER,
+        Column::TYPE_TINYTEXT,
+        Column::TYPE_UUID,
+    ];
+
+    protected const DDL_TYPES = [
+        Column::TYPE_BIGINTEGER   => 'BIGINT',
+        Column::TYPE_BIT          => 'BIT',
+        Column::TYPE_BLOB         => 'BYTEA',
+        Column::TYPE_BOOLEAN      => 'BOOLEAN',
+        Column::TYPE_CHAR         => 'CHARACTER',
+        Column::TYPE_DATE         => 'DATE',
+        Column::TYPE_DATETIME     => 'TIMESTAMP',
+        Column::TYPE_DECIMAL      => 'NUMERIC',
+        Column::TYPE_DOUBLE       => 'DOUBLE PRECISION',
+        Column::TYPE_ENUM         => 'VARCHAR',
+        Column::TYPE_FLOAT        => 'FLOAT',
+        Column::TYPE_INTEGER      => 'INTEGER',
+        Column::TYPE_JSON         => 'JSON',
+        Column::TYPE_JSONB        => 'JSONB',
+        Column::TYPE_LONGBLOB     => 'BYTEA',
+        Column::TYPE_LONGTEXT     => 'TEXT',
+        Column::TYPE_MEDIUMBLOB   => 'BYTEA',
+        Column::TYPE_MEDIUMINTEGER => 'INTEGER',
+        Column::TYPE_MEDIUMTEXT   => 'TEXT',
+        Column::TYPE_SMALLINTEGER => 'SMALLINT',
+        Column::TYPE_TEXT         => 'TEXT',
+        Column::TYPE_TIME         => 'TIME',
+        Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
+        Column::TYPE_TINYBLOB     => 'BYTEA',
+        Column::TYPE_TINYINTEGER  => 'SMALLINT',
+        Column::TYPE_TINYTEXT     => 'TEXT',
+        Column::TYPE_UUID         => 'UUID',
+        Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
+    ];
+
+    protected const DEFAULT_SIZES = [
+        Column::TYPE_BIT  => 1,
+        Column::TYPE_CHAR => 1,
+    ];
+
+    protected const KEEPS_ON_UPDATE = false;
+
+    protected const KEEPS_UNSIGNED = false;
+
+    protected const NORMAL_TYPES = [
+        Column::TYPE_DATETIME      => Column::TYPE_TIMESTAMP,
+        Column::TYPE_ENUM          => Column::TYPE_VARCHAR,
+        // FLOAT is double precision
+        Column::TYPE_FLOAT         => Column::TYPE_DOUBLE,
+        Column::TYPE_LONGBLOB      => Column::TYPE_BLOB,
+        Column::TYPE_LONGTEXT      => Column::TYPE_TEXT,
+        Column::TYPE_MEDIUMBLOB    => Column::TYPE_BLOB,
+        Column::TYPE_MEDIUMINTEGER => Column::TYPE_INTEGER,
+        Column::TYPE_MEDIUMTEXT    => Column::TYPE_TEXT,
+        Column::TYPE_TINYBLOB      => Column::TYPE_BLOB,
+        Column::TYPE_TINYINTEGER   => Column::TYPE_SMALLINTEGER,
+        Column::TYPE_TINYTEXT      => Column::TYPE_TEXT,
+    ];
+
+    protected const READ_TYPES = [
+        'bigint'                    => Column::TYPE_BIGINTEGER,
+        'bit'                       => Column::TYPE_BIT,
+        'boolean'                   => Column::TYPE_BOOLEAN,
+        'bytea'                     => Column::TYPE_BLOB,
+        'character'                 => Column::TYPE_CHAR,
+        'character varying'         => Column::TYPE_VARCHAR,
+        'date'                      => Column::TYPE_DATE,
+        'double precision'          => Column::TYPE_DOUBLE,
+        'float'                     => Column::TYPE_FLOAT,
+        'integer'                   => Column::TYPE_INTEGER,
+        'json'                      => Column::TYPE_JSON,
+        'jsonb'                     => Column::TYPE_JSONB,
+        'numeric'                   => Column::TYPE_DECIMAL,
+        'real'                      => Column::TYPE_FLOAT,
+        'smallint'                  => Column::TYPE_SMALLINTEGER,
+        'text'                      => Column::TYPE_TEXT,
+        'time'                      => Column::TYPE_TIME,
+        'time without time zone'    => Column::TYPE_TIME,
+        'timestamp'                 => Column::TYPE_TIMESTAMP,
+        'timestamp without time zone' => Column::TYPE_TIMESTAMP,
+        'timestamp with time zone'  => Column::TYPE_TIMESTAMP,
+        'uuid'                      => Column::TYPE_UUID,
+    ];
+
+    /**
+     * The time types keep their size: the database stores the precision (#339)
+     */
+    protected const STORED_NO_SIZE = [
+        Column::TYPE_BIGINTEGER,
+        Column::TYPE_BLOB,
+        Column::TYPE_BOOLEAN,
+        Column::TYPE_DATE,
+        Column::TYPE_DOUBLE,
+        Column::TYPE_FLOAT,
+        Column::TYPE_INTEGER,
+        Column::TYPE_JSON,
+        Column::TYPE_JSONB,
+        Column::TYPE_LONGBLOB,
+        Column::TYPE_LONGTEXT,
+        Column::TYPE_MEDIUMBLOB,
+        Column::TYPE_MEDIUMINTEGER,
+        Column::TYPE_MEDIUMTEXT,
+        Column::TYPE_SMALLINTEGER,
+        Column::TYPE_TEXT,
+        Column::TYPE_TINYBLOB,
+        Column::TYPE_TINYINTEGER,
+        Column::TYPE_TINYTEXT,
+        Column::TYPE_UUID,
+    ];
+}
