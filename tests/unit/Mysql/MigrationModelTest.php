@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use PDOException;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
@@ -363,7 +364,8 @@ final class MigrationModelTest extends AbstractMysqlTestCase
 
     /**
      * A config that is not the config of setup() uses the adapter of the
-     * caller. With no adapter, the case does not matter, as before.
+     * caller. With no adapter, the case does not matter, as before. The
+     * adapter of the caller comes before the adapter of setup().
      *
      * @see https://github.com/phalcon/migrations/issues/343
      */
@@ -373,6 +375,15 @@ final class MigrationModelTest extends AbstractMysqlTestCase
 
         $this->assertFalse(Migration::isSameTable($config, 'Users', 'users', Migration::getAdapter()));
         $this->assertTrue(Migration::isSameTable($config, 'Users', 'users'));
+
+        // A server with lower_case_table_names 1, and the config of setup() (0)
+        $setup = static::getMigrationsConfig();
+        Migration::setup($setup);
+        $caller = $this->createMock(AdapterInterface::class);
+        $caller->method('fetchOne')->willReturn(['value' => '1']);
+
+        $this->assertTrue(Migration::isSameTable($setup, 'Users', 'users', $caller));
+        $this->assertFalse(Migration::isSameTable($setup, 'Users', 'users'));
     }
 
     public function testMigrateWithoutSkipForeignChecksChecksTheForeignKeys(): void
