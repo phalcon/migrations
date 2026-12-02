@@ -28,9 +28,10 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 {
     use RoundTripTrait;
 
-    private const MULTIPLE_PRIMARY_KEYS = 'multiple primary keys';
-    private const NOT_NULL = 'Not null violation';
     private const NULL_VALUE = 'Failed asserting that null is identical to \'abc\'.';
+    private const RENAMED_COLUMN_ADD = 'Failed to add column \'field_renamed\'';
+    // Invalid table definition: a second primary key
+    private const SECOND_PRIMARY_KEY = 'SQLSTATE[42P16]';
 
     protected static function databaseCases(): array
     {
@@ -65,6 +66,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 $uuid
             ),
             // The parent is in another schema
+            // S and G cannot see the referenced schema: the morph compares only the tables and the columns
             'fk_referenced_schema' => new RoundTripCase(
                 [
                     'rt_fk_referenced_schema' => [
@@ -107,42 +109,42 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             // generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53
             'G:float' => ['issues' => ['#389'], 'text' => 'ALTER COLUMN "field" TYPE FLOAT'],
             // The read gives the size 1 to a BIT with no size; the rename adds a new column
-            'R:bit' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:bit' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: DATETIME is stored as TIMESTAMP; the rename adds a new column
-            'R:datetime' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
-            // The fold: DATETIME is stored as TIMESTAMP; the precision is not read; the rename adds a new column
-            'R:datetime_precision' => ['issues' => ['#342', '#339', '#340'], 'text' => self::NOT_NULL],
+            'R:datetime' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
+            // The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision; the rename adds a new column
+            'R:datetime_precision' => ['issues' => ['#342', '#339', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The file has the default null, the read has no default; the rename adds a new column
             'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::NULL_VALUE],
             // The read gives the size 53 to DOUBLE, the file has none; the rename adds a new column
-            'R:double' => ['issues' => ['#389', '#340'], 'text' => self::NOT_NULL],
+            'R:double' => ['issues' => ['#389', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: ENUM is stored as VARCHAR; the rename adds a new column
-            'R:enum' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:enum' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: FLOAT is stored as DOUBLE, with the size 53; the rename adds a new column
-            'R:float' => ['issues' => ['#342', '#389', '#340'], 'text' => self::NOT_NULL],
+            'R:float' => ['issues' => ['#342', '#389', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: LONGBLOB is stored as BYTEA; the rename adds a new column
-            'R:longblob' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:longblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: LONGTEXT is stored as TEXT; the rename adds a new column
-            'R:longtext' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:longtext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: MEDIUMBLOB is stored as BYTEA; the rename adds a new column
-            'R:mediumblob' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:mediumblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: MEDIUMINTEGER is stored as INTEGER; the rename adds a new column
-            'R:mediuminteger' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:mediuminteger' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: MEDIUMTEXT is stored as TEXT; the rename adds a new column
-            'R:mediumtext' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
-            // The time precision is not read; the rename adds a new column
-            'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::NOT_NULL],
+            'R:mediumtext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
+            // The DDL writes no time precision, and the read gives none; the rename adds a new column
+            'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: TINYBLOB is stored as BYTEA; the rename adds a new column
-            'R:tinyblob' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:tinyblob' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: TINYINTEGER is stored as SMALLINT; the rename adds a new column
-            'R:tinyinteger' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:tinyinteger' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: TINYTEXT is stored as TEXT; the rename adds a new column
-            'R:tinytext' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL],
+            'R:tinytext' => ['issues' => ['#342', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The read gives the size 1 to a BIT with no size
             'S:bit' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BIT'],
             // The fold: DATETIME is stored as TIMESTAMP
             'S:datetime' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TIMESTAMP'],
-            // The fold: DATETIME is stored as TIMESTAMP; the precision is not read
+            // The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision
             'S:datetime_precision' => [
                 'issues' => ['#342', '#339'],
                 'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',
@@ -150,7 +152,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             // The file has the default null, the read has no default
             'S:default_null' => [
                 'issues' => ['#342'],
-                'text'   => 'ALTER COLUMN "field" TYPE CHARACTER VARYING(32)',
+                'text'   => 'ALTER COLUMN "field" DROP DEFAULT',
             ],
             // The read gives the size 53 to DOUBLE, the file has none
             'S:double' => ['issues' => ['#389'], 'text' => 'ALTER COLUMN "field" TYPE DOUBLE PRECISION'],
@@ -161,7 +163,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             // The live primary key is <table>_pkey: the morph adds PRIMARY again
             'S:index_primary_column_and_other' => [
                 'issues' => ['#386'],
-                'text'   => self::MULTIPLE_PRIMARY_KEYS,
+                'text'   => self::SECOND_PRIMARY_KEY,
             ],
             // The fold: LONGBLOB is stored as BYTEA
             'S:longblob' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BYTEA'],
@@ -174,10 +176,10 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             // The fold: MEDIUMTEXT is stored as TEXT
             'S:mediumtext' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TEXT'],
             // The live primary key is <table>_pkey: the morph adds PRIMARY again
-            'S:primary_named_primary' => ['issues' => ['#386'], 'text' => self::MULTIPLE_PRIMARY_KEYS],
+            'S:primary_named_primary' => ['issues' => ['#386'], 'text' => self::SECOND_PRIMARY_KEY],
             // The live primary key is <table>_pkey: the morph adds PRIMARY again
-            'S:primary_two_columns' => ['issues' => ['#386'], 'text' => self::MULTIPLE_PRIMARY_KEYS],
-            // The time precision is not read
+            'S:primary_two_columns' => ['issues' => ['#386'], 'text' => self::SECOND_PRIMARY_KEY],
+            // The DDL writes no time precision, and the read gives none
             'S:timestamp_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'ALTER COLUMN "field" TYPE TIMESTAMP',

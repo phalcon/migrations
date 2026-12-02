@@ -43,6 +43,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 'abc'
             ),
             // The parent is in another database
+            // S and G cannot see the referenced schema: the morph compares only the tables and the columns
             'fk_referenced_schema' => new RoundTripCase(
                 [
                     'rt_fk_referenced_schema' => [
@@ -139,7 +140,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
             'R:bit' => ['issues' => ['#342', '#340'], 'text' => 'Failed asserting that 0 is identical to 1.'],
             // The read gives a size to BLOB, the file has none; the rename adds a new column
             'R:blob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
-            // The time precision is not read; the rename adds a new column
+            // The DDL writes no time precision, and the read gives none; the rename adds a new column
             'R:datetime_precision' => ['issues' => ['#339', '#340'], 'text' => self::INVALID_DATETIME],
             // The file has the default null, the read has no default; the rename adds a new column
             'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::NULL_VALUE],
@@ -165,7 +166,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
             'R:mediumtext' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
             // The read gives a size to TEXT, the file has none; the rename adds a new column
             'R:text' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
-            // The time precision is not read; the rename adds a new column
+            // The DDL writes no time precision, and the read gives none; the rename adds a new column
             'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::STRINGS_DIFFER],
             // The read gives a size to TINYBLOB, the file has none; the rename adds a new column
             'R:tinyblob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
@@ -175,7 +176,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
             'S:bit' => ['issues' => ['#342'], 'text' => 'CHANGE COLUMN `field` `field` BIT NOT NULL'],
             // The read gives a size to BLOB, the file has none
             'S:blob' => ['issues' => ['#389'], 'text' => 'CHANGE COLUMN `field` `field` BLOB NOT NULL'],
-            // The time precision is not read
+            // The DDL writes no time precision, and the read gives none
             'S:datetime_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'CHANGE COLUMN `field` `field` DATETIME NOT NULL',
@@ -213,7 +214,7 @@ final class RoundTripTest extends AbstractMysqlTestCase
             ],
             // The read gives a size to TEXT, the file has none
             'S:text' => ['issues' => ['#389'], 'text' => 'CHANGE COLUMN `field` `field` TEXT NOT NULL'],
-            // The time precision is not read
+            // The DDL writes no time precision, and the read gives none
             'S:timestamp_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'CHANGE COLUMN `field` `field` TIMESTAMP NOT NULL',

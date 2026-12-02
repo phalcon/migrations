@@ -33,8 +33,10 @@ use function count;
 use function explode;
 use function file_put_contents;
 use function implode;
+use function in_array;
 use function is_resource;
 use function ltrim;
+use function preg_grep;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
@@ -62,6 +64,8 @@ trait RoundTripTrait
         parent::setUp();
 
         $this->dir = $this->getOutputDir('round-trip');
+        // No static state of an earlier test (the namespace, skipAI)
+        Migration::reset();
         Migration::setup(static::getMigrationsConfig());
         Migration::setMigrationPath($this->dir);
     }
@@ -257,8 +261,10 @@ trait RoundTripTrait
         ]);
 
         return [
+            // S and G cannot see the actions: the morph compares only the tables and the columns of a foreign key
             'fk_cascade_restrict' => $one('fk_cascade_restrict', ['onDelete' => 'CASCADE', 'onUpdate' => 'RESTRICT']),
             'fk_one'              => $one('fk_one'),
+            // S and G cannot see the actions (see fk_cascade_restrict)
             'fk_set_null'         => $one('fk_set_null', ['onDelete' => 'SET NULL'], false),
             // MySQL 8.4: the referenced columns must be a full primary or unique key
             'fk_two_columns'      => new RoundTripCase([
@@ -311,12 +317,14 @@ trait RoundTripTrait
                 ['id', 'code'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY), new Index('rt_index_pk_other', ['id', 'code'])]
             ),
-            // Not the order of the table
+            // Not the order of the table. S and G cannot see the order: the morph compares only the name and
+            // the column set of an index (#308 is not guarded here)
             'index_two_columns'              => $table(
                 'rt_index_two_columns',
                 ['id', 'a', 'b'],
                 [new Index('rt_index_two_columns_ba', ['b', 'a'])]
             ),
+            // S and G cannot see the type of an index (see index_two_columns)
             'index_unique'                   => $table(
                 'rt_index_unique',
                 ['id', 'code'],
@@ -327,7 +335,8 @@ trait RoundTripTrait
                 ['id', 'title'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]
             ),
-            // Not the order of the table
+            // Not the order of the table. S and G cannot see the order (see index_two_columns; #286 is not
+            // guarded here)
             'primary_two_columns'            => $table(
                 'rt_primary_two_columns',
                 ['a', 'b'],
@@ -379,6 +388,34 @@ trait RoundTripTrait
         });
     }
 
+    /**
+     * Each known failure names a step and a case of this class, one or more
+     * issues, and a text
+     */
+    public function testKnownFailuresNameRealCases(): void
+    {
+        $cases  = self::caseProvider();
+        $errors = [];
+        foreach (static::knownFailures() as $key => $entry) {
+            [$step, $name] = explode(':', $key, 2) + [1 => ''];
+            if (!in_array($step, ['G', 'R', 'S'], true) || !isset($cases[$name])) {
+                $errors[] = $key . ': no such step or case';
+            } elseif ($step === 'R' && $cases[$name][0]->column === null) {
+                $errors[] = $key . ': the step R is only for a column case';
+            }
+
+            if ($entry['issues'] === [] || preg_grep('/^#\d+$/', $entry['issues'], PREG_GREP_INVERT) !== []) {
+                $errors[] = $key . ': the issues must be one or more #<number>';
+            }
+
+            if ($entry['text'] === '') {
+                $errors[] = $key . ': the text is empty';
+            }
+        }
+
+        $this->assertSame([], $errors);
+    }
+
     #[DataProvider('columnCaseProvider')]
     public function testRenameKeepsTheData(RoundTripCase $case): void
     {
@@ -386,6 +423,7 @@ trait RoundTripTrait
             $column = (string) $case->column;
             $this->insertCaseRow($case->table(), $case->row);
             $before = $this->readValue($case->table(), $column);
+            $this->assertNotNull($before, 'The row of the step R has no value to compare');
 
             $this->morph($case->table(), $case->renamed());
 
