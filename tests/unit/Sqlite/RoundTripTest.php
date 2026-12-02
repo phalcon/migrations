@@ -27,7 +27,9 @@ final class RoundTripTest extends AbstractSqliteTestCase
 
     private const NON_CONSTANT_DEFAULT_ADD = 'Cannot add a column with non-constant default';
     private const NOT_NULL_ADD = 'Cannot add a NOT NULL column with default value NULL';
-    private const NULL_VALUE = 'Failed asserting that null is identical to \'abc\'.';
+
+    // The rename lost the data: the morph dropped the old column
+    private const OLD_COLUMN_DROP = 'DROP COLUMN "field"';
     private const PRIMARY_KEY_ADD = 'Cannot add a PRIMARY KEY column';
 
     protected static function databaseCases(): array
@@ -58,7 +60,7 @@ final class RoundTripTest extends AbstractSqliteTestCase
                 'text'   => self::NON_CONSTANT_DEFAULT_ADD,
             ],
             // The file has the default null, the read has no default; the rename adds a new column
-            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::NULL_VALUE],
+            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The fold: DOUBLE is stored as REAL; the rename adds a new column
             'R:double' => ['issues' => ['#342', '#340'], 'text' => self::NOT_NULL_ADD],
             // The fold: ENUM is stored as TEXT; the rename adds a new column

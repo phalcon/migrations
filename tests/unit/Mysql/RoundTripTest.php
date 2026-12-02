@@ -29,8 +29,9 @@ final class RoundTripTest extends AbstractMysqlTestCase
     use RoundTripTrait;
 
     private const INVALID_DATETIME = 'Invalid datetime format';
-    private const NULL_VALUE = 'Failed asserting that null is identical to \'abc\'.';
-    private const STRINGS_DIFFER = 'Failed asserting that two strings are identical.';
+
+    // The rename lost the data: the morph dropped the old column
+    private const OLD_COLUMN_DROP = 'DROP COLUMN `field`';
 
     protected static function databaseCases(): array
     {
@@ -137,41 +138,41 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 'text'   => 'CHANGE COLUMN `field` `field` TINYTEXT NOT NULL',
             ],
             // The read gives the size 1 to a BIT with no size; the rename adds a new column
-            'R:bit' => ['issues' => ['#342', '#340'], 'text' => 'Failed asserting that 0 is identical to 1.'],
+            'R:bit' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to BLOB, the file has none; the rename adds a new column
-            'R:blob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:blob' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The DDL writes no time precision, and the read gives none; the rename adds a new column
             'R:datetime_precision' => ['issues' => ['#339', '#340'], 'text' => self::INVALID_DATETIME],
             // The file has the default null, the read has no default; the rename adds a new column
-            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::NULL_VALUE],
+            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to DOUBLE, the file has none; the rename adds a new column
             'R:double' => [
                 'issues' => ['#389', '#340'],
-                'text'   => 'Failed asserting that 0.0 is identical to 1.5.',
+                'text'   => self::OLD_COLUMN_DROP,
             ],
             // The read gives a size to FLOAT, the file has none; the rename adds a new column
             'R:float' => [
                 'issues' => ['#389', '#340'],
-                'text'   => 'Failed asserting that 0.0 is identical to 1.5.',
+                'text'   => self::OLD_COLUMN_DROP,
             ],
             // The fold: JSONB is stored as JSON; the rename adds a new column
-            'R:jsonb' => ['issues' => ['#342', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:jsonb' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to LONGBLOB, the file has none; the rename adds a new column
-            'R:longblob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:longblob' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to LONGTEXT, the file has none; the rename adds a new column
-            'R:longtext' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:longtext' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to MEDIUMBLOB, the file has none; the rename adds a new column
-            'R:mediumblob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:mediumblob' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to MEDIUMTEXT, the file has none; the rename adds a new column
-            'R:mediumtext' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:mediumtext' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to TEXT, the file has none; the rename adds a new column
-            'R:text' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:text' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The DDL writes no time precision, and the read gives none; the rename adds a new column
-            'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:timestamp_precision' => ['issues' => ['#339', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to TINYBLOB, the file has none; the rename adds a new column
-            'R:tinyblob' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:tinyblob' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives a size to TINYTEXT, the file has none; the rename adds a new column
-            'R:tinytext' => ['issues' => ['#389', '#340'], 'text' => self::STRINGS_DIFFER],
+            'R:tinytext' => ['issues' => ['#389', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives the size 1 to a BIT with no size
             'S:bit' => ['issues' => ['#342'], 'text' => 'CHANGE COLUMN `field` `field` BIT NOT NULL'],
             // The read gives a size to BLOB, the file has none
