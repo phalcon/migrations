@@ -101,11 +101,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
     protected static function knownFailures(): array
     {
         return [
-            'G:enum' => [
-                'issues' => ['#390'],
-                'text'   => 'ALTER COLUMN "field" TYPE CHARACTER VARYING(1)',
-                'cause'  => 'generate writes the size 1 for a VARCHAR with no length',
-            ],
             'N:comment_default_expression' => [
                 'issues' => ['#398'],
                 'text'   => 'isDefaultExpression: true, read: false',

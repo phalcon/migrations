@@ -16,6 +16,9 @@ namespace Phalcon\Migrations\Tests\Unit\Migration\Action;
 use Nette\PhpGenerator\PhpFile;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\RuntimeException;
@@ -27,6 +30,7 @@ use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
 use function array_search;
 use function constant;
 use function count;
@@ -650,12 +654,16 @@ final class GenerateTest extends AbstractTestCase
         $class->getCode();
     }
 
+    /**
+     * A column with no size has no size in the file (#390: was the size 1)
+     */
     public function testGetColumnSizeOfColumnWithNoSize(): void
     {
-        // A text column with no size gets the size 1
-        $class = new Generate('mysql', [new Column('code', ['type' => Column::TYPE_VARCHAR, 'notNull' => true])]);
+        $class = new Generate('postgresql', [new Column('code', ['type' => Column::TYPE_VARCHAR, 'notNull' => true])]);
 
-        $this->assertContains("'size' => 1", iterator_to_array($class->getColumns())['code']);
+        foreach (iterator_to_array($class->getColumns())['code'] as $item) {
+            $this->assertStringNotContainsString("'size'", $item);
+        }
     }
 
     public function testGetColumnSizeSkipsForEnumType(): void
@@ -699,8 +707,11 @@ final class GenerateTest extends AbstractTestCase
      */
     public function testGetColumnSizeSkipsForMysqlBoolean(): void
     {
+        // The normal form of MySQL has no size for a BOOLEAN (#342)
         $columns = [
-            new Column('active', ['type' => Column::TYPE_BOOLEAN, 'size' => 3, 'notNull' => true]),
+            (new MysqlDialect())->normalizeColumn(
+                new Column('active', ['type' => Column::TYPE_BOOLEAN, 'size' => 3, 'notNull' => true])
+            ),
         ];
 
         $class  = new Generate('mysql', $columns);
@@ -744,13 +755,14 @@ final class GenerateTest extends AbstractTestCase
      */
     public function testGetColumnSizeSkipsForSet(): void
     {
+        // The normal form of MySQL has no size for a SET (#342)
         $columns = [
-            new Column('os', [
+            (new MysqlDialect())->normalizeColumn(new Column('os', [
                 'type'    => Column::TYPE_SET,
                 'size'    => 11,
                 'notNull' => true,
                 'options' => ['Android', 'iOS'],
-            ]),
+            ])),
         ];
 
         $class  = new Generate('mysql', $columns);
@@ -787,6 +799,24 @@ final class GenerateTest extends AbstractTestCase
         }
     }
 
+    /**
+     * Generate prints the column that it gets: the normal form decides the size
+     * and the primary flag (#342)
+     */
+    public function testGetColumnsPrintsTheColumnThatItGets(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 65535, 'notNull' => true]),
+        ];
+
+        foreach (['mysql', 'postgresql', 'sqlite'] as $adapter) {
+            $printed = iterator_to_array((new Generate($adapter, $columns))->getColumns());
+            $this->assertContains("'primary' => true", $printed['id'], $adapter);
+            $this->assertContains("'size' => 65535", $printed['body'], $adapter);
+        }
+    }
+
     public function testGetColumnsTypeAndPrimaryOfEachAdapter(): void
     {
         $columns = [
@@ -794,14 +824,19 @@ final class GenerateTest extends AbstractTestCase
             new Column('rate', ['type' => Column::TYPE_DOUBLE, 'notNull' => true]),
         ];
 
-        $mysql = iterator_to_array((new Generate('mysql', $columns))->getColumns());
-        $pgsql = iterator_to_array((new Generate('postgresql', $columns))->getColumns());
+        // Migration::generate() gives Generate the normal form of each column (#342)
+        $normal = static fn (DialectInterface $dialect): array => array_map(
+            static fn (Column $column): Column => $dialect->normalizeColumn($column),
+            $columns
+        );
+        $mysql  = iterator_to_array((new Generate('mysql', $normal(new MysqlDialect())))->getColumns());
+        $pgsql  = iterator_to_array((new Generate('postgresql', $normal(new PostgresqlDialect())))->getColumns());
 
-        // MySQL keeps the primary key in the indexes; PostgreSQL writes DOUBLE as FLOAT
+        // MySQL keeps the primary key in the indexes; PostgreSQL keeps DOUBLE (#389: was FLOAT)
         $this->assertNotContains("'primary' => true", $mysql['id']);
         $this->assertContains("'type' => Column::TYPE_DOUBLE", $mysql['rate']);
         $this->assertContains("'primary' => true", $pgsql['id']);
-        $this->assertContains("'type' => Column::TYPE_FLOAT", $pgsql['rate']);
+        $this->assertContains("'type' => Column::TYPE_DOUBLE", $pgsql['rate']);
     }
 
     /**

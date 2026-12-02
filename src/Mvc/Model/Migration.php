@@ -167,7 +167,12 @@ class Migration
         $adapter       = strtolower((string) self::$databaseConfig->adapter);
         $defaultSchema = self::resolveDbSchema(self::$databaseConfig);
 
-        $columns    = self::$adapter->listColumns($defaultSchema ?? '', $table);
+        // Generate prints the normal form of each column (#342)
+        $dialect    = DialectFactory::create($adapter);
+        $columns    = array_map(
+            static fn (Column $column): Column => $dialect->normalizeColumn($column),
+            self::$adapter->listColumns($defaultSchema ?? '', $table)
+        );
         $indexes    = self::$adapter->listIndexes($defaultSchema ?? '', $table);
         $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
