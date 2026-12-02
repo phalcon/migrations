@@ -98,6 +98,21 @@ final class RoundTripReportTest extends AbstractTestCase
         $this->assertSame([$first, $second], RoundTripReport::read($file));
     }
 
+    /**
+     * A failure message with bytes that are not UTF-8 (for example a binary
+     * value) does not stop the record, so the record cannot change a result
+     */
+    public function testAppendKeepsAMessageThatIsNotUtf8(): void
+    {
+        $file = $this->dir . '/sqlite.jsonl';
+
+        $record = ['key' => 'R:a', 'result' => 'fail', 'message' => "Value \xFF", 'entry' => null];
+
+        RoundTripReport::append($file, $record);
+
+        $this->assertSame("Value \u{FFFD}", RoundTripReport::read($file)[0]['message']);
+    }
+
     public function testChangesListTheEntriesToRemoveCorrectAndAdd(): void
     {
         $entry   = static fn (string $text): array => ['issues' => ['#1'], 'text' => $text, 'cause' => 'The cause'];

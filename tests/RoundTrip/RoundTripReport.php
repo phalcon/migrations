@@ -55,7 +55,9 @@ final class RoundTripReport
             mkdir($folder, 0777, true);
         }
 
-        $line = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        // A byte that is not UTF-8 becomes U+FFFD: the record must not stop a test
+        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
+        $line  = json_encode($record, $flags);
         file_put_contents($file, $line . "\n", FILE_APPEND);
     }
 
