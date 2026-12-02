@@ -27,6 +27,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 {
     use RoundTripTrait;
 
+    private const MULTIPLE_PRIMARY_KEYS = 'multiple primary keys';
     private const NOT_NULL = 'Not null violation';
     private const NULL_VALUE = 'Failed asserting that null is identical to \'abc\'.';
 
@@ -131,6 +132,11 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             'S:enum' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE VARCHAR'],
             // The fold: FLOAT is stored as DOUBLE, with the size 53
             'S:float' => ['issues' => ['#342', '#389'], 'text' => 'ALTER COLUMN "field" TYPE FLOAT'],
+            // The live primary key is <table>_pkey: the morph adds PRIMARY again
+            'S:index_primary_column_and_other' => [
+                'issues' => ['#386'],
+                'text'   => self::MULTIPLE_PRIMARY_KEYS,
+            ],
             // The fold: LONGBLOB is stored as BYTEA
             'S:longblob' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE BYTEA'],
             // The fold: LONGTEXT is stored as TEXT
@@ -141,6 +147,10 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             'S:mediuminteger' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE INTEGER'],
             // The fold: MEDIUMTEXT is stored as TEXT
             'S:mediumtext' => ['issues' => ['#342'], 'text' => 'ALTER COLUMN "field" TYPE TEXT'],
+            // The live primary key is <table>_pkey: the morph adds PRIMARY again
+            'S:primary_named_primary' => ['issues' => ['#386'], 'text' => self::MULTIPLE_PRIMARY_KEYS],
+            // The live primary key is <table>_pkey: the morph adds PRIMARY again
+            'S:primary_two_columns' => ['issues' => ['#386'], 'text' => self::MULTIPLE_PRIMARY_KEYS],
             // The time precision is not read
             'S:timestamp_precision' => [
                 'issues' => ['#339'],

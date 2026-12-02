@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\RoundTrip;
 
 use Closure;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Version\IncrementalItem;
@@ -97,12 +98,11 @@ trait RoundTripTrait
     }
 
     /**
-     * The cases of the three databases. A class can replace a case with a case
-     * of the same name.
+     * The column cases of the three databases
      *
      * @return array<string, RoundTripCase>
      */
-    private static function commonCases(): array
+    private static function columnCases(): array
     {
         // One case for each type: the sample value of the step R
         $samples = [
@@ -206,6 +206,74 @@ trait RoundTripTrait
                 'id',
                 $autoId,
                 ['label' => 'a']
+            ),
+        ];
+    }
+
+    /**
+     * The cases of the three databases. A class can replace a case with a case
+     * of the same name.
+     *
+     * @return array<string, RoundTripCase>
+     */
+    private static function commonCases(): array
+    {
+        return array_merge(self::columnCases(), self::indexCases());
+    }
+
+    /**
+     * The index cases of the three databases. Only the primary key cases have
+     * a primary key: the compare drops each index that the file does not list.
+     *
+     * @return array<string, RoundTripCase>
+     */
+    private static function indexCases(): array
+    {
+        $table = static fn (string $name, array $columns, array $indexes): RoundTripCase => new RoundTripCase([
+            $name => [
+                'columns' => array_map(
+                    fn (string $column): Column => new Column(
+                        $column,
+                        ['type' => Column::TYPE_INTEGER, 'notNull' => true]
+                    ),
+                    $columns
+                ),
+                'indexes' => $indexes,
+            ],
+        ]);
+
+        return [
+            'index_one'                      => $table(
+                'rt_index_one',
+                ['id', 'code'],
+                [new Index('rt_index_one_code', ['code'])]
+            ),
+            'index_primary_column_and_other' => $table(
+                'rt_index_primary_column_and_other',
+                ['id', 'code'],
+                [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY), new Index('rt_index_pk_other', ['id', 'code'])]
+            ),
+            // Not the order of the table
+            'index_two_columns'              => $table(
+                'rt_index_two_columns',
+                ['id', 'a', 'b'],
+                [new Index('rt_index_two_columns_ba', ['b', 'a'])]
+            ),
+            'index_unique'                   => $table(
+                'rt_index_unique',
+                ['id', 'code'],
+                [new Index('rt_index_unique_code', ['code'], Index::TYPE_UNIQUE)]
+            ),
+            'primary_named_primary'          => $table(
+                'rt_primary_named_primary',
+                ['id', 'title'],
+                [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]
+            ),
+            // Not the order of the table
+            'primary_two_columns'            => $table(
+                'rt_primary_two_columns',
+                ['a', 'b'],
+                [new Index('PRIMARY', ['b', 'a'], Index::TYPE_PRIMARY)]
             ),
         ];
     }
