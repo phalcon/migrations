@@ -76,3 +76,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before.
 - With `--verbose`, the SQL of the database log is also printed
   ([#332](https://github.com/phalcon/migrations/issues/332)).
+- MySQL with `lower_case_table_names=0` (the default on Linux): the compare of two table names keeps
+  the case. A table `Phalcon_Migrations` is not the log table `phalcon_migrations`
+  ([#343](https://github.com/phalcon/migrations/issues/343)).
+- SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
+  puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
