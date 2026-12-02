@@ -1,0 +1,76 @@
+# Upgrade
+
+This document lists the changes of behavior between the versions of Phalcon Migrations, and the
+steps for an upgrade. The newest version is first. The [CHANGELOG](CHANGELOG.md) lists each change.
+
+Each section has:
+
+- **Steps**: what you must do before or after the upgrade.
+- **Changes you can see**: changes that need no step, but that you can see in the output, in the
+  files of `generate`, or in the PHP API.
+
+## Upgrade from 5.0.0
+
+The next version after 5.0.0 changes some behavior of version 5.0.0.
+
+### Steps
+
+1. Rename each incremental version folder with fewer than three parts in its name, for example `1.1`
+   to `1.1.0`. For such a folder, `run`, `list`, `export` and `generate` stop with an error
+   ([#314](https://github.com/phalcon/migrations/issues/314)).
+2. Examine the folders with a version and other text in their name, for example `1.0.0-old`.
+   Version 5.0.0 ran them as versions. Now they are skipped with a notice. If such a folder is a
+   version, rename it to its version ([#335](https://github.com/phalcon/migrations/issues/335)).
+3. Add `--ts-based` (or `ts-based`) to each `generate` with a description. In version 5.0.0,
+   `--descr` alone made a timestamp based version that `run`, `list` and `export` did not see. Now
+   it stops with an error ([#333](https://github.com/phalcon/migrations/issues/333)).
+4. Examine your descriptions and your `--data` values. `generate` stops with an error for a
+   description that is not in the form of the example `create_users`, and for a `--data` value
+   other than `always` or `oncreate`. In version 5.0.0, a wrong `--data` value made a version with
+   no data ([#334](https://github.com/phalcon/migrations/issues/334)).
+5. PostgreSQL: make sure that your migration files have the defaults of the columns. The morph now
+   removes a default of the live column that the file does not have, as on MySQL
+   ([#320](https://github.com/phalcon/migrations/issues/320)).
+6. If the project folder has a file with the name `.phalcon`, move the file, or set `log-path`. In
+   version 5.0.0, the file log deleted the file. Now the action stops with an error
+   ([#336](https://github.com/phalcon/migrations/issues/336)).
+7. Generate again the versions that did not run yet, if their files have the wrong data of some
+   PostgreSQL and SQLite tables ([#304](https://github.com/phalcon/migrations/issues/304),
+   [#305](https://github.com/phalcon/migrations/issues/305),
+   [#306](https://github.com/phalcon/migrations/issues/306),
+   [#308](https://github.com/phalcon/migrations/issues/308)).
+8. If your code catches the exception for a `config` value that is not a `Config` object, examine
+   the message. The new message is `The option config must be an object of
+   Phalcon\Migrations\Utils\Config (Config::fromArray())`. `Migrations::generate()` now also throws
+   this exception ([#334](https://github.com/phalcon/migrations/issues/334)).
+9. If your PHP code reads the size of a time column from `listColumns()`, expect the precision:
+   the size of a `TIMESTAMP`, `DATETIME` or `TIME` column is now its precision, for example `0` on
+   MySQL and `6` on PostgreSQL for a column with no precision
+   ([#339](https://github.com/phalcon/migrations/issues/339)).
+
+### Changes you can see
+
+- The morph compares the form in which the database stores each column. A type that the database
+  stores as another type, a size that it does not keep, or an attribute that it does not store
+  (for example `unsigned` on PostgreSQL) gives no change at each run, and a rename of such a column
+  keeps its data ([#342](https://github.com/phalcon/migrations/issues/342)).
+- The files of `generate` can change one time. `generate` then writes one new version for each
+  changed table:
+  - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
+    `VARCHAR` with no length has no size (was `1`)
+    ([#389](https://github.com/phalcon/migrations/issues/389),
+    [#390](https://github.com/phalcon/migrations/issues/390));
+  - SQLite: each column has the type that SQLite stores, with no size (for example `TYPE_TEXT` for
+    `VARCHAR` and `CHARACTER`, `TYPE_INTEGER` for `BIGINT` and `TINYINT`, `TYPE_DATETIME` for
+    `TIMESTAMP`) ([#342](https://github.com/phalcon/migrations/issues/342));
+  - MySQL and PostgreSQL: a time column with a precision has its `size`, and a
+    `CURRENT_TIMESTAMP(n)` default or a MySQL `ON UPDATE CURRENT_TIMESTAMP(n)` is in the file
+    ([#339](https://github.com/phalcon/migrations/issues/339));
+  - PostgreSQL: a column with a comment and a default that is an expression has
+    `'defaultExpression' => true` ([#398](https://github.com/phalcon/migrations/issues/398)).
+- The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
+  the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
+  `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
+  ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before.
+- With `--verbose`, the SQL of the database log is also printed
+  ([#332](https://github.com/phalcon/migrations/issues/332)).
