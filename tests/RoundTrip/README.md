@@ -63,9 +63,6 @@ text and a cause.
 - On SQLite, the add and the drop of a foreign key or a primary key send no SQL, and a change of a
   column sends SQL only for a rename. A false change on these paths sends nothing, so S and G pass.
   The SQLite results are a lower bound.
-- The morph compares an index by its name and its set of columns, and a foreign key by its tables
-  and its sets of columns (#393). S and G cannot see the order or the type of an index, the
-  actions of a foreign key, or its referenced schema.
 
 ## Commands
 

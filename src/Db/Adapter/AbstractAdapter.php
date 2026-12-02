@@ -346,7 +346,7 @@ abstract class AbstractAdapter implements AdapterInterface
             if ($this->isPrimaryIndex($index)) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
-            } elseif ($index->getType() === Index::TYPE_UNIQUE) {
+            } elseif (strtoupper($index->getType()) === Index::TYPE_UNIQUE) {
                 $name    = $this->connection->quoteIdentifier($index->getName());
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    UNIQUE KEY {$name} ({$cols})";

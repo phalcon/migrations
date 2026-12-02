@@ -333,10 +333,8 @@ trait RoundTripTrait
         ]);
 
         return [
-            // S and G cannot see the actions: the morph compares only the tables and the columns of a foreign key
             'fk_cascade_restrict' => $one('fk_cascade_restrict', ['onDelete' => 'CASCADE', 'onUpdate' => 'RESTRICT']),
             'fk_one'              => $one('fk_one'),
-            // S and G cannot see the actions (see fk_cascade_restrict)
             'fk_set_null'         => $one('fk_set_null', ['onDelete' => 'SET NULL'], false),
             // MySQL 8.4: the referenced columns must be a full primary or unique key
             'fk_two_columns'      => new RoundTripCase([
@@ -354,12 +352,21 @@ trait RoundTripTrait
                     ]
                 ),
             ]),
+            // A list of indexes without the index that MySQL makes for the foreign key (#405)
+            'fk_with_index_list'  => new RoundTripCase([
+                'rt_fk_with_index_list_parent' => ['columns' => [$id]],
+                'rt_fk_with_index_list'        => $child('fk_with_index_list', [$int('parent_id')], [
+                    'referencedTable'   => 'rt_fk_with_index_list_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]) + ['indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]],
+            ]),
         ];
     }
 
     /**
-     * The index cases of the three databases. Only the primary key cases have
-     * a primary key: the compare drops each index that the file does not list.
+     * The index cases of the three databases. The morph drops each index that
+     * the file does not list.
      *
      * @return array<string, RoundTripCase>
      */
@@ -389,14 +396,12 @@ trait RoundTripTrait
                 ['id', 'code'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY), new Index('rt_index_pk_other', ['id', 'code'])]
             ),
-            // Not the order of the table. S and G cannot see the order: the morph compares only the name and
-            // the column set of an index (#308 is not guarded here)
+            // Not the order of the table (#308, #393)
             'index_two_columns'              => $table(
                 'rt_index_two_columns',
                 ['id', 'a', 'b'],
                 [new Index('rt_index_two_columns_ba', ['b', 'a'])]
             ),
-            // S and G cannot see the type of an index (see index_two_columns)
             'index_unique'                   => $table(
                 'rt_index_unique',
                 ['id', 'code'],
@@ -407,8 +412,17 @@ trait RoundTripTrait
                 ['id', 'title'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]
             ),
-            // Not the order of the table. S and G cannot see the order (see index_two_columns; #286 is not
-            // guarded here)
+            // The primary key of the column flags and a list of other indexes (#406)
+            'primary_column_flag_with_index' => new RoundTripCase([
+                'rt_primary_column_flag_with_index' => [
+                    'columns' => [
+                        new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                        new Column('code', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                    ],
+                    'indexes' => [new Index('rt_pcf_code', ['code'])],
+                ],
+            ]),
+            // Not the order of the table (#286, #393)
             'primary_two_columns'            => $table(
                 'rt_primary_two_columns',
                 ['a', 'b'],

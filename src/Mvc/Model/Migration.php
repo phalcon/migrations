@@ -20,8 +20,10 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
@@ -660,14 +662,14 @@ class Migration
         $schema      = self::resolveDbSchema(self::$databaseConfig);
         $tableExists = self::$adapter->tableExists($tableName, $schema ?? '');
         $tableSchema = (string) $schema;
+        // The compare uses the normal form of each column (#342) and of each key (#393)
+        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
 
         if (isset($definition['columns'])) {
             if (count($definition['columns']) === 0) {
                 throw RuntimeException::tableMustHaveAtLeastOneColumn();
             }
 
-            // The compare uses the normal form of each column (#342)
-            $dialect       = DialectFactory::create((string) self::$databaseConfig->adapter);
             $fields        = [];
             $previousField = null;
             foreach ($definition['columns'] as $key => $tableColumn) {
@@ -788,19 +790,8 @@ class Migration
                 // A foreign key on a column stops the drop of the column (MySQL)
                 if ($droppedColumns !== []) {
                     foreach (self::$adapter->listReferences($schema ?? '', $tableName) as $reference) {
-                        if (array_intersect($reference->getColumns(), $droppedColumns) === []) {
-                            continue;
-                        }
-
-                        try {
-                            self::$adapter->dropForeignKey($tableName, $tableSchema, $reference->getName());
-                        } catch (Throwable $e) {
-                            throw RuntimeException::failedToDropForeignKey(
-                                $reference->getName(),
-                                $tableName,
-                                $this->getMigrationName(),
-                                $e->getMessage()
-                            );
+                        if (array_intersect($reference->getColumns(), $droppedColumns) !== []) {
+                            $this->dropForeignKey($tableName, $tableSchema, $reference->getName());
                         }
                     }
                 }
@@ -834,158 +825,8 @@ class Migration
             }
         }
 
-        if (isset($definition['references']) && $tableExists) {
-            $references = [];
-            foreach ($definition['references'] as $ref) {
-                $references[$ref->getName()] = $ref;
-            }
-
-            $localReferences  = [];
-            foreach (self::$adapter->listReferences($schema ?? '', $tableName) as $activeRef) {
-                $localReferences[$activeRef->getName()] = [
-                    'columns'           => $activeRef->getColumns(),
-                    'referencedTable'   => $activeRef->getReferencedTable(),
-                    'referencedSchema'  => $activeRef->getReferencedSchema(),
-                    'referencedColumns' => $activeRef->getReferencedColumns(),
-                ];
-            }
-
-            // The foreign key is on the table in its own schema. The referenced
-            // schema is only for the REFERENCES part.
-            foreach ($definition['references'] as $tableReference) {
-                if (!isset($localReferences[$tableReference->getName()])) {
-                    try {
-                        self::$adapter->addForeignKey($tableName, $tableSchema, $tableReference);
-                    } catch (Throwable $e) {
-                        throw RuntimeException::failedToAddForeignKey(
-                            $tableReference->getName(),
-                            $tableName,
-                            $this->getMigrationName(),
-                            $e->getMessage()
-                        );
-                    }
-
-                    continue;
-                }
-
-                $local   = $localReferences[$tableReference->getName()];
-                $changed = $tableReference->getReferencedTable() !== $local['referencedTable']
-                    || count($tableReference->getColumns()) !== count($local['columns'])
-                    || count($tableReference->getReferencedColumns()) !== count($local['referencedColumns']);
-
-                if (!$changed) {
-                    foreach ($tableReference->getColumns() as $col) {
-                        if (!in_array($col, $local['columns'], true)) {
-                            $changed = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!$changed) {
-                    foreach ($tableReference->getReferencedColumns() as $col) {
-                        if (!in_array($col, $local['referencedColumns'], true)) {
-                            $changed = true;
-                            break;
-                        }
-                    }
-                }
-
-                if ($changed) {
-                    try {
-                        self::$adapter->dropForeignKey($tableName, $tableSchema, $tableReference->getName());
-                    } catch (Throwable $e) {
-                        throw RuntimeException::failedToDropForeignKey(
-                            $tableReference->getName(),
-                            $tableName,
-                            $this->getMigrationName(),
-                            $e->getMessage()
-                        );
-                    }
-
-                    try {
-                        self::$adapter->addForeignKey($tableName, $tableSchema, $tableReference);
-                    } catch (Throwable $e) {
-                        throw RuntimeException::failedToAddForeignKey(
-                            $tableReference->getName(),
-                            $tableName,
-                            $this->getMigrationName(),
-                            $e->getMessage()
-                        );
-                    }
-                }
-            }
-
-            foreach ($localReferences as $refName => $_) {
-                if (!isset($references[$refName])) {
-                    try {
-                        self::$adapter->dropForeignKey($tableName, $tableSchema, $refName);
-                    } catch (Throwable $e) {
-                        throw RuntimeException::failedToDropForeignKey(
-                            $refName,
-                            $tableName,
-                            $this->getMigrationName(),
-                            $e->getMessage()
-                        );
-                    }
-                }
-            }
-        }
-
-        if (isset($definition['indexes']) && $tableExists) {
-            $indexes = [];
-            foreach ($definition['indexes'] as $idx) {
-                $indexes[$idx->getName()] = $idx;
-            }
-
-            $localIndexes = [];
-            foreach (self::$adapter->listIndexes($schema ?? '', $tableName) as $actualIndex) {
-                $localIndexes[$actualIndex->getName()] = $actualIndex->getColumns();
-            }
-
-            foreach ($definition['indexes'] as $tableIndex) {
-                if (!isset($localIndexes[$tableIndex->getName()])) {
-                    if (
-                        $tableIndex->getName() === 'PRIMARY'
-                        || $tableIndex->getType() === Index::TYPE_PRIMARY
-                        || $tableIndex->getType() === Index::TYPE_PRIMARY_ALT
-                    ) {
-                        $this->addPrimaryKey($tableName, $tableSchema, $tableIndex);
-                    } else {
-                        $this->addIndex($tableName, $tableSchema, $tableIndex);
-                    }
-                } else {
-                    $changed = count($tableIndex->getColumns()) !== count($localIndexes[$tableIndex->getName()]);
-                    if (!$changed) {
-                        foreach ($tableIndex->getColumns() as $col) {
-                            if (!in_array($col, $localIndexes[$tableIndex->getName()], true)) {
-                                $changed = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if ($changed) {
-                        if (
-                            $tableIndex->getName() === 'PRIMARY'
-                            || $tableIndex->getType() === Index::TYPE_PRIMARY
-                            || $tableIndex->getType() === Index::TYPE_PRIMARY_ALT
-                        ) {
-                            $this->dropPrimaryKey($tableName, $tableSchema);
-                            $this->addPrimaryKey($tableName, $tableSchema, $tableIndex);
-                        } else {
-                            $this->dropIndex($tableName, $tableSchema, $tableIndex->getName());
-                            $this->addIndex($tableName, $tableSchema, $tableIndex);
-                        }
-                    }
-                }
-            }
-
-            foreach ($localIndexes as $indexName => $_) {
-                if (!isset($indexes[$indexName])) {
-                    $this->dropIndex($tableName, $tableSchema, $indexName);
-                }
-            }
+        if ($tableExists && (isset($definition['indexes']) || isset($definition['references']))) {
+            $this->morphKeys($dialect, $tableName, $tableSchema, $definition);
         }
     }
 
@@ -1007,6 +848,20 @@ class Migration
         );
 
         self::$adapter->execute($query);
+    }
+
+    private function addForeignKey(string $tableName, string $schemaName, Reference $reference): void
+    {
+        try {
+            self::$adapter->addForeignKey($tableName, $schemaName, $reference);
+        } catch (Throwable $e) {
+            throw RuntimeException::failedToAddForeignKey(
+                $reference->getName(),
+                $tableName,
+                $this->getMigrationName(),
+                $e->getMessage()
+            );
+        }
     }
 
     private function addIndex(string $tableName, string $schemaName, Index $index): void
@@ -1055,6 +910,20 @@ class Migration
         return $booleans;
     }
 
+    private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
+    {
+        try {
+            self::$adapter->dropForeignKey($tableName, $schemaName, $referenceName);
+        } catch (Throwable $e) {
+            throw RuntimeException::failedToDropForeignKey(
+                $referenceName,
+                $tableName,
+                $this->getMigrationName(),
+                $e->getMessage()
+            );
+        }
+    }
+
     private function dropIndex(string $tableName, string $schemaName, string $indexName): void
     {
         try {
@@ -1091,5 +960,46 @@ class Migration
         $reflection = new ReflectionClass($this);
 
         return $reflection->isAnonymous() ? (string) $reflection->getFileName() : $reflection->getName();
+    }
+
+    /**
+     * The key steps of a table that exists, in the order of KeyDiff: the
+     * foreign keys are dropped first and added last (#393)
+     */
+    private function morphKeys(DialectInterface $dialect, string $tableName, string $schema, array $definition): void
+    {
+        $diff = KeyDiff::between(
+            $dialect,
+            $schema,
+            $definition['indexes'] ?? null,
+            $definition['references'] ?? null,
+            $definition['columns'] ?? [],
+            self::$adapter->listIndexes($schema, $tableName),
+            self::$adapter->listReferences($schema, $tableName)
+        );
+
+        foreach ($diff->dropForeignKeys as $name) {
+            $this->dropForeignKey($tableName, $schema, $name);
+        }
+
+        foreach ($diff->dropIndexes as $name) {
+            $this->dropIndex($tableName, $schema, $name);
+        }
+
+        if ($diff->dropPrimaryKey) {
+            $this->dropPrimaryKey($tableName, $schema);
+        }
+
+        if ($diff->addPrimaryKey !== null) {
+            $this->addPrimaryKey($tableName, $schema, $diff->addPrimaryKey);
+        }
+
+        foreach ($diff->addIndexes as $index) {
+            $this->addIndex($tableName, $schema, $index);
+        }
+
+        foreach ($diff->addForeignKeys as $reference) {
+            $this->addForeignKey($tableName, $schema, $reference);
+        }
     }
 }

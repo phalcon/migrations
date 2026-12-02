@@ -39,7 +39,6 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 'abc'
             ),
             // The parent is in another database
-            // S and G cannot see the referenced schema: the morph compares only the tables and the columns
             'fk_referenced_schema' => new RoundTripCase(
                 [
                     'rt_fk_referenced_schema' => [
