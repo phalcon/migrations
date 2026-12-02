@@ -93,8 +93,10 @@
       "Composer\\Config::disableProcessTimeout",
       "vendor/bin/infection --configuration=resources/infection.json5 --threads=1 --test-framework-options='--order-by=default'"
     ],
+    "round-trip-report": "php tests/RoundTrip/report.php",
     "test": "vendor/bin/phpunit -c resources/phpunit.xml.dist",
     "test-coverage": "vendor/bin/phpunit -c resources/phpunit.xml.dist --coverage-clover tests/_output/coverage/clover.xml",
-    "test-coverage-html": "vendor/bin/phpunit -c resources/phpunit.xml.dist --coverage-html tests/_output/coverage/html/"
+    "test-coverage-html": "vendor/bin/phpunit -c resources/phpunit.xml.dist --coverage-html tests/_output/coverage/html/",
+    "test-round-trip": "vendor/bin/phpunit -c resources/phpunit.xml.dist --filter RoundTripTest"
   }
 }

@@ -61,8 +61,15 @@ final class RoundTripReportTest extends AbstractTestCase
                 . 'Failed asserting that two strings are identical.',
                 'DROP COLUMN `field`',
             ],
+            // HY000 is the general class: the code alone matches any error of SQLite
+            'general error'           => [
+                "Failed to add column 'id_renamed' in table 't'. DB error: SQLSTATE[HY000]: General error: 1"
+                . ' Cannot add a PRIMARY KEY column',
+                '1 Cannot add a PRIMARY KEY column',
+            ],
             'database error'          => [
-                "Failed to add column 'field_renamed' in table 'rt_bit'. DB error: SQLSTATE[23502]: Not null violation",
+                "Failed to add column 'field_renamed' in table 'rt_bit'. DB error: SQLSTATE[23502]: Not null"
+                . ' violation',
                 'SQLSTATE[23502]',
             ],
             'assertion'               => [

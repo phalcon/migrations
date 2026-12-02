@@ -30,10 +30,12 @@ use function array_map;
 use function array_merge;
 use function array_values;
 use function count;
+use function dirname;
 use function explode;
 use function file_put_contents;
 use function implode;
 use function in_array;
+use function is_file;
 use function is_resource;
 use function ltrim;
 use function preg_grep;
@@ -42,6 +44,7 @@ use function str_contains;
 use function str_starts_with;
 use function stream_get_contents;
 use function strtoupper;
+use function unlink;
 
 /**
  * The round-trip contract of the morph, for each database (#341):
@@ -58,6 +61,17 @@ use function strtoupper;
 trait RoundTripTrait
 {
     private string $dir = '';
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+
+        // The record has the steps of the last run of the class only
+        $file = self::recordFile();
+        if (is_file($file)) {
+            unlink($file);
+        }
+    }
 
     protected function setUp(): void
     {
@@ -375,6 +389,14 @@ trait RoundTripTrait
     }
 
     /**
+     * The record file of the class: one JSON line for each step
+     */
+    private static function recordFile(): string
+    {
+        return dirname(__DIR__) . '/_output/round-trip/' . static::getMigrationsConfig()->adapter . '.jsonl';
+    }
+
+    /**
      * The logger sees the writes of the morph: a changed definition sends a
      * change
      */
@@ -548,25 +570,35 @@ trait RoundTripTrait
     {
         $key   = $step . ':' . $this->dataName();
         $entry = static::knownFailures()[$key] ?? null;
-        $skip  = null;
+        $failure = null;
         try {
             $this->makeTables($case);
             $body();
-        } catch (Throwable $failure) {
-            if ($entry === null || !str_contains($failure->getMessage(), $entry['text'])) {
-                throw $failure;
-            }
-
-            $skip = implode(', ', $entry['issues']) . ': ' . self::lineWith($failure->getMessage(), $entry['text']);
+        } catch (Throwable $exception) {
+            $failure = $exception;
         } finally {
             foreach ($case->after as $sql) {
                 Migration::getAdapter()->execute($sql);
             }
         }
 
+        // The full failure message, also of a listed failure (composer round-trip-report)
+        RoundTripReport::append(self::recordFile(), [
+            'key'     => $key,
+            'result'  => $failure === null ? 'pass' : 'fail',
+            'message' => $failure?->getMessage(),
+            'entry'   => $entry,
+        ]);
+
         // Outside the try: the wrapper does not catch its own result
-        if ($skip !== null) {
-            $this->markTestSkipped($skip);
+        if ($failure !== null) {
+            if ($entry === null || !str_contains($failure->getMessage(), $entry['text'])) {
+                throw $failure;
+            }
+
+            $this->markTestSkipped(
+                implode(', ', $entry['issues']) . ': ' . self::lineWith($failure->getMessage(), $entry['text'])
+            );
         }
 
         if ($entry !== null) {

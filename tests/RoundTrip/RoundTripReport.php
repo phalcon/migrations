@@ -134,7 +134,8 @@ final class RoundTripReport
     /**
      * A text for an entry, from the line of the failure message that names the
      * cause: the drop of a column (a rename that lost the data), a change of a
-     * column, a database error code, or the first line
+     * column, a general database error (its native code and text), a database
+     * error code, or the first line
      */
     public static function suggestText(string $message): string
     {
@@ -150,6 +151,11 @@ final class RoundTripReport
             if (preg_match('/(?:CHANGE|ALTER) COLUMN .*?(?= AFTER |$)/', $line, $match) === 1) {
                 return $match[0];
             }
+        }
+
+        // HY000 is the general class: the native code and the text of the error name the cause
+        if (preg_match('/SQLSTATE\[HY000\]: General error: (.+)/', $message, $match) === 1) {
+            return $match[1];
         }
 
         if (preg_match('/SQLSTATE\[\w+\]/', $message, $match) === 1) {
