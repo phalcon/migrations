@@ -123,6 +123,11 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertFalse($plain->isNotNull());
     }
 
+    public function testDefaultSchema(): void
+    {
+        $this->assertSame(null, $this->dialect()->defaultSchema('phalcon'));
+    }
+
     public function testDropsEverySize(): void
     {
         $dialect = $this->dialect();
@@ -162,8 +167,35 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertSame($expected, $column->getType());
     }
 
+    public function testIsSameTableName(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame(true, $dialect->isSameTableName(null, 'Users', 'users'));
+        $this->assertTrue($dialect->isSameTableName(null, 'users', 'users'));
+        $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
+    }
+
+    public function testQuoteIdentifier(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame('"a"', $dialect->quoteIdentifier('a'));
+        $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
+    }
+
     protected function dialect(): DialectInterface
     {
         return new SqliteDialect();
+    }
+
+    protected function foreignKeyChecks(): array
+    {
+        return [
+            'read' => 'PRAGMA foreign_keys',
+            'row'  => ['foreign_keys' => '1'],
+            'off'  => 'PRAGMA foreign_keys = OFF',
+            'back' => 'PRAGMA foreign_keys = ON',
+        ];
     }
 }

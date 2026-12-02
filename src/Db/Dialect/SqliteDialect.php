@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+
+use function strcasecmp;
 
 /**
  * The rules of SQLite
@@ -113,4 +116,30 @@ final class SqliteDialect extends AbstractDialect
 
     // The DDL writes no size
     protected const STORES_SIZE = false;
+
+    public function defaultSchema(string $dbname): ?string
+    {
+        return null;
+    }
+
+    /**
+     * SQLite ignores the case of a table name
+     */
+    public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
+    {
+        return strcasecmp($first, $second) === 0;
+    }
+
+    protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
+    {
+        $adapter->execute('PRAGMA foreign_keys = ' . ((int) $previous === 1 ? 'ON' : 'OFF'));
+    }
+
+    protected function turnOffForeignKeyChecks(AdapterInterface $adapter): string
+    {
+        $previous = (string) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys'];
+        $adapter->execute('PRAGMA foreign_keys = OFF');
+
+        return $previous;
+    }
 }

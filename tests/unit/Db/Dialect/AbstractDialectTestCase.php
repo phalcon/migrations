@@ -13,10 +13,12 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_map;
 use function strtoupper;
@@ -165,5 +167,71 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('unknown_type', $dialect->normalType('unknown_type'));
     }
 
+    /**
+     * The checks are off for the callback, then the value of before is back
+     *
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testWithoutForeignKeyChecks(): void
+    {
+        $checks  = $this->foreignKeyChecks();
+        $log     = [];
+        $adapter = $this->recordingAdapter($checks, $log);
+
+        $this->dialect()->withoutForeignKeyChecks($adapter, function () use (&$log): void {
+            $log[] = 'callback';
+        });
+
+        $this->assertSame([$checks['off'], 'callback', $checks['back']], $log);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testWithoutForeignKeyChecksPutsBackAfterAnError(): void
+    {
+        $checks  = $this->foreignKeyChecks();
+        $log     = [];
+        $adapter = $this->recordingAdapter($checks, $log);
+
+        try {
+            $this->dialect()->withoutForeignKeyChecks($adapter, function (): void {
+                throw new RuntimeException('The work failed');
+            });
+            $this->fail('No exception from the callback');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('The work failed', $exception->getMessage());
+        }
+
+        $this->assertSame([$checks['off'], $checks['back']], $log);
+    }
+
     abstract protected function dialect(): DialectInterface;
+
+    /**
+     * The read of the foreign key checks, the row that it gives, and the
+     * statements that turn them off and put back the value of the row
+     *
+     * @return array{read: string, row: array<string, string>, off: string, back: string}
+     */
+    abstract protected function foreignKeyChecks(): array;
+
+    /**
+     * An adapter that gives the row of the read one time and records each
+     * statement
+     *
+     * @param array{read: string, row: array<string, string>, off: string, back: string} $checks
+     * @param list<string>                                                               $log
+     */
+    private function recordingAdapter(array $checks, array &$log): AdapterInterface
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())->method('fetchOne')->with($checks['read'])->willReturn($checks['row']);
+        $adapter->method('quote')->willReturnCallback(static fn (string $value): string => "'" . $value . "'");
+        $adapter->method('execute')->willReturnCallback(function (string $sql) use (&$log): void {
+            $log[] = $sql;
+        });
+
+        return $adapter;
+    }
 }

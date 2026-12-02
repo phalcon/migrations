@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Dialect;
 
+use PDOException;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\RuntimeException;
 
 /**
  * The rules of PostgreSQL
@@ -158,4 +161,42 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_TINYTEXT,
         Column::TYPE_UUID,
     ];
+
+    public function defaultSchema(string $dbname): string
+    {
+        return 'public';
+    }
+
+    /**
+     * PostgreSQL keeps the case of a quoted name
+     */
+    public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
+    {
+        return $first === $second;
+    }
+
+    protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
+    {
+        $adapter->execute('SET session_replication_role = ' . $adapter->quote($previous));
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    protected function turnOffForeignKeyChecks(AdapterInterface $adapter): string
+    {
+        $previous = (string) $adapter->fetchOne("SELECT current_setting('session_replication_role') AS role")['role'];
+        try {
+            $adapter->execute("SET session_replication_role = 'replica'");
+        } catch (PDOException $exception) {
+            // A role that is not a superuser, and has no SET privilege on the parameter (D2.2)
+            if ($exception->getCode() === '42501') {
+                throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
+            }
+
+            throw $exception;
+        }
+
+        return $previous;
+    }
 }

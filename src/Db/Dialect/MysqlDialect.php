@@ -13,7 +13,11 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+use WeakMap;
+
+use function strcasecmp;
 
 /**
  * The rules of MySQL
@@ -90,6 +94,8 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_JSONB => Column::TYPE_JSON,
     ];
 
+    protected const QUOTE = '`';
+
     protected const READ_TYPES = [
         'bigint'            => Column::TYPE_BIGINTEGER,
         'bit'               => Column::TYPE_BIT,
@@ -141,4 +147,52 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_TINYBLOB,
         Column::TYPE_TINYTEXT,
     ];
+
+    /**
+     * @var WeakMap<AdapterInterface, int>|null The lower_case_table_names of the server, by adapter
+     */
+    private static ?WeakMap $lowerCaseTableNames = null;
+
+    public function defaultSchema(string $dbname): string
+    {
+        return $dbname;
+    }
+
+    /**
+     * MySQL with lower_case_table_names 0 keeps the case of a table name; 1
+     * and 2 do not. With no adapter, the case does not matter.
+     */
+    public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
+    {
+        if ($adapter !== null && $this->lowerCaseTableNames($adapter) === 0) {
+            return $first === $second;
+        }
+
+        return strcasecmp($first, $second) === 0;
+    }
+
+    protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
+    {
+        $adapter->execute('SET FOREIGN_KEY_CHECKS=' . (int) $previous);
+    }
+
+    protected function turnOffForeignKeyChecks(AdapterInterface $adapter): string
+    {
+        $previous = (string) $adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'];
+        $adapter->execute('SET FOREIGN_KEY_CHECKS=0');
+
+        return $previous;
+    }
+
+    /**
+     * Reads lower_case_table_names one time for each adapter
+     */
+    private function lowerCaseTableNames(AdapterInterface $adapter): int
+    {
+        self::$lowerCaseTableNames ??= new WeakMap();
+
+        return self::$lowerCaseTableNames[$adapter] ??= (int) $adapter->fetchOne(
+            'SELECT @@lower_case_table_names AS value'
+        )['value'];
+    }
 }
