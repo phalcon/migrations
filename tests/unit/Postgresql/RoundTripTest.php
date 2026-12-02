@@ -118,6 +118,21 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 'text'   => 'ALTER COLUMN "field" TYPE FLOAT',
                 'cause'  => 'generate writes TYPE_FLOAT with no size; the read gives TYPE_DOUBLE, size 53',
             ],
+            'N:comment_default_expression' => [
+                'issues' => ['#398'],
+                'text'   => 'isDefaultExpression: true, read: false',
+                'cause'  => 'The read of a column with a comment loses defaultExpression',
+            ],
+            'N:datetime_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
+            ],
+            'N:timestamp_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
+            ],
             'R:bit' => [
                 'issues' => ['#342', '#340'],
                 'text'   => self::RENAMED_COLUMN_ADD,

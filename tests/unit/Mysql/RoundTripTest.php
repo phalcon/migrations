@@ -149,6 +149,16 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 'text'   => 'CHANGE COLUMN `field` `field` TINYTEXT NOT NULL',
                 'cause'  => 'The read gives a size to TINYTEXT, the file has none',
             ],
+            'N:datetime_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
+            ],
+            'N:timestamp_precision' => [
+                'issues' => ['#339'],
+                'text'   => 'getSize: 3, read: NULL',
+                'cause'  => 'The DDL writes no time precision, and the read gives none',
+            ],
             'R:bit' => [
                 'issues' => ['#342', '#340'],
                 'text'   => self::OLD_COLUMN_DROP,
