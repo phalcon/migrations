@@ -305,6 +305,46 @@ final class AdapterTest extends AbstractMysqlTestCase
         );
     }
 
+    /**
+     * CURRENT_TIMESTAMP with a precision is a function; a text with
+     * CURRENT_TIMESTAMP in it stays a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/339
+     */
+    public function testCreateTableWithCurrentTimestampDefaultForms(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $text   = static fn (string $name, string $default): Column => new Column($name, [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 40,
+            'notNull' => true,
+            'default' => $default,
+        ]);
+
+        $this->adapter->createTable('adapter_ts_forms_test', $schema, [
+            'columns' => [
+                new Column('changed', [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'size'    => 3,
+                    'notNull' => true,
+                    'default' => 'CURRENT_TIMESTAMP(3)',
+                ]),
+                $text('suffix', 'Not CURRENT_TIMESTAMP'),
+                $text('prefix', 'CURRENT_TIMESTAMP is a text'),
+            ],
+        ]);
+
+        $columns = $this->adapter->listColumns($schema, 'adapter_ts_forms_test');
+        $this->adapter->execute('INSERT INTO `adapter_ts_forms_test` () VALUES ()');
+        $row = $this->adapter->fetchOne('SELECT `suffix`, `prefix` FROM `adapter_ts_forms_test`');
+
+        $this->assertSame(3, $columns['changed']->getSize());
+        $this->assertSame('CURRENT_TIMESTAMP(3)', $columns['changed']->getDefault());
+        // The DDL writes the two texts as texts
+        $this->assertSame('Not CURRENT_TIMESTAMP', $row['suffix']);
+        $this->assertSame('CURRENT_TIMESTAMP is a text', $row['prefix']);
+    }
+
     public function testCreateTableWithIndexesAndReferences(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];

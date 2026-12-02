@@ -33,6 +33,8 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             'integer' => [Column::TYPE_INTEGER, 'INTEGER', false],
             'varchar' => [Column::TYPE_VARCHAR, 'CHARACTER VARYING', true],
             'blob' => [Column::TYPE_BLOB, 'BYTEA', false],
+            'timestamp' => [Column::TYPE_TIMESTAMP, 'TIMESTAMP', true],
+            'time' => [Column::TYPE_TIME, 'TIME', true],
         ];
     }
     /**
@@ -157,6 +159,24 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
 
         $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT]))->getSize());
         $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_CHAR]))->getSize());
+    }
+
+    /**
+     * A time type with no precision has the precision 6: no size (#339)
+     */
+    public function testImpliedSizeIsNoSize(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_DATETIME, Column::TYPE_TIME, Column::TYPE_TIMESTAMP] as $type) {
+            $this->assertNull(
+                $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 6]))->getSize(),
+                $type
+            );
+        }
+        // A size of a file can be a text
+        $this->assertNull(
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_TIMESTAMP, 'size' => '6']))->getSize()
+        );
     }
 
     public function testTimeTypesKeepTheirSize(): void

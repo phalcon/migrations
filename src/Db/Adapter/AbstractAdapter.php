@@ -286,11 +286,9 @@ abstract class AbstractAdapter implements AdapterInterface
             }
         }
 
-        // ON UPDATE (MySQL) only in its plain form, as the default: a precision
-        // needs the precision of the column, which is not read
+        // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
         $onUpdate = $row['on_update'] ?? null;
-        $plain    = ['CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()'];
-        if (is_string($onUpdate) && in_array(strtoupper($onUpdate), $plain, true)) {
+        if (is_string($onUpdate) && $this->isCurrentTimestampDefault($onUpdate)) {
             $definition['onUpdate'] = $onUpdate;
         }
 
@@ -432,9 +430,10 @@ abstract class AbstractAdapter implements AdapterInterface
         $onUpdate = $this->getOnUpdateSql();
         $unsigned = $this->getUnsignedSql();
 
-        // A CURRENT_TIMESTAMP default is read only in its plain form. A default
-        // with a precision, for example CURRENT_TIMESTAMP(6), or an expression
-        // needs more than the default, so it stays out.
+        // A CURRENT_TIMESTAMP default is read in its plain form and with a
+        // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
+        // CURRENT_TIMESTAMP in it needs more than the default, so it stays out.
+        // The size of a time type is its precision (D1.4).
         // The join "pk" has only the columns of the primary key: a column in
         // other keys too must give one row.
         return "
@@ -443,7 +442,8 @@ abstract class AbstractAdapter implements AdapterInterface
                 c.data_type      AS type,
                 COALESCE(
                     c.character_maximum_length,
-                    c.numeric_precision
+                    c.numeric_precision,
+                    c.datetime_precision
                 )                AS size,
                 c.numeric_scale  AS numeric_scale,
                 CASE
@@ -452,7 +452,11 @@ abstract class AbstractAdapter implements AdapterInterface
                         OR c.column_default = 'NULL'
                         OR (
                             POSITION('CURRENT_TIMESTAMP' IN UPPER(c.column_default)) > 0
-                            AND UPPER(c.column_default) NOT IN ('CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()')
+                            AND UPPER(c.column_default) NOT IN (
+                                'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', 'CURRENT_TIMESTAMP(0)',
+                                'CURRENT_TIMESTAMP(1)', 'CURRENT_TIMESTAMP(2)', 'CURRENT_TIMESTAMP(3)',
+                                'CURRENT_TIMESTAMP(4)', 'CURRENT_TIMESTAMP(5)', 'CURRENT_TIMESTAMP(6)'
+                            )
                         )
                     ) THEN NULL
                     ELSE c.column_default
@@ -530,8 +534,9 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function isCurrentTimestampDefault(mixed $default): bool
     {
+        // Also with a precision: CURRENT_TIMESTAMP(3) (#339)
         return is_string($default)
-            && in_array(strtoupper($default), ['CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', 'NOW()'], true);
+            && preg_match('/^(?:CURRENT_TIMESTAMP(?:\(\d?\))?|NOW\(\))$/i', $default) === 1;
     }
 
     /**

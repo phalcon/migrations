@@ -441,8 +441,10 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $this->assertTrue($columns['created']->hasDefault());
         $this->assertSame('CURRENT_TIMESTAMP', $columns['created']->getDefault());
-        // A default with a precision needs the precision of the column, which is not read
-        $this->assertFalse($columns['changed']->hasDefault());
+        $this->assertSame(6, $columns['created']->getSize());
+        // The precision of the column is read, and so is a default with a precision (#339)
+        $this->assertSame(3, $columns['changed']->getSize());
+        $this->assertSame('CURRENT_TIMESTAMP(3)', $columns['changed']->getDefault());
     }
 
     /**

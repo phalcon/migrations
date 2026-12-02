@@ -31,7 +31,9 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             'boolean' => [Column::TYPE_BOOLEAN, 'TINYINT(1)', false],
             'text' => [Column::TYPE_TEXT, 'TEXT', false],
             'varchar' => [Column::TYPE_VARCHAR, 'VARCHAR', true],
-            'timestamp' => [Column::TYPE_TIMESTAMP, 'TIMESTAMP', false],
+            'timestamp' => [Column::TYPE_TIMESTAMP, 'TIMESTAMP', true],
+            'datetime' => [Column::TYPE_DATETIME, 'DATETIME', true],
+            'time' => [Column::TYPE_TIME, 'TIME', true],
         ];
     }
 
@@ -115,6 +117,20 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             8,
             $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT, 'size' => 8]))->getSize()
         );
+    }
+
+    /**
+     * A time type with no precision has the precision 0: no size (#339)
+     */
+    public function testImpliedSizeIsNoSize(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_DATETIME, Column::TYPE_TIME, Column::TYPE_TIMESTAMP] as $type) {
+            $this->assertNull(
+                $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 0]))->getSize(),
+                $type
+            );
+        }
     }
 
     public function testKeepsTheAttributesThatAreStored(): void

@@ -210,6 +210,11 @@ trait RoundTripTrait
                 ['type' => Column::TYPE_DATETIME, 'notNull' => true, 'size' => 3],
                 $time . '.123'
             ),
+            'time_precision'            => RoundTripCase::column(
+                'time_precision',
+                ['type' => Column::TYPE_TIME, 'notNull' => true, 'size' => 3],
+                '10:20:30.123'
+            ),
             'timestamp_precision'       => RoundTripCase::column(
                 'timestamp_precision',
                 ['type' => Column::TYPE_TIMESTAMP, 'notNull' => true, 'size' => 3],
