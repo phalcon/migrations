@@ -24,29 +24,6 @@ final class RunTest extends AbstractCliTestCase
 {
     private string $configPath = 'tests/_data/cli/migrations.php';
 
-    public function testExpectForeignKeyDbError1822(): void
-    {
-        $table1 = 'z-client';
-        $table2 = 'skip-foreign-keys';
-        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
-
-        $this->createTablesWithForeignKey($table1, $table2);
-
-        $this->runCommand('php bin/phalcon-migrations generate --config=' . $this->configPath);
-        $this->assertInOutput('Success: Version 1.0.0 was successfully generated');
-        $this->assertExitCode(0);
-
-        $migrationContent = file_get_contents($this->getOutputPath('1.0.0/' . $table2 . '.php'));
-        $this->assertNotFalse(strpos($migrationContent, "'referencedTable' => '" . $table1 . "',"));
-
-        $this->getPhalconDb()->dropTable($table2);
-        $this->getPhalconDb()->dropPrimaryKey($table1, $schema);
-
-        $this->runCommand('php bin/phalcon-migrations run --config=' . $this->configPath);
-        $this->assertInOutput('SQLSTATE[HY000]: General error: 1822 Failed to add the foreign key constraint');
-        $this->assertExitCode(1);
-    }
-
     public function testExpectForeignKeyDbError1824(): void
     {
         $table1 = 'z-client';
@@ -90,6 +67,29 @@ final class RunTest extends AbstractCliTestCase
 
         $this->runCommand('php bin/phalcon-migrations run --config=' . $this->configPath);
         $this->assertInOutput('SQLSTATE[HY000]: General error: 3734 Failed to add the foreign key constraint');
+        $this->assertExitCode(1);
+    }
+
+    public function testExpectForeignKeyDbError6125(): void
+    {
+        $table1 = 'z-client';
+        $table2 = 'skip-foreign-keys';
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+
+        $this->createTablesWithForeignKey($table1, $table2);
+
+        $this->runCommand('php bin/phalcon-migrations generate --config=' . $this->configPath);
+        $this->assertInOutput('Success: Version 1.0.0 was successfully generated');
+        $this->assertExitCode(0);
+
+        $migrationContent = file_get_contents($this->getOutputPath('1.0.0/' . $table2 . '.php'));
+        $this->assertNotFalse(strpos($migrationContent, "'referencedTable' => '" . $table1 . "',"));
+
+        $this->getPhalconDb()->dropTable($table2);
+        $this->getPhalconDb()->dropPrimaryKey($table1, $schema);
+
+        $this->runCommand('php bin/phalcon-migrations run --config=' . $this->configPath);
+        $this->assertInOutput('SQLSTATE[HY000]: General error: 6125 Failed to add the foreign key constraint');
         $this->assertExitCode(1);
     }
 

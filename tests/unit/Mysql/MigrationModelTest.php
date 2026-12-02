@@ -894,8 +894,8 @@ final class MigrationModelTest extends AbstractMysqlTestCase
 
         $this->assertSame(
             "Failed to add foreign key 'fk_mm_fk_change' in 'mm_fk_change_child'. In '" . MigrationFake::class
-            . "' migration. DB error: SQLSTATE[HY000]: General error: 1822 Failed to add the foreign key constraint."
-            . " Missing index for constraint 'fk_mm_fk_change' in the referenced table 'mm_fk_change_parent'",
+            . "' migration. DB error: SQLSTATE[HY000]: General error: 6125 Failed to add the foreign key constraint."
+            . " Missing unique key for constraint 'fk_mm_fk_change' in the referenced table 'mm_fk_change_parent'",
             $message
         );
     }
