@@ -15,6 +15,7 @@
 - Added tests for the escaped Infection mutants of the console: the whole help text of the `migration` and `migrate-files` commands (the files `tests/_data/console/*.txt`), the text of each message style of `Color` and its terminal check, the messages of `migrate-files`, the options that the command gives to `generate`, `run`, `list` and `clean`, the config in `app/config/` and in an `ini` file, a `JSON` extension, and the version of `OptionStack` (the type, an existing version, the newest version of all the folders) ([#366](https://github.com/phalcon/migrations/issues/366))
 - Added `pgsql` (the PDO name) as an alias of `postgresql` for the `adapter` of the config. `postgresql` stays the documented name ([#326](https://github.com/phalcon/migrations/issues/326))
 - Added the round-trip contract tests of the morph on MySQL, PostgreSQL and SQLite: a second morph with the same definition sends no change, the file of `generate` sends no change, and a rename of a column keeps the data. Each failure of today is a skipped test with its issue, and a listed case that passes fails the test ([#341](https://github.com/phalcon/migrations/issues/341))
+- Added a report of the round-trip tests: each run records the result of each step in `tests/_output/round-trip/`, `composer round-trip-report` prints the entries to remove, correct or add, `composer test-round-trip` runs only these tests, and `tests/RoundTrip/README.md` has the steps for a fix. The cause of a known failure is a field of its entry ([#396](https://github.com/phalcon/migrations/issues/396))
 
 ## Fixed
 
