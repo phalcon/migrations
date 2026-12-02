@@ -13,12 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
-use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClassConstant;
 
 /**
  * The normal form of a column on PostgreSQL
@@ -153,16 +151,6 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR]));
 
         $this->assertNull($column->getSize());
-    }
-
-    protected function adapterClass(): string
-    {
-        return Postgresql::class;
-    }
-
-    protected function adapterNoSizeTypes(): array
-    {
-        return (new ReflectionClassConstant(Postgresql::class, 'NO_SIZE_TYPES'))->getValue();
     }
 
     protected function dialect(): DialectInterface

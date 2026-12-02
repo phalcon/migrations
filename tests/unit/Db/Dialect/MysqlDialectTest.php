@@ -13,11 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
-use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
-use ReflectionClassConstant;
 
 /**
  * The normal form of a column on MySQL
@@ -158,16 +156,6 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 3]));
             $this->assertSame(3, $column->getSize(), $type);
         }
-    }
-
-    protected function adapterClass(): string
-    {
-        return Mysql::class;
-    }
-
-    protected function adapterNoSizeTypes(): array
-    {
-        return (new ReflectionClassConstant(Mysql::class, 'NO_SIZE_TYPES'))->getValue();
     }
 
     protected function dialect(): DialectInterface

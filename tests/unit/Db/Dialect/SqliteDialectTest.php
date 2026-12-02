@@ -13,14 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
-use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClassConstant;
-
-use function array_keys;
 
 /**
  * The normal form of a column on SQLite
@@ -154,17 +150,6 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => $type]));
 
         $this->assertSame($expected, $column->getType());
-    }
-
-    protected function adapterClass(): string
-    {
-        return Sqlite::class;
-    }
-
-    protected function adapterNoSizeTypes(): array
-    {
-        // The SQLite DDL writes no size
-        return array_keys((new ReflectionClassConstant(Sqlite::class, 'DDL_TYPE_MAP'))->getValue());
     }
 
     protected function dialect(): DialectInterface

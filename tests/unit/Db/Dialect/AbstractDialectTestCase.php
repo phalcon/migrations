@@ -17,11 +17,8 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use ReflectionClassConstant;
 
 use function array_map;
-use function in_array;
-use function strtoupper;
 
 /**
  * The rules that each dialect keeps: a stable normal form, and a normal form
@@ -71,29 +68,6 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      */
     abstract public static function readProvider(): array;
 
-    /**
-     * Until the adapters use the dialect, the tables of the dialect are the
-     * tables of the adapter
-     */
-    public function testDdlAndReadTablesAreTheAdapterTables(): void
-    {
-        $dialect = $this->dialect();
-        $ddl     = (new ReflectionClassConstant($this->adapterClass(), 'DDL_TYPE_MAP'))->getValue();
-        $read    = (new ReflectionClassConstant($this->adapterClass(), 'TYPE_MAP'))->getValue();
-        $noSize  = $this->adapterNoSizeTypes();
-
-        foreach ($ddl as $type => $ddlType) {
-            $this->assertSame($ddlType, $dialect->ddlType($type), $type);
-            $this->assertSame(!in_array($type, $noSize, true), $dialect->ddlHasSize($type), $type);
-        }
-
-        foreach ($read as $databaseType => $type) {
-            $this->assertSame($type, $dialect->readType($databaseType), $databaseType);
-        }
-
-        $this->assertSame(strtoupper('unknown_type'), $dialect->ddlType('unknown_type'));
-        $this->assertSame(Column::TYPE_VARCHAR, $dialect->readType('unknown_type'));
-    }
 
     #[DataProvider('typeProvider')]
     public function testNormalFormIsStable(string $type): void
@@ -145,15 +119,15 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('0', $dialect->normalizeColumn($zero)->getDefault());
     }
 
-    /**
-     * @return class-string The adapter of the dialect
-     */
-    abstract protected function adapterClass(): string;
+    public function testUnknownTypes(): void
+    {
+        $dialect = $this->dialect();
 
-    /**
-     * @return list<string> The types for which the adapter writes no size
-     */
-    abstract protected function adapterNoSizeTypes(): array;
+        // As the adapters did before the dialects
+        $this->assertSame('UNKNOWN_TYPE', $dialect->ddlType('unknown_type'));
+        $this->assertSame(Column::TYPE_VARCHAR, $dialect->readType('unknown_type'));
+        $this->assertSame('unknown_type', $dialect->normalType('unknown_type'));
+    }
 
     abstract protected function dialect(): DialectInterface;
 }

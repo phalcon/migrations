@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 
@@ -32,87 +33,8 @@ use function trim;
 
 class Postgresql extends AbstractAdapter
 {
-    private const DDL_TYPE_MAP = [
-        Column::TYPE_BIGINTEGER   => 'BIGINT',
-        Column::TYPE_BIT          => 'BIT',
-        Column::TYPE_BLOB         => 'BYTEA',
-        Column::TYPE_BOOLEAN      => 'BOOLEAN',
-        Column::TYPE_CHAR         => 'CHARACTER',
-        Column::TYPE_DATE         => 'DATE',
-        Column::TYPE_DATETIME     => 'TIMESTAMP',
-        Column::TYPE_DECIMAL      => 'NUMERIC',
-        Column::TYPE_DOUBLE       => 'DOUBLE PRECISION',
-        Column::TYPE_ENUM         => 'VARCHAR',
-        Column::TYPE_FLOAT        => 'FLOAT',
-        Column::TYPE_INTEGER      => 'INTEGER',
-        Column::TYPE_JSON         => 'JSON',
-        Column::TYPE_JSONB        => 'JSONB',
-        Column::TYPE_LONGBLOB     => 'BYTEA',
-        Column::TYPE_LONGTEXT     => 'TEXT',
-        Column::TYPE_MEDIUMBLOB   => 'BYTEA',
-        Column::TYPE_MEDIUMINTEGER => 'INTEGER',
-        Column::TYPE_MEDIUMTEXT   => 'TEXT',
-        Column::TYPE_SMALLINTEGER => 'SMALLINT',
-        Column::TYPE_TEXT         => 'TEXT',
-        Column::TYPE_TIME         => 'TIME',
-        Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
-        Column::TYPE_TINYBLOB     => 'BYTEA',
-        Column::TYPE_TINYINTEGER  => 'SMALLINT',
-        Column::TYPE_TINYTEXT     => 'TEXT',
-        Column::TYPE_UUID         => 'UUID',
-        Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
-    ];
+    protected const DIALECT = PostgresqlDialect::class;
 
-    private const NO_SIZE_TYPES = [
-        Column::TYPE_BIGINTEGER,
-        Column::TYPE_BLOB,
-        Column::TYPE_BOOLEAN,
-        Column::TYPE_DATE,
-        Column::TYPE_DATETIME,
-        Column::TYPE_DOUBLE,
-        Column::TYPE_FLOAT,
-        Column::TYPE_INTEGER,
-        Column::TYPE_JSON,
-        Column::TYPE_JSONB,
-        Column::TYPE_LONGBLOB,
-        Column::TYPE_LONGTEXT,
-        Column::TYPE_MEDIUMBLOB,
-        Column::TYPE_MEDIUMINTEGER,
-        Column::TYPE_MEDIUMTEXT,
-        Column::TYPE_SMALLINTEGER,
-        Column::TYPE_TEXT,
-        Column::TYPE_TIME,
-        Column::TYPE_TIMESTAMP,
-        Column::TYPE_TINYBLOB,
-        Column::TYPE_TINYINTEGER,
-        Column::TYPE_TINYTEXT,
-        Column::TYPE_UUID,
-    ];
-
-    private const TYPE_MAP = [
-        'bigint'                    => Column::TYPE_BIGINTEGER,
-        'bit'                       => Column::TYPE_BIT,
-        'boolean'                   => Column::TYPE_BOOLEAN,
-        'bytea'                     => Column::TYPE_BLOB,
-        'character'                 => Column::TYPE_CHAR,
-        'character varying'         => Column::TYPE_VARCHAR,
-        'date'                      => Column::TYPE_DATE,
-        'double precision'          => Column::TYPE_DOUBLE,
-        'float'                     => Column::TYPE_FLOAT,
-        'integer'                   => Column::TYPE_INTEGER,
-        'json'                      => Column::TYPE_JSON,
-        'jsonb'                     => Column::TYPE_JSONB,
-        'numeric'                   => Column::TYPE_DECIMAL,
-        'real'                      => Column::TYPE_FLOAT,
-        'smallint'                  => Column::TYPE_SMALLINTEGER,
-        'text'                      => Column::TYPE_TEXT,
-        'time'                      => Column::TYPE_TIME,
-        'time without time zone'    => Column::TYPE_TIME,
-        'timestamp'                 => Column::TYPE_TIMESTAMP,
-        'timestamp without time zone' => Column::TYPE_TIMESTAMP,
-        'timestamp with time zone'  => Column::TYPE_TIMESTAMP,
-        'uuid'                      => Column::TYPE_UUID,
-    ];
     protected string $currentSchemaSql = 'SELECT CURRENT_SCHEMA';
 
     /**
@@ -349,9 +271,9 @@ class Postgresql extends AbstractAdapter
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
-        $ddlType = self::DDL_TYPE_MAP[$new->getType()] ?? strtoupper($new->getType());
+        $ddlType = $this->dialect->ddlType($new->getType());
 
-        if (!in_array($new->getType(), self::NO_SIZE_TYPES, true) && $new->getSize() !== null) {
+        if ($this->dialect->ddlHasSize($new->getType()) && $new->getSize() !== null) {
             $ddlType .= sprintf('(%s', $new->getSize());
             if ($new->getScale() !== null) {
                 $ddlType .= sprintf(',%d', $new->getScale());
@@ -429,9 +351,9 @@ class Postgresql extends AbstractAdapter
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
         $type    = $column->getType();
-        $ddlType = self::DDL_TYPE_MAP[$type] ?? strtoupper($type);
+        $ddlType = $this->dialect->ddlType($type);
 
-        if (!in_array($type, self::NO_SIZE_TYPES, true) && $column->getSize() !== null) {
+        if ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
             $ddlType .= sprintf('(%s', $column->getSize());
             if ($column->getScale() !== null) {
                 $ddlType .= sprintf(',%d', $column->getScale());
@@ -554,9 +476,7 @@ class Postgresql extends AbstractAdapter
 
     protected function mapType(string $infoType, string $extended): string
     {
-        $base = strtolower(trim($infoType));
-
-        return self::TYPE_MAP[$base] ?? Column::TYPE_VARCHAR;
+        return $this->dialect->readType(trim($infoType));
     }
 
     /** @param Column[] $columns */

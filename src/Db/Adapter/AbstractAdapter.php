@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 
@@ -29,11 +30,23 @@ use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
 {
+    /**
+     * @var class-string<DialectInterface> The dialect of the adapter: each adapter sets it
+     */
+    protected const DIALECT = DialectInterface::class;
+
     protected string $currentSchemaSql = '';
+
+    /**
+     * The type tables and the normal form of the database (#342)
+     */
+    protected readonly DialectInterface $dialect;
 
     public function __construct(
         protected readonly Connection $connection
     ) {
+        $dialect       = static::DIALECT;
+        $this->dialect = new $dialect();
     }
 
     public function addColumn(string $table, string $schema, Column $column): void
