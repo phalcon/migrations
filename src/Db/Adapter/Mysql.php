@@ -345,21 +345,6 @@ class Mysql extends AbstractAdapter
     }
 
     /**
-     * Runs $callback with the foreign key checks off, then puts back the value
-     * of before
-     */
-    protected function withoutForeignKeyChecks(callable $callback): void
-    {
-        $checks = (int) ($this->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'] ?? 1);
-        $this->connection->execute('SET FOREIGN_KEY_CHECKS=0');
-        try {
-            $callback();
-        } finally {
-            $this->connection->execute('SET FOREIGN_KEY_CHECKS=' . $checks);
-        }
-    }
-
-    /**
      * MySQL 8.0 keeps a cache of the statistics of information_schema.tables
      * (also auto_increment) for information_schema_stats_expiry seconds (the
      * default is one day), so the value can be old or NULL. Turn the cache off

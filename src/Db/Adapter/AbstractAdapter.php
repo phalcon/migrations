@@ -609,11 +609,11 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * Runs $callback with the foreign key checks off. The default does not
-     * change them.
+     * Runs $callback with the foreign key checks off, then puts back the value
+     * of before: a rule of the dialect (#343)
      */
     protected function withoutForeignKeyChecks(callable $callback): void
     {
-        $callback();
+        $this->dialect->withoutForeignKeyChecks($this, $callback);
     }
 }

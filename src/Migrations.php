@@ -1281,7 +1281,7 @@ class Migrations
      */
     private static function isLogTable(string $table, array $options): bool
     {
-        return ModelMigration::isSameTable($options['config'], $table, self::getLogTable($options));
+        return ModelMigration::isSameTable($options['config'], $table, self::getLogTable($options), self::$storage);
     }
 
     /**

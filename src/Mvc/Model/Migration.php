@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Mvc\Model;
 
 use DirectoryIterator;
-use PDOException;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
@@ -57,7 +56,6 @@ use function preg_match;
 use function realpath;
 use function rtrim;
 use function sprintf;
-use function strcasecmp;
 use function stripslashes;
 use function strtolower;
 use function trim;
@@ -222,7 +220,7 @@ class Migration
 
         foreach (self::$adapter->listTables($schema ?? '') as $table) {
             foreach ($skipTables as $skipTable) {
-                if (self::isSameTable(self::$databaseConfig, (string) $table, (string) $skipTable)) {
+                if (self::isSameTable(self::$databaseConfig, (string) $table, (string) $skipTable, self::$adapter)) {
                     continue 2;
                 }
             }
@@ -313,15 +311,18 @@ class Migration
 
     /**
      * Two names of one table. PostgreSQL keeps the case of the quoted names.
-     * SQLite, and MySQL with lower_case_table_names, do not.
+     * SQLite does not. MySQL follows lower_case_table_names of the server of
+     * the adapter (decision D2.4): the adapter of the caller, else the adapter
+     * of setup() for this config. With no adapter, the case does not matter.
      */
-    public static function isSameTable(Config $config, string $first, string $second): bool
-    {
-        if (strtolower((string) $config->adapter) === self::DB_ADAPTER_POSTGRESQL) {
-            return $first === $second;
-        }
-
-        return strcasecmp($first, $second) === 0;
+    public static function isSameTable(
+        Config $config,
+        string $first,
+        string $second,
+        ?AdapterInterface $adapter = null
+    ): bool {
+        return DialectFactory::create((string) $config->adapter)
+            ->isSameTableName($adapter ?? self::getAdapterFor($config), $first, $second);
     }
 
     public static function migrate(
@@ -337,10 +338,7 @@ class Migration
             return;
         }
 
-        $driver   = strtolower(self::$adapter->getConnection()->getDriverName());
-        $previous = $skipForeignChecks ? self::turnOffForeignKeyChecks($driver) : null;
-
-        try {
+        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
             if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
                 $toMigration = self::createClass($toVersion, $tableName);
 
@@ -370,12 +368,16 @@ class Migration
                     $toMigration->morph();
                 }
             }
-        } finally {
-            // The value of before, also after an error
-            if ($previous !== null) {
-                self::putBackForeignKeyChecks($driver, $previous);
-            }
+        };
+
+        if (!$skipForeignChecks) {
+            $work();
+
+            return;
         }
+
+        // The checks get back the value of before, also after an error
+        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
     }
 
     /**
@@ -395,20 +397,8 @@ class Migration
 
     public static function resolveDbSchema(Config $config): ?string
     {
-        if ($config->schema !== null) {
-            return $config->schema;
-        }
-
-        $adapter = strtolower((string) $config->adapter);
-        if (self::DB_ADAPTER_POSTGRESQL === $adapter) {
-            return 'public';
-        }
-
-        if (self::DB_ADAPTER_SQLITE === $adapter) {
-            return null;
-        }
-
-        return $config->dbname;
+        return $config->schema ?? DialectFactory::create((string) $config->adapter)
+            ->defaultSchema((string) $config->dbname);
     }
 
     public static function scanForVersions(string $dir): array
@@ -581,56 +571,6 @@ class Migration
         print Color::info(
             'The folder ' . $path . ' is skipped: the name of a version folder is only its version (for example 1.0.0)'
         );
-    }
-
-    /**
-     * Puts back the value of the foreign key checks of before the migration
-     */
-    private static function putBackForeignKeyChecks(string $driver, string $previous): void
-    {
-        if ($driver === 'mysql') {
-            self::$adapter->execute('SET FOREIGN_KEY_CHECKS=' . (int) $previous);
-
-            return;
-        }
-
-        self::$adapter->execute('SET session_replication_role = ' . self::$adapter->quote($previous));
-    }
-
-    /**
-     * Turns off the foreign key checks for the migration. Gives the value of
-     * before, or null for a driver with no such checks (SQLite).
-     *
-     * @throws RuntimeException
-     */
-    private static function turnOffForeignKeyChecks(string $driver): ?string
-    {
-        if ($driver === 'mysql') {
-            $previous = (string) self::$adapter->fetchOne('SELECT @@FOREIGN_KEY_CHECKS AS checks')['checks'];
-            self::$adapter->execute('SET FOREIGN_KEY_CHECKS=0');
-
-            return $previous;
-        }
-
-        if ($driver !== 'pgsql') {
-            return null;
-        }
-
-        $previous = (string) self::$adapter->fetchOne(
-            "SELECT current_setting('session_replication_role') AS role"
-        )['role'];
-        try {
-            self::$adapter->execute("SET session_replication_role = 'replica'");
-        } catch (PDOException $exception) {
-            // A role that is not a superuser, and has no SET privilege on the parameter
-            if ($exception->getCode() === '42501') {
-                throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
-            }
-
-            throw $exception;
-        }
-
-        return $previous;
     }
 
     public function batchDelete(string $tableName): void

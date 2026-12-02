@@ -344,6 +344,37 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame($_ENV['MYSQL_TEST_DB_DATABASE'], $schema);
     }
 
+    /**
+     * The test server has lower_case_table_names 0: it keeps the case of a
+     * table name (decision D2.4)
+     *
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testIsSameTableFollowsTheServer(): void
+    {
+        $config = static::getMigrationsConfig();
+        Migration::setup($config);
+        $server = Migration::getAdapter()->fetchOne('SELECT @@lower_case_table_names AS value');
+        $this->assertSame(0, (int) $server['value']);
+
+        $this->assertFalse(Migration::isSameTable($config, 'Phalcon_Migrations', 'phalcon_migrations'));
+        $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
+    }
+
+    /**
+     * A config that is not the config of setup() uses the adapter of the
+     * caller. With no adapter, the case does not matter, as before.
+     *
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testIsSameTableUsesTheAdapterOfTheCaller(): void
+    {
+        $config = Config::fromArray(['database' => ['adapter' => 'mysql']]);
+
+        $this->assertFalse(Migration::isSameTable($config, 'Users', 'users', Migration::getAdapter()));
+        $this->assertTrue(Migration::isSameTable($config, 'Users', 'users'));
+    }
+
     public function testMigrateWithoutSkipForeignChecksChecksTheForeignKeys(): void
     {
         $this->createParentAndChild('mm_fk_on_parent', 'mm_fk_on_child');
