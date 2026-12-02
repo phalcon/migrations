@@ -97,12 +97,116 @@ trait RoundTripTrait
     }
 
     /**
+     * The cases of the three databases. A class can replace a case with a case
+     * of the same name.
+     *
      * @return array<string, RoundTripCase>
      */
     private static function commonCases(): array
     {
-        return [
-            'integer' => RoundTripCase::column('integer', ['type' => Column::TYPE_INTEGER, 'notNull' => true], 5),
+        // One case for each type: the sample value of the step R
+        $samples = [
+            Column::TYPE_BIGINTEGER    => 9000000000,
+            Column::TYPE_BIT           => 1,
+            Column::TYPE_BLOB          => 'abc',
+            Column::TYPE_BOOLEAN       => 1,
+            Column::TYPE_CHAR          => 'abc',
+            Column::TYPE_DATE          => '2026-12-02',
+            Column::TYPE_DATETIME      => '2026-12-02 10:20:30',
+            Column::TYPE_DECIMAL       => '12.34',
+            Column::TYPE_DOUBLE        => 1.5,
+            Column::TYPE_ENUM          => 'b',
+            Column::TYPE_FLOAT         => 1.5,
+            Column::TYPE_INTEGER       => 5,
+            Column::TYPE_JSON          => '{"a": 1}',
+            Column::TYPE_JSONB         => '{"a": 1}',
+            Column::TYPE_LONGBLOB      => 'abc',
+            Column::TYPE_LONGTEXT      => 'abc',
+            Column::TYPE_MEDIUMBLOB    => 'abc',
+            Column::TYPE_MEDIUMINTEGER => 5,
+            Column::TYPE_MEDIUMTEXT    => 'abc',
+            Column::TYPE_SMALLINTEGER  => 5,
+            Column::TYPE_TEXT          => 'abc',
+            Column::TYPE_TIME          => '10:20:30',
+            Column::TYPE_TIMESTAMP     => '2026-12-02 10:20:30',
+            Column::TYPE_TINYBLOB      => 'abc',
+            Column::TYPE_TINYINTEGER   => 5,
+            Column::TYPE_TINYTEXT      => 'abc',
+            Column::TYPE_VARCHAR       => 'abc',
+        ];
+        $more = [
+            Column::TYPE_CHAR    => ['size' => 10],
+            Column::TYPE_DECIMAL => ['size' => 10, 'scale' => 2],
+            Column::TYPE_ENUM    => ['options' => ['a', 'b', 'c']],
+            Column::TYPE_VARCHAR => ['size' => 255],
+        ];
+
+        $cases = [];
+        foreach ($samples as $type => $sample) {
+            $options      = ['type' => $type, 'notNull' => true] + ($more[$type] ?? []);
+            $cases[$type] = RoundTripCase::column($type, $options, $sample);
+        }
+
+        $time    = '2026-12-02 10:20:30';
+        $integer = ['type' => Column::TYPE_INTEGER];
+        $varchar = ['type' => Column::TYPE_VARCHAR, 'size' => 32];
+        $autoId  = [
+            'type'          => Column::TYPE_INTEGER,
+            'notNull'       => true,
+            'primary'       => true,
+            'autoIncrement' => true,
+        ];
+
+        return $cases + [
+            'not_null_false'            => RoundTripCase::column(
+                'not_null_false',
+                $integer + ['notNull' => false],
+                5
+            ),
+            'default_text'              => RoundTripCase::column(
+                'default_text',
+                $varchar + ['notNull' => true, 'default' => 'none'],
+                'abc'
+            ),
+            'default_numeric_text'      => RoundTripCase::column(
+                'default_numeric_text',
+                $integer + ['notNull' => true, 'default' => '0'],
+                5
+            ),
+            'default_null'              => RoundTripCase::column(
+                'default_null',
+                $varchar + ['notNull' => false, 'default' => null],
+                'abc'
+            ),
+            'default_current_timestamp' => RoundTripCase::column(
+                'default_current_timestamp',
+                ['type' => Column::TYPE_TIMESTAMP, 'notNull' => true, 'default' => 'CURRENT_TIMESTAMP'],
+                $time
+            ),
+            'datetime_precision'        => RoundTripCase::column(
+                'datetime_precision',
+                ['type' => Column::TYPE_DATETIME, 'notNull' => true, 'size' => 3],
+                $time . '.123'
+            ),
+            'timestamp_precision'       => RoundTripCase::column(
+                'timestamp_precision',
+                ['type' => Column::TYPE_TIMESTAMP, 'notNull' => true, 'size' => 3],
+                $time . '.123'
+            ),
+            // MySQL: the AUTO_INCREMENT column must be the key, so the column under test is "id"
+            'auto_increment'            => new RoundTripCase(
+                [
+                    'rt_auto_increment' => [
+                        'columns' => [
+                            new Column('id', $autoId),
+                            new Column('label', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
+                        ],
+                    ],
+                ],
+                'id',
+                $autoId,
+                ['label' => 'a']
+            ),
         ];
     }
 
