@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\RoundTrip;
 use Closure;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Version\IncrementalItem;
@@ -218,7 +219,64 @@ trait RoundTripTrait
      */
     private static function commonCases(): array
     {
-        return array_merge(self::columnCases(), self::indexCases());
+        return array_merge(self::columnCases(), self::foreignKeyCases(), self::indexCases());
+    }
+
+    /**
+     * The foreign key cases of the three databases: the parent first, then the
+     * child (the table under test)
+     *
+     * @return array<string, RoundTripCase>
+     */
+    private static function foreignKeyCases(): array
+    {
+        $id    = new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]);
+        $int   = static fn (string $name, bool $notNull = true): Column => new Column(
+            $name,
+            ['type' => Column::TYPE_INTEGER, 'notNull' => $notNull]
+        );
+        $child = static fn (string $name, array $columns, array $reference): array => [
+            'columns'    => array_merge([$id], $columns),
+            'references' => [new Reference('fk_rt_' . $name, $reference)],
+        ];
+        $one   = static fn (
+            string $name,
+            array $actions = [],
+            bool $notNull = true
+        ): RoundTripCase => new RoundTripCase([
+            'rt_' . $name . '_parent' => ['columns' => [$id]],
+            'rt_' . $name             => $child(
+                $name,
+                [$int('parent_id', $notNull)],
+                [
+                    'referencedTable'   => 'rt_' . $name . '_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ] + $actions
+            ),
+        ]);
+
+        return [
+            'fk_cascade_restrict' => $one('fk_cascade_restrict', ['onDelete' => 'CASCADE', 'onUpdate' => 'RESTRICT']),
+            'fk_one'              => $one('fk_one'),
+            'fk_set_null'         => $one('fk_set_null', ['onDelete' => 'SET NULL'], false),
+            // MySQL 8.4: the referenced columns must be a full primary or unique key
+            'fk_two_columns'      => new RoundTripCase([
+                'rt_fk_two_columns_parent' => [
+                    'columns' => [$int('a'), $int('b')],
+                    'indexes' => [new Index('PRIMARY', ['a', 'b'], Index::TYPE_PRIMARY)],
+                ],
+                'rt_fk_two_columns'        => $child(
+                    'fk_two_columns',
+                    [$int('parent_a'), $int('parent_b')],
+                    [
+                        'referencedTable'   => 'rt_fk_two_columns_parent',
+                        'columns'           => ['parent_a', 'parent_b'],
+                        'referencedColumns' => ['a', 'b'],
+                    ]
+                ),
+            ]),
+        ];
     }
 
     /**

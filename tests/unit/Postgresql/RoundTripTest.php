@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripTrait;
@@ -62,6 +63,31 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                     'defaultExpression' => true,
                 ],
                 $uuid
+            ),
+            // The parent is in another schema
+            'fk_referenced_schema' => new RoundTripCase(
+                [
+                    'rt_fk_referenced_schema' => [
+                        'columns'    => [
+                            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                            new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                        ],
+                        'references' => [
+                            new Reference('fk_rt_fk_referenced_schema', [
+                                'referencedSchema'  => 'rt_other',
+                                'referencedTable'   => 'rt_fk_referenced_schema_parent',
+                                'columns'           => ['parent_id'],
+                                'referencedColumns' => ['id'],
+                            ]),
+                        ],
+                    ],
+                ],
+                before: [
+                    'DROP SCHEMA IF EXISTS "rt_other" CASCADE',
+                    'CREATE SCHEMA "rt_other"',
+                    'CREATE TABLE "rt_other"."rt_fk_referenced_schema_parent" ("id" INTEGER NOT NULL PRIMARY KEY)',
+                ],
+                after: ['DROP SCHEMA IF EXISTS "rt_other" CASCADE']
             ),
             'uuid'               => RoundTripCase::column(
                 'uuid',

@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripTrait;
@@ -40,6 +41,35 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 'comment',
                 ['type' => Column::TYPE_VARCHAR, 'size' => 32, 'notNull' => true, 'comment' => 'The title'],
                 'abc'
+            ),
+            // The parent is in another database
+            'fk_referenced_schema' => new RoundTripCase(
+                [
+                    'rt_fk_referenced_schema' => [
+                        'columns'    => [
+                            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                            new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                        ],
+                        'references' => [
+                            new Reference('fk_rt_fk_referenced_schema', [
+                                'referencedSchema'  => 'rt_other',
+                                'referencedTable'   => 'rt_fk_referenced_schema_parent',
+                                'columns'           => ['parent_id'],
+                                'referencedColumns' => ['id'],
+                            ]),
+                        ],
+                    ],
+                ],
+                before: [
+                    'DROP DATABASE IF EXISTS `rt_other`',
+                    'CREATE DATABASE `rt_other`',
+                    'CREATE TABLE `rt_other`.`rt_fk_referenced_schema_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))',
+                ],
+                after: [
+                    // The parent of another database cannot be dropped while the child refers to it
+                    'DROP TABLE IF EXISTS `rt_fk_referenced_schema`',
+                    'DROP DATABASE IF EXISTS `rt_other`',
+                ]
             ),
             'on_update' => RoundTripCase::column(
                 'on_update',
