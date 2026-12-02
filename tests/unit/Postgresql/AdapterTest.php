@@ -483,6 +483,24 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertNull($columns['ref']->getSize());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/398
+     */
+    public function testListColumnsWithCommentKeepsTheDefaultExpression(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "pg_comment_expr" ("id" INTEGER NOT NULL PRIMARY KEY,'
+            . ' "token" UUID NOT NULL DEFAULT gen_random_uuid())'
+        );
+        $this->adapter->execute('COMMENT ON COLUMN "pg_comment_expr"."token" IS \'The token\'');
+
+        $token = $this->adapter->listColumns($this->schema, 'pg_comment_expr')['token'];
+
+        $this->assertSame('The token', $token->getComment());
+        $this->assertSame('gen_random_uuid()', $token->getDefault());
+        $this->assertTrue($token->isDefaultExpression());
+    }
+
     public function testListColumnsWithComments(): void
     {
         $this->adapter->execute(
