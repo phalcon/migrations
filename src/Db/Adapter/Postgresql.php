@@ -33,6 +33,11 @@ use function trim;
 
 class Postgresql extends AbstractAdapter
 {
+    /**
+     * A text default starts with a quote: 'text'::character varying (#402)
+     */
+    protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
+
     protected const DIALECT = PostgresqlDialect::class;
 
     protected string $currentSchemaSql = 'SELECT CURRENT_SCHEMA';

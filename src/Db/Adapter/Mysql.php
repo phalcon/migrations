@@ -29,6 +29,11 @@ use function strtoupper;
 
 class Mysql extends AbstractAdapter
 {
+    /**
+     * MySQL 8 marks an expression default with DEFAULT_GENERATED (#402)
+     */
+    protected const DEFAULT_IS_EXPRESSION = "LOCATE('DEFAULT_GENERATED', c.extra) > 0";
+
     protected const DIALECT = MysqlDialect::class;
 
     protected string $currentSchemaSql = 'SELECT DATABASE()';

@@ -205,6 +205,12 @@ trait RoundTripTrait
                 ['type' => Column::TYPE_TIMESTAMP, 'notNull' => true, 'default' => 'CURRENT_TIMESTAMP'],
                 $time
             ),
+            // A text, not the function (#402)
+            'default_text_current_timestamp' => RoundTripCase::column(
+                'default_text_current_timestamp',
+                $varchar + ['notNull' => true, 'default' => 'Not CURRENT_TIMESTAMP'],
+                'abc'
+            ),
             'datetime_precision'        => RoundTripCase::column(
                 'datetime_precision',
                 ['type' => Column::TYPE_DATETIME, 'notNull' => true, 'size' => 3],
