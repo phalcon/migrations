@@ -1,0 +1,177 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
+
+use Phalcon\Migrations\Db\Adapter\Mysql;
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use ReflectionClassConstant;
+
+/**
+ * The normal form of a column on MySQL
+ *
+ * @see https://github.com/phalcon/migrations/issues/342
+ */
+final class MysqlDialectTest extends AbstractDialectTestCase
+{
+    public static function readProvider(): array
+    {
+        $rows = [
+            Column::TYPE_BIGINTEGER    => 'bigint',
+            Column::TYPE_BIT           => 'bit',
+            Column::TYPE_BLOB          => 'blob',
+            Column::TYPE_BOOLEAN       => 'tinyint(1)',
+            Column::TYPE_CHAR          => 'char',
+            Column::TYPE_DATE          => 'date',
+            Column::TYPE_DATETIME      => 'datetime',
+            Column::TYPE_DECIMAL       => 'decimal',
+            Column::TYPE_DOUBLE        => 'double',
+            Column::TYPE_ENUM          => 'enum',
+            Column::TYPE_FLOAT         => 'float',
+            Column::TYPE_INTEGER       => 'int',
+            Column::TYPE_JSON          => 'json',
+            Column::TYPE_JSONB         => 'json',
+            Column::TYPE_LONGBLOB      => 'longblob',
+            Column::TYPE_LONGTEXT      => 'longtext',
+            Column::TYPE_MEDIUMBLOB    => 'mediumblob',
+            Column::TYPE_MEDIUMINTEGER => 'mediumint',
+            Column::TYPE_MEDIUMTEXT    => 'mediumtext',
+            Column::TYPE_SET           => 'set',
+            Column::TYPE_SMALLINTEGER  => 'smallint',
+            Column::TYPE_TEXT          => 'text',
+            Column::TYPE_TIME          => 'time',
+            Column::TYPE_TIMESTAMP     => 'timestamp',
+            Column::TYPE_TINYBLOB      => 'tinyblob',
+            Column::TYPE_TINYINTEGER   => 'tinyint',
+            Column::TYPE_TINYTEXT      => 'tinytext',
+            Column::TYPE_VARCHAR       => 'varchar',
+        ];
+
+        $data = [];
+        foreach ($rows as $type => $readName) {
+            $data[$type] = [$type, $readName];
+        }
+
+        return $data;
+    }
+
+    public function testDropsTheSizeThatIsNotStored(): void
+    {
+        $dialect = $this->dialect();
+        $sizes   = [Column::TYPE_TEXT => 65535, Column::TYPE_BLOB => 65535, Column::TYPE_DOUBLE => 22];
+        foreach ($sizes as $type => $size) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => $size]));
+            $this->assertNull($column->getSize(), $type);
+        }
+
+        $float = $dialect->normalizeColumn(new Column('field', [
+            'type'  => Column::TYPE_FLOAT,
+            'size'  => 12,
+            'scale' => 2,
+        ]));
+        $this->assertNull($float->getSize());
+        $this->assertNull($float->getScale());
+        $this->assertSame(
+            255,
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR, 'size' => 255]))->getSize()
+        );
+    }
+
+    public function testFoldsTheType(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => Column::TYPE_JSONB]));
+
+        $this->assertSame(Column::TYPE_JSON, $column->getType());
+    }
+
+    public function testGivesTheDefaultSize(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT]))->getSize());
+        $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_CHAR]))->getSize());
+        $this->assertSame(
+            8,
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT, 'size' => 8]))->getSize()
+        );
+    }
+
+    public function testKeepsTheAttributesThatAreStored(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'     => Column::TYPE_TIMESTAMP,
+            'unsigned' => true,
+            'comment'  => 'The time',
+            'onUpdate' => 'CURRENT_TIMESTAMP',
+        ]));
+
+        $this->assertTrue($column->isUnsigned());
+        $this->assertSame('The time', $column->getComment());
+        $this->assertSame('CURRENT_TIMESTAMP', $column->getOnUpdate());
+    }
+
+    public function testKeepsTheOptionsOfEnumAndSet(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_ENUM, Column::TYPE_SET] as $type) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'options' => ['a', 'b']]));
+            $this->assertSame(['a', 'b'], $column->getOptions(), $type);
+            $this->assertNull($column->getSize(), $type);
+        }
+
+        $varchar = $dialect->normalizeColumn(new Column('field', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'options' => ['a'],
+        ]));
+        $this->assertNull($varchar->getOptions());
+    }
+
+    public function testPrimaryIsNotKept(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('id', [
+            'type'          => Column::TYPE_INTEGER,
+            'primary'       => true,
+            'autoIncrement' => true,
+        ]));
+
+        $this->assertFalse($column->isPrimary());
+        $this->assertTrue($column->isAutoIncrement());
+    }
+
+    public function testTimeTypesKeepTheirSize(): void
+    {
+        $dialect = $this->dialect();
+        foreach ([Column::TYPE_DATETIME, Column::TYPE_TIME, Column::TYPE_TIMESTAMP] as $type) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 3]));
+            $this->assertSame(3, $column->getSize(), $type);
+        }
+    }
+
+    protected function adapterClass(): string
+    {
+        return Mysql::class;
+    }
+
+    protected function adapterNoSizeTypes(): array
+    {
+        return (new ReflectionClassConstant(Mysql::class, 'NO_SIZE_TYPES'))->getValue();
+    }
+
+    protected function dialect(): DialectInterface
+    {
+        return new MysqlDialect();
+    }
+}
