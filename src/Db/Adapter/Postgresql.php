@@ -547,17 +547,18 @@ class Postgresql extends AbstractAdapter
     private function columnToDefinition(Column $col): array
     {
         $def = [
-            'type'          => $col->getType(),
-            'size'          => $col->getSize(),
-            'scale'         => $col->getScale(),
-            'notNull'       => $col->isNotNull(),
-            'unsigned'      => $col->isUnsigned(),
-            'autoIncrement' => $col->isAutoIncrement(),
-            'primary'       => $col->isPrimary(),
-            'first'         => $col->isFirst(),
-            'after'         => $col->getAfterPosition(),
-            'comment'       => $col->getComment(),
-            'options'       => $col->getOptions(),
+            'type'              => $col->getType(),
+            'size'              => $col->getSize(),
+            'scale'             => $col->getScale(),
+            'notNull'           => $col->isNotNull(),
+            'unsigned'          => $col->isUnsigned(),
+            'autoIncrement'     => $col->isAutoIncrement(),
+            'primary'           => $col->isPrimary(),
+            'first'             => $col->isFirst(),
+            'after'             => $col->getAfterPosition(),
+            'comment'           => $col->getComment(),
+            'options'           => $col->getOptions(),
+            'defaultExpression' => $col->isDefaultExpression(),
         ];
 
         if ($col->hasDefault()) {

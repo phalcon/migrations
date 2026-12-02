@@ -101,11 +101,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
     protected static function knownFailures(): array
     {
         return [
-            'N:comment_default_expression' => [
-                'issues' => ['#398'],
-                'text'   => 'isDefaultExpression: true, read: false',
-                'cause'  => 'The read of a column with a comment loses defaultExpression',
-            ],
             'N:datetime_precision' => [
                 'issues' => ['#339'],
                 'text'   => 'getSize: 3, read: NULL',
