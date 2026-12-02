@@ -358,6 +358,23 @@ trait RoundTripTrait
     }
 
     /**
+     * The line of a failure message that has the text of a known failure: the
+     * skip line shows the cause
+     */
+    private static function lineWith(string $message, string $text): string
+    {
+        $lines = explode("\n", $message);
+        foreach ($lines as $line) {
+            if (str_contains($line, $text)) {
+                return $line;
+            }
+        }
+
+        // A text with a new line
+        return $lines[0];
+    }
+
+    /**
      * The logger sees the writes of the morph: a changed definition sends a
      * change
      */
@@ -425,12 +442,14 @@ trait RoundTripTrait
             $before = $this->readValue($case->table(), $column);
             $this->assertNotNull($before, 'The row of the step R has no value to compare');
 
-            $this->morph($case->table(), $case->renamed());
+            $writes = $this->writes(fn () => $this->morph($case->table(), $case->renamed()));
+            // The statements of the rename: a known failure can name the statement that lost the data
+            $message = implode("\n", $writes);
 
             $columns = Migration::getAdapter()->listColumns(Migration::getSchema() ?? '', $case->table());
-            $this->assertArrayHasKey($column . '_renamed', $columns);
-            $this->assertArrayNotHasKey($column, $columns);
-            $this->assertSame($before, $this->readValue($case->table(), $column . '_renamed'));
+            $this->assertArrayHasKey($column . '_renamed', $columns, $message);
+            $this->assertArrayNotHasKey($column, $columns, $message);
+            $this->assertSame($before, $this->readValue($case->table(), $column . '_renamed'), $message);
         });
     }
 
@@ -453,7 +472,7 @@ trait RoundTripTrait
 
     /**
      * The known failures. The key is "<step>:<case>". The value has the issues
-     * and a part of the failure message.
+     * and a part of the failure message, on any line of the message.
      *
      * @return array<string, array{issues: list<string>, text: string}>
      */
@@ -534,7 +553,7 @@ trait RoundTripTrait
                 throw $failure;
             }
 
-            $skip = implode(', ', $entry['issues']) . ': ' . explode("\n", $failure->getMessage())[0];
+            $skip = implode(', ', $entry['issues']) . ': ' . self::lineWith($failure->getMessage(), $entry['text']);
         } finally {
             foreach ($case->after as $sql) {
                 Migration::getAdapter()->execute($sql);

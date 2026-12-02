@@ -28,7 +28,8 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 {
     use RoundTripTrait;
 
-    private const NULL_VALUE = 'Failed asserting that null is identical to \'abc\'.';
+    // The rename lost the data: the morph dropped the old column
+    private const OLD_COLUMN_DROP = 'DROP COLUMN "field"';
     private const RENAMED_COLUMN_ADD = 'Failed to add column \'field_renamed\'';
     // Invalid table definition: a second primary key
     private const SECOND_PRIMARY_KEY = 'SQLSTATE[42P16]';
@@ -115,7 +116,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
             // The fold: DATETIME is stored as TIMESTAMP; the DDL writes no time precision; the rename adds a new column
             'R:datetime_precision' => ['issues' => ['#342', '#339', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The file has the default null, the read has no default; the rename adds a new column
-            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::NULL_VALUE],
+            'R:default_null' => ['issues' => ['#342', '#340'], 'text' => self::OLD_COLUMN_DROP],
             // The read gives the size 53 to DOUBLE, the file has none; the rename adds a new column
             'R:double' => ['issues' => ['#389', '#340'], 'text' => self::RENAMED_COLUMN_ADD],
             // The fold: ENUM is stored as VARCHAR; the rename adds a new column
