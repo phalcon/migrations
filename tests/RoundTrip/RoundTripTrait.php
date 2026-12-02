@@ -1,0 +1,315 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\RoundTrip;
+
+use Closure;
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Phalcon\Migrations\Version\IncrementalItem;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Throwable;
+
+use function array_fill;
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function array_merge;
+use function array_values;
+use function count;
+use function explode;
+use function file_put_contents;
+use function implode;
+use function is_resource;
+use function ltrim;
+use function sprintf;
+use function str_contains;
+use function str_starts_with;
+use function stream_get_contents;
+use function strtoupper;
+
+/**
+ * The round-trip contract of the morph, for each database (#341):
+ *
+ * - S: a second morph with the same definition sends no change;
+ * - G: the file of generate() sends no change;
+ * - R: a rename of a column keeps the data (the column cases).
+ *
+ * A known failure is skipped with its issues. A listed case that passes fails
+ * the test, so that the fix removes it from the list.
+ *
+ * @see https://github.com/phalcon/migrations/issues/341
+ */
+trait RoundTripTrait
+{
+    private string $dir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->dir = $this->getOutputDir('round-trip');
+        Migration::setup(static::getMigrationsConfig());
+        Migration::setMigrationPath($this->dir);
+    }
+
+    protected function tearDown(): void
+    {
+        Migration::getAdapter()->getConnection()->setLogger(null);
+        $this->removeDir($this->dir);
+
+        parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{RoundTripCase}>
+     */
+    public static function caseProvider(): array
+    {
+        $cases = [];
+        foreach (array_merge(self::commonCases(), static::databaseCases()) as $name => $case) {
+            $cases[$name] = [$case];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * @return array<string, array{RoundTripCase}>
+     */
+    public static function columnCaseProvider(): array
+    {
+        return array_filter(
+            self::caseProvider(),
+            fn (array $data): bool => $data[0]->column !== null
+        );
+    }
+
+    /**
+     * @return array<string, RoundTripCase>
+     */
+    private static function commonCases(): array
+    {
+        return [
+            'integer' => RoundTripCase::column('integer', ['type' => Column::TYPE_INTEGER, 'notNull' => true], 5),
+        ];
+    }
+
+    /**
+     * A read: SELECT, SHOW, or PRAGMA with no "="
+     */
+    private static function isRead(string $sql): bool
+    {
+        $sql = strtoupper(ltrim($sql));
+
+        return str_starts_with($sql, 'SELECT')
+            || str_starts_with($sql, 'SHOW')
+            || (str_starts_with($sql, 'PRAGMA') && !str_contains($sql, '='));
+    }
+
+    /**
+     * The logger sees the writes of the morph: a changed definition sends a
+     * change
+     */
+    public function testChangedDefinitionSendsChange(): void
+    {
+        $case = RoundTripCase::column('control', ['type' => Column::TYPE_INTEGER, 'notNull' => true], 5);
+        $this->makeTables($case);
+        $changed              = $case->tables[$case->table()];
+        $changed['columns'][] = new Column('extra', ['type' => Column::TYPE_INTEGER]);
+
+        $writes = $this->writes(fn () => $this->morph($case->table(), $changed));
+
+        $this->assertNotSame([], $writes);
+    }
+
+    #[DataProvider('caseProvider')]
+    public function testGeneratedFileSendsNoChange(RoundTripCase $case): void
+    {
+        $this->runStep('G', $case, function () use ($case): void {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), $case->table());
+            // A path for each database and case: an included file is never written two times
+            $file = $this->dir . '/' . Migration::getAdapter()->getConnection()->getDriverName()
+                . '-' . $this->dataName() . '.php';
+            file_put_contents($file, $code);
+            $migration = include $file;
+
+            $this->assertNoWrites($this->writes(fn () => $migration->morph()));
+        });
+    }
+
+    #[DataProvider('columnCaseProvider')]
+    public function testRenameKeepsTheData(RoundTripCase $case): void
+    {
+        $this->runStep('R', $case, function () use ($case): void {
+            $column = (string) $case->column;
+            $this->insertCaseRow($case->table(), $case->row);
+            $before = $this->readValue($case->table(), $column);
+
+            $this->morph($case->table(), $case->renamed());
+
+            $columns = Migration::getAdapter()->listColumns(Migration::getSchema() ?? '', $case->table());
+            $this->assertArrayHasKey($column . '_renamed', $columns);
+            $this->assertArrayNotHasKey($column, $columns);
+            $this->assertSame($before, $this->readValue($case->table(), $column . '_renamed'));
+        });
+    }
+
+    #[DataProvider('caseProvider')]
+    public function testSecondMorphSendsNoChange(RoundTripCase $case): void
+    {
+        $this->runStep('S', $case, function () use ($case): void {
+            $table = $case->table();
+
+            $this->assertNoWrites($this->writes(fn () => $this->morph($table, $case->tables[$table])));
+        });
+    }
+
+    /**
+     * The cases of one database
+     *
+     * @return array<string, RoundTripCase>
+     */
+    abstract protected static function databaseCases(): array;
+
+    /**
+     * The known failures. The key is "<step>:<case>". The value has the issues
+     * and a part of the failure message.
+     *
+     * @return array<string, array{issues: list<string>, text: string}>
+     */
+    abstract protected static function knownFailures(): array;
+
+    /**
+     * @param list<string> $writes
+     */
+    private function assertNoWrites(array $writes): void
+    {
+        // The message lists the statements: the first line of a failure is the first write
+        $this->assertSame([], $writes, implode("\n", $writes));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function insertCaseRow(string $table, array $row): void
+    {
+        $connection = Migration::getAdapter()->getConnection();
+        $columns    = array_map(fn (string $name): string => $connection->quoteIdentifier($name), array_keys($row));
+
+        Migration::getAdapter()->execute(
+            sprintf(
+                'INSERT INTO %s (%s) VALUES (%s)',
+                $this->tableName($table),
+                implode(', ', $columns),
+                implode(', ', array_fill(0, count($row), '?'))
+            ),
+            array_values($row)
+        );
+    }
+
+    private function makeTables(RoundTripCase $case): void
+    {
+        foreach ($case->before as $sql) {
+            Migration::getAdapter()->execute($sql);
+        }
+
+        foreach ($case->tables as $table => $definition) {
+            $this->morph($table, $definition);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $definition
+     */
+    private function morph(string $table, array $definition): void
+    {
+        (new MigrationFake())->morphTable($table, $definition);
+    }
+
+    private function readValue(string $table, string $column): mixed
+    {
+        $quoted = Migration::getAdapter()->getConnection()->quoteIdentifier($column);
+        $value  = Migration::getAdapter()->fetchOne(
+            sprintf('SELECT %s FROM %s', $quoted, $this->tableName($table))
+        )[$column] ?? null;
+
+        // PostgreSQL gives a BYTEA value as a stream
+        return is_resource($value) ? stream_get_contents($value) : $value;
+    }
+
+    /**
+     * Runs a step of a case. The tables of the case are made in the step, so
+     * that a failed CREATE is a failure of each step.
+     */
+    private function runStep(string $step, RoundTripCase $case, Closure $body): void
+    {
+        $key   = $step . ':' . $this->dataName();
+        $entry = static::knownFailures()[$key] ?? null;
+        $skip  = null;
+        try {
+            $this->makeTables($case);
+            $body();
+        } catch (Throwable $failure) {
+            if ($entry === null || !str_contains($failure->getMessage(), $entry['text'])) {
+                throw $failure;
+            }
+
+            $skip = implode(', ', $entry['issues']) . ': ' . explode("\n", $failure->getMessage())[0];
+        } finally {
+            foreach ($case->after as $sql) {
+                Migration::getAdapter()->execute($sql);
+            }
+        }
+
+        // Outside the try: the wrapper does not catch its own result
+        if ($skip !== null) {
+            $this->markTestSkipped($skip);
+        }
+
+        if ($entry !== null) {
+            $this->fail(implode(', ', $entry['issues']) . ' now passes: remove ' . $key . ' from the known failures');
+        }
+    }
+
+    private function tableName(string $table): string
+    {
+        $connection = Migration::getAdapter()->getConnection();
+        $schema     = (string) Migration::getSchema();
+        $prefix     = $schema === '' ? '' : $connection->quoteIdentifier($schema) . '.';
+
+        return $prefix . $connection->quoteIdentifier($table);
+    }
+
+    /**
+     * The statements of the action that are not a read
+     *
+     * @return list<string>
+     */
+    private function writes(Closure $action): array
+    {
+        $statements = [];
+        $connection = Migration::getAdapter()->getConnection();
+        $connection->setLogger(function (string $sql) use (&$statements): void {
+            $statements[] = $sql;
+        });
+        try {
+            $action();
+        } finally {
+            $connection->setLogger(null);
+        }
+
+        return array_values(array_filter($statements, fn (string $sql): bool => !self::isRead($sql)));
+    }
+}
