@@ -68,6 +68,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#339](https://github.com/phalcon/migrations/issues/339));
   - PostgreSQL: a column with a comment and a default that is an expression has
     `'defaultExpression' => true` ([#398](https://github.com/phalcon/migrations/issues/398)).
+  - MySQL and PostgreSQL: a text default with `CURRENT_TIMESTAMP` in it (for example
+    `'Not CURRENT_TIMESTAMP'`) is in the file ([#402](https://github.com/phalcon/migrations/issues/402)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
