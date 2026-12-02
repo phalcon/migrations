@@ -234,4 +234,15 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             'back' => "SET session_replication_role = 'origin'",
         ];
     }
+
+    protected function keyRules(): array
+    {
+        return [
+            'oneColumnPrimaryKey'  => true,
+            'foreignKeyName'       => true,
+            'referencedSchema'     => true,
+            'changesForeignKeys'   => true,
+            'keepsForeignKeyIndex' => false,
+        ];
+    }
 }

@@ -88,6 +88,12 @@ final class MysqlDialect extends AbstractDialect
     ];
 
     // The PRIMARY index holds the primary key
+    /**
+     * MySQL makes an index for a foreign key, and keeps it after the drop of
+     * the foreign key
+     */
+    protected const KEEPS_FOREIGN_KEY_INDEX = true;
+
     protected const KEEPS_PRIMARY = false;
 
     protected const NORMAL_TYPES = [

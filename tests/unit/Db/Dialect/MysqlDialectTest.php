@@ -237,6 +237,17 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         ];
     }
 
+    protected function keyRules(): array
+    {
+        return [
+            'oneColumnPrimaryKey'  => true,
+            'foreignKeyName'       => true,
+            'referencedSchema'     => true,
+            'changesForeignKeys'   => true,
+            'keepsForeignKeyIndex' => true,
+        ];
+    }
+
     /**
      * An adapter of a server with this lower_case_table_names, read one time
      */

@@ -15,7 +15,10 @@ namespace Phalcon\Migrations\Db\Dialect;
 
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Reference;
 
+use function count;
 use function in_array;
 use function str_replace;
 use function strtolower;
@@ -38,6 +41,11 @@ abstract class AbstractDialect implements DialectInterface
     protected const AUTO_INCREMENT_NOT_NULL = false;
 
     /**
+     * The morph can drop and add a foreign key of a table that exists
+     */
+    protected const CHANGES_FOREIGN_KEYS = true;
+
+    /**
      * @var list<string> The types for which the DDL writes no size
      */
     protected const DDL_NO_SIZE = [];
@@ -48,6 +56,11 @@ abstract class AbstractDialect implements DialectInterface
     protected const DDL_TYPES = [];
 
     protected const DDL_WRITES_SIZE = true;
+
+    /**
+     * The action of a foreign key with no action
+     */
+    protected const DEFAULT_ACTION = 'NO ACTION';
 
     /**
      * @var array<string, int> The size that the database gives to a type with no size
@@ -62,11 +75,24 @@ abstract class AbstractDialect implements DialectInterface
 
     protected const KEEPS_COMMENT = true;
 
+    /**
+     * The database keeps the index of a foreign key after the drop of the
+     * foreign key
+     */
+    protected const KEEPS_FOREIGN_KEY_INDEX = false;
+
+    protected const KEEPS_FOREIGN_KEY_NAMES = true;
+
     protected const KEEPS_ON_UPDATE = true;
 
     protected const KEEPS_PRIMARY = true;
 
     protected const KEEPS_UNSIGNED = true;
+
+    /**
+     * The database lists a primary key of one column as an index
+     */
+    protected const LISTS_ONE_COLUMN_PRIMARY_KEY = true;
 
     /**
      * @var array<string, string> Column::TYPE_* to the type that the database stores; a type that
@@ -85,11 +111,21 @@ abstract class AbstractDialect implements DialectInterface
     protected const READ_TYPES = [];
 
     /**
+     * A foreign key has the schema of the referenced table
+     */
+    protected const REFERENCES_HAVE_SCHEMA = true;
+
+    /**
      * @var list<string> The normal types whose size the database does not store
      */
     protected const STORED_NO_SIZE = [];
 
     protected const STORES_SIZE = true;
+
+    public function changesForeignKeys(): bool
+    {
+        return static::CHANGES_FOREIGN_KEYS;
+    }
 
     public function ddlHasSize(string $type): bool
     {
@@ -99,6 +135,11 @@ abstract class AbstractDialect implements DialectInterface
     public function ddlType(string $type): string
     {
         return static::DDL_TYPES[$type] ?? strtoupper($type);
+    }
+
+    public function keepsForeignKeyIndex(): bool
+    {
+        return static::KEEPS_FOREIGN_KEY_INDEX;
     }
 
     public function normalizeColumn(Column $column): Column
@@ -130,6 +171,39 @@ abstract class AbstractDialect implements DialectInterface
         }
 
         return new Column($column->getName(), $definition);
+    }
+
+    /**
+     * A primary key is PRIMARY of the type PRIMARY KEY: the name and the
+     * type of the file are not part of it (#386). Another index keeps its
+     * name and the order of its columns.
+     */
+    public function normalizeIndex(Index $index): ?Index
+    {
+        $columns = $index->getColumns();
+        if (!$this->isPrimaryKey($index)) {
+            $type = strtoupper($index->getType()) === Index::TYPE_UNIQUE ? Index::TYPE_UNIQUE : '';
+
+            return new Index($index->getName(), $columns, $type);
+        }
+
+        if (!static::LISTS_ONE_COLUMN_PRIMARY_KEY && count($columns) === 1) {
+            return null;
+        }
+
+        return new Index('PRIMARY', $columns, Index::TYPE_PRIMARY);
+    }
+
+    public function normalizeReference(Reference $reference, string $schema): Reference
+    {
+        return new Reference(static::KEEPS_FOREIGN_KEY_NAMES ? $reference->getName() : '', [
+            'referencedSchema'  => static::REFERENCES_HAVE_SCHEMA ? ($reference->getReferencedSchema() ?: $schema) : '',
+            'referencedTable'   => $reference->getReferencedTable(),
+            'columns'           => $reference->getColumns(),
+            'referencedColumns' => $reference->getReferencedColumns(),
+            'onDelete'          => $this->normalAction($reference->getOnDelete()),
+            'onUpdate'          => $this->normalAction($reference->getOnUpdate()),
+        ]);
     }
 
     public function normalType(string $type): string
@@ -171,6 +245,21 @@ abstract class AbstractDialect implements DialectInterface
     private function isAutoIncrementKey(Column $column): bool
     {
         return static::AUTO_INCREMENT_NOT_NULL && $column->isPrimary() && $column->isAutoIncrement();
+    }
+
+    /**
+     * The rule of AbstractAdapter::isPrimaryIndex()
+     */
+    private function isPrimaryKey(Index $index): bool
+    {
+        return $index->getType() === Index::TYPE_PRIMARY
+            || $index->getType() === Index::TYPE_PRIMARY_ALT
+            || $index->getName() === 'PRIMARY';
+    }
+
+    private function normalAction(string $action): string
+    {
+        return strtoupper($action) ?: static::DEFAULT_ACTION;
     }
 
     private function normalSize(string $type, int|string|null $size): int|string|null

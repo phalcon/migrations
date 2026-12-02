@@ -15,6 +15,8 @@ namespace Phalcon\Migrations\Db\Dialect;
 
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Reference;
 
 /**
  * The rules of one database: its type tables, and the form in which it
@@ -24,6 +26,12 @@ use Phalcon\Migrations\Db\Column;
  */
 interface DialectInterface
 {
+    /**
+     * True when the morph can drop and add a foreign key of a table that
+     * exists (#393)
+     */
+    public function changesForeignKeys(): bool;
+
     /**
      * True when the DDL of the type has a size
      */
@@ -46,10 +54,28 @@ interface DialectInterface
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool;
 
     /**
+     * True when the database keeps the index of a foreign key after the drop
+     * of the foreign key (#393)
+     */
+    public function keepsForeignKeyIndex(): bool;
+
+    /**
      * The column in the form that the database stores it. The morph compares
      * two columns in this form.
      */
     public function normalizeColumn(Column $column): Column;
+
+    /**
+     * The index in the form that the database gives back. Null for a primary
+     * key that the database does not list as an index (#393).
+     */
+    public function normalizeIndex(Index $index): ?Index;
+
+    /**
+     * The foreign key in the form that the database gives back. $schema is
+     * the schema of a foreign key with no referenced schema (#393).
+     */
+    public function normalizeReference(Reference $reference, string $schema): Reference;
 
     /**
      * The Column::TYPE_* constant that the database stores for a type

@@ -16,6 +16,8 @@ namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -88,6 +90,31 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame($hasSize, $dialect->ddlHasSize($type));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testForeignKeyFlags(): void
+    {
+        $dialect = $this->dialect();
+        $rules   = $this->keyRules();
+
+        $this->assertSame($rules['changesForeignKeys'], $dialect->changesForeignKeys());
+        $this->assertSame($rules['keepsForeignKeyIndex'], $dialect->keepsForeignKeyIndex());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testForeignKeyName(): void
+    {
+        $reference = $this->dialect()->normalizeReference(
+            new Reference('fk_child_parent', ['referencedTable' => 'parent', 'columns' => ['parent_id']]),
+            'phalcon'
+        );
+
+        $this->assertSame($this->keyRules()['foreignKeyName'] ? 'fk_child_parent' : '', $reference->getName());
+    }
+
     public function testKeepsTheNameThePositionAndTheDefaultExpression(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('created', [
@@ -103,6 +130,40 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('id', $column->getAfterPosition());
         $this->assertTrue($column->isDefaultExpression());
         $this->assertSame('CURRENT_TIMESTAMP', $column->getDefault());
+    }
+
+    /**
+     * Another spelling of the same foreign key gives the same normal form
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testNormalFormIgnoresTheSpelling(): void
+    {
+        $dialect   = $this->dialect();
+        $hasSchema = $this->keyRules()['referencedSchema'];
+        $reference = static fn (array $definition): Reference => $dialect->normalizeReference(
+            new Reference('fk_a', $definition + [
+                'referencedTable'   => 'parent',
+                'columns'           => ['parent_id'],
+                'referencedColumns' => ['id'],
+            ]),
+            'phalcon'
+        );
+
+        $actions = $reference(['onDelete' => 'cascade', 'onUpdate' => '']);
+        $this->assertSame('CASCADE', $actions->getOnDelete());
+        $this->assertSame('NO ACTION', $actions->getOnUpdate());
+        $this->assertSame('RESTRICT', $reference(['onDelete' => 'RESTRICT'])->getOnDelete());
+
+        $schema = static fn (?string $value): ?string => $reference(['referencedSchema' => $value])
+            ->getReferencedSchema();
+        $this->assertSame($hasSchema ? 'phalcon' : '', $schema(null));
+        $this->assertSame($hasSchema ? 'phalcon' : '', $schema(''));
+        $this->assertSame($hasSchema ? 'other' : '', $schema('other'));
+
+        $this->assertSame('parent', $actions->getReferencedTable());
+        $this->assertSame(['parent_id'], $actions->getColumns());
+        $this->assertSame(['id'], $actions->getReferencedColumns());
     }
 
     #[DataProvider('typeProvider')]
@@ -126,6 +187,84 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $once = $dialect->normalizeColumn($column);
 
         $this->assertSame(self::state($once), self::state($dialect->normalizeColumn($once)));
+    }
+
+    /**
+     * The normal form of a normal form is the same
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testNormalFormsAreStable(): void
+    {
+        $dialect = $this->dialect();
+        $indexes = [
+            new Index('t_pkey', ['a', 'b'], Index::TYPE_PRIMARY_ALT),
+            new Index('idx_b_a', ['b', 'a'], 'unique'),
+            new Index('idx_text', ['c'], 'FULLTEXT'),
+        ];
+        foreach ($indexes as $index) {
+            $once  = $dialect->normalizeIndex($index);
+            $twice = $dialect->normalizeIndex($once);
+
+            $this->assertSame($once->getName(), $twice->getName());
+            $this->assertSame($once->getColumns(), $twice->getColumns());
+            $this->assertSame($once->getType(), $twice->getType());
+        }
+
+        $once  = $dialect->normalizeReference(new Reference('fk_a', [
+            'referencedTable'   => 'parent',
+            'columns'           => ['parent_id'],
+            'referencedColumns' => ['id'],
+            'onDelete'          => 'set null',
+        ]), 'phalcon');
+        $twice = $dialect->normalizeReference($once, 'other');
+
+        $this->assertSame($once->getName(), $twice->getName());
+        $this->assertSame($once->getReferencedSchema(), $twice->getReferencedSchema());
+        $this->assertSame($once->getReferencedTable(), $twice->getReferencedTable());
+        $this->assertSame($once->getColumns(), $twice->getColumns());
+        $this->assertSame($once->getReferencedColumns(), $twice->getReferencedColumns());
+        $this->assertSame($once->getOnDelete(), $twice->getOnDelete());
+        $this->assertSame($once->getOnUpdate(), $twice->getOnUpdate());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testNormalIndexKeepsTheOrderAndTheType(): void
+    {
+        $dialect = $this->dialect();
+
+        $unique = $dialect->normalizeIndex(new Index('idx_b_a', ['b', 'a'], 'unique'));
+        $this->assertSame('idx_b_a', $unique->getName());
+        $this->assertSame(['b', 'a'], $unique->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $unique->getType());
+
+        $this->assertSame('', $dialect->normalizeIndex(new Index('idx_text', ['c'], 'FULLTEXT'))->getType());
+        $this->assertSame('', $dialect->normalizeIndex(new Index('idx_c', ['c']))->getType());
+    }
+
+    /**
+     * Each form of a primary key gives one normal form: the name and the type
+     * are not part of it (#386)
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testNormalIndexOfAPrimaryKey(): void
+    {
+        $dialect = $this->dialect();
+        $keys    = [
+            new Index('t_pkey', ['a', 'b'], Index::TYPE_PRIMARY),
+            new Index('PRIMARY', ['a', 'b']),
+            new Index('x', ['a', 'b'], Index::TYPE_PRIMARY_ALT),
+        ];
+        foreach ($keys as $key) {
+            $index = $dialect->normalizeIndex($key);
+
+            $this->assertSame('PRIMARY', $index->getName());
+            $this->assertSame(Index::TYPE_PRIMARY, $index->getType());
+            $this->assertSame(['a', 'b'], $index->getColumns());
+        }
     }
 
     #[DataProvider('readProvider')]
@@ -155,6 +294,26 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertFalse($dialect->normalizeColumn($null)->hasDefault());
         $this->assertTrue($dialect->normalizeColumn($zero)->hasDefault());
         $this->assertSame('0', $dialect->normalizeColumn($zero)->getDefault());
+    }
+
+    /**
+     * SQLite lists no index for a primary key of one column
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testOneColumnPrimaryKeyIsNotAnIndex(): void
+    {
+        $dialect = $this->dialect();
+        $key     = $dialect->normalizeIndex(new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY));
+
+        if ($this->keyRules()['oneColumnPrimaryKey']) {
+            $this->assertSame(['id'], $key?->getColumns());
+        } else {
+            $this->assertNull($key);
+        }
+
+        // Only a primary key can give null
+        $this->assertSame(['id'], $dialect->normalizeIndex(new Index('idx_id', ['id'], 'UNIQUE'))?->getColumns());
     }
 
     public function testUnknownTypes(): void
@@ -215,6 +374,22 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      * @return array{read: string, row: array<string, string>, off: string, back: string}
      */
     abstract protected function foreignKeyChecks(): array;
+
+    /**
+     * The key rules of the dialect: a primary key of one column is an index,
+     * the name of a foreign key is kept, a foreign key has a referenced
+     * schema, the morph changes a foreign key, and the database keeps the
+     * index of a foreign key
+     *
+     * @return array{
+     *     oneColumnPrimaryKey: bool,
+     *     foreignKeyName: bool,
+     *     referencedSchema: bool,
+     *     changesForeignKeys: bool,
+     *     keepsForeignKeyIndex: bool
+     * }
+     */
+    abstract protected function keyRules(): array;
 
     /**
      * An adapter that gives the row of the read one time and records each
