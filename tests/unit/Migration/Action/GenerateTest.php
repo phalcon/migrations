@@ -29,6 +29,8 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionMethod;
+use ReflectionParameter;
 
 use function array_map;
 use function array_search;
@@ -66,7 +68,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         foreach ($class->getColumns() as $name => $def) {
         }
         $class->addAfterCreateTable('test_table', 'oncreate');
@@ -83,7 +85,7 @@ final class GenerateTest extends AbstractTestCase
     public function testAddAfterCreateTableWithoutOnCreate(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addAfterCreateTable('test_table', null);
 
         $this->assertInstanceOf(PhpFile::class, $class->getEntity());
@@ -92,7 +94,7 @@ final class GenerateTest extends AbstractTestCase
     public function testAddDownGeneratesDownMethod(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addDown('test_table');
 
         $code = $class->getCode();
@@ -105,7 +107,7 @@ final class GenerateTest extends AbstractTestCase
     public function testAddDownWithAlwaysExportData(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addDown('test_table', 'always');
 
         $code = $class->getCode();
@@ -139,7 +141,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), 'test_table');
 
         $code = $class->getCode();
@@ -158,7 +160,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), 'test_table');
 
         $code = $class->getCode();
@@ -177,7 +179,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), 'test_table');
 
         $code = $class->getCode();
@@ -204,7 +206,7 @@ final class GenerateTest extends AbstractTestCase
         ];
         $options = ['auto_increment' => '7', 'engine' => 'InnoDB'];
         $class   = new Generate('mysql', $columns, $indexes, $references, $options);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
 
         // The defaults: the referenced schema is written, the auto increment value is not
         $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
@@ -223,7 +225,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), 'test_table')
               ->addUp('test_table', 'always')
               ->addDown('test_table', 'always')
@@ -239,7 +241,7 @@ final class GenerateTest extends AbstractTestCase
     public function testAddUpGeneratesUpMethod(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addUp('test_table');
 
         $code = $class->getCode();
@@ -256,7 +258,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         foreach ($class->getColumns() as $name => $def) {
         }
         $class->addUp('test_table', 'always');
@@ -480,12 +482,25 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testCreateEntityHasNoClassNameParameter(): void
+    {
+        $parameters = (new ReflectionMethod(Generate::class, 'createEntity'))->getParameters();
+
+        $this->assertSame(
+            ['recreate', 'namespace'],
+            array_map(static fn (ReflectionParameter $parameter): string => $parameter->getName(), $parameters)
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/87
      */
     public function testCreateEntityHasStrictTypes(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
 
         $this->assertStringContainsString('declare(strict_types=1);', $class->getCode());
         $this->assertTrue($class->getEntity()->hasStrictTypes());
@@ -494,9 +509,9 @@ final class GenerateTest extends AbstractTestCase
     public function testCreateEntityIsIdempotent(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $first = $class->getEntity();
-        $class->createEntity('TestMigration');
+        $class->createEntity();
 
         $this->assertSame($first, $class->getEntity());
     }
@@ -504,7 +519,7 @@ final class GenerateTest extends AbstractTestCase
     public function testCreateEntityReturnsPhpFile(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
 
         $entity = $class->getEntity();
 
@@ -517,7 +532,7 @@ final class GenerateTest extends AbstractTestCase
     public function testCreateEntityWithNamespace(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration', false, 'App\\Migrations');
+        $class->createEntity(false, 'App\\Migrations');
 
         $code = $class->getCode();
 
@@ -530,10 +545,10 @@ final class GenerateTest extends AbstractTestCase
     public function testCreateEntityWithRecreateFlagCreatesNewEntity(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $first = $class->getEntity();
 
-        $class->createEntity('TestMigration', true);
+        $class->createEntity(true);
         $second = $class->getEntity();
 
         $this->assertNotSame($first, $second);
@@ -574,7 +589,7 @@ final class GenerateTest extends AbstractTestCase
         ];
 
         $class = new Generate('mysql', $columns, $indexes, $references, ['TABLE_COLLATION' => "x'y"]);
-        $class->createEntity('EscapeMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), "o'brien")
               ->addUp("o'brien", 'always')
               ->addDown("o'brien", 'always');
@@ -603,7 +618,7 @@ final class GenerateTest extends AbstractTestCase
     public function testGetCodeReturnsAnonymousClass(): void
     {
         $class = new Generate('mysql');
-        $class->createEntity('TestMigration');
+        $class->createEntity();
 
         $code = $class->getCode();
 
@@ -633,7 +648,7 @@ final class GenerateTest extends AbstractTestCase
     public function testGetCodeRunsForAnyTableName(string $table): void
     {
         $class = new Generate('mysql', [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])]);
-        $class->createEntity('TestMigration');
+        $class->createEntity();
         $class->addMorph(new Snippet(), $table);
 
         $fileName = $this->getOutputDir('issue-87-names') . '/' . $this->dataName() . '.php';

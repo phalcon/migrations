@@ -188,7 +188,7 @@ class Migration
             $options
         );
 
-        $generateAction->createEntity('', false, self::$namespace)
+        $generateAction->createEntity(false, self::$namespace)
                        ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
                        ->addUp($table, $exportData, $shouldExportDataFromTable)
                        ->addDown($table, $exportData, $shouldExportDataFromTable)

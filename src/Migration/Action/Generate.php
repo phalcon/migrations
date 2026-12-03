@@ -313,11 +313,7 @@ class Generate
         return $this;
     }
 
-    /**
-     * @param string $className Not used: a migration file returns an object of
-     *                          an anonymous class. 6.0 removes the parameter.
-     */
-    public function createEntity(string $className, bool $recreate = false, string $namespace = ''): self
+    public function createEntity(bool $recreate = false, string $namespace = ''): self
     {
         if (null === $this->class || $recreate) {
             $this->file = new PhpFile();
