@@ -102,3 +102,5 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - An index with a part on an expression (for example `lower(email)`) is not in the files of
   `generate`, which prints a message for it. The morph does not drop or change such an index, also
   when an older PostgreSQL file lists it as an index on its columns only ([#391](https://github.com/phalcon/migrations/issues/391)).
+- `generate` with a `migrationsDir` list that has a folder that does not exist finds the next
+  version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).

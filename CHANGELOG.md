@@ -61,6 +61,7 @@
 - Fixed the second morph on MySQL of a file with a list of indexes and a foreign key: the morph dropped the index that MySQL made for the foreign key, and MySQL stopped with `1553`. Now the morph keeps an index with the name of a foreign key of the table ([#405](https://github.com/phalcon/migrations/issues/405))
 - Fixed the second morph of a file that gives the primary key with the column flag `primary` and also has a list of indexes: the morph dropped the primary key (MySQL), or stopped with an error (PostgreSQL). Now the columns with the primary flag are the primary key of the file when its indexes have no primary key ([#406](https://github.com/phalcon/migrations/issues/406))
 - Fixed `generate` stopping with a `TypeError` on MySQL and SQLite for a table with an index on an expression (for example `lower(email)`), and writing such an index on PostgreSQL as an index on its columns only. The adapters now give `null` for a part of an index on an expression (`Index::hasExpression()`, new); `generate` leaves such an index out of the file with a message, and the morph does not drop or change it ([#391](https://github.com/phalcon/migrations/issues/391))
+- Fixed `generate` with incremental versions stopping with `DirectoryIterator::__construct(...): Failed to open directory` when a folder of a `migrationsDir` list does not exist. The user selects one folder of a list, and only that folder is made. Now a folder that does not exist has no versions, as in the compare of `generate` ([#364](https://github.com/phalcon/migrations/issues/364))
 
 ## Changed
 
