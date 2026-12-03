@@ -277,7 +277,8 @@ class RuntimeException extends \InvalidArgumentException
         return new self(
             "The log table '{$table}' is empty, but the file log '{$file}' has {$count} "
             . ($count === 1 ? 'version. ' : 'versions. ')
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.'
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.'
         );
     }
 
@@ -320,6 +321,14 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * An old name of an option of the application block (#82, #415)
+     */
+    public static function removedOption(string $old, string $new): self
+    {
+        return new self("The '{$old}' option was removed in 6.0. Use '{$new}'.");
+    }
+
+    /**
      * PostgreSQL rejects the SET of session_replication_role (SQLSTATE 42501)
      */
     public static function skipForeignChecksNeedsPrivilege(string $error): self
@@ -334,6 +343,14 @@ class RuntimeException extends \InvalidArgumentException
     public static function tableMustHaveAtLeastOneColumn(): self
     {
         return new self('Table must have at least one column');
+    }
+
+    /**
+     * A key of the application block near a known key (#415)
+     */
+    public static function unknownOption(string $key, string $suggestion): self
+    {
+        return new self("Unknown option '{$key}'. Did you mean '{$suggestion}'?");
     }
 
     public static function unspecifiedDatabaseAdapter(): self

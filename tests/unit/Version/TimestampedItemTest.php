@@ -90,20 +90,6 @@ final class TimestampedItemTest extends AbstractTestCase
         $this->assertSame('', $item->getPath());
     }
 
-    public function testGetStampReturnsTimestampPart(): void
-    {
-        $item = new TimestampedItem('1234567_1');
-
-        $this->assertSame(1234567, $item->getStamp());
-    }
-
-    public function testGetStampWithTimestampOnly(): void
-    {
-        $item = new TimestampedItem('1777342845124457');
-
-        $this->assertSame(1777342845124457, $item->getStamp());
-    }
-
     public function testGetVersion(): void
     {
         $item = new TimestampedItem('1234567_1');

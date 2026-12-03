@@ -36,6 +36,7 @@ use Phalcon\Migrations\Utils\Camelize;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
+use Phalcon\Migrations\Version\Stamp;
 use PhpToken;
 use ReflectionClass;
 use Throwable;
@@ -187,7 +188,7 @@ class Migration
             $options
         );
 
-        $generateAction->createEntity('', false, self::$namespace)
+        $generateAction->createEntity(false, self::$namespace)
                        ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
                        ->addUp($table, $exportData, $shouldExportDataFromTable)
                        ->addDown($table, $exportData, $shouldExportDataFromTable)
@@ -504,7 +505,7 @@ class Migration
      */
     private static function createNamedClass(ItemInterface $version, string $tableName, string $fileName): Migration
     {
-        $className = (new Camelize())->__invoke($tableName) . 'Migration_' . $version->getStamp();
+        $className = (new Camelize())->__invoke($tableName) . 'Migration_' . Stamp::of($version);
 
         // A generated file can have a namespace (the "namespace" option)
         if (preg_match('/^namespace\s+([\w\\\\]+)\s*;/m', (string) file_get_contents($fileName), $matches) === 1) {

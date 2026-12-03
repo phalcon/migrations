@@ -14,15 +14,13 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use ArrayObject;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
-use function restore_error_handler;
-use function set_error_handler;
-
-use const E_USER_DEPRECATED;
+use function array_combine;
+use function array_map;
 
 final class ConfigTest extends AbstractTestCase
 {
@@ -51,51 +49,112 @@ final class ConfigTest extends AbstractTestCase
         ];
     }
 
-    public static function deprecatedNamesProvider(): array
+    /**
+     * A key near a known key, and the known key of the message
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public static function nearKeysProvider(): array
     {
         return [
-            'exportDataFromTables' => ['exportDataFromTables', 'export-data-from-tables', 'a,b', ['a', 'b']],
-            'logInDb'              => ['logInDb', 'log-in-db', true, true],
-            'logInDb false'        => ['logInDb', 'log-in-db', false, false],
-            'migrationsDir'        => ['migrationsDir', 'migrations', '/m', '/m'],
-            'migrationsTsBased'    => ['migrationsTsBased', 'ts-based', true, true],
+            'migratons'          => ['migratons', 'migrations'],
+            'migration'          => ['migration', 'migrations'],
+            'ts-base'            => ['ts-base', 'ts-based'],
+            'tsBased'            => ['tsBased', 'ts-based'],
+            'log_in_db'          => ['log_in_db', 'log-in-db'],
+            'logpath'            => ['logpath', 'log-path'],
+            'log-tabel'          => ['log-tabel', 'log-table'],
+            'namespaces'         => ['namespaces', 'namespace'],
+            'truncte'            => ['truncte', 'truncate'],
+            'Truncate'           => ['Truncate', 'truncate'],
+            'skip-foreign-check' => ['skip-foreign-check', 'skip-foreign-checks'],
+            // Near only with no case and no separators: 3 "-" or "_" changes, 20 case changes
+            'EXPORT_DATA_FROM_TABLES' => ['EXPORT_DATA_FROM_TABLES', 'export-data-from-tables'],
+            // Near only with no separators: 2 "-" changes and 1 letter, and no old name is near
+            'skipforeigncheck'   => ['skipforeigncheck', 'skip-foreign-checks'],
+            // 2 changes from log-path and from log-table: the first in alphabetical order
+            'log-tabh'           => ['log-tabh', 'log-path'],
+            // Near an old name: the new name
+            'migrations-dir'      => ['migrations-dir', 'migrations'],
+            'migrations_dir'      => ['migrations_dir', 'migrations'],
+            'MigrationsDir'       => ['MigrationsDir', 'migrations'],
+            'migrations-ts-based' => ['migrations-ts-based', 'ts-based'],
         ];
     }
 
-    public function testFromArrayNewNameWinsWithNoNotice(): void
+    /**
+     * The keys of a usual Phalcon project config, and a key far from all
+     * the known keys (6 changes from descr)
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public static function projectKeysProvider(): array
     {
-        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
-        $notices = [];
-        set_error_handler(
-            static function (int $errno, string $errstr) use (&$notices): bool {
-                $notices[] = $errstr;
+        $keys = [
+            'appDir',
+            'baseUri',
+            'cacheDir',
+            'controllersDir',
+            'cryptSalt',
+            'data',
+            'debug',
+            'description',
+            'env',
+            'libraryDir',
+            'logsDir',
+            'modelsDir',
+            'name',
+            'pluginsDir',
+            'publicUrl',
+            'timezone',
+            'version',
+            'viewsDir',
+        ];
 
-                return true;
-            },
-            E_USER_DEPRECATED
-        );
-        try {
-            $config = Config::fromArray([
-                'application' => [
-                    'export-data-from-tables' => ['new'],
-                    'exportDataFromTables'    => ['old'],
-                    'log-in-db'               => false,
-                    'logInDb'                 => true,
-                    'migrations'              => '/new',
-                    'migrationsDir'           => '/old',
-                    'migrationsTsBased'       => true,
-                    'ts-based'                => false,
-                ],
-            ]);
-        } finally {
-            restore_error_handler();
-        }
+        return array_combine($keys, array_map(static fn (string $key): array => [$key], $keys));
+    }
 
-        $this->assertSame([], $notices);
-        $this->assertSame(['new'], $config->exportDataFromTables);
-        $this->assertFalse($config->logInDb);
-        $this->assertSame('/new', $config->migrationsDir);
-        $this->assertFalse($config->migrationsTsBased);
+    /**
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public static function removedNamesProvider(): array
+    {
+        return [
+            'exportDataFromTables' => ['exportDataFromTables', 'export-data-from-tables'],
+            'logInDb'              => ['logInDb', 'log-in-db'],
+            'migrationsDir'        => ['migrationsDir', 'migrations'],
+            'migrationsTsBased'    => ['migrationsTsBased', 'ts-based'],
+        ];
+    }
+
+    /**
+     * An application block that is not an array (a framework config) has
+     * the same check
+     */
+    public function testFromArrayChecksApplicationObject(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("Unknown option 'migratons'. Did you mean 'migrations'?");
+
+        Config::fromArray(['application' => new ArrayObject(['migratons' => 'm'])]);
+    }
+
+    /**
+     * The keys of the application are not an error
+     */
+    #[DataProvider('projectKeysProvider')]
+    public function testFromArrayIgnoresKeyOfTheApplication(string $key): void
+    {
+        $config = Config::fromArray(['application' => [$key => 'x', 'migrations' => 'm']]);
+
+        $this->assertSame('m', $config->migrationsDir);
+    }
+
+    public function testFromArrayIgnoresKeyThatIsNotText(): void
+    {
+        $config = Config::fromArray(['application' => ['x', 'migrations' => 'm']]);
+
+        $this->assertSame('m', $config->migrationsDir);
     }
 
     #[DataProvider('booleanTextProvider')]
@@ -187,7 +246,7 @@ final class ConfigTest extends AbstractTestCase
     {
         $config = Config::fromArray(['application' => false]);
 
-        $this->assertNull($config->logInDb);
+        $this->assertTrue($config->logInDb);
         $this->assertNull($config->migrationsDir);
     }
 
@@ -216,18 +275,6 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame('root', $config->username);
     }
 
-    #[DataProvider('deprecatedNamesProvider')]
-    #[IgnoreDeprecations]
-    public function testFromArrayWithDeprecatedName(string $old, string $new, mixed $value, mixed $expected): void
-    {
-        $this->expectUserDeprecationMessage("The '{$old}' option is deprecated. Use '{$new}' instead.");
-
-        $config = Config::fromArray(['application' => [$old => $value]]);
-
-        // The property names do not change
-        $this->assertSame($expected, $config->{$old});
-    }
-
     public function testFromArrayWithEmptyData(): void
     {
         $config = Config::fromArray([]);
@@ -238,7 +285,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->descr);
         $this->assertSame([], $config->exportDataFromTables);
         $this->assertNull($config->host);
-        $this->assertNull($config->logInDb);
+        $this->assertTrue($config->logInDb);
         $this->assertNull($config->logPath);
         $this->assertNull($config->logTable);
         $this->assertNull($config->migrationsDir);
@@ -266,17 +313,60 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame(['table1', 'table2', 'table3'], $config->exportDataFromTables);
     }
 
-    /**
-     * A config with no log-in-db key does not choose the log
-     *
-     * @see https://github.com/phalcon/migrations/issues/59
-     */
-    public function testFromArrayWithNoLogInDbGivesNull(): void
+    #[DataProvider('nearKeysProvider')]
+    public function testFromArrayWithNearKeyThrows(string $key, string $known): void
     {
-        $this->assertNull(Config::fromArray(['application' => []])->logInDb);
-        $this->assertNull(Config::fromArray(['application' => ['migrations' => 'm']])->logInDb);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("Unknown option '{$key}'. Did you mean '{$known}'?");
+
+        Config::fromArray(['application' => [$key => 'x']]);
+    }
+
+    /**
+     * An old name stops also next to its new name
+     */
+    public function testFromArrayWithNewAndRemovedNameThrows(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            "The 'exportDataFromTables' option was removed in 6.0. Use 'export-data-from-tables'."
+        );
+
+        Config::fromArray([
+            'application' => [
+                'export-data-from-tables' => ['new'],
+                'exportDataFromTables'    => ['old'],
+                'log-in-db'               => false,
+                'logInDb'                 => true,
+                'migrations'              => '/new',
+                'migrationsDir'           => '/old',
+                'migrationsTsBased'       => true,
+                'ts-based'                => false,
+            ],
+        ]);
+    }
+
+    /**
+     * 6.0: a config with no log-in-db key uses the database log
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testFromArrayWithNoLogInDbGivesTrue(): void
+    {
+        $this->assertTrue(Config::fromArray([])->logInDb);
+        $this->assertTrue(Config::fromArray(['application' => []])->logInDb);
+        $this->assertTrue(Config::fromArray(['application' => ['migrations' => 'm']])->logInDb);
         $this->assertFalse(Config::fromArray(['application' => ['log-in-db' => false]])->logInDb);
         $this->assertTrue(Config::fromArray(['application' => ['log-in-db' => '1']])->logInDb);
+    }
+
+    #[DataProvider('removedNamesProvider')]
+    public function testFromArrayWithRemovedNameThrows(string $old, string $new): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("The '{$old}' option was removed in 6.0. Use '{$new}'.");
+
+        Config::fromArray(['application' => [$old => 'x']]);
     }
 
     public function testToArrayExcludesNullValues(): void

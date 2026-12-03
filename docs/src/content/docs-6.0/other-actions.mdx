@@ -52,7 +52,7 @@ vendor/bin/phalcon-migrations export --config=migrations.php > schema.sql
 ```
 
 :::info[NOTE]
-When `display_errors` is on, PHP shows its notices on stdout, for example the deprecation notices of the old configuration keys. The notices are then in the file. Use the new names of the keys, or send the PHP notices to stderr:
+When `display_errors` is on, PHP shows its notices on stdout. The notices are then in the file. Send the PHP notices to stderr:
 
 ```
 php -d display_errors=stderr vendor/bin/phalcon-migrations export --config=migrations.php > schema.sql

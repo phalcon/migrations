@@ -43,18 +43,14 @@ use function sort;
 use const E_USER_DEPRECATED;
 
 /**
- * The file log is the default in 5.x, and 6.0 uses the database log: a
- * deprecation notice when no setting chose the log, and the import-log action
- * that moves the file log into the log table.
+ * 6.0 uses the database log when no setting chose the log (#415), and the
+ * import-log action moves the file log into the log table.
  *
  * @see https://github.com/phalcon/migrations/issues/59
+ * @see https://github.com/phalcon/migrations/issues/415
  */
 final class Issue59Test extends AbstractTestCase
 {
-    private const NOTICE = 'The file log is the default in 5.x. 6.0 uses the database log. '
-        . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
-        . 'or set it to false to keep the file log.';
-
     private string $dir = '';
 
     protected function setUp(): void
@@ -81,43 +77,22 @@ final class Issue59Test extends AbstractTestCase
         ];
     }
 
+    public static function logMethodsProvider(): array
+    {
+        return [
+            'addCurrentVersion'    => [static fn () => Migrations::addCurrentVersion([], '1.0.0')],
+            'getCompletedVersions' => [static fn () => Migrations::getCompletedVersions([])],
+            'getCurrentVersion'    => [static fn () => Migrations::getCurrentVersion([])],
+            'removeCurrentVersion' => [static fn () => Migrations::removeCurrentVersion([], '1.0.0')],
+        ];
+    }
+
     public static function noFileLogProvider(): array
     {
         return [
             'no file'       => [null],
             'an empty file' => [''],
         ];
-    }
-
-    public function testChosenLogGivesNoNotice(): void
-    {
-        $migrations = $this->writeVersions('issue_59_chosen');
-
-        // The database log first: a file log next to it would stop the run (the guard)
-        $db = $this->deprecations(fn () => Migrations::run($this->options($migrations, ['migrationsInDb' => true])));
-        Migrations::resetStorage();
-        $file = $this->deprecations(fn () => Migrations::run($this->options($migrations, ['migrationsInDb' => false])));
-
-        $this->assertSame([], $file);
-        $this->assertSame([], $db);
-    }
-
-    /**
-     * @see https://github.com/phalcon/migrations/issues/59
-     */
-    public function testCleanDataOnlyAndTableGiveNotice(): void
-    {
-        $migrations = $this->writeVersions('issue_59_modes');
-
-        $dataOnly = $this->deprecations(
-            fn () => Migrations::clean($this->options($migrations, ['data-only' => true]))
-        );
-        $table    = $this->deprecations(
-            fn () => Migrations::clean($this->options($migrations, ['tableName' => 'issue_59_modes']))
-        );
-
-        $this->assertSame([self::NOTICE], $dataOnly);
-        $this->assertSame([self::NOTICE], $table);
     }
 
     public function testCleanDataOnlyKeepsLogTableOfOtherCase(): void
@@ -146,15 +121,6 @@ final class Issue59Test extends AbstractTestCase
 
         $this->assertSame(['id', 'b', 'c'], $this->columns('issue_59_clean'));
         $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
-    }
-
-    public function testFileLogWithNoSettingGivesOneNotice(): void
-    {
-        $migrations = $this->writeVersions('issue_59_notice');
-
-        $messages = $this->deprecations(fn () => Migrations::run($this->options($migrations)));
-
-        $this->assertSame([self::NOTICE], $messages);
     }
 
     public function testGenerateSkipsLogTableOfOtherCase(): void
@@ -331,18 +297,82 @@ final class Issue59Test extends AbstractTestCase
         );
     }
 
-    public function testListAndCleanGiveNotice(): void
+    public function testListAndCleanWithNoSettingUseTheDatabaseLog(): void
     {
         $migrations = $this->writeVersions('issue_59_list');
+        $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
+        // A file log with another state: list and clean do not read it
+        $file = $this->writeFileLog("1.0.0\n");
 
-        $list = $this->deprecations(
-            fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false]))
+        $list = $this->quiet(fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false])));
+        $this->quiet(fn () => Migrations::clean($this->options($migrations)));
+
+        $this->assertStringContainsString('│ 1.0.2                     │            Y │', $list);
+        $this->assertTrue($this->db()->tableExists('phalcon_migrations'));
+        $this->assertSame([], $this->logged());
+        $this->assertSame(['1.0.0'], $this->fileVersions($file));
+    }
+
+    /**
+     * An upgrade from 5.x with the file log and no setting: list stops as run does
+     */
+    public function testListWithNoSettingStopsForEmptyLogNextToFileLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_list_stop');
+        $this->db()->execute('CREATE TABLE issue_59_list_stop (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->assertSame(
+            "The log table 'phalcon_migrations' is empty, but the file log '" . $file
+            . "' has 1 version. "
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
+            $this->errorOf(fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false])))
         );
-        Migrations::resetStorage();
-        $clean = $this->deprecations(fn () => Migrations::clean($this->options($migrations)));
+    }
 
-        $this->assertSame([self::NOTICE], $list);
-        $this->assertSame([self::NOTICE], $clean);
+    /**
+     * A log method with no config and no migrationsInDb (the database log):
+     * the config error, with no PHP warning
+     */
+    #[DataProvider('logMethodsProvider')]
+    public function testLogMethodWithNoConfigThrows(callable $call): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $error = $this->errorOf($call);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertStringStartsWith('The option config must be an object of', (string) $error);
+    }
+
+    /**
+     * 6.0 has no notice for the log
+     */
+    public function testNoSettingGivesNoNotice(): void
+    {
+        $migrations = $this->writeVersions('issue_59_notice');
+        $table      = ['tableName' => 'issue_59_notice'];
+        $calls      = [
+            'run'            => fn () => Migrations::run($this->options($migrations)),
+            'list'           => fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false])),
+            'clean data'     => fn () => Migrations::clean($this->options($migrations, ['data-only' => true])),
+            'clean of table' => fn () => Migrations::clean($this->options($migrations, $table)),
+            'clean'          => fn () => Migrations::clean($this->options($migrations)),
+        ];
+
+        foreach ($calls as $name => $call) {
+            $this->assertSame([], $this->deprecations($call), $name);
+            Migrations::resetStorage();
+        }
     }
 
     public function testRunAfterImportLogRunsNewVersions(): void
@@ -367,7 +397,8 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $file
             . "' has 1 version. "
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($this->dbOptions($migrations)))
         );
         $this->assertSame([], $this->logged());
@@ -390,7 +421,8 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $this->dir
             . "/.phalcon/migration-version' has 1 version. "
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($options))
         );
     }
@@ -438,6 +470,36 @@ final class Issue59Test extends AbstractTestCase
         $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
 
         $this->assertSame(['id', 'b', 'c'], $this->columns('issue_59_nofile'));
+    }
+
+    /**
+     * An upgrade from 5.x with the file log and no setting: run stops before a change
+     */
+    public function testRunWithNoSettingStopsForEmptyLogNextToFileLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_upgrade');
+        $this->db()->execute('CREATE TABLE issue_59_upgrade (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->assertSame(
+            "The log table 'phalcon_migrations' is empty, but the file log '" . $file
+            . "' has 1 version. "
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
+            $this->errorOf(fn () => Migrations::run($this->options($migrations)))
+        );
+        $this->assertSame([], $this->logged());
+        $this->assertSame(['id'], $this->columns('issue_59_upgrade'));
+    }
+
+    public function testRunWithNoSettingUsesTheDatabaseLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_default');
+
+        $this->quiet(fn () => Migrations::run($this->options($migrations)));
+
+        $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
+        $this->assertFileDoesNotExist($this->dir . '/migration-version');
     }
 
     public function testRunWithSqliteSequenceOnlyIgnoresFileLog(): void

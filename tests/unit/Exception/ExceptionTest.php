@@ -88,4 +88,11 @@ final class ExceptionTest extends AbstractTestCase
 
         $this->assertSame('Unsupported database driver: oci', $exception->getMessage());
     }
+
+    public function testVersionAlreadyExistsContainsVersion(): void
+    {
+        $exception = RuntimeException::versionAlreadyExists('1.0.0');
+
+        $this->assertSame('Version 1.0.0 already exists', $exception->getMessage());
+    }
 }

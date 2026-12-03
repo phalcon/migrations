@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests;
 use FilesystemIterator;
 use Phalcon\Migrations\Utils\Camelize;
 use Phalcon\Migrations\Version\IncrementalItem;
+use Phalcon\Migrations\Version\Stamp;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -89,7 +90,7 @@ abstract class AbstractTestCase extends TestCase
             $definitions[] = "new Column('" . $column . "', [" . $options . "'type' => Column::TYPE_INTEGER])";
         }
 
-        $className = (new Camelize())->__invoke($table) . 'Migration_' . (new IncrementalItem($version))->getStamp();
+        $className = (new Camelize())->__invoke($table) . 'Migration_' . Stamp::of(new IncrementalItem($version));
         $body      = "    public function morph(): void\n    {\n"
             . "        \$this->morphTable('" . $table . "', ['columns' => [" . implode(', ', $definitions) . "]]);\n"
             . "    }\n";

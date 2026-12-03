@@ -13,24 +13,54 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
+use Phalcon\Migrations\Exception\RuntimeException;
 use Traversable;
 
+use function array_combine;
 use function array_filter;
-use function array_key_exists;
+use function array_keys;
 use function array_map;
+use function array_merge;
 use function explode;
 use function in_array;
 use function is_array;
 use function is_string;
 use function iterator_to_array;
+use function levenshtein;
+use function str_replace;
 use function strtolower;
-use function trigger_error;
 use function trim;
-
-use const E_USER_DEPRECATED;
 
 final class Config
 {
+    /**
+     * The keys of the application block, in alphabetical order
+     */
+    private const KEYS = [
+        'descr',
+        'export-data-from-tables',
+        'log-in-db',
+        'log-path',
+        'log-table',
+        'migrations',
+        'namespace',
+        'no-auto-increment',
+        'skip-foreign-checks',
+        'skip-ref-schema',
+        'truncate',
+        'ts-based',
+    ];
+
+    /**
+     * The old names of the keys (#82), removed in 6.0, and the new names
+     */
+    private const REMOVED = [
+        'exportDataFromTables' => 'export-data-from-tables',
+        'logInDb'              => 'log-in-db',
+        'migrationsDir'        => 'migrations',
+        'migrationsTsBased'    => 'ts-based',
+    ];
+
     private function __construct(
         public readonly ?string $adapter = null,
         public readonly ?string $charset = null,
@@ -39,9 +69,9 @@ final class Config
         public readonly array $exportDataFromTables = [],
         public readonly ?string $host = null,
         /**
-         * The log is in the database. Null: the config does not choose the log.
+         * The log is in the database: the default in 6.0 (#415)
          */
-        public readonly ?bool $logInDb = null,
+        public readonly bool $logInDb = true,
         public readonly ?string $logPath = null,
         public readonly ?string $logTable = null,
         public readonly ?string $migrationsDir = null,
@@ -69,13 +99,12 @@ final class Config
             $app = [];
         }
 
-        $exportDataFromTables = self::option($app, 'export-data-from-tables', 'exportDataFromTables') ?? [];
+        self::checkKeys($app);
+
+        $exportDataFromTables = $app['export-data-from-tables'] ?? [];
         if (is_string($exportDataFromTables)) {
             $exportDataFromTables = array_map('trim', explode(',', $exportDataFromTables));
         }
-
-        // Null when the config does not choose the log (a deprecation notice; #59)
-        $logInDb = self::option($app, 'log-in-db', 'logInDb');
 
         // The PDO name pgsql is an alias of postgresql: one name for the dialect
         $adapter = $db['adapter'] ?? null;
@@ -90,11 +119,11 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            logInDb:              $logInDb === null ? null : self::toBool($logInDb),
+            logInDb:              self::toBool($app['log-in-db']           ?? true),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
-            migrationsDir:        self::option($app, 'migrations', 'migrationsDir'),
-            migrationsTsBased:    self::toBool(self::option($app, 'ts-based', 'migrationsTsBased', false)),
+            migrationsDir:        $app['migrations']                  ?? null,
+            migrationsTsBased:    self::toBool($app['ts-based']            ?? false),
             namespace:            $app['namespace']                   ?? null,
             noAutoIncrement:      self::toBool($app['no-auto-increment']   ?? false),
             password:             $db['password']  ?? null,
@@ -108,25 +137,49 @@ final class Config
     }
 
     /**
-     * Returns the value of a config option. The new name wins. The old name
-     * gives a deprecation notice (6.0 removes it).
+     * Stop for an old name of a key (#82), and for a key near a known key: a
+     * typo. A key far from all the known keys can be a key of the application.
+     *
+     * @throws RuntimeException
      */
-    private static function option(array $app, string $name, string $deprecated, mixed $default = null): mixed
+    private static function checkKeys(array $app): void
     {
-        if (array_key_exists($name, $app)) {
-            return $app[$name];
+        foreach (array_keys($app) as $key) {
+            if (!is_string($key) || in_array($key, self::KEYS, true)) {
+                continue;
+            }
+
+            if (isset(self::REMOVED[$key])) {
+                throw RuntimeException::removedOption($key, self::REMOVED[$key]);
+            }
+
+            $nearest = self::nearest($key);
+            if ($nearest !== null) {
+                throw RuntimeException::unknownOption($key, $nearest);
+            }
+        }
+    }
+
+    /**
+     * The known key 2 changes or fewer from the key, with no case, '-' or '_'.
+     * An old name gives its new name. On a tie, the first known key in
+     * alphabetical order, then the old names.
+     */
+    private static function nearest(string $key): ?string
+    {
+        $normal   = static fn (string $name): string => str_replace(['-', '_'], '', strtolower($name));
+        $name     = $normal($key);
+        $nearest  = null;
+        $distance = 3;
+        foreach (array_merge(array_combine(self::KEYS, self::KEYS), self::REMOVED) as $from => $known) {
+            $changes = levenshtein($name, $normal($from));
+            if ($changes < $distance) {
+                $nearest  = $known;
+                $distance = $changes;
+            }
         }
 
-        if (array_key_exists($deprecated, $app)) {
-            trigger_error(
-                "The '" . $deprecated . "' option is deprecated. Use '" . $name . "' instead.",
-                E_USER_DEPRECATED
-            );
-
-            return $app[$deprecated];
-        }
-
-        return $default;
+        return $nearest;
     }
 
     /**

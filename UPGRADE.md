@@ -56,6 +56,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 11. If your PHP code reads the columns of an index from `listIndexes()`, expect `null` for a part
     of the index on an expression (for example `lower(email)`); `Index::hasExpression()` tells
     you. On PostgreSQL, an index on an expression is now in the list ([#391](https://github.com/phalcon/migrations/issues/391)).
+12. Use the new names of the configuration keys (`migrations`, `log-in-db`, `ts-based`,
+    `export-data-from-tables`) and the CLI option `--export-data-from-tables`. Version 5.0.0 gave a
+    PHP deprecation notice for an old name (`migrationsDir`, `logInDb`, `migrationsTsBased`,
+    `exportDataFromTables`, `--exportDataFromTables`). Now an old name stops the action with an
+    error that names the new name ([#415](https://github.com/phalcon/migrations/issues/415)).
+13. Choose the migrations log. With no `log-in-db` setting, version 5.0.0 used the file log and gave
+    a PHP deprecation notice. Now the actions use the database log. To move to the database log,
+    set `log-in-db` to `true` and run `import-log`. To keep the file log, set `log-in-db` to
+    `false` (`--log-in-db=false` on the CLI, `'migrationsInDb' => false` in PHP). With no setting,
+    `run` (before it changes the database) and `list` stop with an error when the log table is
+    empty, the file log has versions and the database has other tables ([#415](https://github.com/phalcon/migrations/issues/415)).
 
 ### Changes you can see
 
@@ -104,3 +115,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   when an older PostgreSQL file lists it as an index on its columns only ([#391](https://github.com/phalcon/migrations/issues/391)).
 - `generate` with a `migrationsDir` list that has a folder that does not exist finds the next
   version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).
+- A key of the `application` block that is 2 changes or fewer from a known key, with no case, `-`
+  or `_`, stops the action with an error, for example
+  `Unknown option 'migratons'. Did you mean 'migrations'?`. A key near an old name gives the new
+  name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package
+  ignores the other keys, as before. If a key of your application is near an option, rename the
+  key, or give the migrations their own configuration file with `--config` ([#415](https://github.com/phalcon/migrations/issues/415)).
+- `Config::$logInDb` is a `bool`, and `true` when the configuration does not set `log-in-db`. In
+  version 5.0.0, it was `null` ([#415](https://github.com/phalcon/migrations/issues/415)).
+- `ItemInterface::getStamp()` is removed, also from `IncrementalItem` and `TimestampedItem`. The
+  protected method `IncrementalItem::regenerateVersionStamp()` is also removed. The
+  migration files of version 4.0.1 and earlier load as before ([#415](https://github.com/phalcon/migrations/issues/415)).
+- `Generate::createEntity()` has no `$className` parameter:
+  `createEntity(bool $recreate = false, string $namespace = '')` ([#415](https://github.com/phalcon/migrations/issues/415)).

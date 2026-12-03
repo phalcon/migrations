@@ -36,12 +36,10 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
-use function trigger_error;
 use function trim;
 use function yaml_parse_file;
 
 use const DIRECTORY_SEPARATOR;
-use const E_USER_DEPRECATED;
 use const PHP_EOL;
 use const PHP_OS;
 
@@ -125,7 +123,7 @@ class Migration implements CommandsInterface
             'data-only'                 => 'Delete the data and keep the tables (clean only)',
             'ts-based'                  => 'Timestamp based migration version',
             'log-in-db'                 => 'Keep migrations log in the database ' .
-                'table rather than in file (the default in 6.0)',
+                'table (the default). --log-in-db=false keeps it in a file',
             'log-path=s'                => 'Path of the migrations log file. With the ' .
                 'database log, run reads it when the log table is empty. ' .
                 'Default: .phalcon/migration-version',
@@ -200,12 +198,7 @@ class Migration implements CommandsInterface
          * Keep the migrations log in the database: the "log-in-db" option or
          * config key of the "application" block. The CLI wins over the config.
          */
-        $migrationsInDb = $this->flag('log-in-db', $config->logInDb ?? false);
-        // Only a setting that chose the log goes to the actions: with none, they
-        // give the deprecation notice of the file log (#59)
-        $logChoice = $this->parser->has('log-in-db') || $config->logInDb !== null
-            ? ['migrationsInDb' => $migrationsInDb]
-            : [];
+        $migrationsInDb = $this->flag('log-in-db', $config->logInDb);
 
         /**
          * Timestamp versions in place of dotted versions: the "ts-based"
@@ -259,7 +252,7 @@ class Migration implements CommandsInterface
                     'verbose'             => $this->flag('verbose'),
                     'skip-foreign-checks' => $skipForeignChecks,
                     'truncate'            => $truncate,
-                    ...$logChoice,
+                    'migrationsInDb'      => $migrationsInDb,
                     ...$logOptions,
                 ]);
                 break;
@@ -273,7 +266,7 @@ class Migration implements CommandsInterface
                     'data-only'      => $this->flag('data-only'),
                     'directory'      => $path,
                     'tableName'      => $tableName,
-                    ...$logChoice,
+                    'migrationsInDb' => $migrationsInDb,
                     ...$logOptions,
                 ]);
                 break;
@@ -302,7 +295,7 @@ class Migration implements CommandsInterface
                     'tsBased'        => $migrationsTsBased,
                     'config'         => $config,
                     'version'        => $this->parser->get('version'),
-                    ...$logChoice,
+                    'migrationsInDb' => $migrationsInDb,
                     ...$logOptions,
                 ]);
                 break;
@@ -312,19 +305,18 @@ class Migration implements CommandsInterface
         }
     }
 
+    /**
+     * @throws CommandsException
+     */
     protected function exportFromTables(Config $config): array
     {
-        if ($this->parser->has('export-data-from-tables')) {
-            return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
+        // The old name of #82, removed in 6.0
+        if ($this->parser->has('exportDataFromTables')) {
+            throw CommandsException::removedOption('exportDataFromTables', 'export-data-from-tables');
         }
 
-        if ($this->parser->has('exportDataFromTables')) {
-            trigger_error(
-                "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead.",
-                E_USER_DEPRECATED
-            );
-
-            return array_map('trim', explode(',', $this->parser->get('exportDataFromTables')));
+        if ($this->parser->has('export-data-from-tables')) {
+            return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
         }
 
         return $config->exportDataFromTables;

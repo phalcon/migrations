@@ -24,7 +24,6 @@ use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
 use function array_column;
 use function array_merge;
@@ -67,6 +66,17 @@ final class MigrationCommandTest extends AbstractTestCase
         ];
     }
 
+    /**
+     * A setting that keeps the file log (#59, #415)
+     */
+    public static function fileLogSettingProvider(): array
+    {
+        return [
+            'false on the CLI'    => [[], ['--log-in-db=false']],
+            'false in the config' => [['log-in-db' => false], []],
+        ];
+    }
+
     public static function flagValuesProvider(): array
     {
         return [
@@ -86,15 +96,6 @@ final class MigrationCommandTest extends AbstractTestCase
         ];
     }
 
-    public static function logSettingProvider(): array
-    {
-        return [
-            'false on the CLI'    => [[], ['--log-in-db=false']],
-            'false in the config' => [['log-in-db' => false], []],
-            'true in the config'  => [['log-in-db' => true], []],
-        ];
-    }
-
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
@@ -105,21 +106,6 @@ final class MigrationCommandTest extends AbstractTestCase
         $tables = $command->publicExportFromTables($config);
 
         $this->assertSame(['orders', 'products'], $tables);
-    }
-
-    /**
-     * @see https://github.com/phalcon/migrations/issues/82
-     */
-    #[IgnoreDeprecations]
-    public function testExportFromTablesFromDeprecatedOption(): void
-    {
-        $this->expectUserDeprecationMessage(
-            "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead."
-        );
-
-        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
-
-        $this->assertSame(['table1', 'table2'], $command->publicExportFromTables(Config::fromArray([])));
     }
 
     public function testExportFromTablesFromParser(): void
@@ -133,28 +119,36 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame(['table1', 'table2'], $tables);
     }
 
-    public function testExportFromTablesNewOptionWins(): void
+    /**
+     * The old option stops also next to the new option
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testExportFromTablesWithNewAndRemovedOptionThrows(): void
     {
         $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
 
-        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
-        $notices = [];
-        set_error_handler(
-            static function (int $errno, string $errstr) use (&$notices): bool {
-                $notices[] = $errstr;
-
-                return true;
-            },
-            E_USER_DEPRECATED
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
         );
-        try {
-            $tables = $command->publicExportFromTables(Config::fromArray([]));
-        } finally {
-            restore_error_handler();
-        }
 
-        $this->assertSame([], $notices);
-        $this->assertSame(['new'], $tables);
+        $command->publicExportFromTables(Config::fromArray([]));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testExportFromTablesWithRemovedOptionThrows(): void
+    {
+        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
+        );
+
+        $command->publicExportFromTables(Config::fromArray([]));
     }
 
     /**
@@ -874,12 +868,12 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/59
+     * @see https://github.com/phalcon/migrations/issues/415
      */
-    #[DataProvider('logSettingProvider')]
-    public function testRunWithLogSettingGivesNoNotice(array $application, array $argv): void
+    #[DataProvider('fileLogSettingProvider')]
+    public function testRunWithLogInDbFalseKeepsTheFileLog(array $application, array $argv): void
     {
-        $dir = $this->getOutputDir('cmd-log-chosen');
+        $dir = $this->getOutputDir('cmd-log-file');
         mkdir($dir . '/m');
         $this->writeSqliteConfig($dir, $application);
 
@@ -891,6 +885,8 @@ final class MigrationCommandTest extends AbstractTestCase
         ], $argv)));
 
         $this->assertSame([], $messages);
+        $this->assertFileExists($dir . '/.phalcon/migration-version');
+        $this->assertSame([], $this->sqliteDb($dir)->listTables(''));
     }
 
     /**
@@ -908,11 +904,13 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/59
+     * 6.0: with no setting, the log is in the database, with no notice
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
      */
-    public function testRunWithNoLogSettingGivesNotice(): void
+    public function testRunWithNoLogSettingUsesTheDatabaseLog(): void
     {
-        $dir = $this->getOutputDir('cmd-log-notice');
+        $dir = $this->getOutputDir('cmd-log-default');
         mkdir($dir . '/m');
         $this->writeSqliteConfig($dir, []);
 
@@ -923,12 +921,9 @@ final class MigrationCommandTest extends AbstractTestCase
             '--migrations=m',
         ]));
 
-        $this->assertSame([
-            'The file log is the default in 5.x. 6.0 uses the database log. Set log-in-db (migrationsInDb in PHP) '
-            . 'to true, then run import-log, or set it to false to keep the file log.',
-        ], $messages);
-        // The file log of the folder
-        $this->assertFileExists($dir . '/.phalcon/migration-version');
+        $this->assertSame([], $messages);
+        $this->assertSame(['phalcon_migrations'], $this->sqliteDb($dir)->listTables(''));
+        $this->assertFileDoesNotExist($dir . '/.phalcon/migration-version');
     }
 
     public function testRunWithNullActionPrintsHelp(): void
