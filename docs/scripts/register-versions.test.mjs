@@ -69,3 +69,11 @@ test("register gives the config, the registry and the two routes of each version
     "src/versions.generated.mjs",
   ]);
 });
+
+test("the committed generated files are the output of the register script", () => {
+  const site = fileURLToPath(new URL("../", import.meta.url));
+
+  for (const [path, text] of register(site)) {
+    assert.equal(readFileSync(`${site}${path}`, "utf8"), text, `${path}: run node scripts/register-versions.mjs`);
+  }
+});

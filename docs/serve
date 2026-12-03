@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# Serve the documentation locally with live reload.
+#
+#   docs/serve            # from the repository root: http://localhost:4322
+#   ./serve 4400          # from docs/: http://localhost:4400
+#   docs/serve --build    # build the image again first (after Dockerfile changes)
+#
+# The documentation and the blog use port 4321, so the default here is 4322.
+# Stop the server before you run a build (`pnpm build`): both use the
+# .astro/ cache.
+
+set -e
+
+IMAGE="phalcon-docs"
+PORT="4322"
+BUILD="no"
+
+usage() {
+    echo "Usage: ${0} [--build] [port]" >&2
+    exit 1
+}
+
+for arg in "$@"; do
+    if [[ "${arg}" == "--build" ]]; then
+        BUILD="yes"
+    elif [[ "${arg}" =~ ^[0-9]+$ ]]; then
+        PORT="${arg}"
+    else
+        usage
+    fi
+done
+
+if ! command -v docker > /dev/null 2>&1; then
+    echo "docker is required but was not found in PATH" >&2
+    exit 1
+fi
+
+# The site folder (docs/) and the repository root. The container mounts the
+# repository root, so that nimbus can read the git history.
+cd "$(dirname "$0")"
+REPO="$(cd .. && pwd)"
+
+if [[ "${BUILD}" == "yes" ]] || ! docker image inspect "${IMAGE}" > /dev/null 2>&1; then
+    docker build -t "${IMAGE}" resources/docker
+fi
+
+# The temp files of Node and pnpm stay in docs/.tmp (ignored by git).
+mkdir -p .tmp
+RUN=(docker run --rm -v "${REPO}":/repo -w /repo/docs -e TMPDIR=/repo/docs/.tmp)
+
+if [[ ! -d node_modules ]]; then
+    "${RUN[@]}" "${IMAGE}" pnpm install --frozen-lockfile
+fi
+
+# A container stopped with Ctrl+C leaves the Astro dev-server lock on the
+# bind mount. Remove it so the next start does not see a "running" server.
+rm -f .astro/dev.json
+
+echo "Serving the migrations documentation at http://localhost:${PORT} (Ctrl+C to stop)"
+"${RUN[@]}" -it -p "${PORT}:4321" "${IMAGE}"
