@@ -70,6 +70,8 @@ final class ConfigTest extends AbstractTestCase
             'skip-foreign-check' => ['skip-foreign-check', 'skip-foreign-checks'],
             // Near only with no case and no separators: 3 "-" or "_" changes, 20 case changes
             'EXPORT_DATA_FROM_TABLES' => ['EXPORT_DATA_FROM_TABLES', 'export-data-from-tables'],
+            // Near only with no separators: 2 "-" changes and 1 letter, and no old name is near
+            'skipforeigncheck'   => ['skipforeigncheck', 'skip-foreign-checks'],
             // 2 changes from log-path and from log-table: the first in alphabetical order
             'log-tabh'           => ['log-tabh', 'log-path'],
             // Near an old name: the new name
