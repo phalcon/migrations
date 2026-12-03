@@ -28,6 +28,11 @@ final class SqliteDialect extends AbstractDialect
     // SQLite writes no NOT NULL for the INTEGER PRIMARY KEY column
     protected const AUTO_INCREMENT_NOT_NULL = true;
 
+    /**
+     * SQLite cannot drop or add a foreign key of a table that exists
+     */
+    protected const CHANGES_FOREIGN_KEYS = false;
+
     protected const DDL_TYPES = [
         Column::TYPE_BIGINTEGER   => 'INTEGER',
         Column::TYPE_BIT          => 'INTEGER',
@@ -62,9 +67,19 @@ final class SqliteDialect extends AbstractDialect
 
     protected const KEEPS_COMMENT = false;
 
+    /**
+     * SQLite gives a foreign key with no name
+     */
+    protected const KEEPS_FOREIGN_KEY_NAMES = false;
+
     protected const KEEPS_ON_UPDATE = false;
 
     protected const KEEPS_UNSIGNED = false;
+
+    /**
+     * SQLite lists a primary key as an index only for more than one column
+     */
+    protected const LISTS_ONE_COLUMN_PRIMARY_KEY = false;
 
     protected const NORMAL_TYPES = [
         Column::TYPE_BIGINTEGER    => Column::TYPE_INTEGER,
@@ -115,6 +130,11 @@ final class SqliteDialect extends AbstractDialect
     ];
 
     // The DDL writes no size
+    /**
+     * SQLite has no schema: a foreign key gives the schema ''
+     */
+    protected const REFERENCES_HAVE_SCHEMA = false;
+
     protected const STORES_SIZE = false;
 
     public function defaultSchema(string $dbname): ?string

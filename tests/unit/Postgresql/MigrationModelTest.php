@@ -28,6 +28,7 @@ use function array_map;
 use function array_values;
 use function file_put_contents;
 use function mkdir;
+use function preg_match;
 use function str_starts_with;
 
 /**
@@ -132,6 +133,148 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
 
         $indexes = $this->getPhalconDb()->listIndexes($this->getDefaultSchema(), 'pg_mm_pk');
         $this->assertSame(['id', 'code'], $indexes['pg_mm_pk_pkey']->getColumns());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheActionsOfAForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('ALTER TABLE "pg_mm_child" DROP CONSTRAINT "fk_pg_mm"');
+        $db->execute(
+            'ALTER TABLE "pg_mm_child" ADD CONSTRAINT "fk_pg_mm" FOREIGN KEY ("parent_id")'
+            . ' REFERENCES "pg_mm_parent" ("id") ON DELETE RESTRICT'
+        );
+        $definition = [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'references' => [
+                new Reference('fk_pg_mm', [
+                    'referencedSchema'  => $this->getDefaultSchema(),
+                    'referencedTable'   => 'pg_mm_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('pg_mm_child', $definition);
+
+        $this->assertSame('CASCADE', $this->references()['fk_pg_mm']->getOnDelete());
+        $this->assertSame([], $this->morphWrites('pg_mm_child', $definition));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheColumnOrderOfAnIndex(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE "pg_mm_index_order" ("id" INTEGER NOT NULL PRIMARY KEY, "a" INTEGER NOT NULL,'
+            . ' "b" INTEGER NOT NULL)'
+        );
+        $db->execute('CREATE INDEX "pg_mm_index_order_key" ON "pg_mm_index_order" ("a", "b")');
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a'), $this->intColumn('b')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_index_order_key', ['b', 'a']),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('pg_mm_index_order', $definition);
+
+        $indexes = $this->getPhalconDb()->listIndexes($this->getDefaultSchema(), 'pg_mm_index_order');
+        $this->assertSame(['b', 'a'], $indexes['pg_mm_index_order_key']->getColumns());
+        $this->assertSame([], $this->morphWrites('pg_mm_index_order', $definition));
+    }
+
+    /**
+     * The parent of the new foreign key is in another schema
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheReferencedSchemaOfAForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('DROP SCHEMA IF EXISTS "mm_other" CASCADE');
+        $db->execute('CREATE SCHEMA "mm_other"');
+        try {
+            $db->execute('CREATE TABLE "mm_other"."pg_mm_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
+            $definition = [
+                'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+                'references' => [
+                    new Reference('fk_pg_mm', [
+                        'referencedSchema'  => 'mm_other',
+                        'referencedTable'   => 'pg_mm_parent',
+                        'columns'           => ['parent_id'],
+                        'referencedColumns' => ['id'],
+                    ]),
+                ],
+            ];
+
+            (new MigrationFake())->morphTable('pg_mm_child', $definition);
+
+            $this->assertSame('mm_other', $this->references()['fk_pg_mm']->getReferencedSchema());
+            $this->assertSame([], $this->morphWrites('pg_mm_child', $definition));
+        } finally {
+            $db->execute('DROP SCHEMA IF EXISTS "mm_other" CASCADE');
+        }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheTypeOfAnIndex(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE "pg_mm_index_type" ("id" INTEGER NOT NULL PRIMARY KEY, "a" INTEGER NOT NULL)');
+        $db->execute('CREATE INDEX "pg_mm_index_type_key" ON "pg_mm_index_type" ("a")');
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_index_type_key', ['a'], Index::TYPE_UNIQUE),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('pg_mm_index_type', $definition);
+
+        $indexes = $this->getPhalconDb()->listIndexes($this->getDefaultSchema(), 'pg_mm_index_type');
+        $index   = $indexes['pg_mm_index_type_key'];
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+        $this->assertSame([], $this->morphWrites('pg_mm_index_type', $definition));
+    }
+
+    /**
+     * The file of the issue: the primary key of the table is <table>_pkey,
+     * and the file names it PRIMARY. The second morph changes nothing.
+     *
+     * @see https://github.com/phalcon/migrations/issues/386
+     */
+    public function testMorphTableKeepsThePrimaryKeyNamedPrimary(): void
+    {
+        $definition = [
+            'columns' => [
+                new Column('id', [
+                    'type'          => Column::TYPE_INTEGER,
+                    'autoIncrement' => true,
+                    'primary'       => true,
+                ]),
+                new Column('title', [
+                    'type' => Column::TYPE_VARCHAR,
+                    'size' => 64,
+                ]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], 'PRIMARY KEY'),
+            ],
+        ];
+        (new MigrationFake())->morphTable('pg_mm_pk_probe', $definition);
+
+        $this->assertSame([], $this->morphWrites('pg_mm_pk_probe', $definition));
     }
 
     public function testMorphTableThrowsWhenDropOfForeignKeyNotInFileFails(): void
@@ -287,6 +430,29 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         }
 
         return null;
+    }
+
+    /**
+     * The DDL statements of a morph
+     *
+     * @return list<string>
+     */
+    private function morphWrites(string $table, array $definition): array
+    {
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable($table, $definition);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        return array_values(array_filter(
+            $logged,
+            fn (string $sql): bool => preg_match('/^\s*(ALTER|CREATE|DROP)\b/i', $sql) === 1
+        ));
     }
 
     private function references(string $table = 'pg_mm_child'): array

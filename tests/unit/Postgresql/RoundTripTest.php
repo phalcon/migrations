@@ -28,9 +28,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 {
     use RoundTripTrait;
 
-    // Invalid table definition: a second primary key
-    private const SECOND_PRIMARY_KEY = 'SQLSTATE[42P16]';
-
     protected static function databaseCases(): array
     {
         $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -75,7 +72,6 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 $uuid
             ),
             // The parent is in another schema
-            // S and G cannot see the referenced schema: the morph compares only the tables and the columns
             'fk_referenced_schema' => new RoundTripCase(
                 [
                     'rt_fk_referenced_schema' => [
@@ -110,22 +106,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 
     protected static function knownFailures(): array
     {
-        return [
-            'S:index_primary_column_and_other' => [
-                'issues' => ['#386'],
-                'text'   => self::SECOND_PRIMARY_KEY,
-                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
-            ],
-            'S:primary_named_primary' => [
-                'issues' => ['#386'],
-                'text'   => self::SECOND_PRIMARY_KEY,
-                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
-            ],
-            'S:primary_two_columns' => [
-                'issues' => ['#386'],
-                'text'   => self::SECOND_PRIMARY_KEY,
-                'cause'  => 'The live primary key is <table>_pkey: the morph adds PRIMARY again',
-            ],
-        ];
+        // No known failure on PostgreSQL since #386
+        return [];
     }
 }

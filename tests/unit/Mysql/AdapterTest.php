@@ -398,6 +398,21 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(['parent_id'], $references['adapter_unnamed_child_ibfk_1']->getColumns());
     }
 
+    /**
+     * The type of an index compares with no case, as in addIndex()
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testCreateTableWritesUniqueKeyForTypeInLowerCase(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('adapter_unique_lower', $_ENV['MYSQL_TEST_DB_DATABASE'], [
+            'columns' => [new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'indexes' => [new Index('ux', ['a'], 'unique')],
+        ]);
+
+        $this->assertStringContainsString('UNIQUE KEY `ux` (`a`)', $sql['tables'][0]);
+    }
+
     public function testDropIndex(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];

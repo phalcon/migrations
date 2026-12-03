@@ -38,6 +38,7 @@ use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
+use function preg_match;
 use function sort;
 use function str_starts_with;
 use function touch;
@@ -699,6 +700,149 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         ]);
 
         $this->assertSame('mm_fkt_b', $this->describeReferences('mm_fkt_child')['fk_mm_fkt']->getReferencedTable());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheActionsOfAForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_fka_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_fka_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_mm_fka` FOREIGN KEY (`parent_id`) REFERENCES `mm_fka_parent` (`id`) ON DELETE RESTRICT)'
+        );
+        $definition = [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+            'references' => [
+                new Reference('fk_mm_fka', [
+                    'referencedSchema'  => $_ENV['MYSQL_TEST_DB_DATABASE'],
+                    'referencedTable'   => 'mm_fka_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('mm_fka_child', $definition);
+
+        $this->assertSame('CASCADE', $this->describeReferences('mm_fka_child')['fk_mm_fka']->getOnDelete());
+        $this->assertSame([], $this->morphWrites('mm_fka_child', $definition));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheColumnOrderOfAnIndex(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_index_order` (`id` INT NOT NULL, `a` INT NOT NULL, `b` INT NOT NULL,'
+            . ' PRIMARY KEY (`id`), KEY `mm_index_order_key` (`a`, `b`))'
+        );
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a'), $this->intColumn('b')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_index_order_key', ['b', 'a']),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('mm_index_order', $definition);
+
+        $this->assertSame(['b', 'a'], $this->describeIndexes('mm_index_order')['mm_index_order_key']->getColumns());
+        $this->assertSame([], $this->morphWrites('mm_index_order', $definition));
+    }
+
+    /**
+     * MySQL keeps the index of the old foreign key: the morph drops it, so
+     * that the new foreign key can make its own
+     *
+     * @see https://github.com/phalcon/migrations/issues/361
+     */
+    public function testMorphTableChangesTheColumnsOfAForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `mm_fkc_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `mm_fkc_child` (`id` INT NOT NULL, `a_id` INT NOT NULL, `b_id` INT NOT NULL,'
+            . ' PRIMARY KEY (`id`), CONSTRAINT `fk_mm_fkc` FOREIGN KEY (`a_id`) REFERENCES `mm_fkc_parent` (`id`))'
+        );
+        $definition = [
+            'columns'    => [$this->intColumn('id'), $this->intColumn('a_id'), $this->intColumn('b_id')],
+            'references' => [$this->reference('fk_mm_fkc', 'mm_fkc_parent', ['b_id'], ['id'])],
+        ];
+
+        (new MigrationFake())->morphTable('mm_fkc_child', $definition);
+
+        $this->assertSame(['b_id'], $this->describeReferences('mm_fkc_child')['fk_mm_fkc']->getColumns());
+        $this->assertSame([], $this->morphWrites('mm_fkc_child', $definition));
+    }
+
+    /**
+     * The parent of the new foreign key is in another database
+     *
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheReferencedSchemaOfAForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('DROP DATABASE IF EXISTS `mm_other`');
+        $db->execute('CREATE DATABASE `mm_other`');
+        try {
+            $db->execute('CREATE TABLE `mm_other`.`mm_fks_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+            $db->execute('CREATE TABLE `mm_fks_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+            $db->execute(
+                'CREATE TABLE `mm_fks_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+                . ' CONSTRAINT `fk_mm_fks` FOREIGN KEY (`parent_id`) REFERENCES `mm_fks_parent` (`id`))'
+            );
+            $definition = [
+                'columns'    => [$this->intColumn('id'), $this->intColumn('parent_id')],
+                'references' => [
+                    new Reference('fk_mm_fks', [
+                        'referencedSchema'  => 'mm_other',
+                        'referencedTable'   => 'mm_fks_parent',
+                        'columns'           => ['parent_id'],
+                        'referencedColumns' => ['id'],
+                    ]),
+                ],
+            ];
+
+            (new MigrationFake())->morphTable('mm_fks_child', $definition);
+
+            $reference = $this->describeReferences('mm_fks_child')['fk_mm_fks'];
+            $this->assertSame('mm_other', $reference->getReferencedSchema());
+            $this->assertSame([], $this->morphWrites('mm_fks_child', $definition));
+        } finally {
+            // The parent of another database cannot be dropped while the child refers to it
+            $db->execute('DROP TABLE IF EXISTS `mm_fks_child`');
+            $db->execute('DROP DATABASE IF EXISTS `mm_other`');
+        }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheTypeOfAnIndex(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_index_type` (`id` INT NOT NULL, `a` INT NOT NULL,'
+            . ' PRIMARY KEY (`id`), KEY `mm_index_type_key` (`a`))'
+        );
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_index_type_key', ['a'], Index::TYPE_UNIQUE),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('mm_index_type', $definition);
+
+        $index = $this->describeIndexes('mm_index_type')['mm_index_type_key'];
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+        $this->assertSame([], $this->morphWrites('mm_index_type', $definition));
     }
 
     public function testMorphTableCreatesTableWithNewFormatColumns(): void
@@ -1453,6 +1597,29 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         }
 
         return null;
+    }
+
+    /**
+     * The DDL statements of a morph
+     *
+     * @return list<string>
+     */
+    private function morphWrites(string $table, array $definition): array
+    {
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable($table, $definition);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        return array_values(array_filter(
+            $logged,
+            fn (string $sql): bool => preg_match('/^\s*(ALTER|CREATE|DROP)\b/i', $sql) === 1
+        ));
     }
 
     private function reference(string $name, string $table, array $columns, array $referencedColumns): Reference

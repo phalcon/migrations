@@ -12,6 +12,7 @@ The normal form of a column is the form in which its database stores it
 | G | `testGeneratedFileSendsNoChange` | the file that `generate` writes from the table sends no statement other than a read |
 | R | `testRenameKeepsTheData` | a rename of the column under test keeps its value (column cases only) |
 | N | `testReadEqualsTheFile` | the normal form of the file column equals the normal form of the read column, attribute by attribute except the name and the position, and the normal form is stable (column cases only; #342) |
+| K | `testReadKeysEqualTheFile` | the normal form of each key of the file (the primary key, also of the column flags, the indexes and the foreign keys) equals the normal form of a key that the database gives back (#393) |
 
 A read is a statement that starts with `SELECT` or `SHOW`, or with `PRAGMA` and has no `=`. A
 logger on the connection records the statements.
@@ -62,9 +63,6 @@ text and a cause.
 - On SQLite, the add and the drop of a foreign key or a primary key send no SQL, and a change of a
   column sends SQL only for a rename. A false change on these paths sends nothing, so S and G pass.
   The SQLite results are a lower bound.
-- The morph compares an index by its name and its set of columns, and a foreign key by its tables
-  and its sets of columns (#393). S and G cannot see the order or the type of an index, the
-  actions of a foreign key, or its referenced schema.
 
 ## Commands
 

@@ -198,4 +198,15 @@ final class SqliteDialectTest extends AbstractDialectTestCase
             'back' => 'PRAGMA foreign_keys = ON',
         ];
     }
+
+    protected function keyRules(): array
+    {
+        return [
+            'oneColumnPrimaryKey'  => false,
+            'foreignKeyName'       => false,
+            'referencedSchema'     => false,
+            'changesForeignKeys'   => false,
+            'keepsForeignKeyIndex' => false,
+        ];
+    }
 }

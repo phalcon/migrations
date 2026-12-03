@@ -16,7 +16,9 @@ namespace Phalcon\Migrations\Tests\RoundTrip;
 use Closure;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -29,6 +31,7 @@ use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_unique;
 use function array_values;
 use function count;
 use function dirname;
@@ -330,10 +333,8 @@ trait RoundTripTrait
         ]);
 
         return [
-            // S and G cannot see the actions: the morph compares only the tables and the columns of a foreign key
             'fk_cascade_restrict' => $one('fk_cascade_restrict', ['onDelete' => 'CASCADE', 'onUpdate' => 'RESTRICT']),
             'fk_one'              => $one('fk_one'),
-            // S and G cannot see the actions (see fk_cascade_restrict)
             'fk_set_null'         => $one('fk_set_null', ['onDelete' => 'SET NULL'], false),
             // MySQL 8.4: the referenced columns must be a full primary or unique key
             'fk_two_columns'      => new RoundTripCase([
@@ -351,12 +352,21 @@ trait RoundTripTrait
                     ]
                 ),
             ]),
+            // A list of indexes without the index that MySQL makes for the foreign key (#405)
+            'fk_with_index_list'  => new RoundTripCase([
+                'rt_fk_with_index_list_parent' => ['columns' => [$id]],
+                'rt_fk_with_index_list'        => $child('fk_with_index_list', [$int('parent_id')], [
+                    'referencedTable'   => 'rt_fk_with_index_list_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]) + ['indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]],
+            ]),
         ];
     }
 
     /**
-     * The index cases of the three databases. Only the primary key cases have
-     * a primary key: the compare drops each index that the file does not list.
+     * The index cases of the three databases. The morph drops each index that
+     * the file does not list.
      *
      * @return array<string, RoundTripCase>
      */
@@ -386,14 +396,12 @@ trait RoundTripTrait
                 ['id', 'code'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY), new Index('rt_index_pk_other', ['id', 'code'])]
             ),
-            // Not the order of the table. S and G cannot see the order: the morph compares only the name and
-            // the column set of an index (#308 is not guarded here)
+            // Not the order of the table (#308, #393)
             'index_two_columns'              => $table(
                 'rt_index_two_columns',
                 ['id', 'a', 'b'],
                 [new Index('rt_index_two_columns_ba', ['b', 'a'])]
             ),
-            // S and G cannot see the type of an index (see index_two_columns)
             'index_unique'                   => $table(
                 'rt_index_unique',
                 ['id', 'code'],
@@ -404,14 +412,72 @@ trait RoundTripTrait
                 ['id', 'title'],
                 [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)]
             ),
-            // Not the order of the table. S and G cannot see the order (see index_two_columns; #286 is not
-            // guarded here)
+            // The primary key of the column flags and a list of other indexes (#406)
+            'primary_column_flag_with_index' => new RoundTripCase([
+                'rt_primary_column_flag_with_index' => [
+                    'columns' => [
+                        new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                        new Column('code', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                    ],
+                    'indexes' => [new Index('rt_pcf_code', ['code'])],
+                ],
+            ]),
+            // Not the order of the table (#286, #393)
             'primary_two_columns'            => $table(
                 'rt_primary_two_columns',
                 ['a', 'b'],
                 [new Index('PRIMARY', ['b', 'a'], Index::TYPE_PRIMARY)]
             ),
         ];
+    }
+
+    /**
+     * One line for each file index that the read does not have, or that
+     * differs: "index <name>: <getter>: <file>, read: <read>"
+     *
+     * @param Index[]  $fileIndexes
+     * @param Column[] $fileColumns
+     * @param Index[]  $readIndexes
+     *
+     * @return list<string>
+     */
+    private static function indexDifferences(
+        DialectInterface $dialect,
+        array $fileIndexes,
+        array $fileColumns,
+        array $readIndexes
+    ): array {
+        $read = [];
+        foreach ($readIndexes as $index) {
+            $normal = $dialect->normalizeIndex($index);
+            if ($normal !== null) {
+                $read[$normal->getName()] = $normal;
+            }
+        }
+
+        $file = [KeyDiff::filePrimaryKey($dialect, $fileIndexes, $fileColumns), ...$fileIndexes];
+        $lines = [];
+        foreach ($file as $index) {
+            $normal = $index === null ? null : $dialect->normalizeIndex($index);
+            if ($normal === null) {
+                continue;
+            }
+
+            $name = $normal->getName();
+            if (!isset($read[$name])) {
+                $lines[] = 'index ' . $name . ': not in the read';
+                continue;
+            }
+
+            foreach (['getColumns', 'getType'] as $getter) {
+                if ($normal->$getter() !== $read[$name]->$getter()) {
+                    $lines[] = 'index ' . $name . ': ' . $getter . ': ' . var_export($normal->$getter(), true)
+                        . ', read: ' . var_export($read[$name]->$getter(), true);
+                }
+            }
+        }
+
+        return array_values(array_unique($lines));
     }
 
     /**
@@ -449,6 +515,70 @@ trait RoundTripTrait
     private static function recordFile(): string
     {
         return dirname(__DIR__) . '/_output/round-trip/' . static::getMigrationsConfig()->adapter . '.jsonl';
+    }
+
+    /**
+     * One line for each file foreign key that the read does not have, or that
+     * differs: "foreign key <name>: <getter>: <file>, read: <read>". A key
+     * with no normal name (SQLite) pairs by the whole form.
+     *
+     * @param Reference[] $fileReferences
+     * @param Reference[] $readReferences
+     *
+     * @return list<string>
+     */
+    private static function referenceDifferences(
+        DialectInterface $dialect,
+        string $schema,
+        array $fileReferences,
+        array $readReferences
+    ): array {
+        $getters = [
+            'getReferencedSchema',
+            'getReferencedTable',
+            'getColumns',
+            'getReferencedColumns',
+            'getOnDelete',
+            'getOnUpdate',
+        ];
+        $form    = static function (Reference $reference) use ($getters): array {
+            $values = [];
+            foreach ($getters as $getter) {
+                $values[$getter] = $reference->$getter();
+            }
+
+            return $values;
+        };
+
+        $read = array_map(
+            static fn (Reference $reference): Reference => $dialect->normalizeReference($reference, $schema),
+            array_values($readReferences)
+        );
+        $lines = [];
+        foreach ($fileReferences as $reference) {
+            $normal = $dialect->normalizeReference($reference, $schema);
+            $name   = $normal->getName();
+            $pair   = null;
+            foreach ($read as $candidate) {
+                $match = $name === '' ? $form($candidate) === $form($normal) : $candidate->getName() === $name;
+                $pair  = $match ? $candidate : $pair;
+            }
+
+            $label = 'foreign key ' . ($name === '' ? 'to ' . $normal->getReferencedTable() : $name);
+            if ($pair === null) {
+                $lines[] = $label . ': not in the read';
+                continue;
+            }
+
+            foreach ($form($normal) as $getter => $value) {
+                if ($value !== $form($pair)[$getter]) {
+                    $lines[] = $label . ': ' . $getter . ': ' . var_export($value, true)
+                        . ', read: ' . var_export($form($pair)[$getter], true);
+                }
+            }
+        }
+
+        return $lines;
     }
 
     /**
@@ -492,7 +622,7 @@ trait RoundTripTrait
         $errors = [];
         foreach (static::knownFailures() as $key => $entry) {
             [$step, $name] = explode(':', $key, 2) + [1 => ''];
-            if (!in_array($step, ['G', 'N', 'R', 'S'], true) || !isset($cases[$name])) {
+            if (!in_array($step, ['G', 'K', 'N', 'R', 'S'], true) || !isset($cases[$name])) {
                 $errors[] = $key . ': no such step or case';
             } elseif (in_array($step, ['N', 'R'], true) && $cases[$name][0]->column === null) {
                 $errors[] = $key . ': the steps N and R are only for a column case';
@@ -538,6 +668,39 @@ trait RoundTripTrait
 
             $unstable = self::differences($dialect->normalizeColumn($normal), $normal);
             $this->assertSame([], $unstable, 'The normal form is not stable: ' . implode("\n", $unstable));
+        });
+    }
+
+    /**
+     * The step K: the normal form of each key of the file (the primary key,
+     * also of the column flags, the indexes and the foreign keys) equals the
+     * normal form of a key that the database gives back (#393)
+     */
+    #[DataProvider('caseProvider')]
+    public function testReadKeysEqualTheFile(RoundTripCase $case): void
+    {
+        $this->runStep('K', $case, function () use ($case): void {
+            $dialect    = DialectFactory::create((string) static::getMigrationsConfig()->adapter);
+            $adapter    = Migration::getAdapter();
+            $schema     = Migration::getSchema() ?? '';
+            $table      = $case->table();
+            $definition = $case->tables[$table];
+
+            $differences = array_merge(
+                self::indexDifferences(
+                    $dialect,
+                    $definition['indexes'] ?? [],
+                    $definition['columns'],
+                    $adapter->listIndexes($schema, $table)
+                ),
+                self::referenceDifferences(
+                    $dialect,
+                    $schema,
+                    $definition['references'] ?? [],
+                    $adapter->listReferences($schema, $table)
+                )
+            );
+            $this->assertSame([], $differences, implode("\n", $differences));
         });
     }
 

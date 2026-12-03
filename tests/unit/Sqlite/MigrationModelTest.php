@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\RuntimeException as MigrationsException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -25,12 +26,15 @@ use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
 use RuntimeException;
 
+use function array_filter;
 use function array_map;
+use function array_values;
 use function file_put_contents;
 use function implode;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
+use function preg_match;
 use function range;
 use function str_starts_with;
 use function substr_count;
@@ -193,6 +197,55 @@ final class MigrationModelTest extends AbstractTestCase
         Migration::migrate('mm_fk_child', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.1'));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheColumnOrderOfAnIndex(): void
+    {
+        $adapter = Migration::getAdapter();
+        $adapter->execute(
+            'CREATE TABLE mm_sqlite_index_order (id INTEGER NOT NULL PRIMARY KEY, a INTEGER NOT NULL,'
+            . ' b INTEGER NOT NULL)'
+        );
+        $adapter->execute('CREATE INDEX mm_sqlite_index_order_key ON mm_sqlite_index_order (a, b)');
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a'), $this->intColumn('b')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_index_order_key', ['b', 'a']),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('mm_sqlite_index_order', $definition);
+
+        $indexes = Migration::getAdapter()->listIndexes('', 'mm_sqlite_index_order');
+        $this->assertSame(['b', 'a'], $indexes['mm_sqlite_index_order_key']->getColumns());
+        $this->assertSame([], $this->morphWrites('mm_sqlite_index_order', $definition));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testMorphTableChangesTheTypeOfAnIndex(): void
+    {
+        $adapter = Migration::getAdapter();
+        $adapter->execute('CREATE TABLE mm_sqlite_index_type (id INTEGER NOT NULL PRIMARY KEY, a INTEGER NOT NULL)');
+        $adapter->execute('CREATE INDEX mm_sqlite_index_type_key ON mm_sqlite_index_type (a)');
+        $definition = [
+            'columns' => [$this->intColumn('id'), $this->intColumn('a')],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_index_type_key', ['a'], Index::TYPE_UNIQUE),
+            ],
+        ];
+
+        (new MigrationFake())->morphTable('mm_sqlite_index_type', $definition);
+
+        $index = Migration::getAdapter()->listIndexes('', 'mm_sqlite_index_type')['mm_sqlite_index_type_key'];
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+        $this->assertSame([], $this->morphWrites('mm_sqlite_index_type', $definition));
+    }
+
     public function testNamedClassWithNamespaceTextInAComment(): void
     {
         // Only a namespace statement at the start of a line gives the namespace
@@ -282,6 +335,34 @@ final class MigrationModelTest extends AbstractTestCase
         Migration::getAdapter()->getConnection()->setLogger(null);
 
         return $sizes;
+    }
+
+    private function intColumn(string $name): Column
+    {
+        return new Column($name, ['type' => Column::TYPE_INTEGER, 'notNull' => true]);
+    }
+
+    /**
+     * The DDL statements of a morph
+     *
+     * @return list<string>
+     */
+    private function morphWrites(string $table, array $definition): array
+    {
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            (new MigrationFake())->morphTable($table, $definition);
+        } finally {
+            Migration::getAdapter()->getConnection()->setLogger(null);
+        }
+
+        return array_values(array_filter(
+            $logged,
+            fn (string $sql): bool => preg_match('/^\s*(ALTER|CREATE|DROP)\b/i', $sql) === 1
+        ));
     }
 
     private function writeFile(string $version, string $table, string $code): void
