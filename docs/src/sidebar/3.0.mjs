@@ -3,5 +3,9 @@ export default [
   {
     "label": "Introduction",
     "link": "/3.0/introduction"
+  },
+  {
+    "label": "Changelog",
+    "link": "/3.0/changelog"
   }
 ];

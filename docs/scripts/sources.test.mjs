@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { definedTokens, footerProblems, missingTokens } from "../src/lib/design-checks.mjs";
 import { cphalconStars } from "../src/lib/stars.mjs";
-import { versions } from "../src/versions.generated.mjs";
+import { sidebars, versions } from "../src/versions.generated.mjs";
 import { sourceFiles, usedBySite } from "./token-sources.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -413,10 +413,10 @@ test("the docs workflow checks the icons after the build, and before it publishe
   assert.ok(at("- name: Check the icons") < at("- name: Publish to the deploy branch"));
 });
 
-test("the docs workflow runs for a change of docs/ or of the workflow, by hand, and once a week", () => {
-  // A pull request that changes docs/ builds the site. The weekly run gets the new copies of phalcon/assets.
+test("the docs workflow runs for a change of docs/, of the workflow or of CHANGELOG.md, by hand, and once a week", () => {
+  // A pull request that changes docs/ builds the site. CHANGELOG.md is the text of the changelog pages. The weekly run gets the new copies of phalcon/assets.
   const workflow = docsWorkflow();
-  const paths = "    paths:\n      - 'docs/**'\n      - '.github/workflows/docs.yml'\n";
+  const paths = "    paths:\n      - 'docs/**'\n      - '.github/workflows/docs.yml'\n      - 'CHANGELOG.md'\n";
 
   assert.ok(workflow.includes(`\n  push:\n    branches:\n      - master\n${paths}`), "push");
   assert.ok(workflow.includes(`\n  pull_request:\n${paths}`), "pull_request");
@@ -478,4 +478,19 @@ test("the docs workflow publishes from master only, as one new orphan commit on 
   assert.ok(publish.includes("${{ runner.temp }}"), "runner.temp");
   assert.ok(publish.includes("push --force"), "push --force");
   assert.doesNotMatch(publish, /git fetch/);
+});
+
+test("the build and the dev server write the changelog pages first, and git ignores them", () => {
+  // scripts/changelog.mjs writes src/content/docs-<version>/changelog.md from CHANGELOG.md: one text, no copy.
+  const scripts = JSON.parse(readFileSync(new URL("package.json", root), "utf8")).scripts;
+
+  assert.equal(scripts.build, "node scripts/changelog.mjs && astro build");
+  assert.equal(scripts.dev, "node scripts/changelog.mjs && astro dev");
+  assert.match(readFileSync(new URL("../.gitignore", root), "utf8"), /\ndocs\/src\/content\/docs-\*\/changelog\.md\n/);
+});
+
+test("each version has the changelog page, last in its sidebar", () => {
+  for (const version of versions) {
+    assert.deepEqual(sidebars[version].at(-1), { label: "Changelog", link: `/${version}/changelog` }, version);
+  }
 });

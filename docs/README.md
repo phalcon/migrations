@@ -11,6 +11,7 @@ Each version of the documentation is a content collection of its own:
 | Path                                                  | Purpose                                                                      |
 |-------------------------------------------------------|------------------------------------------------------------------------------|
 | `src/content/docs-<version>/`                         | The pages of a version (MDX)                                                 |
+| `src/content/docs-<version>/changelog.md`             | The changelog page of a version (generated from `CHANGELOG.md`, ignored)     |
 | `src/sidebar/<version>.mjs`                           | The navigation of a version                                                  |
 | `src/pages/<version>/`                                | The routes of a version (generated, do not edit)                             |
 | `src/versions.generated.mjs`, `src/content.config.ts` | The registry of the versions (generated, do not edit)                        |
@@ -72,6 +73,20 @@ docker run --rm -v "$PWD":/repo -w /repo/docs -e TMPDIR=/repo/docs/.tmp phalcon-
 
 A test compares the generated files with the output of the script.
 
+## The changelog pages
+
+Each version has a changelog page with its releases from `CHANGELOG.md` at the root of the repository. The build and the local preview write the pages (`scripts/changelog.mjs`), and git ignores them. To change a page, change `CHANGELOG.md`.
+
+| Version | Releases                   |
+|---------|----------------------------|
+| 6.0     | `[Unreleased]`, then 6.0.x |
+| 5.0     | 5.0.x                      |
+| 4.0     | 4.0.x                      |
+| 3.0     | 3.0.x                      |
+| 2.2     | 2.x and 1.x                |
+
+A new version gets the releases that are not older than it, and `[Unreleased]` goes to the newest version.
+
 ## Publish a release
 
 When 6.0.0 is released:
@@ -83,7 +98,7 @@ The first entry of `STABLE_VERSIONS` is where `/` and `/latest` lead. A version 
 
 ## Deployment
 
-`.github/workflows/docs.yml` builds the site for each pull request and each push to `master` that changes `docs/`, by hand, and every Monday at 06:00 UTC. A run on `master` that is not a pull request publishes `dist/` to the branch `production`, which Cloudflare Pages serves. Each publish is one new commit with no parent, so the history of `production` does not grow. The build writes `dist/_redirects`: `/`, `/latest` and `/latest/*` go to the first entry of `STABLE_VERSIONS`.
+`.github/workflows/docs.yml` builds the site for each pull request and each push to `master` that changes `docs/` or `CHANGELOG.md`, by hand, and every Monday at 06:00 UTC. A run on `master` that is not a pull request publishes `dist/` to the branch `production`, which Cloudflare Pages serves. Each publish is one new commit with no parent, so the history of `production` does not grow. The build writes `dist/_redirects`: `/`, `/latest` and `/latest/*` go to the first entry of `STABLE_VERSIONS`.
 
 ## The copies of phalcon/assets
 

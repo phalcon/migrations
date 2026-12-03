@@ -207,6 +207,16 @@
 - Removed `Phalcon\Config\Config` dependency; replaced with `Phalcon\Migrations\Utils\Config` flat value object ([#166](https://github.com/phalcon/migrations/issues/166))
 - Removed `Phalcon\Db` dependency entirely; replaced with library-local `Phalcon\Migrations\Db` layer ([#166](https://github.com/phalcon/migrations/issues/166))
 
+# [3.0.1](https://github.com/phalcon/migrations/releases/tag/v3.0.1) (2023-05-03)
+Supported Versions: 7.4, 8.0 and 8.1
+
+- Changed from throw to message when migrations folder is empty ([#141](https://github.com/phalcon/migrations/issues/141))
+
+# [3.0.0](https://github.com/phalcon/migrations/releases/tag/v3.0.0) (2022-09-26)
+Supported Versions: 7.4, 8.0 and 8.1
+
+- Added support of Phalcon v5.0 ([#128](https://github.com/phalcon/migrations/issues/128))
+
 # [2.2.4](https://github.com/phalcon/migrations/releases/tag/v2.2.4) (2021-12-10)
 - Changed column modification behavior during table morph ([#126](https://github.com/phalcon/migrations/issues/126))
 

@@ -31,7 +31,7 @@ There is no shared content. Each version is a content collection of its own, and
 | 3.0     | Deprecated                    | 1 (`introduction`)             |
 | 2.2     | Deprecated                    | 1 (`introduction`, also 1.x)   |
 
-The pages of 6.0, 5.0 and 4.0 are: `introduction`, `quick-start`, `configuration`, `log`, `php-api`, `migration-files`, `migration-methods`, `other-actions`, `cli`, `versions`, `upgrade`.
+The pages of 6.0, 5.0 and 4.0 are: `introduction`, `quick-start`, `configuration`, `log`, `php-api`, `migration-files`, `migration-methods`, `other-actions`, `cli`, `versions`, `upgrade`. Each version also has `changelog`, which the build writes from `CHANGELOG.md` (see [The changelog pages](#the-changelog-pages)).
 
 **The text of `master` is in the newest folder** (`src/content/docs-6.0/`). A pull request that changes a behavior of the package also changes the pages of that folder. Do not change the facts of a released version, except to correct an error.
 
@@ -43,6 +43,7 @@ docs/
 ├── public/                      # the icons (copies of phalcon/assets) and assets/images/falcon.svg (the cards)
 ├── scripts/
 │   ├── register-versions.mjs    # writes the generated files from the src/content/docs-* folders
+│   ├── changelog.mjs            # writes the changelog page of each version from CHANGELOG.md
 │   ├── templates/*.tpl          # the templates of the routes of a version
 │   ├── new-version.sh           # copies a version to a new one, then runs the register script
 │   ├── update-tokens.mjs        # gets the design files of phalcon/assets
@@ -54,6 +55,7 @@ docs/
     ├── content/
     │   ├── docs/index.mdx       # placeholder only
     │   ├── docs-<version>/*.mdx # the pages of a version
+    │   ├── docs-<version>/changelog.md  # GENERATED from CHANGELOG.md (ignored by git)
     │   └── partials/            # referenced with <Render file="..." />
     ├── content.config.ts        # GENERATED
     ├── versions.generated.mjs   # GENERATED: the versions, the sidebars, the redirects /<version> -> /<version>/introduction
@@ -75,6 +77,14 @@ docker run --rm -v "$PWD":/repo -w /repo/docs -e TMPDIR=/repo/docs/.tmp phalcon-
 ```
 
 A test (`scripts/register-versions.test.mjs`) fails when a generated file is not the output of the script.
+
+## The changelog pages
+
+`scripts/changelog.mjs` writes `src/content/docs-<version>/changelog.md` from `CHANGELOG.md` at the root of the repository. `pnpm build` and `pnpm dev` (so also `docs/serve`) run it first. Git ignores these files: to change a changelog page, change `CHANGELOG.md`.
+
+Each release goes to one version: the newest version that is not newer than the release (5.0.2 goes to 5.0). `[Unreleased]` goes to the newest version. A release that is older than all the versions goes to the oldest version, so the 2.2 page has 2.x and 1.x. The headings are one level lower than in `CHANGELOG.md`. The tests are in `scripts/changelog.test.mjs`.
+
+The pages are `.md` on purpose: a `<` or a `{` in `CHANGELOG.md` cannot break the build. The nimbus lint reads `.mdx` files only, so it does not read these pages.
 
 ## Writing docs
 
@@ -113,13 +123,13 @@ Rules:
 
 ## Deployment
 
-`.github/workflows/docs.yml` runs for a pull request or a push to `master` that changes `docs/` or the workflow, by hand, and every Monday at 06:00 UTC: install, get the design tools of `phalcon/assets` (`src/lib/design-checks.mjs`, `src/lib/design-refresh.mjs`, `src/lib/stars.mjs`), `scripts/update-tokens.mjs` (the design files and the icons), `test`, `typecheck`, the fan art, the sponsors, `build`, `lint:docs`, `nimbus-docs check`, the social cards, `check-og`, `check-icons`. A run on `master` that is not a pull request then publishes `dist/` as one new commit with no parent, with `--force`, to the branch `production`, which Cloudflare Pages serves (`migrations.phalcon.io`). `dist/_redirects` sends `/`, `/latest` and `/latest/*` to `STABLE_VERSIONS[0]`.
+`.github/workflows/docs.yml` runs for a pull request or a push to `master` that changes `docs/`, the workflow or `CHANGELOG.md`, by hand, and every Monday at 06:00 UTC: install, get the design tools of `phalcon/assets` (`src/lib/design-checks.mjs`, `src/lib/design-refresh.mjs`, `src/lib/stars.mjs`), `scripts/update-tokens.mjs` (the design files and the icons), `test`, `typecheck`, the fan art, the sponsors, `build`, `lint:docs`, `nimbus-docs check`, the social cards, `check-og`, `check-icons`. A run on `master` that is not a pull request then publishes `dist/` as one new commit with no parent, with `--force`, to the branch `production`, which Cloudflare Pages serves (`migrations.phalcon.io`). `dist/_redirects` sends `/`, `/latest` and `/latest/*` to `STABLE_VERSIONS[0]`.
 
 `main.yml` (the PHP tests) does not run for a push that changes only `docs/`.
 
 ## Don't
 
-- Edit a generated file: change the register script or a template, and run it again.
+- Edit a generated file: change the register script or a template, and run it again. For a changelog page, change `CHANGELOG.md`.
 - Move a page or change the text of a heading with no reason: both break the links that exist.
 - Use a component in `.mdx` that is not in `src/components.ts`.
 - Run a build while `docs/serve` runs.

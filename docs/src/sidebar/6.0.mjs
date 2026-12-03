@@ -43,5 +43,9 @@ export default [
   {
     "label": "Upgrade",
     "link": "/6.0/upgrade"
+  },
+  {
+    "label": "Changelog",
+    "link": "/6.0/changelog"
   }
 ];

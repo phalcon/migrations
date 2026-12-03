@@ -7,10 +7,12 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yml'
+      - 'CHANGELOG.md'
   pull_request:
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yml'
+      - 'CHANGELOG.md'
   workflow_dispatch:
   # The weekly run gets the new copies of phalcon/assets (the design files,
   # the fan art, the sponsors and the star count). phalcon/assets does not
