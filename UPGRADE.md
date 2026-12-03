@@ -117,8 +117,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).
 - A key of the `application` block that is 2 changes or fewer from a known key, with no case, `-`
   or `_`, stops the action with an error, for example
-  `Unknown option 'migratons'. Did you mean 'migrations'?`. The package ignores the other keys, as
-  before ([#415](https://github.com/phalcon/migrations/issues/415)).
+  `Unknown option 'migratons'. Did you mean 'migrations'?`. A key near an old name gives the new
+  name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package
+  ignores the other keys, as before ([#415](https://github.com/phalcon/migrations/issues/415)).
 - `Config::$logInDb` is a `bool`, and `true` when the configuration does not set `log-in-db`. In
   version 5.0.0, it was `null` ([#415](https://github.com/phalcon/migrations/issues/415)).
 - `ItemInterface::getStamp()` is removed, also from `IncrementalItem` and `TimestampedItem`. The

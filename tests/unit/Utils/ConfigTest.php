@@ -72,6 +72,11 @@ final class ConfigTest extends AbstractTestCase
             'EXPORT_DATA_FROM_TABLES' => ['EXPORT_DATA_FROM_TABLES', 'export-data-from-tables'],
             // 2 changes from log-path and from log-table: the first in alphabetical order
             'log-tabh'           => ['log-tabh', 'log-path'],
+            // Near an old name: the new name
+            'migrations-dir'      => ['migrations-dir', 'migrations'],
+            'migrations_dir'      => ['migrations_dir', 'migrations'],
+            'MigrationsDir'       => ['MigrationsDir', 'migrations'],
+            'migrations-ts-based' => ['migrations-ts-based', 'ts-based'],
         ];
     }
 

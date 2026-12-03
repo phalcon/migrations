@@ -59,7 +59,7 @@ Version 6.0 removes the old names of four keys. An old name stops the action wit
 The CLI option `--exportDataFromTables` is also an old name. Use `--export-data-from-tables`. The keys of the PHP API, for example `migrationsDir` in `Migrations::run()`, do not change.
 :::
 
-A key of the `application` block that is near an application option stops the action with an error, for example `Unknown option 'migratons'. Did you mean 'migrations'?`. A key is near when it is 2 changes (a letter added, removed or replaced) or fewer from the option, with no case, `-` or `_`. For example, `log_in_db` and `tsBased` are near `log-in-db` and `ts-based`. The package ignores the other keys, so the `application` block can have the keys of your application. A key with more than 2 changes, for example `description` in place of `descr`, gives no error.
+A key of the `application` block that is near an application option stops the action with an error, for example `Unknown option 'migratons'. Did you mean 'migrations'?`. A key is near when it is 2 changes (a letter added, removed or replaced) or fewer from the option, with no case, `-` or `_`. For example, `log_in_db` and `tsBased` are near `log-in-db` and `ts-based`. A key near an old name gives the new name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package ignores the other keys, so the `application` block can have the keys of your application. A key with more than 2 changes, for example `description` in place of `descr`, gives no error.
 
 ## Other configuration formats
 

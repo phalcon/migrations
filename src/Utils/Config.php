@@ -16,9 +16,11 @@ namespace Phalcon\Migrations\Utils;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Traversable;
 
+use function array_combine;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_merge;
 use function explode;
 use function in_array;
 use function is_array;
@@ -160,7 +162,8 @@ final class Config
 
     /**
      * The known key 2 changes or fewer from the key, with no case, '-' or '_'.
-     * On a tie, the first in alphabetical order.
+     * An old name gives its new name. On a tie, the first known key in
+     * alphabetical order, then the old names.
      */
     private static function nearest(string $key): ?string
     {
@@ -168,8 +171,8 @@ final class Config
         $name     = $normal($key);
         $nearest  = null;
         $distance = 3;
-        foreach (self::KEYS as $known) {
-            $changes = levenshtein($name, $normal($known));
+        foreach (array_merge(array_combine(self::KEYS, self::KEYS), self::REMOVED) as $from => $known) {
+            $changes = levenshtein($name, $normal($from));
             if ($changes < $distance) {
                 $nearest  = $known;
                 $distance = $changes;
