@@ -28,6 +28,8 @@ use function array_map;
 use function array_values;
 use function file_put_contents;
 use function mkdir;
+use function ob_get_clean;
+use function ob_start;
 use function preg_match;
 use function str_starts_with;
 
@@ -52,6 +54,29 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
             'CREATE TABLE "pg_mm_child" ("id" INTEGER NOT NULL PRIMARY KEY, "parent_id" INTEGER NOT NULL,'
             . ' CONSTRAINT "fk_pg_mm" FOREIGN KEY ("parent_id") REFERENCES "pg_mm_parent" ("id"))'
         );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+
+        ob_start();
+        try {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), 'pg_mm_expr_index');
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $message = ' of the table pg_mm_expr_index has a part on an expression.'
+            . ' Generate does not write it, and the morph does not drop it.';
+        $this->assertStringContainsString("'pg_mm_expr_index_plain'", $code);
+        $this->assertStringNotContainsString('pg_mm_expr_index_lower', $code);
+        $this->assertStringNotContainsString('pg_mm_expr_index_mixed', $code);
+        $this->assertStringContainsString('The index pg_mm_expr_index_lower' . $message, $output);
+        $this->assertStringContainsString('The index pg_mm_expr_index_mixed' . $message, $output);
     }
 
     /**
@@ -249,6 +274,61 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file cannot list an index on an expression, and the morph does not
+     * drop it
+     *
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testMorphTableKeepsAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
+
+        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
+        $this->assertArrayHasKey('pg_mm_expr_index_lower', $indexes);
+        $this->assertArrayHasKey('pg_mm_expr_index_mixed', $indexes);
+    }
+
+    /**
+     * The file of generate before #391: the index on a column and an
+     * expression is an index on the column only. The morph does not change
+     * the index of the table.
+     *
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testMorphTableKeepsAnIndexOnAnExpressionWithTheOldFile(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_mixed', ['id']),
+                new Index('pg_mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
+
+        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
+        $this->assertSame(['id', null], $indexes['pg_mm_expr_index_mixed']->getColumns());
+    }
+
+    /**
      * The file of the issue: the primary key of the table is <table>_pkey,
      * and the file names it PRIMARY. The second morph changes nothing.
      *
@@ -381,6 +461,17 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
 
         $alter = array_filter($logged, fn (string $sql): bool => str_starts_with($sql, 'ALTER'));
         $this->assertSame([], array_values($alter));
+    }
+
+    private function createExpressionIndexTable(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE "pg_mm_expr_index" ("id" INTEGER NOT NULL PRIMARY KEY, "email" VARCHAR(100) NOT NULL)'
+        );
+        $db->execute('CREATE INDEX "pg_mm_expr_index_plain" ON "pg_mm_expr_index" ("email")');
+        $db->execute('CREATE INDEX "pg_mm_expr_index_lower" ON "pg_mm_expr_index" (lower("email"))');
+        $db->execute('CREATE INDEX "pg_mm_expr_index_mixed" ON "pg_mm_expr_index" ("id", lower("email"))');
     }
 
     private function dropError(): string

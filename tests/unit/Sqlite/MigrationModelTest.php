@@ -76,6 +76,29 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertSame([1024, 1], $this->insertSizes(1025));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+
+        ob_start();
+        try {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_sqlite_expr_index');
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $message = ' of the table mm_sqlite_expr_index has a part on an expression.'
+            . ' Generate does not write it, and the morph does not drop it.';
+        $this->assertStringContainsString("'mm_sqlite_expr_index_plain'", $code);
+        $this->assertStringNotContainsString('mm_sqlite_expr_index_lower', $code);
+        $this->assertStringNotContainsString('mm_sqlite_expr_index_mixed', $code);
+        $this->assertStringContainsString('The index mm_sqlite_expr_index_lower' . $message, $output);
+        $this->assertStringContainsString('The index mm_sqlite_expr_index_mixed' . $message, $output);
+    }
+
     public function testGenerateWithAdapterNameInUpperCase(): void
     {
         Migration::setup($this->config('SQLite'));
@@ -246,6 +269,33 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertSame([], $this->morphWrites('mm_sqlite_index_type', $definition));
     }
 
+    /**
+     * The file cannot list an index on an expression, and the morph does not
+     * drop it
+     *
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testMorphTableKeepsAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_expr_index_plain', ['email']),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('mm_sqlite_expr_index', $definition));
+
+        $indexes = Migration::getAdapter()->listIndexes('', 'mm_sqlite_expr_index');
+        $this->assertArrayHasKey('mm_sqlite_expr_index_lower', $indexes);
+        $this->assertArrayHasKey('mm_sqlite_expr_index_mixed', $indexes);
+    }
+
     public function testNamedClassWithNamespaceTextInAComment(): void
     {
         // Only a namespace statement at the start of a line gives the namespace
@@ -307,6 +357,19 @@ final class MigrationModelTest extends AbstractTestCase
                 'dbname'  => $this->dir . '/db.sqlite',
             ],
         ]);
+    }
+
+    private function createExpressionIndexTable(): void
+    {
+        $adapter = Migration::getAdapter();
+        $adapter->execute(
+            'CREATE TABLE "mm_sqlite_expr_index" ("id" INTEGER NOT NULL PRIMARY KEY, "email" TEXT NOT NULL)'
+        );
+        $adapter->execute('CREATE INDEX "mm_sqlite_expr_index_plain" ON "mm_sqlite_expr_index" ("email")');
+        $adapter->execute('CREATE INDEX "mm_sqlite_expr_index_lower" ON "mm_sqlite_expr_index" (lower("email"))');
+        $adapter->execute(
+            'CREATE INDEX "mm_sqlite_expr_index_mixed" ON "mm_sqlite_expr_index" ("id", lower("email"))'
+        );
     }
 
     /**

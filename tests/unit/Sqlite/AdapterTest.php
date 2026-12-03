@@ -424,6 +424,21 @@ final class AdapterTest extends AbstractTestCase
         $this->assertCount(1, $indexes);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_idx_expr" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL)');
+        $this->adapter->execute('CREATE INDEX "lite_idx_expr_lower" ON "lite_idx_expr" (lower("email"))');
+        $this->adapter->execute('CREATE INDEX "lite_idx_expr_mixed" ON "lite_idx_expr" ("id", lower("email"))');
+
+        $indexes = $this->adapter->listIndexes('', 'lite_idx_expr');
+
+        $this->assertSame([null], $indexes['lite_idx_expr_lower']->getColumns());
+        $this->assertSame(['id', null], $indexes['lite_idx_expr_mixed']->getColumns());
+    }
+
     public function testListIndexesTypes(): void
     {
         $this->adapter->execute(

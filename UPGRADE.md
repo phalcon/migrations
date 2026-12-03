@@ -53,6 +53,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     5.0.0 did not see these differences ([#393](https://github.com/phalcon/migrations/issues/393)). Generate again the PostgreSQL files that
     version 5.0.0 or earlier made for tables with indexes of more than one column: the column order
     of such an index can be wrong in the file ([#308](https://github.com/phalcon/migrations/issues/308)).
+11. If your PHP code reads the columns of an index from `listIndexes()`, expect `null` for a part
+    of the index on an expression (for example `lower(email)`); `Index::hasExpression()` tells
+    you. On PostgreSQL, an index on an expression is now in the list ([#391](https://github.com/phalcon/migrations/issues/391)).
 
 ### Changes you can see
 
@@ -96,3 +99,6 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   list it ([#405](https://github.com/phalcon/migrations/issues/405)), and it changes the columns of a foreign key ([#361](https://github.com/phalcon/migrations/issues/361)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
+- An index with a part on an expression (for example `lower(email)`) is not in the files of
+  `generate`, which prints a message for it. The morph does not drop or change such an index, also
+  when an older PostgreSQL file lists it as an index on its columns only ([#391](https://github.com/phalcon/migrations/issues/391)).

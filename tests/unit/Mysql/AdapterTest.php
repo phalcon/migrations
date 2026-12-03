@@ -669,6 +669,23 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame('', $indexes['name_index']->getType());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_idx_expr` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL,'
+            . ' KEY `adapter_idx_expr_lower` ((lower(`email`))),'
+            . ' KEY `adapter_idx_expr_mixed` (`id`, (lower(`email`))))'
+        );
+
+        $indexes = $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_expr');
+
+        $this->assertSame([null], $indexes['adapter_idx_expr_lower']->getColumns());
+        $this->assertSame(['id', null], $indexes['adapter_idx_expr_mixed']->getColumns());
+    }
+
     public function testListReferences(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];

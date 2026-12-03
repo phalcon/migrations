@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use function in_array;
+
 final class Index
 {
     public const TYPE_PRIMARY     = 'PRIMARY KEY';
@@ -39,5 +41,14 @@ final class Index
     public function getType(): string
     {
         return $this->type;
+    }
+
+    /**
+     * An index with a part on an expression: the adapters give null for the
+     * column of that part (#391)
+     */
+    public function hasExpression(): bool
+    {
+        return in_array(null, $this->columns, true);
     }
 }

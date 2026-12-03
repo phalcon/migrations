@@ -185,6 +185,37 @@ final class KeyDiffTest extends AbstractTestCase
     }
 
     /**
+     * A table index with a part on an expression stays: the file cannot list
+     * it, and the package does not drop it (#391)
+     */
+    #[DataProvider('dialectProvider')]
+    public function testIndexOnAnExpressionStays(DialectInterface $dialect): void
+    {
+        $diff = self::diff(
+            $dialect,
+            [new Index('ix_b', ['b'])],
+            null,
+            [new Index('ix_b', ['b']), new Index('ix_lower', [null]), new Index('ix_mixed', ['b', null])],
+            []
+        );
+
+        $this->assertNoSteps($diff);
+    }
+
+    /**
+     * A file index with the name of a table index on an expression changes
+     * nothing: on PostgreSQL, generate before #391 wrote an index on a column
+     * and an expression as an index on the column only
+     */
+    #[DataProvider('dialectProvider')]
+    public function testIndexOnAnExpressionStaysForAFileIndexWithItsName(DialectInterface $dialect): void
+    {
+        $diff = self::diff($dialect, [new Index('ix_mixed', ['b'])], null, [new Index('ix_mixed', ['b', null])], []);
+
+        $this->assertNoSteps($diff);
+    }
+
+    /**
      * The same keys in another spelling: the case of a type or an action, no
      * action, no referenced schema, the name and the type of the primary key
      */

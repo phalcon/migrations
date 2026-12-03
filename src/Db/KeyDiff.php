@@ -191,7 +191,8 @@ final class KeyDiff
 
     /**
      * The indexes that are not the primary key, paired by name. A table index
-     * in $keep stays.
+     * in $keep stays. A table index on an expression stays, and a file index
+     * with its name changes nothing.
      *
      * @param Index[]  $fileIndexes
      * @param Index[]  $tableIndexes
@@ -221,10 +222,12 @@ final class KeyDiff
                 continue;
             }
 
+            // The package does not change a table index on an expression: a
+            // file index with its name changes nothing (#391)
             $name = $normal->getName();
             $pair = $table[$name] ?? null;
             unset($table[$name]);
-            if ($pair !== null && self::sameIndex($normal, $pair)) {
+            if ($pair !== null && ($pair->hasExpression() || self::sameIndex($normal, $pair))) {
                 continue;
             }
 
@@ -235,8 +238,10 @@ final class KeyDiff
             $add[] = $index;
         }
 
+        // The file cannot have an index on an expression: such an index of
+        // the table stays (#391)
         foreach ($table as $index) {
-            if (!in_array($index->getName(), $keep, true)) {
+            if (!$index->hasExpression() && !in_array($index->getName(), $keep, true)) {
                 $drop[] = $index->getName();
             }
         }

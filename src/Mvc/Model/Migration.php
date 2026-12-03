@@ -173,7 +173,7 @@ class Migration
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
             self::$adapter->listColumns($defaultSchema ?? '', $table)
         );
-        $indexes    = self::$adapter->listIndexes($defaultSchema ?? '', $table);
+        $indexes    = self::indexesOfFile($table, self::$adapter->listIndexes($defaultSchema ?? '', $table));
         $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
 
@@ -556,6 +556,29 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * The indexes that generate writes. The file cannot have an index with a
+     * part on an expression: generate leaves it out and says so (#391).
+     *
+     * @param Index[] $indexes
+     *
+     * @return Index[]
+     */
+    private static function indexesOfFile(string $table, array $indexes): array
+    {
+        foreach ($indexes as $name => $index) {
+            if ($index->hasExpression()) {
+                unset($indexes[$name]);
+                print Color::info(
+                    'The index ' . $name . ' of the table ' . $table . ' has a part on an expression.'
+                    . ' Generate does not write it, and the morph does not drop it.'
+                );
+            }
+        }
+
+        return $indexes;
     }
 
     /**
