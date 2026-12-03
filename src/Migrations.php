@@ -656,6 +656,7 @@ class Migrations
         self::connectionSetup($options);
 
         $completedVersions = self::getCompletedVersions($options);
+        self::checkFileLog($options, $completedVersions);
         $versionItems      = VersionCollection::sortDesc($versionItems);
 
         $versionColumnWidth = 27;

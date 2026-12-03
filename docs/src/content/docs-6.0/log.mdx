@@ -32,7 +32,7 @@ To keep the file log, use one of these settings:
 * `--log-in-db=false` on the CLI
 * `'migrationsInDb' => false` in a call to `Migrations::run()`, `Migrations::listAll()` or `Migrations::clean()`
 
-A project that used the file log of version 5 with no setting now uses the database log. Its log table is empty, so `run` stops before it changes the database, and tells you to run `import-log`. See [Move the file log to the database](#move-the-file-log-to-the-database).
+A project that used the file log of version 5 with no setting now uses the database log. Its log table is empty, so `run` stops before it changes the database, and tells you to run `import-log`. `list` stops with the same error. See [Move the file log to the database](#move-the-file-log-to-the-database).
 
 ## Move the file log to the database
 
@@ -58,7 +58,7 @@ To move a project to the database log:
 * The database has no table other than the log table. The file log cannot describe an empty database.
 * The file log does not exist, or has no version.
 
-When you use the database log, `run` stops before it changes the database if all these conditions are true:
+When you use the database log, `run` stops before it changes the database, and `list` stops before it shows the versions, if all these conditions are true:
 
 * The log table is empty.
 * The file log has versions.

@@ -65,8 +65,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     a PHP deprecation notice. Now the actions use the database log. To move to the database log,
     set `log-in-db` to `true` and run `import-log`. To keep the file log, set `log-in-db` to
     `false` (`--log-in-db=false` on the CLI, `'migrationsInDb' => false` in PHP). With no setting,
-    `run` stops before it changes the database when the log table is empty, the file log has
-    versions and the database has other tables ([#415](https://github.com/phalcon/migrations/issues/415)).
+    `run` (before it changes the database) and `list` stop with an error when the log table is
+    empty, the file log has versions and the database has other tables ([#415](https://github.com/phalcon/migrations/issues/415)).
 
 ### Changes you can see
 

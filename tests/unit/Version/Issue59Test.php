@@ -304,6 +304,24 @@ final class Issue59Test extends AbstractTestCase
     }
 
     /**
+     * An upgrade from 5.x with the file log and no setting: list stops as run does
+     */
+    public function testListWithNoSettingStopsForEmptyLogNextToFileLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_list_stop');
+        $this->db()->execute('CREATE TABLE issue_59_list_stop (id INTEGER NOT NULL PRIMARY KEY)');
+        $file = $this->writeFileLog("1.0.0\n");
+
+        $this->assertSame(
+            "The log table 'phalcon_migrations' is empty, but the file log '" . $file
+            . "' has 1 version. "
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
+            $this->errorOf(fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false])))
+        );
+    }
+
+    /**
      * 6.0 has no notice for the log
      */
     public function testNoSettingGivesNoNotice(): void
