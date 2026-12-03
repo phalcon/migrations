@@ -346,7 +346,8 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $file
             . "' has 1 version. "
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($this->dbOptions($migrations)))
         );
         $this->assertSame([], $this->logged());
@@ -369,7 +370,8 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $this->dir
             . "/.phalcon/migration-version' has 1 version. "
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($options))
         );
     }
@@ -431,7 +433,8 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(
             "The log table 'phalcon_migrations' is empty, but the file log '" . $file
             . "' has 1 version. "
-            . 'If the file is the log of this log table, run import-log. If not, delete or rename the file.',
+            . 'If the file is the log of this database, run import-log, or set log-in-db to false '
+            . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::run($this->options($migrations)))
         );
         $this->assertSame([], $this->logged());
