@@ -116,3 +116,16 @@ test("llms.txt versions: a stable version with no index is not listed", () => {
     { version: "5.21", label: "5.21" },
   ]);
 });
+
+test("6.0 is in development and points to 5.0; 4.0, 3.0 and 2.2 are deprecated", () => {
+  const banner = versionBanner("6.0");
+
+  assert.equal(banner.type, "caution");
+  assert.match(banner.content, /Phalcon Migrations <strong>6\.0<\/strong> \(in development\)/);
+  assert.match(banner.content, /<a href="\/5\.0">5\.0<\/a>/);
+  assert.equal(versionBanner("4.0"), null);
+  assert.deepEqual(
+    llmsVersions(["6.0", "5.0", "4.0", "3.0", "2.2"]).map((entry) => entry.label),
+    ["5.0 (latest)", "6.0 (in development)", "4.0 (deprecated)", "3.0 (deprecated)", "2.2 (deprecated)"],
+  );
+});

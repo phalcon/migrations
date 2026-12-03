@@ -75,7 +75,7 @@ export const STABLE_VERSIONS = ["5.0"];
 export const STABLE_VERSION = STABLE_VERSIONS[0];
 
 /** Versions that are published but not stable yet, with their tag. */
-export const PRERELEASES = { };
+export const PRERELEASES = { "6.0": "in development" };
 
 /**
  * Versions that are no longer maintained. They are kept as a reference for
@@ -84,7 +84,7 @@ export const PRERELEASES = { };
  * deprecation banner, a sidebar badge and the Pagefind `status:deprecated`
  * facet, so `versionBanner()` adds nothing for them.
  */
-export const DEPRECATED = [];
+export const DEPRECATED = ["4.0", "3.0", "2.2"];
 
 /** The picker tag of a version, or undefined. */
 export function versionTag(version, stable = STABLE_VERSIONS, prereleases = PRERELEASES) {
