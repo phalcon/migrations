@@ -1130,8 +1130,10 @@ class Migrations
         }
 
         if (self::usesDatabaseLog($options)) {
-            /** @var Config $config */
-            $config = $options['config'];
+            $config = $options['config'] ?? null;
+            if (!$config instanceof Config) {
+                throw RuntimeException::configMustBeInstance();
+            }
 
             if ($config->adapter === null) {
                 throw RuntimeException::unspecifiedDatabaseAdapter();

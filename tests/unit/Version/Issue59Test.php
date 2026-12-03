@@ -77,6 +77,16 @@ final class Issue59Test extends AbstractTestCase
         ];
     }
 
+    public static function logMethodsProvider(): array
+    {
+        return [
+            'addCurrentVersion'    => [static fn () => Migrations::addCurrentVersion([], '1.0.0')],
+            'getCompletedVersions' => [static fn () => Migrations::getCompletedVersions([])],
+            'getCurrentVersion'    => [static fn () => Migrations::getCurrentVersion([])],
+            'removeCurrentVersion' => [static fn () => Migrations::removeCurrentVersion([], '1.0.0')],
+        ];
+    }
+
     public static function noFileLogProvider(): array
     {
         return [
@@ -319,6 +329,29 @@ final class Issue59Test extends AbstractTestCase
             . '(migrationsInDb in PHP) to keep the file log. If not, delete or rename the file.',
             $this->errorOf(fn () => Migrations::listAll($this->options($migrations, ['tsBased' => false])))
         );
+    }
+
+    /**
+     * A log method with no config and no migrationsInDb (the database log):
+     * the config error, with no PHP warning
+     */
+    #[DataProvider('logMethodsProvider')]
+    public function testLogMethodWithNoConfigThrows(callable $call): void
+    {
+        $warnings = [];
+        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            $error = $this->errorOf($call);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertStringStartsWith('The option config must be an object of', (string) $error);
     }
 
     /**
