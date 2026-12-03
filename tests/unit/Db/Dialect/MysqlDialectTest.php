@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
@@ -78,6 +79,11 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         return $data;
     }
 
+    public function testDefaultSchema(): void
+    {
+        $this->assertSame('phalcon', $this->dialect()->defaultSchema('phalcon'));
+    }
+
     public function testDropsTheSizeThatIsNotStored(): void
     {
         $dialect = $this->dialect();
@@ -133,6 +139,29 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         }
     }
 
+    public function testIsSameTableName(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertFalse($dialect->isSameTableName($this->settingAdapter('0'), 'Users', 'users'));
+        $this->assertTrue($dialect->isSameTableName($this->settingAdapter('0'), 'users', 'users'));
+        $this->assertTrue($dialect->isSameTableName($this->settingAdapter('1'), 'Users', 'users'));
+        $this->assertTrue($dialect->isSameTableName($this->settingAdapter('2'), 'Users', 'users'));
+        $this->assertFalse($dialect->isSameTableName($this->settingAdapter('1'), 'users', 'orders'));
+        // With no adapter, the case does not matter, as before
+        $this->assertTrue($dialect->isSameTableName(null, 'Users', 'users'));
+        $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
+    }
+
+    public function testIsSameTableNameReadsTheSettingOneTime(): void
+    {
+        $dialect = $this->dialect();
+        $adapter = $this->settingAdapter('0');
+
+        $this->assertFalse($dialect->isSameTableName($adapter, 'Users', 'users'));
+        $this->assertTrue($dialect->isSameTableName($adapter, 'users', 'users'));
+    }
+
     public function testKeepsTheAttributesThatAreStored(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('field', [
@@ -176,6 +205,14 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $this->assertTrue($column->isAutoIncrement());
     }
 
+    public function testQuoteIdentifier(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame('`a`', $dialect->quoteIdentifier('a'));
+        $this->assertSame('`a``b`', $dialect->quoteIdentifier('a`b'));
+    }
+
     public function testTimeTypesKeepTheirSize(): void
     {
         $dialect = $this->dialect();
@@ -188,5 +225,29 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     protected function dialect(): DialectInterface
     {
         return new MysqlDialect();
+    }
+
+    protected function foreignKeyChecks(): array
+    {
+        return [
+            'read' => 'SELECT @@FOREIGN_KEY_CHECKS AS checks',
+            'row'  => ['checks' => '1'],
+            'off'  => 'SET FOREIGN_KEY_CHECKS=0',
+            'back' => 'SET FOREIGN_KEY_CHECKS=1',
+        ];
+    }
+
+    /**
+     * An adapter of a server with this lower_case_table_names, read one time
+     */
+    private function settingAdapter(string $value): AdapterInterface
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())
+            ->method('fetchOne')
+            ->with('SELECT @@lower_case_table_names AS value')
+            ->willReturn(['value' => $value]);
+
+        return $adapter;
     }
 }

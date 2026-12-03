@@ -16,6 +16,8 @@ namespace Phalcon\Migrations\Db;
 use Generator;
 use PDO;
 use PDOStatement;
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
@@ -27,7 +29,6 @@ use function is_array;
 use function is_int;
 use function microtime;
 use function sprintf;
-use function str_replace;
 use function strtolower;
 
 final class Connection
@@ -43,6 +44,7 @@ final class Connection
         private readonly ?string $password,
         private readonly array $options,
         private readonly array $queries,
+        private readonly DialectInterface $dialect,
     ) {
     }
 
@@ -84,7 +86,14 @@ final class Connection
                 throw InvalidArgumentException::unsupportedDatabaseAdapter($driver);
         }
 
-        return new self($dsn, $config->username, $config->password, $options, $queries);
+        return new self(
+            $dsn,
+            $config->username,
+            $config->password,
+            $options,
+            $queries,
+            DialectFactory::create($driver)
+        );
     }
 
     public function begin(): void
@@ -198,15 +207,12 @@ final class Connection
         return (string) $this->pdo()->quote($value);
     }
 
+    /**
+     * A rule of the dialect: it needs no connection (#343)
+     */
     public function quoteIdentifier(string $name): string
     {
-        $driver = $this->getDriverName();
-
-        if ($driver === 'mysql') {
-            return '`' . str_replace('`', '``', $name) . '`';
-        }
-
-        return '"' . str_replace('"', '""', $name) . '"';
+        return $this->dialect->quoteIdentifier($name);
     }
 
     public function rollback(): void

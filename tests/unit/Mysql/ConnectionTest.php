@@ -171,6 +171,19 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertCount(2, $rows);
     }
 
+    /**
+     * The quote of a name is a rule of the dialect: it needs no connection
+     *
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testQuoteIdentifierDoesNotConnect(): void
+    {
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+
+        $this->assertSame('`a``b`', $connection->quoteIdentifier('a`b'));
+        $this->assertFalse($connection->isConnected());
+    }
+
     public function testQuoteIdentifierForMysqlDoublesBacktick(): void
     {
         $this->assertSame('`a``b`', $this->connection->quoteIdentifier('a`b'));

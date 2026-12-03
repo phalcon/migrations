@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\RuntimeException as MigrationsException;
 use Phalcon\Migrations\Migrations;
@@ -147,8 +148,8 @@ final class MigrationModelTest extends AbstractTestCase
     }
 
     /**
-     * SQLite has no foreign key checks to turn off in migrate(): the flag
-     * changes nothing
+     * The flag turns the foreign key checks off for the migration, and then
+     * puts back the value of before
      *
      * @see https://github.com/phalcon/migrations/issues/323
      */
@@ -162,6 +163,34 @@ final class MigrationModelTest extends AbstractTestCase
 
         $this->assertTrue($adapter->tableExists('mm_skip_sqlite'));
         $this->assertSame($checks, (int) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys']);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
+    public function testMigrateWithSkipForeignChecksTurnsOffTheChecks(): void
+    {
+        $adapter = Migration::getAdapter();
+        $adapter->execute('CREATE TABLE mm_fk_parent (id INTEGER NOT NULL PRIMARY KEY)');
+        $adapter->execute(
+            'CREATE TABLE mm_fk_child (id INTEGER NOT NULL PRIMARY KEY, parent_id INTEGER NOT NULL,'
+            . ' FOREIGN KEY (parent_id) REFERENCES mm_fk_parent (id))'
+        );
+        $adapter->execute('PRAGMA foreign_keys = ON');
+        // Each version adds a row of the child with no parent
+        foreach (['1.0.0' => 1, '1.0.1' => 2] as $version => $id) {
+            $this->writeFile($version, 'mm_fk_child', "return new class extends Migration {\n"
+                . "    public function up(): void\n    {\n"
+                . "        \$this->getConnection()->execute('INSERT INTO mm_fk_child VALUES ({$id}, 99)');\n"
+                . "    }\n};");
+        }
+
+        Migration::migrate('mm_fk_child', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'), true);
+
+        $this->assertSame(1, (int) $adapter->fetchOne('PRAGMA foreign_keys')['foreign_keys']);
+        $this->expectException(PDOException::class);
+
+        Migration::migrate('mm_fk_child', new IncrementalItem('1.0.0'), new IncrementalItem('1.0.1'));
     }
 
     public function testNamedClassWithNamespaceTextInAComment(): void

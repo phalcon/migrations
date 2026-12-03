@@ -113,6 +113,11 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $this->assertFalse($column->isNotNull());
     }
 
+    public function testDefaultSchema(): void
+    {
+        $this->assertSame('public', $this->dialect()->defaultSchema('phalcon'));
+    }
+
     public function testDropsTheAttributesThatAreNotStored(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('field', [
@@ -179,6 +184,23 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         );
     }
 
+    public function testIsSameTableName(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame(false, $dialect->isSameTableName(null, 'Users', 'users'));
+        $this->assertTrue($dialect->isSameTableName(null, 'users', 'users'));
+        $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
+    }
+
+    public function testQuoteIdentifier(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame('"a"', $dialect->quoteIdentifier('a'));
+        $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
+    }
+
     public function testTimeTypesKeepTheirSize(): void
     {
         $dialect = $this->dialect();
@@ -201,5 +223,15 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     protected function dialect(): DialectInterface
     {
         return new PostgresqlDialect();
+    }
+
+    protected function foreignKeyChecks(): array
+    {
+        return [
+            'read' => "SELECT current_setting('session_replication_role') AS role",
+            'row'  => ['role' => 'origin'],
+            'off'  => "SET session_replication_role = 'replica'",
+            'back' => "SET session_replication_role = 'origin'",
+        ];
     }
 }

@@ -13,9 +13,11 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 
 use function in_array;
+use function str_replace;
 use function strtolower;
 use function strtoupper;
 
@@ -71,6 +73,11 @@ abstract class AbstractDialect implements DialectInterface
      *                            is not here is its own normal type
      */
     protected const NORMAL_TYPES = [];
+
+    /**
+     * The quote of an identifier
+     */
+    protected const QUOTE = '"';
 
     /**
      * @var array<string, string> The name of a type that the database gives to Column::TYPE_*
@@ -130,10 +137,36 @@ abstract class AbstractDialect implements DialectInterface
         return static::NORMAL_TYPES[$type] ?? $type;
     }
 
+    public function quoteIdentifier(string $name): string
+    {
+        return static::QUOTE . str_replace(static::QUOTE, static::QUOTE . static::QUOTE, $name) . static::QUOTE;
+    }
+
     public function readType(string $databaseType): string
     {
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
+
+    public function withoutForeignKeyChecks(AdapterInterface $adapter, callable $callback): void
+    {
+        $previous = $this->turnOffForeignKeyChecks($adapter);
+        try {
+            $callback();
+        } finally {
+            $this->putBackForeignKeyChecks($adapter, $previous);
+        }
+    }
+
+    /**
+     * Puts back the value of the foreign key checks that
+     * turnOffForeignKeyChecks() gave
+     */
+    abstract protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void;
+
+    /**
+     * Turns off the foreign key checks and gives the value of before
+     */
+    abstract protected function turnOffForeignKeyChecks(AdapterInterface $adapter): string;
 
     private function isAutoIncrementKey(Column $column): bool
     {
