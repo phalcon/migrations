@@ -17,6 +17,7 @@
 - Added the round-trip contract tests of the morph on MySQL, PostgreSQL and SQLite: a second morph with the same definition sends no change, the file of `generate` sends no change, and a rename of a column keeps the data. Each failure of today is a skipped test with its issue, and a listed case that passes fails the test ([#341](https://github.com/phalcon/migrations/issues/341))
 - Added a report of the round-trip tests: each run records the result of each step in `tests/_output/round-trip/`, `composer round-trip-report` prints the entries to remove, correct or add, `composer test-round-trip` runs only these tests, and `tests/RoundTrip/README.md` has the steps for a fix. The cause of a known failure is a field of its entry ([#396](https://github.com/phalcon/migrations/issues/396))
 - Added the step N of the round-trip tests: the normal form of the file column equals the normal form of the column that the database gives back, attribute by attribute ([#342](https://github.com/phalcon/migrations/issues/342))
+- Added `UPGRADE.md`: the changes of behavior between the versions and the steps for an upgrade, the newest version first, starting with "Upgrade from 5.0.0". Each change of behavior adds its entry there ([#403](https://github.com/phalcon/migrations/issues/403))
 
 ## Fixed
 
