@@ -68,6 +68,8 @@ final class ConfigTest extends AbstractTestCase
             'truncte'            => ['truncte', 'truncate'],
             'Truncate'           => ['Truncate', 'truncate'],
             'skip-foreign-check' => ['skip-foreign-check', 'skip-foreign-checks'],
+            // Near only with no case and no separators: 3 "-" or "_" changes, 20 case changes
+            'EXPORT_DATA_FROM_TABLES' => ['EXPORT_DATA_FROM_TABLES', 'export-data-from-tables'],
             // 2 changes from log-path and from log-table: the first in alphabetical order
             'log-tabh'           => ['log-tabh', 'log-path'],
         ];
