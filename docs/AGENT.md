@@ -113,7 +113,7 @@ Rules:
 
 ## Deployment
 
-`.github/workflows/docs.yml` runs for a pull request or a push to `master` that changes `docs/` or the workflow, by hand, and every Monday at 06:00 UTC: install, get the design tools of `phalcon/assets` (`src/lib/design-checks.mjs`, `src/lib/design-refresh.mjs`, `src/lib/stars.mjs`), `scripts/update-tokens.mjs` (the design files and the icons), `test`, `typecheck`, the fan art, the sponsors, `build`, `lint:docs`, the social cards, `check-og`, `check-icons`. A run on `master` that is not a pull request then publishes `dist/` as one new commit with no parent, with `--force`, to the branch `production`, which Cloudflare Pages serves (`migrations.phalcon.io`). `dist/_redirects` sends `/`, `/latest` and `/latest/*` to `STABLE_VERSIONS[0]`.
+`.github/workflows/docs.yml` runs for a pull request or a push to `master` that changes `docs/` or the workflow, by hand, and every Monday at 06:00 UTC: install, get the design tools of `phalcon/assets` (`src/lib/design-checks.mjs`, `src/lib/design-refresh.mjs`, `src/lib/stars.mjs`), `scripts/update-tokens.mjs` (the design files and the icons), `test`, `typecheck`, the fan art, the sponsors, `build`, `lint:docs`, `nimbus-docs check`, the social cards, `check-og`, `check-icons`. A run on `master` that is not a pull request then publishes `dist/` as one new commit with no parent, with `--force`, to the branch `production`, which Cloudflare Pages serves (`migrations.phalcon.io`). `dist/_redirects` sends `/`, `/latest` and `/latest/*` to `STABLE_VERSIONS[0]`.
 
 `main.yml` (the PHP tests) does not run for a push that changes only `docs/`.
 

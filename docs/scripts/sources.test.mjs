@@ -430,8 +430,16 @@ test("the docs workflow runs in docs/, with the pnpm and the Node of the site", 
   assert.match(workflow, /\n {10}cache-dependency-path: docs\/pnpm-lock\.yaml\n/);
 });
 
+test("the docs workflow has one job, site: a pull request run builds and checks, and publishes nothing", () => {
+  const workflow = docsWorkflow();
+
+  assert.match(workflow, /\njobs:\n {2}site:\n {4}runs-on: ubuntu-latest\n/);
+  assert.doesNotMatch(workflow, /\n {2}publish:\n/);
+});
+
 test("the docs workflow checks the site before it publishes, in this order", () => {
-  // The lint of the links reads the routes of the build (.nimbus/routes.json), so it comes after the build.
+  // The lint of the links and the nimbus check read the routes of the build (.nimbus/routes.json), so they come
+  // after the build.
   const workflow = docsWorkflow();
   const steps = [
     "run: pnpm install --frozen-lockfile",
@@ -443,6 +451,7 @@ test("the docs workflow checks the site before it publishes, in this order", () 
     "https://assets.phalcon.io/phalcon/sponsors.json",
     "run: pnpm build",
     "run: pnpm lint:docs",
+    "run: pnpm exec nimbus-docs check",
     "node scripts/render-og-cards.mjs",
     "run: node scripts/check-og.mjs",
     "run: node scripts/check-icons.mjs",

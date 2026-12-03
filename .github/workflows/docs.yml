@@ -34,7 +34,7 @@ defaults:
     working-directory: docs
 
 jobs:
-  publish:
+  site:
     runs-on: ubuntu-latest
 
     steps:
@@ -122,6 +122,13 @@ jobs:
       - name: Lint the pages
         # The link check reads the routes of the build (.nimbus/routes.json).
         run: pnpm lint:docs
+
+      - name: Check the site
+        # nimbus-docs check: the dependencies, the configuration, the routes,
+        # the content layout, the authoring rules, the types and the package
+        # migrations. It reads the routes of the build. It fails only on an
+        # error.
+        run: pnpm exec nimbus-docs check
 
       - name: Render the social cards
         # dist/og.png and one card for each page name (dist/og/<slug>.png), in
