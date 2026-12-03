@@ -124,6 +124,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - `Config::$logInDb` is a `bool`, and `true` when the configuration does not set `log-in-db`. In
   version 5.0.0, it was `null` ([#415](https://github.com/phalcon/migrations/issues/415)).
 - `ItemInterface::getStamp()` is removed, also from `IncrementalItem` and `TimestampedItem`. The
+  protected method `IncrementalItem::regenerateVersionStamp()` is also removed. The
   migration files of version 4.0.1 and earlier load as before ([#415](https://github.com/phalcon/migrations/issues/415)).
 - `Generate::createEntity()` has no `$className` parameter:
   `createEntity(bool $recreate = false, string $namespace = '')` ([#415](https://github.com/phalcon/migrations/issues/415)).
