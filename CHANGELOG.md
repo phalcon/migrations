@@ -60,6 +60,7 @@
 - Fixed a change of the columns of a foreign key on MySQL: the morph stopped with `1061 Duplicate key name`, because MySQL keeps the index of the dropped foreign key. Now the morph also drops that index, when the file has no index with that name ([#361](https://github.com/phalcon/migrations/issues/361))
 - Fixed the second morph on MySQL of a file with a list of indexes and a foreign key: the morph dropped the index that MySQL made for the foreign key, and MySQL stopped with `1553`. Now the morph keeps an index with the name of a foreign key of the table ([#405](https://github.com/phalcon/migrations/issues/405))
 - Fixed the second morph of a file that gives the primary key with the column flag `primary` and also has a list of indexes: the morph dropped the primary key (MySQL), or stopped with an error (PostgreSQL). Now the columns with the primary flag are the primary key of the file when its indexes have no primary key ([#406](https://github.com/phalcon/migrations/issues/406))
+- Fixed `generate` stopping with a `TypeError` on MySQL and SQLite for a table with an index on an expression (for example `lower(email)`), and writing such an index on PostgreSQL as an index on its columns only. The adapters now give `null` for a part of an index on an expression (`Index::hasExpression()`, new); `generate` leaves such an index out of the file with a message, and the morph does not drop or change it ([#391](https://github.com/phalcon/migrations/issues/391))
 
 ## Changed
 
