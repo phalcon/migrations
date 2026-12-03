@@ -448,6 +448,24 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * An expression default with CURRENT_TIMESTAMP in it stays out of the
+     * read: the read of #402 does not change it
+     *
+     * @see https://github.com/phalcon/migrations/issues/402
+     */
+    public function testListColumnsKeepsTheRuleOfAnExpressionDefault(): void
+    {
+        $this->adapter->execute(
+            "CREATE TABLE pg_expr_default_test (d TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP + interval '1 day')"
+        );
+
+        $column = $this->adapter->listColumns($this->schema, 'pg_expr_default_test')['d'];
+
+        $this->assertFalse($column->hasDefault());
+        $this->assertNull($column->getDefault());
+    }
+
+    /**
      * #305: PostgreSQL stores DEFAULT NULL of a text as NULL::character varying
      */
     public function testListColumnsNullDefault(): void
@@ -467,6 +485,21 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         // The text "NULL" stays a text
         $this->assertTrue($columns['word']->hasDefault());
         $this->assertSame('NULL', $columns['word']->getDefault());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/402
+     */
+    public function testListColumnsReadsATextDefaultWithCurrentTimestamp(): void
+    {
+        $this->adapter->execute(
+            "CREATE TABLE pg_text_ct_test (note VARCHAR(40) NOT NULL DEFAULT 'Not CURRENT_TIMESTAMP')"
+        );
+
+        $column = $this->adapter->listColumns($this->schema, 'pg_text_ct_test')['note'];
+
+        $this->assertTrue($column->hasDefault());
+        $this->assertSame('Not CURRENT_TIMESTAMP', $column->getDefault());
     }
 
     /**

@@ -31,6 +31,12 @@ use function trim;
 abstract class AbstractAdapter implements AdapterInterface
 {
     /**
+     * An SQL condition that is true when the default of the column "c" is an
+     * expression, not a text (#402). The default: each default.
+     */
+    protected const DEFAULT_IS_EXPRESSION = '1';
+
+    /**
      * @var class-string<DialectInterface> The dialect of the adapter: each adapter sets it
      */
     protected const DIALECT = DialectInterface::class;
@@ -424,15 +430,17 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function getListColumnSql(): string
     {
-        $autoInc  = $this->getAutoIncSql();
-        $comment  = $this->getCommentSql();
-        $extended = $this->getExtendedSql();
-        $onUpdate = $this->getOnUpdateSql();
-        $unsigned = $this->getUnsignedSql();
+        $autoInc    = $this->getAutoIncSql();
+        $comment    = $this->getCommentSql();
+        $expression = static::DEFAULT_IS_EXPRESSION;
+        $extended   = $this->getExtendedSql();
+        $onUpdate   = $this->getOnUpdateSql();
+        $unsigned   = $this->getUnsignedSql();
 
         // A CURRENT_TIMESTAMP default is read in its plain form and with a
         // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
         // CURRENT_TIMESTAMP in it needs more than the default, so it stays out.
+        // A text with CURRENT_TIMESTAMP in it is a default (#402).
         // The size of a time type is its precision (D1.4).
         // The join "pk" has only the columns of the primary key: a column in
         // other keys too must give one row.
@@ -451,7 +459,8 @@ abstract class AbstractAdapter implements AdapterInterface
                         c.column_default IS NULL
                         OR c.column_default = 'NULL'
                         OR (
-                            POSITION('CURRENT_TIMESTAMP' IN UPPER(c.column_default)) > 0
+                            $expression
+                            AND POSITION('CURRENT_TIMESTAMP' IN UPPER(c.column_default)) > 0
                             AND UPPER(c.column_default) NOT IN (
                                 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', 'CURRENT_TIMESTAMP(0)',
                                 'CURRENT_TIMESTAMP(1)', 'CURRENT_TIMESTAMP(2)', 'CURRENT_TIMESTAMP(3)',

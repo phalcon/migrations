@@ -52,6 +52,7 @@
   - `list` with many folders continues after a folder with no versions.
 - Fixed the file log deleting a file named `.phalcon` in the project folder (when no `log-path` is set). Now the action stops with an error that tells the user to move the file or to set `log-path` ([#336](https://github.com/phalcon/migrations/issues/336))
 - Fixed `generate` not seeing a change of a name with `Migration_` in it (for example a column `Migration_a` renamed to `Migration_b`). The "no change" check no longer changes the text of the class names. When the newest file of a table is in the old format (a named class), the first `generate` writes one new version in the new format; the next `generate` writes nothing if no table changed ([#337](https://github.com/phalcon/migrations/issues/337))
+- Fixed the read of a text default with `CURRENT_TIMESTAMP` in it on MySQL and PostgreSQL (for example `DEFAULT 'Not CURRENT_TIMESTAMP'`): it was read as no default, so `generate` left it out and the morph sent a change at each run. Now only an expression default with `CURRENT_TIMESTAMP` in it stays out of the read. The generated files of such tables change one time ([#402](https://github.com/phalcon/migrations/issues/402))
 
 ## Changed
 

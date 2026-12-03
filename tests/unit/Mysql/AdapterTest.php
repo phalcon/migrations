@@ -575,6 +575,25 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(20, $columns['c_name']->getSize());
     }
 
+    /**
+     * MySQL keeps an expression default with CURRENT_TIMESTAMP in it as now():
+     * the read of #402 does not change it
+     *
+     * @see https://github.com/phalcon/migrations/issues/402
+     */
+    public function testListColumnsKeepsTheRuleOfAnExpressionDefault(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_expr_default_test` (`d` DATETIME NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL 1 DAY))'
+        );
+
+        $column = $this->adapter->listColumns($schema, 'adapter_expr_default_test')['d'];
+
+        $this->assertTrue($column->hasDefault());
+        $this->assertSame('(now() + interval 1 day)', $column->getDefault());
+    }
+
     public function testListColumnsNumericDefaults(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -593,6 +612,22 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(6, $columns['c_int']->getDefault());
         $this->assertSame(1.5, $columns['c_dec']->getDefault());
         $this->assertSame(2.5, $columns['c_dbl']->getDefault());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/402
+     */
+    public function testListColumnsReadsATextDefaultWithCurrentTimestamp(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute(
+            "CREATE TABLE `adapter_text_ct_test` (`note` VARCHAR(40) NOT NULL DEFAULT 'Not CURRENT_TIMESTAMP')"
+        );
+
+        $column = $this->adapter->listColumns($schema, 'adapter_text_ct_test')['note'];
+
+        $this->assertTrue($column->hasDefault());
+        $this->assertSame('Not CURRENT_TIMESTAMP', $column->getDefault());
     }
 
     public function testListIndexes(): void
