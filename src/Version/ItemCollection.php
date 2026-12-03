@@ -84,7 +84,7 @@ class ItemCollection
     public static function compare(ItemInterface $first, ItemInterface $second): int
     {
         if (!$first instanceof IncrementalItem || !$second instanceof IncrementalItem) {
-            return $first->getStamp() <=> $second->getStamp();
+            return Stamp::of($first) <=> Stamp::of($second);
         }
 
         $firstParts  = explode('.', $first->getVersion());

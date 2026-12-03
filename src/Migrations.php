@@ -31,6 +31,7 @@ use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
+use Phalcon\Migrations\Version\Stamp;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
 use Throwable;
@@ -1043,7 +1044,7 @@ class Migrations
 
         $groups = [];
         foreach ($versions as $version) {
-            $groups[$version->getStamp()][] = $version;
+            $groups[Stamp::of($version)][] = $version;
         }
 
         foreach ($groups as $group) {

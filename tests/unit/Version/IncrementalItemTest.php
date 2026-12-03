@@ -29,13 +29,12 @@ final class IncrementalItemTest extends AbstractTestCase
         $this->assertSame('1.0.1', $item->getVersion());
     }
 
-    public function testAddMinorUpdatesPartsAndStamp(): void
+    public function testAddMinorUpdatesParts(): void
     {
         $item = new IncrementalItem('1.2.3');
         $item->addMinor(1);
 
         $this->assertSame('1.2.4', $item->getVersion());
-        $this->assertSame(124, $item->getStamp());
 
         $item->addMinor(1);
 
@@ -143,21 +142,6 @@ final class IncrementalItemTest extends AbstractTestCase
         $item = new IncrementalItem('1.0.0');
 
         $this->assertSame('', $item->getPath());
-    }
-
-    public function testGetStampCalculatesCorrectly(): void
-    {
-        $item = new IncrementalItem('1.2.3');
-
-        $this->assertSame(123, $item->getStamp());
-    }
-
-    public function testGetStampWithNonNumericPart(): void
-    {
-        // The code of the letter z is 122
-        $item = new IncrementalItem('1.z.0');
-
-        $this->assertSame(100 + 1220, $item->getStamp());
     }
 
     public function testGetVersionReturnsVersionString(): void

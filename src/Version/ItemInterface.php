@@ -28,13 +28,6 @@ interface ItemInterface
      */
     public function getPath(): string;
     /**
-     * The number of the version. Do not use it for the order: two incremental
-     * versions can have the same number (use ItemCollection::compare()). The
-     * class names of the old migration files use it. 6.0 removes it.
-     */
-    public function getStamp(): int;
-
-    /**
      * Get the string representation of the version
      */
     public function getVersion(): string;

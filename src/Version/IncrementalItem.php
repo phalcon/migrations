@@ -21,7 +21,6 @@ use function is_numeric;
 use function is_object;
 use function join;
 use function ord;
-use function pow;
 use function strval;
 use function trim;
 
@@ -35,8 +34,6 @@ class IncrementalItem implements ItemInterface
     private array $parts;
 
     private string $path = '';
-
-    private int $versionStamp = 0;
 
     public function __construct(private string $version, int $numberParts = 3)
     {
@@ -60,8 +57,6 @@ class IncrementalItem implements ItemInterface
         }
 
         $this->version = $version;
-
-        $this->regenerateVersionStamp();
     }
 
     public function __toString(): string
@@ -135,7 +130,7 @@ class IncrementalItem implements ItemInterface
         }
 
         $parts = array_reverse($parts);
-        $this->setParts($parts)->regenerateVersionStamp();
+        $this->setParts($parts);
         $this->version = join('.', $parts);
 
         return $this;
@@ -149,16 +144,6 @@ class IncrementalItem implements ItemInterface
         return $this->path;
     }
 
-    /**
-     * The number of the version. Do not use it for the order: two incremental
-     * versions can have the same number (use ItemCollection::compare()). The
-     * class names of the old migration files use it. 6.0 removes it.
-     */
-    public function getStamp(): int
-    {
-        return $this->versionStamp;
-    }
-
     public function getVersion(): string
     {
         return $this->version;
@@ -170,27 +155,6 @@ class IncrementalItem implements ItemInterface
     public function setPath(string $path): void
     {
         $this->path = $path;
-    }
-
-    protected function regenerateVersionStamp(): IncrementalItem
-    {
-        $n            = 2;
-        $versionStamp = 0;
-
-        foreach ($this->parts as $part) {
-            $multiplier = (int) pow(10, $n);
-            if (is_numeric($part)) {
-                $versionStamp += (int) $part * $multiplier;
-            } else {
-                $versionStamp += ord($part) * $multiplier;
-            }
-
-            $n -= 1;
-        }
-
-        $this->versionStamp = $versionStamp;
-
-        return $this;
     }
 
     protected function setParts(array $parts): IncrementalItem
