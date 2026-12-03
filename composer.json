@@ -65,6 +65,7 @@
     "archive": {
         "exclude": [
             "/.github",
+            "/docs",
             "/tests",
             ".codacy.yml",
             ".codecov.yml",

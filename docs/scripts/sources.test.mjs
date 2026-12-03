@@ -344,3 +344,126 @@ test("Built with Phalcon links to the page on phalcon.io", () => {
     assert.doesNotMatch(source, /builtwith\.phalcon\.io/, file);
   }
 });
+
+/** The text of the workflow of the site, .github/workflows/docs.yml of the repository. */
+const docsWorkflow = () => readFileSync(new URL("../.github/workflows/docs.yml", root), "utf8");
+
+test("the docs workflow gets the design files before the tests", () => {
+  // The tests and the build must see the files that the deploy publishes.
+  const workflow = docsWorkflow();
+  const step = workflow.indexOf("run: node scripts/update-tokens.mjs");
+
+  assert.ok(step > 0, "the step is missing");
+  assert.ok(step < workflow.indexOf("run: pnpm test"), "the step must come before the tests");
+});
+
+test("the docs workflow and the refresh script read phalcon/assets from assets.phalcon.io", () => {
+  // assets.phalcon.io is the CDN of the Phalcon sites. Cloudflare answers a
+  // .html URL with a 308 to the URL without .html, so curl must follow it (-L).
+  const workflow = docsWorkflow();
+  const script = readFileSync(new URL("scripts/update-tokens.mjs", root), "utf8");
+
+  assert.doesNotMatch(workflow, /raw\.githubusercontent\.com/, "docs.yml");
+  assert.doesNotMatch(script, /raw\.githubusercontent\.com/, "update-tokens.mjs");
+  assert.match(script, /const SOURCE = "https:\/\/assets\.phalcon\.io\/phalcon";/);
+  assert.match(workflow, /curl -fsSL -o src\/fanart\.html \\\n\s+https:\/\/assets\.phalcon\.io\/phalcon\/fanart-fragment\.html/);
+  assert.match(workflow, /curl -fsSL -o src\/sponsors\.json \\\n\s+https:\/\/assets\.phalcon\.io\/phalcon\/sponsors\.json/);
+});
+
+test("the docs workflow gets the design tools first, and keeps the committed copy when a file is not valid", () => {
+  // The tools come from assets.phalcon.io. The design files and the tests must use the tools that the build uses.
+  const workflow = docsWorkflow();
+  const step = workflow.indexOf("https://assets.phalcon.io/phalcon/tools/$file");
+
+  assert.ok(step > 0, "the step is missing");
+  assert.ok(step < workflow.indexOf("run: node scripts/update-tokens.mjs"), "the step must come before the design files");
+  assert.match(workflow, /for file in design-checks\.mjs design-refresh\.mjs stars\.mjs; do/);
+  assert.match(workflow, /new="src\/lib\/\$\{file%\.mjs\}\.new\.mjs"/);
+  assert.match(workflow, /curl -fsSL --max-time 30 -o "\$new" "https:\/\/assets\.phalcon\.io\/phalcon\/tools\/\$file" && node --check "\$new"/);
+});
+
+test("the docs workflow keeps the committed design tools when a new file lacks one of their exports", () => {
+  // The site imports the functions by name: a new file with an export less would stop the refresh.
+  const workflow = docsWorkflow();
+
+  assert.match(workflow, /node --check "\$new" \\\n\s+&& node --input-type=module -e "\$EXPORTS" "\$new" "src\/lib\/\$file"; then/);
+  assert.match(workflow, /Object\.keys\(last\)\.every\(\(name\) => name in next\)/);
+});
+
+test("the docs workflow renders the social cards after the build, and checks them before it publishes", () => {
+  const workflow = docsWorkflow();
+  const at = (text) => workflow.indexOf(text);
+
+  assert.match(workflow, /ghcr\.io\/puppeteer\/puppeteer:25\.12\.0 node scripts\/render-og-cards\.mjs\n/);
+  assert.match(workflow, /\n {8}run: node scripts\/check-og\.mjs\n/);
+  assert.ok(at("run: pnpm build") > 0 && at("run: pnpm build") < at("- name: Render the social cards"));
+  assert.ok(at("- name: Render the social cards") < at("- name: Check the social cards"));
+  assert.ok(at("- name: Check the social cards") < at("- name: Publish to the deploy branch"));
+});
+
+test("the docs workflow checks the icons after the build, and before it publishes", () => {
+  const workflow = docsWorkflow();
+  const at = (text) => workflow.indexOf(text);
+
+  assert.match(workflow, /\n {8}run: node scripts\/check-icons\.mjs\n/);
+  assert.ok(at("run: pnpm build") > 0 && at("run: pnpm build") < at("- name: Check the icons"));
+  assert.ok(at("- name: Check the icons") < at("- name: Publish to the deploy branch"));
+});
+
+test("the docs workflow runs for a change of docs/ or of the workflow, by hand, and once a week", () => {
+  // A pull request that changes docs/ builds the site. The weekly run gets the new copies of phalcon/assets.
+  const workflow = docsWorkflow();
+  const paths = "    paths:\n      - 'docs/**'\n      - '.github/workflows/docs.yml'\n";
+
+  assert.ok(workflow.includes(`\n  push:\n    branches:\n      - master\n${paths}`), "push");
+  assert.ok(workflow.includes(`\n  pull_request:\n${paths}`), "pull_request");
+  assert.match(workflow, /\n {2}workflow_dispatch:\n/);
+  assert.match(workflow, /\n {2}schedule:\n {4}- cron: '0 6 \* \* 1'\n/);
+});
+
+test("the docs workflow runs in docs/, with the pnpm and the Node of the site", () => {
+  const workflow = docsWorkflow();
+
+  assert.match(workflow, /\ndefaults:\n {2}run:\n {4}working-directory: docs\n/);
+  assert.match(workflow, /\n {10}package_json_file: docs\/package\.json\n/);
+  assert.match(workflow, /\n {10}node-version: 26\n/);
+  assert.match(workflow, /\n {10}cache-dependency-path: docs\/pnpm-lock\.yaml\n/);
+});
+
+test("the docs workflow checks the site before it publishes, in this order", () => {
+  // The lint of the links reads the routes of the build (.nimbus/routes.json), so it comes after the build.
+  const workflow = docsWorkflow();
+  const steps = [
+    "run: pnpm install --frozen-lockfile",
+    "https://assets.phalcon.io/phalcon/tools/$file",
+    "run: node scripts/update-tokens.mjs",
+    "run: pnpm test",
+    "run: pnpm typecheck",
+    "https://assets.phalcon.io/phalcon/fanart-fragment.html",
+    "https://assets.phalcon.io/phalcon/sponsors.json",
+    "run: pnpm build",
+    "run: pnpm lint:docs",
+    "node scripts/render-og-cards.mjs",
+    "run: node scripts/check-og.mjs",
+    "run: node scripts/check-icons.mjs",
+    "- name: Publish to the deploy branch",
+  ];
+  const at = steps.map((step) => workflow.indexOf(step));
+
+  assert.deepEqual(steps.filter((step, index) => at[index] < 0), [], "missing steps");
+  assert.deepEqual(at, [...at].sort((a, b) => a - b), "the order of the steps");
+});
+
+test("the docs workflow publishes from master only, as one new orphan commit on production", () => {
+  // A pull request, also from a fork, publishes nothing. The history of production does not grow, and the
+  // first run makes the branch: no fetch of the branch.
+  const workflow = docsWorkflow();
+  const publish = workflow.slice(workflow.indexOf("- name: Publish to the deploy branch"));
+
+  assert.match(publish, /\n {8}if: github\.ref == 'refs\/heads\/master' && github\.event_name != 'pull_request'\n/);
+  assert.match(workflow, /\n {2}DEPLOY_BRANCH: production\n/);
+  assert.ok(publish.includes("checkout --orphan"), "checkout --orphan");
+  assert.ok(publish.includes("${{ runner.temp }}"), "runner.temp");
+  assert.ok(publish.includes("push --force"), "push --force");
+  assert.doesNotMatch(publish, /git fetch/);
+});

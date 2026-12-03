@@ -12,7 +12,7 @@ Main idea of Phalcon migrations is to automatically detect changes and morphing 
 
 ## Full documentation
 
-[Phalcon Documentation - Database Migrations](https://docs.phalcon.io/latest/en/db-migrations)
+[Phalcon Migrations documentation](https://migrations.phalcon.io)
 
 ## Requirements
 
