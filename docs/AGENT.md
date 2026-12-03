@@ -43,7 +43,7 @@ docs/
 ├── public/                      # the icons (copies of phalcon/assets) and assets/images/falcon.svg (the cards)
 ├── scripts/
 │   ├── register-versions.mjs    # writes the generated files from the src/content/docs-* folders
-│   ├── changelog.mjs            # writes the changelog page of each version from CHANGELOG.md
+│   ├── changelog.mjs            # writes the changelog page of each version from the changelog files (CHANGELOG in site.mjs)
 │   ├── templates/*.tpl          # the templates of the routes of a version
 │   ├── new-version.sh           # copies a version to a new one, then runs the register script
 │   ├── update-tokens.mjs        # gets the design files of phalcon/assets
@@ -66,7 +66,7 @@ docs/
     │   ├── [section]/llms.txt.ts            # /<version>/llms.txt
     │   └── llms.txt.ts, robots.txt.ts, 404.astro, site.webmanifest.ts
     ├── layouts/                 # BaseLayout (head, fan art, AgentDirective), DocsLayout
-    ├── lib/site.mjs             # SITE_TITLE, SITE_DESCRIPTION, STABLE_VERSIONS, PRERELEASES, DEPRECATED, versionBanner, llmsVersions
+    ├── lib/site.mjs             # SITE_TITLE, SITE_DESCRIPTION, CHANGELOG, STABLE_VERSIONS, PRERELEASES, DEPRECATED, versionBanner, llmsVersions
     └── styles/                  # globals.css, prose.css; tokens.css, code-theme.json, common.css are copies of phalcon/assets
 ```
 
@@ -80,9 +80,11 @@ A test (`scripts/register-versions.test.mjs`) fails when a generated file is not
 
 ## The changelog pages
 
-`scripts/changelog.mjs` writes `src/content/docs-<version>/changelog.md` from `CHANGELOG.md` at the root of the repository. `pnpm build` and `pnpm dev` (so also `docs/serve`) run it first. Git ignores these files: to change a changelog page, change `CHANGELOG.md`.
+`scripts/changelog.mjs` writes `src/content/docs-<version>/changelog.md` from the changelog files of the repository. `CHANGELOG` in `src/lib/site.mjs` has the files (paths from the root of the repository, newest first; here only `CHANGELOG.md`), and the address and the branch of the repository for the links. The script has no value of this site, so another site (crest, phalcon, cphalcon) can copy it with no change. `pnpm build` and `pnpm dev` (so also `docs/serve`) run it first. Git ignores these files: to change a changelog page, change `CHANGELOG.md`.
 
-Each release goes to one version: the newest version that is not newer than the release (5.0.2 goes to 5.0). `[Unreleased]` goes to the newest version. A release that is older than all the versions goes to the oldest version, so the 2.2 page has 2.x and 1.x. The headings are one level lower than in `CHANGELOG.md`. The tests are in `scripts/changelog.test.mjs`.
+`CHANGELOG.md` has the format of phalcon, cphalcon and crest: `# Changelog` and the Keep a Changelog line, a release `## [5.0.0](url) (date)` or `## [Unreleased]`, its groups `### Added`, `### Changed`, `### Fixed`, `### Removed`, an entry `- Text [#41](url)`, and the link definitions at the end. The script also reads the old format: a release `# [4.0.0](url) (date)` or `# 0.2.6`, with its groups `## Added`.
+
+Each release goes to one version: the newest version that is not newer than the release (5.0.2 goes to 5.0). `[Unreleased]` goes to the newest version. A release that is older than all the versions goes to the oldest version, so the 2.2 page has 2.x and 1.x. A release name with a space or a suffix (`6.0.0 RC 4`, `5.0.0rc4`) goes to the version of its major and minor number. On a page, a release is a heading of level 2, and its highest group heading is of level 3. A group with no entries is not shown. The link definitions of a file are at the end of each page that has a release of that file. The tests are in `scripts/changelog.test.mjs`.
 
 The pages are `.md` on purpose: a `<` or a `{` in `CHANGELOG.md` cannot break the build. The nimbus lint reads `.mdx` files only, so it does not read these pages.
 

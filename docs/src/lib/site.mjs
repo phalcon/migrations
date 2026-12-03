@@ -22,6 +22,17 @@ export const SITE_TITLE = "Phalcon Migrations";
 export const SITE_DESCRIPTION =
   "Phalcon Migrations. Generate and run the database migrations of your application for MySQL, PostgreSQL and SQLite.";
 
+/**
+ * The changelog of the repository. `scripts/changelog.mjs` writes the
+ * changelog page of each version from these files (paths from the root of
+ * the repository, newest first), and links to them on GitHub.
+ */
+export const CHANGELOG = {
+  repository: "https://github.com/phalcon/migrations",
+  branch: "master",
+  files: ["CHANGELOG.md"],
+};
+
 /** @param {string} id - A GA4 measurement id such as `G-XXXXXXXXXX`. */
 export function googleAnalytics(id) {
   if (!id) return [];

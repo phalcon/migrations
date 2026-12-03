@@ -75,7 +75,19 @@ A test compares the generated files with the output of the script.
 
 ## The changelog pages
 
-Each version has a changelog page with its releases from `CHANGELOG.md` at the root of the repository. The build and the local preview write the pages (`scripts/changelog.mjs`), and git ignores them. To change a page, change `CHANGELOG.md`.
+Each version has a changelog page with its releases from `CHANGELOG.md` at the root of the repository. The build and the local preview write the pages (`scripts/changelog.mjs`), and git ignores them. To change a page, change `CHANGELOG.md`. The files and the address of the repository come from `CHANGELOG` in `src/lib/site.mjs`.
+
+`CHANGELOG.md` has the format of phalcon, cphalcon and crest. Add an entry to its group under `## [Unreleased]`:
+
+```markdown
+## [Unreleased]
+
+### Fixed
+
+- The description of the change [#<number>](https://github.com/phalcon/migrations/issues/<number>)
+```
+
+The groups are `### Added`, `### Changed`, `### Fixed` and `### Removed`.
 
 | Version | Releases                   |
 |---------|----------------------------|
