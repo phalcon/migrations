@@ -36,12 +36,10 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
-use function trigger_error;
 use function trim;
 use function yaml_parse_file;
 
 use const DIRECTORY_SEPARATOR;
-use const E_USER_DEPRECATED;
 use const PHP_EOL;
 use const PHP_OS;
 
@@ -312,19 +310,18 @@ class Migration implements CommandsInterface
         }
     }
 
+    /**
+     * @throws CommandsException
+     */
     protected function exportFromTables(Config $config): array
     {
-        if ($this->parser->has('export-data-from-tables')) {
-            return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
+        // The old name of #82, removed in 6.0
+        if ($this->parser->has('exportDataFromTables')) {
+            throw CommandsException::removedOption('exportDataFromTables', 'export-data-from-tables');
         }
 
-        if ($this->parser->has('exportDataFromTables')) {
-            trigger_error(
-                "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead.",
-                E_USER_DEPRECATED
-            );
-
-            return array_map('trim', explode(',', $this->parser->get('exportDataFromTables')));
+        if ($this->parser->has('export-data-from-tables')) {
+            return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
         }
 
         return $config->exportDataFromTables;

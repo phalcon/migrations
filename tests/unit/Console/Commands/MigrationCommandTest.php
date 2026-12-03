@@ -24,7 +24,6 @@ use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 
 use function array_column;
 use function array_merge;
@@ -107,21 +106,6 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame(['orders', 'products'], $tables);
     }
 
-    /**
-     * @see https://github.com/phalcon/migrations/issues/82
-     */
-    #[IgnoreDeprecations]
-    public function testExportFromTablesFromDeprecatedOption(): void
-    {
-        $this->expectUserDeprecationMessage(
-            "The '--exportDataFromTables' option is deprecated. Use '--export-data-from-tables' instead."
-        );
-
-        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
-
-        $this->assertSame(['table1', 'table2'], $command->publicExportFromTables(Config::fromArray([])));
-    }
-
     public function testExportFromTablesFromParser(): void
     {
         $command = $this->makeCommand(['--export-data-from-tables=table1, table2']);
@@ -133,28 +117,36 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame(['table1', 'table2'], $tables);
     }
 
-    public function testExportFromTablesNewOptionWins(): void
+    /**
+     * The old option stops also next to the new option
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testExportFromTablesWithNewAndRemovedOptionThrows(): void
     {
         $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
 
-        // Collect the notices. PHPUnit does not fail on an unexpected deprecation.
-        $notices = [];
-        set_error_handler(
-            static function (int $errno, string $errstr) use (&$notices): bool {
-                $notices[] = $errstr;
-
-                return true;
-            },
-            E_USER_DEPRECATED
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
         );
-        try {
-            $tables = $command->publicExportFromTables(Config::fromArray([]));
-        } finally {
-            restore_error_handler();
-        }
 
-        $this->assertSame([], $notices);
-        $this->assertSame(['new'], $tables);
+        $command->publicExportFromTables(Config::fromArray([]));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/415
+     */
+    public function testExportFromTablesWithRemovedOptionThrows(): void
+    {
+        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
+
+        $this->expectException(CommandsException::class);
+        $this->expectExceptionMessage(
+            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
+        );
+
+        $command->publicExportFromTables(Config::fromArray([]));
     }
 
     /**

@@ -60,6 +60,14 @@ class CommandsException extends Exception
         return new self('Migrations directory is required. Use --migrations=<path>');
     }
 
+    /**
+     * An old name of a CLI option (#82, #415)
+     */
+    public static function removedOption(string $old, string $new): self
+    {
+        return new self("The '--{$old}' option was removed in 6.0. Use '--{$new}'.");
+    }
+
     public static function unknownAction(): self
     {
         return new self('Unknown action. Use help, h or ? to see all available commands');
