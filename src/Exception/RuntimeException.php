@@ -320,6 +320,14 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * An old name of an option of the application block (#82, #415)
+     */
+    public static function removedOption(string $old, string $new): self
+    {
+        return new self("The '{$old}' option was removed in 6.0. Use '{$new}'.");
+    }
+
+    /**
      * PostgreSQL rejects the SET of session_replication_role (SQLSTATE 42501)
      */
     public static function skipForeignChecksNeedsPrivilege(string $error): self
@@ -334,6 +342,14 @@ class RuntimeException extends \InvalidArgumentException
     public static function tableMustHaveAtLeastOneColumn(): self
     {
         return new self('Table must have at least one column');
+    }
+
+    /**
+     * A key of the application block near a known key (#415)
+     */
+    public static function unknownOption(string $key, string $suggestion): self
+    {
+        return new self("Unknown option '{$key}'. Did you mean '{$suggestion}'?");
     }
 
     public static function unspecifiedDatabaseAdapter(): self
