@@ -23,7 +23,7 @@ The configuration has two sections: `database` and `application`.
 | Key                       | Description                                                                                                                                                                            |
 |---------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `migrations`              | Migrations directory. To use more than one directory, separate them with commas                                                                                                        |
-| `log-in-db`               | `true` - keep the migrations log in the database. `false` - keep it in a file. See [Migrations log](/6.0/log)                                                                   |
+| `log-in-db`               | `true` (default) - keep the migrations log in the database. `false` - keep it in a file. See [Migrations log](/6.0/log)                                                         |
 | `log-path`                | Path of the log file. Default: `.phalcon/migration-version`. A relative path starts in the project directory. With the database log, `run` reads this file when the log table is empty |
 | `log-table`               | Name of the log table (database log). Default: `phalcon_migrations`                                                                                                                    |
 | `ts-based`                | `true` - `run`, `list`, `export` and `generate` use timestamp based versions. `false` (default) - incremental versions                                                                 |
@@ -47,7 +47,7 @@ Other values stop the command with an error. `--force=false` is the same as no `
 In the configuration, a boolean key can have a text value, for example a quoted INI value (`truncate = "false"`) or a value from an environment variable. A text uses the same words, with no case: `false`, `no`, `n`, `off`, `0` and an empty text are `false`. Other texts are `true`.
 
 :::warning[WARNING]
-Four keys have new names. The old names work in version 5, but each old name gives a PHP deprecation notice. Version 6.0 removes the old names.
+Version 6.0 removes the old names of four keys. An old name stops the action with an error that names the new name, for example `The 'migrationsDir' option was removed in 6.0. Use 'migrations'.`
 
 | New name                  | Old name               |
 |---------------------------|------------------------|
@@ -58,6 +58,8 @@ Four keys have new names. The old names work in version 5, but each old name giv
 
 The CLI option `--exportDataFromTables` is also an old name. Use `--export-data-from-tables`. The keys of the PHP API, for example `migrationsDir` in `Migrations::run()`, do not change.
 :::
+
+A key of the `application` block that is near an application option stops the action with an error, for example `Unknown option 'migratons'. Did you mean 'migrations'?`. A key is near when it is 2 changes (a letter added, removed or replaced) or fewer from the option, with no case, `-` or `_`. For example, `log_in_db` and `tsBased` are near `log-in-db` and `ts-based`. The package ignores the other keys, so the `application` block can have the keys of your application. A key with more than 2 changes, for example `description` in place of `descr`, gives no error.
 
 ## Other configuration formats
 

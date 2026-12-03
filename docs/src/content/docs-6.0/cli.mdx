@@ -32,7 +32,7 @@ description: "The arguments and the options of the command line."
 | `--force`                     | Forces to overwrite existing migrations, or confirms the `clean` action                                                                                   |
 | `--data-only`                 | Delete the data and keep the tables (`clean` only)                                                                                                        |
 | `--ts-based`                  | Timestamp based migration version                                                                                                                         |
-| `--log-in-db`                 | Keep migrations log in the database table rather than in file. See [Migrations log](/6.0/log)                                                      |
+| `--log-in-db`                 | Keep migrations log in the database table (the default). `--log-in-db=false` keeps it in a file. See [Migrations log](/6.0/log)                    |
 | `--log-path=s`                | Path of the log file. With the database log, `run` reads it when the log table is empty. Default: `.phalcon/migration-version`                            |
 | `--log-table=s`               | Name of the log table (database log only). Default: `phalcon_migrations`                                                                                  |
 | `--namespace=s`               | Namespace of the generated migration classes (Generating only)                                                                                            |
