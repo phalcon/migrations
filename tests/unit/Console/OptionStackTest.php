@@ -110,6 +110,23 @@ final class OptionStackTest extends AbstractTestCase
         $this->assertSame('1.0.0', $version->getVersion());
     }
 
+    /**
+     * A folder of the list that does not exist has no versions
+     *
+     * @see https://github.com/phalcon/migrations/issues/364
+     */
+    public function testGetVersionNameGeneratingMigrationSkipsAMissingFolder(): void
+    {
+        $dir = $this->getOutputDir('option-stack-missing');
+        mkdir($dir . '/1.0.0');
+
+        $options = new OptionStack([
+            'migrationsDir' => [$dir . '/missing', $dir],
+        ]);
+
+        $this->assertSame('1.0.1', $options->getVersionNameGeneratingMigration()->getVersion());
+    }
+
     public function testGetVersionNameGeneratingMigrationWithDescr(): void
     {
         $options = new OptionStack([
@@ -171,6 +188,23 @@ final class OptionStackTest extends AbstractTestCase
 
         $this->assertInstanceOf(IncrementalItem::class, $version);
         $this->assertSame('2.0.0', $version->getVersion());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/364
+     */
+    public function testGetVersionNameGeneratingMigrationWithExplicitVersionSkipsAMissingFolder(): void
+    {
+        $dir = $this->getOutputDir('option-stack-missing-version');
+        mkdir($dir . '/1.0.0');
+
+        $options = new OptionStack([
+            'version'       => '1.0.1',
+            'migrationsDir' => [$dir . '/missing', $dir],
+            'force'         => false,
+        ]);
+
+        $this->assertSame('1.0.1', $options->getVersionNameGeneratingMigration()->getVersion());
     }
 
     /**

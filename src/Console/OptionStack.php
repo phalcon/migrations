@@ -20,8 +20,10 @@ use Phalcon\Migrations\Version\IncrementalItem as IncrementalVersion;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
 
+use function array_filter;
 use function array_key_exists;
 use function array_merge;
+use function is_dir;
 use function microtime;
 use function substr;
 
@@ -84,8 +86,13 @@ class OptionStack implements ArrayAccess
         }
 
         VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
-        // The folders as a list or as a text
-        $migrationsDirList = (array) ($this->options['migrationsDir'] ?? []);
+        // The folders as a list or as a text. A folder that does not exist has
+        // no versions: the user selects one folder of a list, and only that
+        // folder is made (#364).
+        $migrationsDirList = array_filter(
+            (array) ($this->options['migrationsDir'] ?? []),
+            static fn ($migrationsDir): bool => is_dir((string) $migrationsDir)
+        );
 
         /**
          * Elsewhere, use old-style incremental versioning.
