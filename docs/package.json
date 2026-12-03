@@ -1,0 +1,30 @@
+{
+  "name": "phalcon-migrations-docs",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "dev": "node scripts/changelog.mjs && astro dev",
+    "build": "node scripts/changelog.mjs && astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "lint:docs": "nimbus-docs lint",
+    "lint:docs:fix": "nimbus-docs lint --fix",
+    "test": "node --test \"src/lib/*.test.mjs\" \"scripts/*.test.mjs\""
+  },
+  "dependencies": {
+    "@cloudflare/nimbus-docs": "0.20.0",
+    "@iconify-json/ph": "^1.2.0",
+    "astro": "~7.3.8",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.5.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.8",
+    "@tailwindcss/vite": "^4.1.4",
+    "pagefind": "^1.5.2",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3"
+  }
+}

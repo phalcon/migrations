@@ -18,6 +18,7 @@
 - Added a report of the round-trip tests: each run records the result of each step in `tests/_output/round-trip/`, `composer round-trip-report` prints the entries to remove, correct or add, `composer test-round-trip` runs only these tests, and `tests/RoundTrip/README.md` has the steps for a fix. The cause of a known failure is a field of its entry ([#396](https://github.com/phalcon/migrations/issues/396))
 - Added the step N of the round-trip tests: the normal form of the file column equals the normal form of the column that the database gives back, attribute by attribute ([#342](https://github.com/phalcon/migrations/issues/342))
 - Added `UPGRADE.md`: the changes of behavior between the versions and the steps for an upgrade, the newest version first, starting with "Upgrade from 5.0.0". Each change of behavior adds its entry there ([#403](https://github.com/phalcon/migrations/issues/403))
+- Added the documentation site in `docs/` (Astro and nimbus-docs, as the Phalcon documentation site): one folder for each version, 6.0 (in development, the text of `master`), 5.0 (stable), 4.0, 3.0 and 2.2 (deprecated), `docs/serve` for a local preview, a changelog page for each version from this file, and the workflow `docs.yml`, which builds the site for each change of `docs/` or of this file and publishes it from `master` to [migrations.phalcon.io](https://migrations.phalcon.io). The folder is not in the Composer package. This file now has the 3.0.0 and 3.0.1 releases, from their GitHub release notes ([#413](https://github.com/phalcon/migrations/issues/413))
 
 ## Fixed
 
@@ -205,6 +206,16 @@
 
 - Removed `Phalcon\Config\Config` dependency; replaced with `Phalcon\Migrations\Utils\Config` flat value object ([#166](https://github.com/phalcon/migrations/issues/166))
 - Removed `Phalcon\Db` dependency entirely; replaced with library-local `Phalcon\Migrations\Db` layer ([#166](https://github.com/phalcon/migrations/issues/166))
+
+# [3.0.1](https://github.com/phalcon/migrations/releases/tag/v3.0.1) (2023-05-03)
+Supported Versions: 7.4, 8.0 and 8.1
+
+- Changed from throw to message when migrations folder is empty ([#141](https://github.com/phalcon/migrations/issues/141))
+
+# [3.0.0](https://github.com/phalcon/migrations/releases/tag/v3.0.0) (2022-09-26)
+Supported Versions: 7.4, 8.0 and 8.1
+
+- Added support of Phalcon v5.0 ([#128](https://github.com/phalcon/migrations/issues/128))
 
 # [2.2.4](https://github.com/phalcon/migrations/releases/tag/v2.2.4) (2021-12-10)
 - Changed column modification behavior during table morph ([#126](https://github.com/phalcon/migrations/issues/126))

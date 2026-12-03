@@ -4,3 +4,10 @@ composer.phar
 /vendor/
 .env
 tests/_output
+/.pnpm-store/
+docs/node_modules/
+docs/dist/
+docs/.astro/
+docs/.nimbus/
+docs/.tmp/
+docs/src/content/docs-*/changelog.md
