@@ -240,10 +240,13 @@ test("the docs have no burger: below 84rem the drawer of the docs navigation has
 });
 
 test("the nav has the name of the site in the name style of common.css, as on the blog and the license site", () => {
-  // "Phalcon Blog", "Phalcon License", "Phalcon Docs": one line, so that the nav keeps its height.
+  // "Phalcon Blog", "Phalcon License", "Phalcon Migrations" (SITE_TITLE): one line, so that the nav keeps its
+  // height.
   const nav = readFileSync(new URL("src/components/Header.astro", root), "utf8");
 
-  assert.match(nav, /<span class="ph-nav__name">Phalcon Docs<\/span>/);
+  assert.match(nav, /\nimport \{ SITE_TITLE \} from "\.\.\/lib\/site\.mjs";\n/);
+  assert.match(nav, /<span class="ph-nav__name">\{SITE_TITLE\}<\/span>/);
+  assert.doesNotMatch(nav, /Phalcon Docs/);
   assert.doesNotMatch(nav, /font-mono/);
   assert.match(block(globals, ".ph-nav__name"), /white-space: nowrap;/);
 });

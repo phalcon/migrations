@@ -74,7 +74,7 @@ export function manifestProblems(text, color) {
 
   const fields = {
     name: SITE_TITLE,
-    short_name: "Docs",
+    short_name: "Migrations",
     description: SITE_DESCRIPTION,
     start_url: "/",
     display: "browser",

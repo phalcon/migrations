@@ -19,6 +19,7 @@ import { ThemeToggle } from "./ui/theme-toggle";
 import { SearchTrigger } from "./ui/search";
 import { VersionSwitcher } from "./ui/version-switcher";
 import { config } from "virtual:nimbus/config";
+import { SITE_TITLE } from "../lib/site.mjs";
 import { download, github, links, menus } from "../lib/site-nav.mjs";
 import { cphalconStars, formatStars } from "../lib/stars.mjs";
 import repositories from "../repositories.json?raw";
@@ -47,7 +48,7 @@ const stars = formatStars(cphalconStars(repositories));
     <div class="flex items-center gap-3">
       <a href="/" class="ph-nav__brand">
         <img src="https://assets.phalcon.io/phalcon/images/svg/falcon.svg" alt="" class="ph-nav__logo" />
-        <span class="ph-nav__name">Phalcon Docs</span>
+        <span class="ph-nav__name">{SITE_TITLE}</span>
       </a>
       <VersionSwitcher collection={collection} entryId={entryId} />
     </div>
