@@ -37,6 +37,7 @@ use function array_values;
 use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
+use function ob_get_clean;
 use function ob_start;
 use function preg_match;
 use function sort;
@@ -293,6 +294,29 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $fake->batchInsert('mm_batch_skip', ['id']);
 
         $this->assertNumRecords(0, 'mm_batch_skip');
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+
+        ob_start();
+        try {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_expr_index');
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $message = ' of the table mm_expr_index has a part on an expression.'
+            . ' Generate does not write it, and the morph does not drop it.';
+        $this->assertStringContainsString("'mm_expr_index_plain'", $code);
+        $this->assertStringNotContainsString('mm_expr_index_lower', $code);
+        $this->assertStringNotContainsString('mm_expr_index_mixed', $code);
+        $this->assertStringContainsString('The index mm_expr_index_lower' . $message, $output);
+        $this->assertStringContainsString('The index mm_expr_index_mixed' . $message, $output);
     }
 
     /**
@@ -999,6 +1023,33 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         }
     }
 
+    /**
+     * The file cannot list an index on an expression, and the morph does not
+     * drop it
+     *
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testMorphTableKeepsAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('mm_expr_index', $definition));
+
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
+        $this->assertArrayHasKey('mm_expr_index_lower', $indexes);
+        $this->assertArrayHasKey('mm_expr_index_mixed', $indexes);
+    }
+
     public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
     {
         $db = $this->getPhalconDb();
@@ -1553,6 +1604,15 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     private function columnNames(string $table): array
     {
         return array_map(fn($c) => $c->getName(), $this->describeColumns($table));
+    }
+
+    private function createExpressionIndexTable(): void
+    {
+        Migration::getAdapter()->execute(
+            'CREATE TABLE `mm_expr_index` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_expr_index_plain` (`email`), KEY `mm_expr_index_lower` ((lower(`email`))),'
+            . ' KEY `mm_expr_index_mixed` (`id`, (lower(`email`))))'
+        );
     }
 
     private function createParentAndChild(string $parent, string $child, bool $withForeignKey = true): void

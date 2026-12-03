@@ -155,6 +155,9 @@ class Postgresql extends AbstractAdapter
     public function listIndexes(string $schema, string $table): array
     {
         $rows = $this->connection->fetchAll(
+            // Each part of the index, in the order of the index. The number of
+            // a part on an expression is 0: it has no column, so the name is
+            // null (#391).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
@@ -163,12 +166,13 @@ class Postgresql extends AbstractAdapter
              FROM pg_class t
              JOIN pg_index ix  ON t.oid = ix.indrelid
              JOIN pg_class i   ON i.oid = ix.indexrelid
-             JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
              JOIN pg_namespace n ON n.oid = t.relnamespace
+             CROSS JOIN LATERAL unnest(ix.indkey::int2[]) WITH ORDINALITY AS k(attnum, position)
+             LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
              WHERE t.relkind   = 'r'
              AND   t.relname   = :table
              AND   n.nspname   = :schema
-             ORDER BY i.relname, array_position(ix.indkey::int2[], a.attnum)",
+             ORDER BY i.relname, k.position",
             ['schema' => $schema, 'table' => $table]
         );
 

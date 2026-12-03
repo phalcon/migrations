@@ -575,6 +575,21 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/391
+     */
+    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    {
+        $this->adapter->execute('CREATE TABLE "pg_idx_expr" ("id" INTEGER NOT NULL, "email" VARCHAR(100) NOT NULL)');
+        $this->adapter->execute('CREATE INDEX "pg_idx_expr_lower" ON "pg_idx_expr" (lower("email"))');
+        $this->adapter->execute('CREATE INDEX "pg_idx_expr_mixed" ON "pg_idx_expr" ("id", lower("email"))');
+
+        $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_expr');
+
+        $this->assertSame([null], $indexes['pg_idx_expr_lower']->getColumns());
+        $this->assertSame(['id', null], $indexes['pg_idx_expr_mixed']->getColumns());
+    }
+
+    /**
      * #308: the columns come in the order of the index, not of the table
      */
     public function testListIndexesKeepsTheColumnOrderOfTheIndex(): void
