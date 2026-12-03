@@ -237,7 +237,7 @@ final class ConfigTest extends AbstractTestCase
     {
         $config = Config::fromArray(['application' => false]);
 
-        $this->assertNull($config->logInDb);
+        $this->assertTrue($config->logInDb);
         $this->assertNull($config->migrationsDir);
     }
 
@@ -276,7 +276,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->descr);
         $this->assertSame([], $config->exportDataFromTables);
         $this->assertNull($config->host);
-        $this->assertNull($config->logInDb);
+        $this->assertTrue($config->logInDb);
         $this->assertNull($config->logPath);
         $this->assertNull($config->logTable);
         $this->assertNull($config->migrationsDir);
@@ -338,14 +338,15 @@ final class ConfigTest extends AbstractTestCase
     }
 
     /**
-     * A config with no log-in-db key does not choose the log
+     * 6.0: a config with no log-in-db key uses the database log
      *
-     * @see https://github.com/phalcon/migrations/issues/59
+     * @see https://github.com/phalcon/migrations/issues/415
      */
-    public function testFromArrayWithNoLogInDbGivesNull(): void
+    public function testFromArrayWithNoLogInDbGivesTrue(): void
     {
-        $this->assertNull(Config::fromArray(['application' => []])->logInDb);
-        $this->assertNull(Config::fromArray(['application' => ['migrations' => 'm']])->logInDb);
+        $this->assertTrue(Config::fromArray([])->logInDb);
+        $this->assertTrue(Config::fromArray(['application' => []])->logInDb);
+        $this->assertTrue(Config::fromArray(['application' => ['migrations' => 'm']])->logInDb);
         $this->assertFalse(Config::fromArray(['application' => ['log-in-db' => false]])->logInDb);
         $this->assertTrue(Config::fromArray(['application' => ['log-in-db' => '1']])->logInDb);
     }

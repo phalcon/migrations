@@ -41,7 +41,6 @@ use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_intersect_key;
-use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -82,13 +81,11 @@ use function strcasecmp;
 use function strcmp;
 use function strlen;
 use function touch;
-use function trigger_error;
 use function trim;
 use function usort;
 use function var_export;
 
 use const DIRECTORY_SEPARATOR;
-use const E_USER_DEPRECATED;
 use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 use const PHP_SAPI;
@@ -136,7 +133,7 @@ class Migrations
         $startTime = $startTime === null ? date(self::DATE_FORMAT) : $startTime;
         $endTime = date(self::DATE_FORMAT);
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             /** @var AdapterInterface $storage */
             $storage = self::$storage;
             $storage->execute(
@@ -190,10 +187,6 @@ class Migrations
 
         $tables = array_values($tables);
 
-        // These modes do not touch the log, so they do not set it up
-        if (!empty($options['data-only']) || $tableName !== '@') {
-            self::fileLogNotice($options);
-        }
         if (!empty($options['data-only'])) {
             $adapter->emptyTables($tables, $schema);
             foreach ($tables as $table) {
@@ -483,7 +476,7 @@ class Migrations
     {
         self::connectionSetup($options);
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             /** @var AdapterInterface $storage */
             $storage           = self::$storage;
             $query             = 'SELECT version FROM '
@@ -507,7 +500,7 @@ class Migrations
     {
         self::connectionSetup($options);
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             // SQL ORDER BY compares versions as strings (1.0.9 > 1.0.10), so pick the maximum in PHP
             $versions = array_map('strval', array_keys(self::getCompletedVersions($options)));
             if ($versions === []) {
@@ -701,7 +694,7 @@ class Migrations
     {
         self::connectionSetup($options);
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             /** @var AdapterInterface $storage */
             $storage = self::$storage;
             $storage->execute(
@@ -981,7 +974,7 @@ class Migrations
      */
     private static function checkFileLog(array $options, array $completedVersions): void
     {
-        if (empty($options['migrationsInDb']) || $completedVersions !== []) {
+        if (!self::usesDatabaseLog($options) || $completedVersions !== []) {
             return;
         }
 
@@ -1134,7 +1127,7 @@ class Migrations
             return;
         }
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             /** @var Config $config */
             $config = $options['config'];
 
@@ -1151,8 +1144,6 @@ class Migrations
                 self::createLogTable($logTable);
             }
         } else {
-            self::fileLogNotice($options);
-
             $logPath = (string) ($options['log-path'] ?? '');
             $file    = self::logFilePath($options);
             $path    = dirname($file);
@@ -1183,23 +1174,6 @@ class Migrations
                 touch(self::$storage);
             }
         }
-    }
-
-    /**
-     * No setting chose the log: 6.0 uses the database log (#59)
-     */
-    private static function fileLogNotice(array $options): void
-    {
-        if (array_key_exists('migrationsInDb', $options)) {
-            return;
-        }
-
-        trigger_error(
-            'The file log is the default in 5.x. 6.0 uses the database log. '
-            . 'Set log-in-db (migrationsInDb in PHP) to true, then run import-log, '
-            . 'or set it to false to keep the file log.',
-            E_USER_DEPRECATED
-        );
     }
 
     /**
@@ -1369,7 +1343,7 @@ class Migrations
     {
         self::connectionSetup($options);
 
-        if (isset($options['migrationsInDb']) && $options['migrationsInDb']) {
+        if (self::usesDatabaseLog($options)) {
             /** @var AdapterInterface $storage */
             $storage = self::$storage;
             $storage->execute(
@@ -1430,5 +1404,14 @@ class Migrations
         }
 
         return array_values($unique);
+    }
+
+    /**
+     * The log is in the database, unless migrationsInDb is false: the
+     * default in 6.0 (#59, #415)
+     */
+    private static function usesDatabaseLog(array $options): bool
+    {
+        return (bool) ($options['migrationsInDb'] ?? true);
     }
 }

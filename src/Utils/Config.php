@@ -67,9 +67,9 @@ final class Config
         public readonly array $exportDataFromTables = [],
         public readonly ?string $host = null,
         /**
-         * The log is in the database. Null: the config does not choose the log.
+         * The log is in the database: the default in 6.0 (#415)
          */
-        public readonly ?bool $logInDb = null,
+        public readonly bool $logInDb = true,
         public readonly ?string $logPath = null,
         public readonly ?string $logTable = null,
         public readonly ?string $migrationsDir = null,
@@ -104,9 +104,6 @@ final class Config
             $exportDataFromTables = array_map('trim', explode(',', $exportDataFromTables));
         }
 
-        // Null when the config does not choose the log (a deprecation notice; #59)
-        $logInDb = $app['log-in-db'] ?? null;
-
         // The PDO name pgsql is an alias of postgresql: one name for the dialect
         $adapter = $db['adapter'] ?? null;
         if (is_string($adapter) && strtolower($adapter) === 'pgsql') {
@@ -120,7 +117,7 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            logInDb:              $logInDb === null ? null : self::toBool($logInDb),
+            logInDb:              self::toBool($app['log-in-db']           ?? true),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
             migrationsDir:        $app['migrations']                  ?? null,
