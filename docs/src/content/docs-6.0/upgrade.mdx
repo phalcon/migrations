@@ -44,6 +44,9 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - `Config::$logInDb` is a `bool`, and `true` when the configuration does not set `log-in-db`. In version 5.0.0, it was `null`.
 - `ItemInterface::getStamp()` is removed, also from `IncrementalItem` and `TimestampedItem`. The protected method `IncrementalItem::regenerateVersionStamp()` is also removed. The migration files of version 4.0.1 and earlier load as before.
 - `Generate::createEntity()` has no `$className` parameter: `createEntity(bool $recreate = false, string $namespace = '')`.
+- A rename of a column keeps the data when the stored type stays the same. The other attributes of the column can change in the same version (SQLite only renames the column). Before, the morph added the new column and dropped the old column with its data. See [Renamed columns](/6.0/migration-files#renamed-columns).
+- A morph that drops a column with data and adds a column to the same table stops before it changes the table, with an error that names the columns. Before, the data of the dropped column was lost. To replace a column, drop it in one version and add the new column in the next version.
+- A new column before a column with the same definition is a new column. Before, the morph renamed that column to the new name when the file also had it by name.
 
 ## Upgrade from 4.x to 5.0
 

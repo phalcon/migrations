@@ -128,3 +128,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   migration files of version 4.0.1 and earlier load as before ([#415](https://github.com/phalcon/migrations/issues/415)).
 - `Generate::createEntity()` has no `$className` parameter:
   `createEntity(bool $recreate = false, string $namespace = '')` ([#415](https://github.com/phalcon/migrations/issues/415)).
+- A rename of a column keeps the data when the stored type stays the same. The other attributes of
+  the column can change in the same version (SQLite only renames the column). Before, the morph
+  added the new column and dropped the old column with its data
+  ([#340](https://github.com/phalcon/migrations/issues/340)).
+- A morph that drops a column with data and adds a column to the same table stops before it changes
+  the table, with an error that names the columns. Before, the data of the dropped column was lost.
+  To replace a column, drop it in one version and add the new column in the next version
+  ([#340](https://github.com/phalcon/migrations/issues/340)).
+- A new column before a column with the same definition is a new column. Before, the morph renamed
+  that column to the new name when the file also had it by name
+  ([#340](https://github.com/phalcon/migrations/issues/340)).
