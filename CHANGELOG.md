@@ -69,6 +69,8 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `generate` with incremental versions stopping with `DirectoryIterator::__construct(...): Failed to open directory` when a folder of a `migrationsDir` list does not exist. The user selects one folder of a list, and only that folder is made. Now a folder that does not exist has no versions, as in the compare of `generate` [#364](https://github.com/phalcon/migrations/issues/364)
 - Fixed the morph losing the data of a renamed column when the same version also changed another attribute of the column (the default, `notNull`, the size, the comment): the morph added the new column and dropped the old column. The morph now renames the column and changes it when the stored type is the same (SQLite only renames it) [#340](https://github.com/phalcon/migrations/issues/340)
 - Fixed the morph renaming a column of the table to the name of a new column next to it, when the file also had that column by name: the column of the table was lost. The new column is now an add [#340](https://github.com/phalcon/migrations/issues/340)
+- Fixed `run` adding a missed version that is lower than all the logged versions to the log with no morph. The morph of the version now runs [#383](https://github.com/phalcon/migrations/issues/383)
+- Fixed `run` adding a version that is the same version as `0.0.0` (for example `0.0.0.0`) to the log with no morph. `run` now stops with an error that tells you to rename the version folder [#383](https://github.com/phalcon/migrations/issues/383)
 
 ### Changed
 
