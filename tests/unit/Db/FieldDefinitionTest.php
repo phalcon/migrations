@@ -18,6 +18,8 @@ use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_merge;
+
 final class FieldDefinitionTest extends AbstractTestCase
 {
     public const COLUMN_DEF  = [
@@ -51,6 +53,17 @@ final class FieldDefinitionTest extends AbstractTestCase
     ];
 
     public const PREV_COLUMN   = 'id';
+
+    public static function changedAttributesProvider(): array
+    {
+        // The attributes of the file column that differ from the database column
+        return [
+            'comment' => [['comment' => 'The login']],
+            'default' => [['default' => 'guest']],
+            'notNull' => [['notNull' => false]],
+            'size'    => [['size' => 4096]],
+        ];
+    }
 
     public static function integerTypesProvider(): array
     {
@@ -92,6 +105,32 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertSame($column->getName(), $fieldDefinition->getName());
     }
 
+    /**
+     * The pair by place compares the types of the normal forms (#342)
+     *
+     * @see https://github.com/phalcon/migrations/issues/340
+     */
+    public function testGetPairedDefinitionComparesTheTypesOfTheCompareColumns(): void
+    {
+        $database = new FieldDefinition(
+            new Column(self::COLUMN_NAME, ['type' => Column::TYPE_TEXT]),
+            compareColumn: new Column(self::COLUMN_NAME, ['type' => Column::TYPE_TEXT])
+        );
+        $databasePrev = $this->createPrev($database);
+        $file         = new FieldDefinition(
+            new Column(self::NEW_COLUMN_NAME, ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+            compareColumn: new Column(self::NEW_COLUMN_NAME, ['type' => Column::TYPE_TEXT])
+        );
+        $this->createPrev($file);
+
+        $databaseFields = [
+            $databasePrev->getName() => $databasePrev,
+            $database->getName()     => $database,
+        ];
+
+        $this->assertSame($database, $file->getPairedDefinition($databaseFields));
+    }
+
     public function testGetPairedDefinitionFoundByName(): void
     {
         $column = new Column(self::COLUMN_NAME, self::COLUMN_DEF);
@@ -118,12 +157,37 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertSame($database, $file->getPairedDefinition($databaseFields));
     }
 
-    public function testGetPairedDefinitionReturnsNullWhenDataChanged(): void
+    /**
+     * A rename can change the other attributes of the column (#340)
+     *
+     * @see https://github.com/phalcon/migrations/issues/340
+     */
+    #[DataProvider('changedAttributesProvider')]
+    public function testGetPairedDefinitionPairsByPlaceWithOtherAttributes(array $changed): void
     {
-        // The field in the same position has a different size
         $database     = new FieldDefinition(new Column(self::COLUMN_NAME, self::COLUMN_DEF));
         $databasePrev = $this->createPrev($database);
-        $file         = new FieldDefinition(new Column(self::NEW_COLUMN_NAME, self::NEW_COLUMN_DEF));
+        $file         = new FieldDefinition(
+            new Column(self::NEW_COLUMN_NAME, array_merge(self::COLUMN_DEF, $changed))
+        );
+        $this->createPrev($file);
+
+        $databaseFields = [
+            $databasePrev->getName() => $databasePrev,
+            $database->getName()     => $database,
+        ];
+
+        $this->assertSame($database, $file->getPairedDefinition($databaseFields));
+    }
+
+    public function testGetPairedDefinitionReturnsNullForAnotherType(): void
+    {
+        // The field in the same position has another type
+        $database     = new FieldDefinition(new Column(self::COLUMN_NAME, self::COLUMN_DEF));
+        $databasePrev = $this->createPrev($database);
+        $file         = new FieldDefinition(
+            new Column(self::NEW_COLUMN_NAME, ['type' => Column::TYPE_TEXT] + self::COLUMN_DEF)
+        );
         $this->createPrev($file);
 
         $databaseFields = [
@@ -132,6 +196,22 @@ final class FieldDefinitionTest extends AbstractTestCase
         ];
 
         $this->assertNull($file->getPairedDefinition($databaseFields));
+    }
+
+    /**
+     * A new column before a column of the table is not a rename of that
+     * column when the file has that column by name
+     *
+     * @see https://github.com/phalcon/migrations/issues/340
+     */
+    public function testGetPairedDefinitionSkipsAColumnWithANameOfItsOwnSide(): void
+    {
+        $databaseFields = $this->linkedFields(['id', 'b']);
+        $fileFields     = $this->linkedFields(['id', 'a_new', 'b']);
+
+        $this->assertNull($fileFields['a_new']->getPairedDefinition($databaseFields, $fileFields));
+        // With no own fields, the column at the place is the pair, as before
+        $this->assertSame($databaseFields['b'], $fileFields['a_new']->getPairedDefinition($databaseFields));
     }
 
     public function testGetPreviousAndGetNextReturnNullByDefault(): void
@@ -396,5 +476,25 @@ final class FieldDefinitionTest extends AbstractTestCase
         $prevFieldDefinition->setNext($fieldDefinition);
 
         return $prevFieldDefinition;
+    }
+
+    /**
+     * @param string[] $names
+     *
+     * @return FieldDefinition[] The fields in this order, linked, by name
+     */
+    private function linkedFields(array $names): array
+    {
+        $fields   = [];
+        $previous = null;
+        foreach ($names as $name) {
+            $field = new FieldDefinition(new Column($name, ['type' => Column::TYPE_INTEGER]));
+            $field->setPrevious($previous);
+            $previous?->setNext($field);
+            $previous      = $field;
+            $fields[$name] = $field;
+        }
+
+        return $fields;
     }
 }

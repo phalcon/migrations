@@ -57,9 +57,14 @@ class FieldDefinition
     }
 
     /**
+     * The pair by name, else the field at the same place with the same type.
+     * The other attributes can change with a rename (#340).
+     *
      * @param FieldDefinition[] $externalFieldset
+     * @param FieldDefinition[] $ownFieldset      The fields of the side of this field. A field at the place
+     *                                            with a name of this side is not a pair: it pairs by name.
      */
-    public function getPairedDefinition(array $externalFieldset): ?FieldDefinition
+    public function getPairedDefinition(array $externalFieldset, array $ownFieldset = []): ?FieldDefinition
     {
         if (isset($externalFieldset[$this->getName()])) {
             return $externalFieldset[$this->getName()];
@@ -67,24 +72,20 @@ class FieldDefinition
 
         $possiblePairedField = null;
         if ($this->previousField !== null) {
-            $prevField = $externalFieldset[$this->previousField->getName()] ?? null;
-            if ($prevField !== null) {
-                $possiblePairedField = $prevField->getNext();
-            }
+            $prevField           = $externalFieldset[$this->previousField->getName()] ?? null;
+            $possiblePairedField = $prevField?->getNext();
         }
 
         if ($possiblePairedField === null && $this->nextField !== null) {
-            $nextField = $externalFieldset[$this->nextField->getName()] ?? null;
-            if ($nextField !== null) {
-                $possiblePairedField = $nextField->getPrevious();
-            }
+            $nextField           = $externalFieldset[$this->nextField->getName()] ?? null;
+            $possiblePairedField = $nextField?->getPrevious();
         }
 
-        if ($possiblePairedField === null) {
-            return null;
-        }
-
-        if ($this->isChangedData($possiblePairedField)) {
+        if (
+            $possiblePairedField === null
+            || isset($ownFieldset[$possiblePairedField->getName()])
+            || $this->compared()->getType() !== $possiblePairedField->compared()->getType()
+        ) {
             return null;
         }
 
@@ -136,6 +137,14 @@ class FieldDefinition
     public function setPrevious(?FieldDefinition $field = null): void
     {
         $this->previousField = $field;
+    }
+
+    /**
+     * The column of the compare: the normal form, else the column
+     */
+    private function compared(): Column
+    {
+        return $this->compareColumn ?? $this->currentColumn;
     }
 
     /**
