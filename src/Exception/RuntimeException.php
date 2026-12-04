@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Exception;
 
+use function count;
+use function implode;
 use function sprintf;
 
 class RuntimeException extends \InvalidArgumentException
@@ -318,6 +320,27 @@ class RuntimeException extends \InvalidArgumentException
     public static function migrationsDirNotFound(): self
     {
         return new self('Migrations directory was not found.');
+    }
+
+    /**
+     * The morph drops columns with data and adds columns: it can be a rename that it cannot see (#340)
+     *
+     * @param string[] $dropped
+     * @param string[] $added
+     */
+    public static function morphDropsColumnsWithData(string $table, array $dropped, array $added): self
+    {
+        $names = static fn (array $columns): string => "'" . implode("', '", $columns) . "'";
+
+        return new self(
+            "The morph of the table '{$table}' drops "
+            . (count($dropped) === 1 ? 'the column ' : 'the columns ') . $names($dropped)
+            . (count($dropped) === 1 ? ', which has data, ' : ', which have data, ')
+            . 'and adds ' . (count($added) === 1 ? 'the column ' : 'the columns ') . $names($added) . '. '
+            . 'The morph cannot tell a rename from a new column. To rename a column, keep its type and its place '
+            . '(see "Renamed columns"). To replace a column, drop it in one version and add the new column in '
+            . 'the next version.'
+        );
     }
 
     /**

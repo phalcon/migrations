@@ -45,6 +45,7 @@ use function array_filter;
 use function array_intersect;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function class_exists;
 use function count;
 use function fclose;
@@ -765,12 +766,23 @@ class Migration
                     $localFields[$field->getName()] = $field;
                 }
 
-                // The plan first: the pairs, then the drops (the columns of the table with no pair)
+                // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
                 $pairs          = $this->pairColumns($fields, $localFields);
-                $droppedColumns = array_keys(array_filter(
-                    $localFields,
-                    static fn (FieldDefinition $local): bool => !in_array($local, $pairs, true)
-                ));
+                $addedColumns   = [];
+                $droppedColumns = [];
+                foreach ($fields as $name => $fieldDefinition) {
+                    if ($pairs[$name] === null) {
+                        $addedColumns[] = $fieldDefinition->getName();
+                    }
+                }
+
+                foreach ($localFields as $fieldDefinition) {
+                    if (!in_array($fieldDefinition, $pairs, true)) {
+                        $droppedColumns[] = $fieldDefinition->getName();
+                    }
+                }
+
+                $this->checkDroppedColumns($tableName, $tableSchema, $droppedColumns, $addedColumns);
 
                 foreach ($fields as $name => $fieldDefinition) {
                     $localFieldDefinition = $pairs[$name];
@@ -935,6 +947,48 @@ class Migration
         return $booleans;
     }
 
+    /**
+     * Stop before a change of the table when the morph drops a column with data
+     * and adds a column: it can be a rename that the morph cannot see (#340)
+     *
+     * @param string[] $dropped
+     * @param string[] $added
+     */
+    private function checkDroppedColumns(string $tableName, string $tableSchema, array $dropped, array $added): void
+    {
+        if ($added === []) {
+            return;
+        }
+
+        $withData = array_values(array_filter(
+            $dropped,
+            fn (string $column): bool => $this->columnHasData($tableName, $tableSchema, $column)
+        ));
+        if ($withData !== []) {
+            throw RuntimeException::morphDropsColumnsWithData($tableName, $withData, $added);
+        }
+    }
+
+    /**
+     * True when a row of the table has a value in the column
+     */
+    private function columnHasData(string $tableName, string $tableSchema, string $columnName): bool
+    {
+        $connection = self::$adapter->getConnection();
+        $table      = $connection->quoteIdentifier($tableName);
+        if ($tableSchema !== '') {
+            $table = $connection->quoteIdentifier($tableSchema) . '.' . $table;
+        }
+
+        $sql = sprintf(
+            'SELECT 1 FROM %s WHERE %s IS NOT NULL LIMIT 1',
+            $table,
+            $connection->quoteIdentifier($columnName)
+        );
+
+        return self::$adapter->fetchOne($sql) !== [];
+    }
+
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
     {
         try {
@@ -1036,7 +1090,7 @@ class Migration
      * @param FieldDefinition[] $fields      The columns of the file, by name
      * @param FieldDefinition[] $localFields The columns of the table, by name
      *
-     * @return array<string, FieldDefinition|null> By the name of the column of the file
+     * @return array<int|string, FieldDefinition|null> By the name of the column of the file
      */
     private function pairColumns(array $fields, array $localFields): array
     {

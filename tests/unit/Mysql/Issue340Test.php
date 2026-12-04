@@ -14,24 +14,46 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 
 use function array_keys;
+use function array_map;
+use function array_values;
+use function sprintf;
 
 /**
  * A rename keeps the data when the type of the column stays the same. The
  * morph renames the column and changes its other attributes in one change.
+ * The morph stops before it drops a column with data and adds a column.
  *
  * @see https://github.com/phalcon/migrations/issues/340
  */
 final class Issue340Test extends AbstractMysqlTestCase
 {
+    private const STOP = "The morph of the table '%s' drops the column '%s', which has data, and adds the column '%s'."
+        . ' The morph cannot tell a rename from a new column. To rename a column, keep its type and its place'
+        . ' (see "Renamed columns"). To replace a column, drop it in one version and add the new column in the'
+        . ' next version.';
+
     protected function setUp(): void
     {
         parent::setUp();
         Migration::setup(static::getMigrationsConfig());
+    }
+
+    public function testAddAndDropOfAColumnWithOnlyNullValuesDoesNotStop(): void
+    {
+        $this->morph('issue_340_nulls', [$this->int('id'), $this->int('group', ['notNull' => false])]);
+        $this->getPhalconDb()->execute('INSERT INTO `issue_340_nulls` (`id`, `group`) VALUES (1, NULL)');
+
+        // The read of the stop quotes the name of the column
+        $this->morph('issue_340_nulls', [$this->int('id'), $this->varchar('label', ['notNull' => false])]);
+
+        $this->assertSame(['id', 'label'], array_keys($this->columns('issue_340_nulls')));
     }
 
     public function testNewColumnBeforeAColumnWithTheSameDefinitionIsAnAdd(): void
@@ -84,6 +106,60 @@ final class Issue340Test extends AbstractMysqlTestCase
         $this->assertSame(7, (int) $this->row('issue_340_default')['quantity']);
     }
 
+    public function testRenameWithAnotherTypeStops(): void
+    {
+        $this->morph('issue_340_type', [$this->int('id'), $this->int('qty')]);
+        $this->getPhalconDb()->execute('INSERT INTO `issue_340_type` (`id`, `qty`) VALUES (1, 7)');
+
+        $message = $this->morphError('issue_340_type', [$this->int('id'), $this->varchar('quantity')]);
+
+        $this->assertSame(sprintf(self::STOP, 'issue_340_type', 'qty', 'quantity'), $message);
+        $this->assertSame(['id', 'qty'], array_keys($this->columns('issue_340_type')));
+        $this->assertSame(7, (int) $this->row('issue_340_type')['qty']);
+    }
+
+    /**
+     * The stop comes before the drop of the foreign key of a dropped column
+     */
+    public function testStopKeepsTheForeignKey(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE `issue_340_parent` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+        $db->execute(
+            'CREATE TABLE `issue_340_child` (`id` INT NOT NULL, `parent_id` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' CONSTRAINT `fk_issue_340` FOREIGN KEY (`parent_id`) REFERENCES `issue_340_parent` (`id`))'
+        );
+        $db->execute('INSERT INTO `issue_340_parent` (`id`) VALUES (1)');
+        $db->execute('INSERT INTO `issue_340_child` (`id`, `parent_id`) VALUES (1, 1)');
+
+        $message = $this->morphError('issue_340_child', [$this->int('id'), $this->varchar('owner_id')]);
+
+        $references = $db->listReferences($_ENV['MYSQL_TEST_DB_DATABASE'], 'issue_340_child');
+        $this->assertSame(sprintf(self::STOP, 'issue_340_child', 'parent_id', 'owner_id'), $message);
+        $this->assertSame(
+            ['fk_issue_340'],
+            array_map(static fn (Reference $reference): string => $reference->getName(), array_values($references))
+        );
+    }
+
+    /**
+     * The neighbor of the second renamed column is a renamed column too, so
+     * it has no pair
+     */
+    public function testTwoRenamedColumnsAtTheEndStop(): void
+    {
+        $this->morph('issue_340_end', [$this->int('id'), $this->int('a'), $this->int('b')]);
+        $this->getPhalconDb()->execute('INSERT INTO `issue_340_end` (`id`, `a`, `b`) VALUES (1, 7, 8)');
+
+        $message = $this->morphError('issue_340_end', [$this->int('id'), $this->int('a2'), $this->int('b2')]);
+
+        $row = $this->row('issue_340_end');
+        $this->assertSame(sprintf(self::STOP, 'issue_340_end', 'b', 'b2'), $message);
+        $this->assertSame(['id', 'a', 'b'], array_keys($this->columns('issue_340_end')));
+        $this->assertSame(7, (int) $row['a']);
+        $this->assertSame(8, (int) $row['b']);
+    }
+
     /**
      * @return Column[]
      */
@@ -105,8 +181,27 @@ final class Issue340Test extends AbstractMysqlTestCase
         (new MigrationFake())->morphTable($table, ['columns' => $columns]);
     }
 
+    /**
+     * @param Column[] $columns
+     */
+    private function morphError(string $table, array $columns): string
+    {
+        try {
+            $this->morph($table, $columns);
+        } catch (RuntimeException $exception) {
+            return $exception->getMessage();
+        }
+
+        $this->fail('The morph did not stop');
+    }
+
     private function row(string $table): array
     {
         return $this->getPhalconDb()->fetchOne('SELECT * FROM `' . $table . '`');
+    }
+
+    private function varchar(string $name, array $more = []): Column
+    {
+        return new Column($name, $more + ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]);
     }
 }
