@@ -357,23 +357,38 @@ The morph does not find a rename in these cases:
 
 * The stored type of the column changes in the same version.
 * The names of the column before it and of the column after it are not in the table, for example for two renamed columns side by side at the end of the table.
+* Two new columns of the file are at the place of one column of the table, for example when the file adds the column `nickname` and renames `name` to `full_name` next to it.
+
+For two renamed columns side by side, rename one column in one version, and the other column in the next version.
 
 To rename a column, rename it in your development database (`ALTER TABLE ... RENAME COLUMN`), then run `generate`.
 
 ### A morph that drops data
 
-When the morph drops a column that has data and adds a column to the same table, it stops before it changes the table. A column has data when a row has a value in it that is not `NULL`. The morph cannot tell a rename from a new column, and the drop deletes the data. The error names the columns:
+The morph stops before it changes the table in these cases. A column has data when a row has a value in it that is not `NULL`.
+
+* The morph drops a column that has data and adds a column to the same table. The morph cannot tell a rename from a new column, and the drop deletes the data.
+* The morph renames a column by its place and drops a column with data next to it. The morph cannot tell which of the two columns is the rename. For example, the table has the columns `first`, `middle`, `last` and `email`, and the file has `first`, `surname` and `email`.
+
+The error names the columns. For example, the file renames `qty` to `quantity` and changes its type from `Column::TYPE_INTEGER` to `Column::TYPE_DECIMAL`:
 
 ```
-The morph of the table 'users' drops the column 'email', which has data, and adds the column 'login'. The morph cannot tell a rename from a new column. To rename a column, keep its type and its place (see "Renamed columns"). To replace a column, drop it in one version and add the new column in the next version.
+The morph of the table 'orders' drops the column 'qty', which has data, and adds the column 'quantity'. The morph cannot tell a rename from a new column. To rename a column, keep its type and its place (see "Renamed columns"). To replace a column, drop it in one version and add the new column in the next version.
+```
+
+For the columns `middle` and `last` of the example above:
+
+```
+The morph of the table 'people' renames the column 'middle' to 'surname' and drops the column 'last' next to it, which has data. The morph cannot tell which of the two columns is the rename. Drop the column in one version, and do the rename in the next version.
 ```
 
 Do one of these:
 
 * To rename a column, keep its type and its place. Change the type in the next version.
 * To replace a column, drop it in one version. Add the new column in the next version.
+* To rename a column and drop a column next to it, drop the column in one version. Do the rename in the next version.
 
-A drop with no add, an add with no drop, and a drop of a column with only `NULL` values do not stop the morph.
+These do not stop the morph: an add with no drop, a drop with no add and no rename next to it, and a drop of a column with only `NULL` values.
 
 On SQLite and PostgreSQL, a new `NOT NULL` column with no default stops the run when the table has rows.
 
