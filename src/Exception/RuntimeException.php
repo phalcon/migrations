@@ -438,4 +438,16 @@ class RuntimeException extends \InvalidArgumentException
             . "Rename the folder to '{$version}'."
         );
     }
+
+    /**
+     * A version folder is the same version as the start of a run (0.0.0, or
+     * 0000000_0 for timestamped versions): run cannot apply it
+     */
+    public static function versionIsStartOfRun(string $version, string $path, string $start): self
+    {
+        return new self(
+            "The version '{$version}' (in '{$path}') is the same version as the start of a run ({$start}), "
+            . 'so run cannot apply it. Rename the version folder to a higher version.'
+        );
+    }
 }

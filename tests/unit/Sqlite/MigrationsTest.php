@@ -134,6 +134,18 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * The folder name, the timestamped flag, and the start in the message
+     */
+    public static function startVersionProvider(): array
+    {
+        return [
+            '0.0.0'       => ['0.0.0', false, '0.0.0'],
+            '0.0.0.0'     => ['0.0.0.0', false, '0.0.0'],
+            'timestamped' => ['0000000_add', true, '0000000_0'],
+        ];
+    }
+
+    /**
      * The value of exportData, and the value in the message
      */
     public static function wrongExportDataProvider(): array
@@ -1413,6 +1425,30 @@ final class MigrationsTest extends AbstractTestCase
         );
     }
 
+    /**
+     * A project that ran a 0.0.0 folder before this release has it in the log,
+     * but its morph did not run: run stops also then
+     *
+     * @see https://github.com/phalcon/migrations/issues/383
+     */
+    public function testRunStopsForLoggedVersionOfTheStart(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_start_next', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->db()->execute("INSERT INTO phalcon_migrations (version) VALUES ('0.0.0')");
+        $this->writeMigrationFile($migrations, '0.0.0', 'mig_start', ['id'], false);
+
+        $message = $this->errorOf(fn () => $this->runMigrations($migrations, []));
+
+        $this->assertSame(
+            "The version '0.0.0' (in '" . $migrations . "') is the same version as the start of a run (0.0.0), so run"
+            . ' cannot apply it. Rename the version folder to a higher version.',
+            $message
+        );
+        $this->assertNotContains('mig_start', $this->db()->listTables(''));
+    }
+
     public function testRunStopsForOldFileHiddenByLoggedVersion(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -1446,6 +1482,30 @@ final class MigrationsTest extends AbstractTestCase
                 'migrationsInDb' => true,
             ]))
         );
+    }
+
+    /**
+     * A version folder that is the same version as the start of a run stops
+     * run before a version runs
+     *
+     * @see https://github.com/phalcon/migrations/issues/383
+     */
+    #[DataProvider('startVersionProvider')]
+    public function testRunStopsForVersionOfTheStart(string $version, bool $tsBased, string $start): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, $version, 'mig_start', ['id'], false);
+        $this->writeMigrationFile($migrations, $tsBased ? '1795874588275612_b' : '1.0.0', 'mig_start_next', ['id'], false);
+
+        $message = $this->errorOf(fn () => $this->runMigrations($migrations, ['tsBased' => $tsBased]));
+
+        $this->assertSame(
+            "The version '" . $version . "' (in '" . $migrations . "') is the same version as the start of a run ("
+            . $start . '), so run cannot apply it. Rename the version folder to a higher version.',
+            $message
+        );
+        $this->assertSame(['phalcon_migrations'], $this->db()->listTables(''));
+        $this->assertSame([], $this->logged());
     }
 
     /**
