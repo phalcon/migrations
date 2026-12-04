@@ -39,6 +39,47 @@ final class Issue340Test extends AbstractTestCase
         ]));
     }
 
+    public function testNewColumnBeforeAColumnWithTheSameDefinitionIsAnAdd(): void
+    {
+        $this->morph('issue_340_before', [$this->int('id'), $this->int('b', ['notNull' => false])]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_before (id, b) VALUES (1, 7)');
+
+        $this->morph('issue_340_before', [
+            $this->int('id'),
+            $this->int('a_new', ['notNull' => false]),
+            $this->int('b', ['notNull' => false]),
+        ]);
+
+        $row = $this->row('issue_340_before');
+        $this->assertEqualsCanonicalizing(['id', 'a_new', 'b'], $this->columns('issue_340_before'));
+        $this->assertSame(7, (int) $row['b']);
+        $this->assertNull($row['a_new']);
+    }
+
+    /**
+     * Two columns of the file find the same column of the table by place:
+     * the first gets it, and the second is an add
+     */
+    public function testOneColumnOfTheTablePairsWithOneColumnOfTheFile(): void
+    {
+        $null = ['notNull' => false];
+        $this->morph('issue_340_one', [$this->int('id'), $this->int('x', $null), $this->int('b', $null)]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_one (id, x, b) VALUES (1, 7, 8)');
+
+        $this->morph('issue_340_one', [
+            $this->int('id'),
+            $this->int('n1', $null),
+            $this->int('n2', $null),
+            $this->int('b', $null),
+        ]);
+
+        $row = $this->row('issue_340_one');
+        $this->assertEqualsCanonicalizing(['id', 'n1', 'n2', 'b'], $this->columns('issue_340_one'));
+        $this->assertSame(7, (int) $row['n1']);
+        $this->assertNull($row['n2']);
+        $this->assertSame(8, (int) $row['b']);
+    }
+
     public function testRenameOfTheFirstColumnWithANewDefaultKeepsTheData(): void
     {
         $this->morph('issue_340_first', [$this->int('code', ['default' => '0']), $this->int('id')]);

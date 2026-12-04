@@ -41,6 +41,7 @@ use PhpToken;
 use ReflectionClass;
 use Throwable;
 
+use function array_filter;
 use function array_intersect;
 use function array_keys;
 use function array_map;
@@ -764,8 +765,15 @@ class Migration
                     $localFields[$field->getName()] = $field;
                 }
 
-                foreach ($fields as $fieldDefinition) {
-                    $localFieldDefinition = $fieldDefinition->getPairedDefinition($localFields);
+                // The plan first: the pairs, then the drops (the columns of the table with no pair)
+                $pairs          = $this->pairColumns($fields, $localFields);
+                $droppedColumns = array_keys(array_filter(
+                    $localFields,
+                    static fn (FieldDefinition $local): bool => !in_array($local, $pairs, true)
+                ));
+
+                foreach ($fields as $name => $fieldDefinition) {
+                    $localFieldDefinition = $pairs[$name];
                     if ($localFieldDefinition === null) {
                         try {
                             self::$adapter->addColumn(
@@ -801,13 +809,6 @@ class Migration
                                 $e->getMessage()
                             );
                         }
-                    }
-                }
-
-                $droppedColumns = [];
-                foreach ($localFields as $fieldDefinition) {
-                    if ($fieldDefinition->getPairedDefinition($fields) === null) {
-                        $droppedColumns[] = $fieldDefinition->getName();
                     }
                 }
 
@@ -1025,5 +1026,26 @@ class Migration
         foreach ($diff->addForeignKeys as $reference) {
             $this->addForeignKey($tableName, $schema, $reference);
         }
+    }
+
+    /**
+     * The pair in the table of each column of the file, or null for an add.
+     * A column of the table pairs with one column of the file: the first in
+     * the order of the file (#340).
+     *
+     * @param FieldDefinition[] $fields      The columns of the file, by name
+     * @param FieldDefinition[] $localFields The columns of the table, by name
+     *
+     * @return array<string, FieldDefinition|null> By the name of the column of the file
+     */
+    private function pairColumns(array $fields, array $localFields): array
+    {
+        $pairs = [];
+        foreach ($fields as $name => $field) {
+            $pair         = $field->getPairedDefinition($localFields, $fields);
+            $pairs[$name] = in_array($pair, $pairs, true) ? null : $pair;
+        }
+
+        return $pairs;
     }
 }
