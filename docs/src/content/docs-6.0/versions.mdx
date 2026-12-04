@@ -34,6 +34,12 @@ The package compares incremental versions part by part, as numbers:
 
 The old order number is the version stamp of the old class names, `X * 100 + Y * 10 + Z`. See [Old migration files](/6.0/migration-files#old-migration-files).
 
+`run` also stops with an error, before it applies a version, when a version is the same version as `0.0.0`, for example `0.0.0.0`. A run starts at `0.0.0` (for timestamp based versions, `0000000_0`), so it cannot apply this version. Rename the version directory to a higher version.
+
+```
+The version '0.0.0' (in '/var/www/shop/migrations') is the same version as the start of a run (0.0.0), so run cannot apply it. Rename the version folder to a higher version.
+```
+
 ## Timestamp based migrations
 
 Using this approach is useful when more than one developer is participating in the database structure management.
