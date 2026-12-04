@@ -45,7 +45,6 @@ use function array_filter;
 use function array_intersect;
 use function array_keys;
 use function array_map;
-use function array_values;
 use function class_exists;
 use function count;
 use function fclose;
@@ -783,6 +782,7 @@ class Migration
                 }
 
                 $this->checkDroppedColumns($tableName, $tableSchema, $droppedColumns, $addedColumns);
+                $this->checkRenamedColumns($tableName, $tableSchema, $fields, $pairs, $droppedColumns);
 
                 foreach ($fields as $name => $fieldDefinition) {
                     $localFieldDefinition = $pairs[$name];
@@ -960,12 +960,51 @@ class Migration
             return;
         }
 
-        $withData = array_values(array_filter(
+        $withData = array_filter(
             $dropped,
             fn (string $column): bool => $this->columnHasData($tableName, $tableSchema, $column)
-        ));
+        );
         if ($withData !== []) {
             throw RuntimeException::morphDropsColumnsWithData($tableName, $withData, $added);
+        }
+    }
+
+    /**
+     * Stop before a change of the table when a rename by place has a dropped
+     * column with data next to it in the table: the rename can be of the
+     * dropped column (#340)
+     *
+     * @param FieldDefinition[]                       $fields  The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs   The result of pairColumns()
+     * @param string[]                                $dropped
+     */
+    private function checkRenamedColumns(
+        string $tableName,
+        string $tableSchema,
+        array $fields,
+        array $pairs,
+        array $dropped
+    ): void {
+        foreach ($fields as $name => $field) {
+            $pair = $pairs[$name];
+            if ($pair === null || !$field->isChangedName($pair)) {
+                continue;
+            }
+
+            foreach ([$pair->getPrevious(), $pair->getNext()] as $neighbor) {
+                if (
+                    $neighbor !== null
+                    && in_array($neighbor->getName(), $dropped, true)
+                    && $this->columnHasData($tableName, $tableSchema, $neighbor->getName())
+                ) {
+                    throw RuntimeException::morphRenamesNextToDroppedColumn(
+                        $tableName,
+                        $pair->getName(),
+                        $field->getName(),
+                        $neighbor->getName()
+                    );
+                }
+            }
         }
     }
 
@@ -1084,8 +1123,8 @@ class Migration
 
     /**
      * The pair in the table of each column of the file, or null for an add.
-     * A column of the table pairs with one column of the file: the first in
-     * the order of the file (#340).
+     * A column of the table that two columns of the file find has no pair:
+     * the morph cannot tell which of them is the rename (#340).
      *
      * @param FieldDefinition[] $fields      The columns of the file, by name
      * @param FieldDefinition[] $localFields The columns of the table, by name
@@ -1096,10 +1135,14 @@ class Migration
     {
         $pairs = [];
         foreach ($fields as $name => $field) {
-            $pair         = $field->getPairedDefinition($localFields, $fields);
-            $pairs[$name] = in_array($pair, $pairs, true) ? null : $pair;
+            $pairs[$name] = $field->getPairedDefinition($localFields, $fields);
         }
 
-        return $pairs;
+        return array_map(
+            static fn (?FieldDefinition $pair): ?FieldDefinition => count(array_keys($pairs, $pair, true)) > 1
+                ? null
+                : $pair,
+            $pairs
+        );
     }
 }

@@ -33,6 +33,10 @@ use function sprintf;
  */
 final class Issue340Test extends AbstractTestCase
 {
+    private const RENAME = "The morph of the table '%s' renames the column '%s' to '%s' and drops the column '%s' next"
+        . ' to it, which has data. The morph cannot tell which of the two columns is the rename. Drop the column in'
+        . ' one version, and do the rename in the next version.';
+
     private const STOP = "The morph of the table '%s' drops the column '%s', which has data, and adds the column '%s'."
         . ' The morph cannot tell a rename from a new column. To rename a column, keep its type and its place'
         . ' (see "Renamed columns"). To replace a column, drop it in one version and add the new column in the'
@@ -120,27 +124,123 @@ final class Issue340Test extends AbstractTestCase
     }
 
     /**
-     * Two columns of the file find the same column of the table by place:
-     * the first gets it, and the second is an add
+     * The rename comes from the next column, and the column before it is dropped
      */
-    public function testOneColumnOfTheTablePairsWithOneColumnOfTheFile(): void
+    public function testRenameAfterADroppedColumnStops(): void
     {
         $null = ['notNull' => false];
-        $this->morph('issue_340_one', [$this->int('id'), $this->int('x', $null), $this->int('b', $null)]);
-        Migration::getAdapter()->execute('INSERT INTO issue_340_one (id, x, b) VALUES (1, 7, 8)');
+        $this->morph('issue_340_after', [$this->int('x', $null), $this->int('a', $null), $this->int('id')]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_after (x, a, id) VALUES (7, 8, 1)');
 
-        $this->morph('issue_340_one', [
+        $message = $this->morphError('issue_340_after', [$this->int('a2', $null), $this->int('id')]);
+
+        $this->assertSame(sprintf(self::RENAME, 'issue_340_after', 'a', 'a2', 'x'), $message);
+        $this->assertSame(['x', 'a', 'id'], $this->columns('issue_340_after'));
+    }
+
+    public function testRenameAndADropOfAColumnNotNextToItDoesNotStop(): void
+    {
+        $null = ['notNull' => false];
+        $this->morph('issue_340_apart', [
             $this->int('id'),
-            $this->int('n1', $null),
-            $this->int('n2', $null),
+            $this->int('a', $null),
             $this->int('b', $null),
+            $this->int('c', $null),
+            $this->int('d', $null),
+        ]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_apart (id, a, b, c, d) VALUES (1, 7, 8, 9, 10)');
+
+        $this->morph('issue_340_apart', [
+            $this->int('id'),
+            $this->int('a2', $null),
+            $this->int('b', $null),
+            $this->int('d', $null),
         ]);
 
-        $row = $this->row('issue_340_one');
-        $this->assertEqualsCanonicalizing(['id', 'n1', 'n2', 'b'], $this->columns('issue_340_one'));
-        $this->assertSame(7, (int) $row['n1']);
-        $this->assertNull($row['n2']);
-        $this->assertSame(8, (int) $row['b']);
+        $this->assertSame(['id', 'a2', 'b', 'd'], $this->columns('issue_340_apart'));
+        $this->assertSame(7, (int) $this->row('issue_340_apart')['a2']);
+    }
+
+    /**
+     * The rename can be of "x" or of "b": the morph cannot tell
+     */
+    public function testRenameNextToADroppedColumnAtTheEndStops(): void
+    {
+        $null = ['notNull' => false];
+        $this->morph('issue_340_tail', [
+            $this->int('id'),
+            $this->int('a', $null),
+            $this->int('x', $null),
+            $this->int('b', $null),
+        ]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_tail (id, a, x, b) VALUES (1, 7, 8, 9)');
+
+        $message = $this->morphError('issue_340_tail', [
+            $this->int('id'),
+            $this->int('a', $null),
+            $this->int('b2', $null),
+        ]);
+
+        $this->assertSame(sprintf(self::RENAME, 'issue_340_tail', 'x', 'b2', 'b'), $message);
+        $this->assertSame(['id', 'a', 'x', 'b'], $this->columns('issue_340_tail'));
+    }
+
+    /**
+     * The file drops "middle" and renames "last", or renames "middle" and
+     * drops "last": the morph cannot tell
+     */
+    public function testRenameNextToADroppedColumnStops(): void
+    {
+        $null = ['notNull' => false];
+        $before = [
+            $this->int('id'),
+            $this->int('first', $null),
+            $this->int('middle', $null),
+            $this->int('last', $null),
+            $this->int('email', $null),
+        ];
+        $this->morph('issue_340_people', $before);
+        Migration::getAdapter()->execute(
+            'INSERT INTO issue_340_people (id, first, middle, last, email) VALUES (1, 7, 8, 9, 10)'
+        );
+
+        $message = $this->morphError('issue_340_people', [
+            $this->int('id'),
+            $this->int('first', $null),
+            $this->int('surname', $null),
+            $this->int('email', $null),
+        ]);
+
+        $row = $this->row('issue_340_people');
+        $this->assertSame(sprintf(self::RENAME, 'issue_340_people', 'middle', 'surname', 'last'), $message);
+        $this->assertSame(['id', 'first', 'middle', 'last', 'email'], $this->columns('issue_340_people'));
+        $this->assertSame(8, (int) $row['middle']);
+        $this->assertSame(9, (int) $row['last']);
+    }
+
+    public function testRenameNextToADroppedColumnWithOnlyNullValuesDoesNotStop(): void
+    {
+        $null = ['notNull' => false];
+        $this->morph('issue_340_blank', [
+            $this->int('id'),
+            $this->int('first', $null),
+            $this->int('middle', $null),
+            $this->int('last', $null),
+            $this->int('email', $null),
+        ]);
+        Migration::getAdapter()->execute(
+            'INSERT INTO issue_340_blank (id, first, middle, last, email) VALUES (1, 7, 8, NULL, 10)'
+        );
+
+        $this->morph('issue_340_blank', [
+            $this->int('id'),
+            $this->int('first', $null),
+            $this->int('surname', $null),
+            $this->int('email', $null),
+        ]);
+
+        $this->assertSame(['id', 'first', 'surname', 'email'], $this->columns('issue_340_blank'));
+        $this->assertSame(8, (int) $this->row('issue_340_blank')['surname']);
     }
 
     public function testRenameOfTheFirstColumnWithANewDefaultKeepsTheData(): void
@@ -234,6 +334,36 @@ final class Issue340Test extends AbstractTestCase
             $message
         );
         $this->assertSame(['id', 'a', 'b'], $this->columns('issue_340_each'));
+    }
+
+    /**
+     * Two columns of the file find the same column of the table by place: the
+     * morph cannot tell which of them is the rename, so neither pairs
+     */
+    public function testTwoColumnsAtThePlaceOfOneColumnStop(): void
+    {
+        $null = ['notNull' => false];
+        $this->morph('issue_340_one', [$this->int('id'), $this->int('x', $null), $this->int('b', $null)]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_one (id, x, b) VALUES (1, 7, 8)');
+
+        $message = $this->morphError('issue_340_one', [
+            $this->int('id'),
+            $this->int('n1', $null),
+            $this->int('n2', $null),
+            $this->int('b', $null),
+        ]);
+
+        $row = $this->row('issue_340_one');
+        $this->assertSame(
+            "The morph of the table 'issue_340_one' drops the column 'x', which has data, and adds the columns"
+            . " 'n1', 'n2'. The morph cannot tell a rename from a new column. To rename a column, keep its type"
+            . ' and its place (see "Renamed columns"). To replace a column, drop it in one version and add the new'
+            . ' column in the next version.',
+            $message
+        );
+        $this->assertSame(['id', 'x', 'b'], $this->columns('issue_340_one'));
+        $this->assertSame(7, (int) $row['x']);
+        $this->assertSame(8, (int) $row['b']);
     }
 
     /**

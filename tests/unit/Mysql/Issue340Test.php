@@ -19,6 +19,7 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Phalcon\Migrations\Utils\Config;
 
 use function array_keys;
 use function array_map;
@@ -140,6 +141,38 @@ final class Issue340Test extends AbstractMysqlTestCase
             ['fk_issue_340'],
             array_map(static fn (Reference $reference): string => $reference->getName(), array_values($references))
         );
+    }
+
+    /**
+     * The read of the stop uses the schema of the config, not the database of
+     * the connection
+     */
+    public function testStopReadsTheTableInTheSchemaOfTheConfig(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('DROP DATABASE IF EXISTS `issue_340_other`');
+        $db->execute('CREATE DATABASE `issue_340_other`');
+        try {
+            $db->execute('CREATE TABLE `issue_340_other`.`issue_340_type` (`id` INT NOT NULL, `qty` INT NOT NULL)');
+            $db->execute('INSERT INTO `issue_340_other`.`issue_340_type` (`id`, `qty`) VALUES (1, 7)');
+            Migration::setup(Config::fromArray([
+                'database' => [
+                    'adapter'  => 'mysql',
+                    'host'     => $_ENV['MYSQL_TEST_DB_HOST'],
+                    'port'     => $_ENV['MYSQL_TEST_DB_PORT'],
+                    'username' => $_ENV['MYSQL_TEST_DB_USER'],
+                    'password' => $_ENV['MYSQL_TEST_DB_PASSWORD'],
+                    'dbname'   => $_ENV['MYSQL_TEST_DB_DATABASE'],
+                    'schema'   => 'issue_340_other',
+                ],
+            ]));
+
+            $message = $this->morphError('issue_340_type', [$this->int('id'), $this->varchar('quantity')]);
+
+            $this->assertSame(sprintf(self::STOP, 'issue_340_type', 'qty', 'quantity'), $message);
+        } finally {
+            $db->execute('DROP DATABASE IF EXISTS `issue_340_other`');
+        }
     }
 
     /**

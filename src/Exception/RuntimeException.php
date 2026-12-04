@@ -344,6 +344,23 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * The morph renames a column and drops a column with data next to it: the rename can be of the
+     * dropped column (#340)
+     */
+    public static function morphRenamesNextToDroppedColumn(
+        string $table,
+        string $from,
+        string $to,
+        string $dropped
+    ): self {
+        return new self(
+            "The morph of the table '{$table}' renames the column '{$from}' to '{$to}' and drops the column "
+            . "'{$dropped}' next to it, which has data. The morph cannot tell which of the two columns is the "
+            . 'rename. Drop the column in one version, and do the rename in the next version.'
+        );
+    }
+
+    /**
      * An old name of an option of the application block (#82, #415)
      */
     public static function removedOption(string $old, string $new): self
