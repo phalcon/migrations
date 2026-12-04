@@ -845,19 +845,16 @@ class Migrations
         }
 
         if (ModelMigration::DIRECTION_FORWARD === $direction) {
-            /**
-             * If we migrate up, we should go from the beginning
-             * to run some migrations which may have been missed.
-             */
-            $versionItemsTmp = VersionCollection::sortAsc(array_merge($versionItems, [$initialVersion]));
+            // A forward run starts below all the versions, so each version that is not in the log runs (#383)
+            $initialVersion = VersionCollection::createItem();
         } else {
             /**
              * If we migrate downs, we should go from the last migration
              * to revert some migrations which may have been missed.
              */
             $versionItemsTmp = VersionCollection::sortDesc(array_merge($versionItems, [$initialVersion]));
+            $initialVersion  = $versionItemsTmp[0];
         }
-        $initialVersion = $versionItemsTmp[0];
 
         // Run migration
         $versionsBetween = VersionCollection::between($initialVersion, $finalVersion, $versionItems);

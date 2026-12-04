@@ -945,6 +945,118 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame("1.0.0\n1.0.2", file_get_contents($file));
     }
 
+    public function testRunAppliesMissedLowestTimestampedVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1795874588275612_b', 'mig_low_b', ['id'], false);
+        $this->runMigrations($migrations, ['tsBased' => true]);
+        $this->writeMigrationFile($migrations, '1795874588275611_a', 'mig_low_a', ['id'], false);
+
+        $this->runMigrations($migrations, ['tsBased' => true]);
+
+        $this->assertSame(['mig_low_a', 'mig_low_b', 'phalcon_migrations'], $this->db()->listTables(''));
+        $this->assertSame(['1795874588275611_a', '1795874588275612_b'], $this->logged());
+    }
+
+    /**
+     * A version that is not in the log and is lower than the logged versions
+     * (for example a version of another branch) runs its morph
+     *
+     * @see https://github.com/phalcon/migrations/issues/383
+     */
+    public function testRunAppliesMissedLowestVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_low_b', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_a', ['id'], false);
+
+        $output = $this->runMigrations($migrations, []);
+        $again  = $this->runMigrations($migrations, []);
+
+        $this->assertSame(['mig_low_a', 'mig_low_b', 'phalcon_migrations'], $this->db()->listTables(''));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+        $this->assertSame(
+            Color::success('Version 1.0.0 was successfully migrated')
+            . Color::info('Version 1.0.1 was already applied'),
+            $output
+        );
+        $this->assertSame(Color::info('Everything is up to date'), $again);
+    }
+
+    public function testRunAppliesMissedLowestVersionNextToLoggedVersionWithNoFolder(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_low_b', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->db()->execute("INSERT INTO phalcon_migrations (version) VALUES ('0.9.0')");
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_a', ['id'], false);
+
+        $output = $this->runMigrations($migrations, []);
+
+        $this->assertStringContainsString('Version 0.9.0 is in the log, but it has no folder', $output);
+        $this->assertSame(['mig_low_a', 'mig_low_b', 'phalcon_migrations'], $this->db()->listTables(''));
+    }
+
+    public function testRunAppliesMissedLowestVersionOfSecondFolder(): void
+    {
+        $first  = $this->dir . '/a';
+        $second = $this->dir . '/b';
+        $this->writeMigrationFile($first, '1.0.1', 'mig_low_b', ['id'], false);
+        mkdir($second);
+        $run = fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$first, $second],
+            'migrationsInDb' => true,
+        ]);
+        $this->quiet($run);
+        $this->writeMigrationFile($second, '1.0.0', 'mig_low_a', ['id'], false);
+
+        $this->quiet($run);
+
+        $this->assertSame(['mig_low_a', 'mig_low_b', 'phalcon_migrations'], $this->db()->listTables(''));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
+    public function testRunAppliesMissedLowestVersionToFileLog(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $directory  = $this->dir . '/project';
+        mkdir($directory);
+        $run = fn () => Migrations::run([
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => false,
+            'directory'      => $directory,
+        ]);
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_low_b', ['id'], false);
+        $this->quiet($run);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_a', ['id'], false);
+
+        $this->quiet($run);
+        $again = $this->quiet($run);
+
+        $this->assertSame(['mig_low_a', 'mig_low_b'], $this->db()->listTables(''));
+        $this->assertSame(Color::info('Everything is up to date'), $again);
+    }
+
+    public function testRunAppliesMissedLowestVersionUpToVersionOption(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_low_b', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_a', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.2', 'mig_low_c', ['id'], false);
+
+        $this->runMigrations($migrations, ['version' => '1.0.2']);
+
+        $this->assertSame(
+            ['mig_low_a', 'mig_low_b', 'mig_low_c', 'phalcon_migrations'],
+            $this->db()->listTables('')
+        );
+        $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
+    }
+
     /**
      * A rollback scans the folders again: the notice of a backup folder is
      * one time in the action
@@ -1370,6 +1482,20 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertStringContainsString('Version 1.0.0 was successfully migrated', $output);
         $this->assertSame(['phalcon_migrations', 'shop_items', 'shop_orders'], $this->db()->listTables(''));
+    }
+
+    public function testRunWithTableNamesAppliesMissedLowestVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.1', 'mig_low_b', ['id'], false);
+        $this->runMigrations($migrations, []);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_a', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_low_x', ['id'], false);
+
+        $this->runMigrations($migrations, ['tableName' => 'mig_low_a']);
+
+        $this->assertSame(['mig_low_a', 'mig_low_b', 'phalcon_migrations'], $this->db()->listTables(''));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
     }
 
     public function testRunWithTableNamesMigratesOnlyThoseTables(): void
