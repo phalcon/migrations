@@ -1494,8 +1494,9 @@ final class MigrationsTest extends AbstractTestCase
     public function testRunStopsForVersionOfTheStart(string $version, bool $tsBased, string $start): void
     {
         $migrations = $this->dir . '/migrations';
+        $next       = $tsBased ? '1795874588275612_b' : '1.0.0';
         $this->writeMigrationFile($migrations, $version, 'mig_start', ['id'], false);
-        $this->writeMigrationFile($migrations, $tsBased ? '1795874588275612_b' : '1.0.0', 'mig_start_next', ['id'], false);
+        $this->writeMigrationFile($migrations, $next, 'mig_start_next', ['id'], false);
 
         $message = $this->errorOf(fn () => $this->runMigrations($migrations, ['tsBased' => $tsBased]));
 
