@@ -5,6 +5,12 @@ description: "How the package records the versions that it applies: the file log
 
 The package records each version that it applies. It uses the log to find the versions to run, and to show the status in `list`.
 
+`run` applies each version that is not in the log, also a version that is lower than the versions in the log, for example a version from another branch.
+
+:::warning[WARNING]
+The morph of such a version runs after the morphs of the higher versions in the log. If the version has a table that a higher version changed, its morph changes the table back to the definition of the version, and can drop columns and their data. Before you run, make sure that the files of the version have only the tables that it changes.
+:::
+
 * **File**. Set `log-in-db` to `false`, or use `--log-in-db=false`. The log is the `.phalcon/migration-version` file in the project directory. To use a different file, set `log-path` or `--log-path`. If the directory of the file does not exist, the package creates it.
 * **Database**. The default. The log is the `phalcon_migrations` table. To use a different table, set `log-table` or `--log-table`. If the table does not exist, the package creates it. The table has the columns `version`, `start_time` and `end_time`. When `generate` runs for all the tables, it skips the log table.
 

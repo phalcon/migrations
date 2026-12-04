@@ -787,6 +787,7 @@ class Migrations
         }
 
         self::checkVersions($versionItems, $completedVersions);
+        self::checkStartVersion($versionItems);
 
         $finalVersion = null;
         if (isset($options['version']) && $optionStack->offsetGet('version') !== null) {
@@ -845,19 +846,16 @@ class Migrations
         }
 
         if (ModelMigration::DIRECTION_FORWARD === $direction) {
-            /**
-             * If we migrate up, we should go from the beginning
-             * to run some migrations which may have been missed.
-             */
-            $versionItemsTmp = VersionCollection::sortAsc(array_merge($versionItems, [$initialVersion]));
+            // A forward run starts below all the versions, so each version that is not in the log runs (#383)
+            $initialVersion = VersionCollection::createItem();
         } else {
             /**
              * If we migrate downs, we should go from the last migration
              * to revert some migrations which may have been missed.
              */
             $versionItemsTmp = VersionCollection::sortDesc(array_merge($versionItems, [$initialVersion]));
+            $initialVersion  = $versionItemsTmp[0];
         }
-        $initialVersion = $versionItemsTmp[0];
 
         // Run migration
         $versionsBetween = VersionCollection::between($initialVersion, $finalVersion, $versionItems);
@@ -1017,6 +1015,28 @@ class Migrations
         $exportData = $options['exportData'] ?? null;
         if (!empty($exportData) && !in_array($exportData, ['always', 'oncreate'], true)) {
             throw RuntimeException::exportDataNotValid(var_export($exportData, true));
+        }
+    }
+
+    /**
+     * Stop before a version runs when a version folder is the same version as
+     * the start of a run: run cannot apply it (#383)
+     *
+     * @param ItemInterface[] $versionItems
+     *
+     * @throws RuntimeException
+     */
+    private static function checkStartVersion(array $versionItems): void
+    {
+        $start = VersionCollection::createItem();
+        foreach ($versionItems as $versionItem) {
+            if (VersionCollection::compare($versionItem, $start) === 0) {
+                throw RuntimeException::versionIsStartOfRun(
+                    $versionItem->getVersion(),
+                    $versionItem->getPath(),
+                    (string) $start
+                );
+            }
         }
     }
 

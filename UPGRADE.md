@@ -147,3 +147,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - A new column before a column with the same definition is a new column. Before, the morph renamed
   that column to the new name when the file also had it by name
   ([#340](https://github.com/phalcon/migrations/issues/340)).
+- `run` applies a missed version that is lower than all the versions in the log, for example a
+  version from another branch. Before, `run` added the version to the log, but its morph did not
+  run. The morph of the missed version runs after the morphs of the higher versions. If the missed
+  version has a table that a higher version changed, its morph changes the table back to the
+  definition of the missed version, and can drop columns and their data. Before you run, make sure
+  that the files of the missed version have only the tables that it changes. A version that an
+  earlier `run` logged in this way stays in the log. To apply it, remove it from the log (the row
+  of the log table, or the line of the log file), then run again
+  ([#383](https://github.com/phalcon/migrations/issues/383)).
+- A version directory that is the same version as `0.0.0`, for example `0.0.0.0`, stops `run` with
+  an error. Before, `run` added the version to the log, but its morph did not run. If `0.0.0` is
+  in the log, remove it from the log. Then rename the directory to a higher version: its morph
+  runs as a missed version (see the item before). If the higher versions already make the tables
+  of the directory, remove the directory, and do not rename it
+  ([#383](https://github.com/phalcon/migrations/issues/383)).
