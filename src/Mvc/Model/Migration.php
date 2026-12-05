@@ -26,6 +26,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
@@ -37,12 +38,15 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
@@ -710,9 +714,45 @@ class Migration
         // The compare uses the normal form of each column (#342) and of each key (#393)
         $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
 
+        // Change the old Phalcon objects, and check each item, also with no columns key
+        foreach ($definition['indexes'] ?? [] as $key => $index) {
+            if ($index instanceof Index) {
+                continue;
+            }
+
+            if (!is_object($index) || !method_exists($index, 'getName')) {
+                throw new IndexNotValid($tableName, $key);
+            }
+
+            $definition['indexes'][$key] = new Index(
+                $index->getName(),
+                $index->getColumns(),
+                (string) $index->getType()
+            );
+        }
+
+        foreach ($definition['references'] ?? [] as $key => $ref) {
+            if ($ref instanceof Reference) {
+                continue;
+            }
+
+            if (!is_object($ref) || !method_exists($ref, 'getName')) {
+                throw new ReferenceNotValid($tableName, $key);
+            }
+
+            $definition['references'][$key] = new Reference($ref->getName(), [
+                'referencedTable'   => $ref->getReferencedTable(),
+                'referencedSchema'  => $ref->getReferencedSchema(),
+                'columns'           => $ref->getColumns(),
+                'referencedColumns' => $ref->getReferencedColumns(),
+                'onUpdate'          => $ref->getOnUpdate(),
+                'onDelete'          => $ref->getOnDelete(),
+            ]);
+        }
+
         if (isset($definition['columns'])) {
             if (count($definition['columns']) === 0) {
-                throw RuntimeException::tableMustHaveAtLeastOneColumn();
+                throw new TableHasNoColumns($tableName);
             }
 
             $fields        = [];
@@ -724,7 +764,7 @@ class Migration
                         $tableColumn                    = PhalconColumnBridge::fromPhalcon($tableColumn);
                         $definition['columns'][$key]    = $tableColumn;
                     } else {
-                        throw RuntimeException::tableMustHaveAtLeastOneColumn();
+                        throw new ColumnNotValid($tableName, $key);
                     }
                 }
 
@@ -736,29 +776,6 @@ class Migration
 
                 $previousField                     = $field;
                 $fields[$field->getName()]         = $field;
-            }
-
-            foreach ($definition['indexes'] ?? [] as $key => $index) {
-                if (!$index instanceof Index && is_object($index) && method_exists($index, 'getName')) {
-                    $definition['indexes'][$key] = new Index(
-                        $index->getName(),
-                        $index->getColumns(),
-                        (string) $index->getType()
-                    );
-                }
-            }
-
-            foreach ($definition['references'] ?? [] as $key => $ref) {
-                if (!$ref instanceof Reference && is_object($ref) && method_exists($ref, 'getName')) {
-                    $definition['references'][$key] = new Reference($ref->getName(), [
-                        'referencedTable'   => $ref->getReferencedTable(),
-                        'referencedSchema'  => $ref->getReferencedSchema(),
-                        'columns'           => $ref->getColumns(),
-                        'referencedColumns' => $ref->getReferencedColumns(),
-                        'onUpdate'          => $ref->getOnUpdate(),
-                        'onDelete'          => $ref->getOnDelete(),
-                    ]);
-                }
             }
 
             // The collect mode of getTableDefinition()

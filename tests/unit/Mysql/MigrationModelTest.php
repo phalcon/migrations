@@ -18,8 +18,12 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
+use Phalcon\Migrations\Exception\IndexNotValid;
+use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
@@ -870,6 +874,44 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame([], $this->morphWrites('mm_index_type', $definition));
     }
 
+    /**
+     * The indexes are checked when the definition has no columns key
+     */
+    public function testMorphTableChecksIndexesWithNoColumnsKey(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE `mm_keys_only` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_keys_only_code` (`code`))'
+        );
+        $before = $this->describeIndexes('mm_keys_only');
+
+        try {
+            (new MigrationFake())->morphTable('mm_keys_only', ['indexes' => ['not-an-index']]);
+            $this->fail('No exception for an index that is not an Index object');
+        } catch (IndexNotValid $exception) {
+            $this->assertSame(
+                "The item '0' of the indexes of the table 'mm_keys_only' is not an Index object.",
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertEquals($before, $this->describeIndexes('mm_keys_only'));
+    }
+
+    /**
+     * An old Phalcon index changes to an Index when the definition has no columns key
+     */
+    public function testMorphTableConvertsOldPhalconIndexWithNoColumnsKey(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE `mm_old_index` (`name` VARCHAR(50) NOT NULL)');
+
+        (new MigrationFake())->morphTable('mm_old_index', [
+            'indexes' => [new PhalconIndex('mm_old_index_name', ['name'])],
+        ]);
+
+        $this->assertArrayHasKey('mm_old_index_name', $this->describeIndexes('mm_old_index'));
+    }
+
     public function testMorphTableCreatesTableWithNewFormatColumns(): void
     {
         $fake = new MigrationFake();
@@ -1165,8 +1207,8 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     {
         $fake = new MigrationFake();
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Table must have at least one column');
+        $this->expectException(ColumnNotValid::class);
+        $this->expectExceptionMessage("The item '0' of the columns of the table 'mm_invalid' is not a Column object.");
 
         $fake->morphTable('mm_invalid', [
             'columns' => ['not-a-column-object'],
@@ -1249,6 +1291,24 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame(['id'], $this->describeIndexes('mm_drop_pk')['PRIMARY']->getColumns());
     }
 
+    public function testMorphTableThrowsWhenIndexIsNotAnObject(): void
+    {
+        try {
+            (new MigrationFake())->morphTable('mm_bad_index', [
+                'columns' => [$this->intColumn('id')],
+                'indexes' => ['not-an-index'],
+            ]);
+            $this->fail('No exception for an index that is not an Index object');
+        } catch (IndexNotValid $exception) {
+            $this->assertSame(
+                "The item '0' of the indexes of the table 'mm_bad_index' is not an Index object.",
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertFalse($this->getPhalconDb()->tableExists('mm_bad_index'));
+    }
+
     public function testMorphTableThrowsWhenModifyColumnFails(): void
     {
         $db = $this->getPhalconDb();
@@ -1275,12 +1335,30 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     {
         $fake = new MigrationFake();
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Table must have at least one column');
+        $this->expectException(TableHasNoColumns::class);
+        $this->expectExceptionMessage("The definition of the table 'mm_no_cols' has no columns.");
 
         $fake->morphTable('mm_no_cols', [
             'columns' => [],
         ]);
+    }
+
+    public function testMorphTableThrowsWhenReferenceIsNotAnObject(): void
+    {
+        try {
+            (new MigrationFake())->morphTable('mm_bad_reference', [
+                'columns'    => [$this->intColumn('id')],
+                'references' => ['not-a-reference'],
+            ]);
+            $this->fail('No exception for a reference that is not a Reference object');
+        } catch (ReferenceNotValid $exception) {
+            $this->assertSame(
+                "The item '0' of the references of the table 'mm_bad_reference' is not a Reference object.",
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertFalse($this->getPhalconDb()->tableExists('mm_bad_reference'));
     }
 
     /**

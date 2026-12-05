@@ -19,6 +19,7 @@ use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
+use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
@@ -33,6 +34,7 @@ use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FileLogEmpty;
+use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogicException;
@@ -45,8 +47,10 @@ use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
+use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionAlreadyExists;
@@ -79,6 +83,12 @@ final class ExceptionTest extends AbstractTestCase
                 ['/srv/.phalcon/migration-version'],
                 RuntimeException::class,
                 "Unable to write '/srv/.phalcon/migration-version' file. Permission denied",
+            ],
+            'ColumnNotValid' => [
+                ColumnNotValid::class,
+                ['users', 0],
+                InvalidArgumentException::class,
+                "The item '0' of the columns of the table 'users' is not a Column object.",
             ],
             'DirectoryNotCreated' => [
                 DirectoryNotCreated::class,
@@ -178,6 +188,12 @@ final class ExceptionTest extends AbstractTestCase
                 "The file log '/srv/.phalcon/migration-version' does not exist or has no version. "
                 . 'Nothing was imported.',
             ],
+            'IndexNotValid' => [
+                IndexNotValid::class,
+                ['users', 'email'],
+                InvalidArgumentException::class,
+                "The item 'email' of the indexes of the table 'users' is not an Index object.",
+            ],
             'LogFolderIsFile' => [
                 LogFolderIsFile::class,
                 ['/srv/.phalcon'],
@@ -268,6 +284,13 @@ final class ExceptionTest extends AbstractTestCase
                 . 'of the two columns is the rename. Drop the column in one version, and do the '
                 . 'rename in the next version.',
             ],
+            'ReferenceNotValid' => [
+                ReferenceNotValid::class,
+                ['users', 1],
+                InvalidArgumentException::class,
+                "The item '1' of the references of the table 'users' is not a Reference "
+                . 'object.',
+            ],
             'SkipForeignChecksNeedsPrivilege' => [
                 SkipForeignChecksNeedsPrivilege::class,
                 [new PDOException('SQLSTATE[42501]: denied')],
@@ -275,6 +298,12 @@ final class ExceptionTest extends AbstractTestCase
                 'The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL '
                 . '15 and later the SET privilege on session_replication_role (GRANT SET ON '
                 . 'PARAMETER session_replication_role TO <role>). DB error: SQLSTATE[42501]: denied',
+            ],
+            'TableHasNoColumns' => [
+                TableHasNoColumns::class,
+                ['users'],
+                InvalidArgumentException::class,
+                "The definition of the table 'users' has no columns.",
             ],
             'TablePrefixNoMatch' => [
                 TablePrefixNoMatch::class,

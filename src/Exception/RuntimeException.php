@@ -83,11 +83,6 @@ class RuntimeException extends \RuntimeException implements MigrationsThrowable
         return new self("The '{$old}' option was removed in 6.0. Use '{$new}'.");
     }
 
-    public static function tableMustHaveAtLeastOneColumn(): self
-    {
-        return new self('Table must have at least one column');
-    }
-
     /**
      * A commit() or rollback() of a migration method at the level of the version
      * transaction (#350)
