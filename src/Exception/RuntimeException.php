@@ -398,6 +398,17 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * A begin() of a migration method with no commit() or rollback() (#350)
+     */
+    public static function transactionLeftOpen(string $version): self
+    {
+        return new self(
+            "A migration method of the version '{$version}' called begin() with no commit() or rollback(). "
+            . 'End each transaction that a migration method starts.'
+        );
+    }
+
+    /**
      * A key of the application block near a known key (#415)
      */
     public static function unknownOption(string $key, string $suggestion): self

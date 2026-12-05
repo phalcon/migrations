@@ -1,0 +1,91 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Postgresql;
+
+use PDOException;
+use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
+
+use function implode;
+
+/**
+ * A version is one transaction on PostgreSQL: a version that fails leaves no change
+ *
+ * @see https://github.com/phalcon/migrations/issues/350
+ */
+final class Issue350Test extends AbstractPostgresqlTestCase
+{
+    use Issue350TransactionTestsTrait;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->dir = $this->getOutputDir('issue-350');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->closeRun();
+        $this->removeDir($this->dir);
+
+        parent::tearDown();
+    }
+
+    /**
+     * A method that ends its own error with a rollback() of its own begin() goes on: the
+     * rollback is a savepoint
+     */
+    public function testMethodThatRollsBackItsOwnErrorGoesOn(): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeTable('1.0.0', 'issue_350_b', ['up' => implode("\n        ", [
+            '$connection = $this->getConnection();',
+            '$connection->begin();',
+            'try {',
+            "    \$connection->execute('INSERT INTO issue_350_missing VALUES (1)');",
+            '} catch (\PDOException $exception) {',
+            '    $connection->rollback();',
+            '}',
+            "\$connection->execute('INSERT INTO issue_350_b (id) VALUES (5)');",
+        ])]);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame([5], $this->ids('issue_350_b'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The checks go off before the transaction and come back after the rollback: the error is
+     * the first error, not "current transaction is aborted" (25P02)
+     */
+    public function testSkipForeignChecksWithAFailureGivesTheFirstError(): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeFailingTable('1.0.0');
+
+        [, $error] = $this->runVersions(['skip-foreign-checks' => true]);
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertSame('42P01', $error->getCode());
+        $this->assertNotContains('issue_350_a', $this->tables());
+        $this->assertSame(
+            'origin',
+            Migration::getAdapter()->getConnection()->fetchValue("SELECT current_setting('session_replication_role')")
+        );
+    }
+}
