@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use InvalidArgumentException;
+use PDO;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Mysql;
@@ -23,9 +24,13 @@ use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 
 use function array_column;
 use function array_map;
+use function assert;
+use function class_exists;
+use function constant;
 use function iterator_to_array;
 
 final class ConnectionTest extends AbstractMysqlTestCase
@@ -206,6 +211,22 @@ final class ConnectionTest extends AbstractMysqlTestCase
     }
 
     /**
+     * After an error of the query, iterate() puts back the buffered attribute of MySQL
+     */
+    public function testIterateErrorPutsBackTheBufferedAttribute(): void
+    {
+        $this->assertTrue($this->bufferedAttribute());
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no_such_table', $exception->getMessage());
+        }
+
+        $this->assertTrue($this->bufferedAttribute());
+    }
+
+    /**
      * On MySQL, the query of iterate() is not buffered: the connection runs no
      * other query until the end of the rows, and runs queries again after it
      *
@@ -225,6 +246,20 @@ final class ConnectionTest extends AbstractMysqlTestCase
         }
 
         $this->assertSame('3', (string) $this->connection->fetchValue('SELECT 3'));
+    }
+
+    /**
+     * A loop that stops before the last row ends the generator: the buffered attribute comes back
+     */
+    public function testIterateStoppedEarlyPutsBackTheBufferedAttribute(): void
+    {
+        foreach ($this->connection->iterate('SELECT 1 AS n UNION SELECT 2') as $row) {
+            // The test reads the correct attribute: it is off in the loop
+            $this->assertFalse($this->bufferedAttribute());
+            break;
+        }
+
+        $this->assertTrue($this->bufferedAttribute());
     }
 
     public function testIterateYieldsRows(): void
@@ -336,6 +371,18 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->assertStringContainsString('SELECT 1', $logged[0]);
 
         $this->connection->setLogger(null);
+    }
+
+    /**
+     * The buffered attribute of the PDO of the connection: no public method shows it
+     */
+    private function bufferedAttribute(): bool
+    {
+        $pdo = (new ReflectionProperty(Connection::class, 'pdo'))->getValue($this->connection);
+        assert($pdo instanceof PDO);
+        $prefix = class_exists('Pdo\\Mysql') ? 'Pdo\\Mysql::ATTR_' : 'PDO::MYSQL_ATTR_';
+
+        return (bool) $pdo->getAttribute((int) constant($prefix . 'USE_BUFFERED_QUERY'));
     }
 
     /**
