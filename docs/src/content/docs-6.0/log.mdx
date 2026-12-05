@@ -56,7 +56,7 @@ To move a project to the database log:
 3. Run `list` and make sure that the versions are applied.
 4. Delete the file log.
 
-`import-log` uses the database of the configuration, and the file log and the log table of your settings (`log-path` and `log-table`, or the defaults). It puts all the versions in one transaction. The `start_time` and `end_time` values are the time of the import. The file log does not change.
+`import-log` uses the database of the configuration, and the file log and the log table of your settings (`log-path` and `log-table`, or the defaults). It puts all the versions in one transaction. If an insert fails, the log table does not change, and `import-log` stops with the error of that insert. The `start_time` and `end_time` values are the time of the import. The file log does not change.
 
 `import-log` stops with an error, and changes nothing, in these conditions:
 

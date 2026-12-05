@@ -55,6 +55,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - PostgreSQL and SQLite: a version that fails leaves no change. The package rolls back the changes of the tables of the version and its log row, and `run` stops with the error of the method. Before, the tables before the failure kept their changes. In a migration method, `begin()`, `commit()` and `rollback()` are savepoints in the transaction of the version. With the file log, the line of a version comes after the commit.
 - MySQL, and `--skip-transaction`: a version that fails prints how to finish it before `run` stops. A new table whose create or `afterCreateTable()` fails is dropped, so the next run creates it and loads its rows again. Before, the table stayed with no rows, and the next run did not load them.
 - `--skip-foreign-checks` turns off the foreign key checks one time for each version, not for each table. On PostgreSQL and SQLite, the checks go off before the transaction of the version.
+- When the database ends a transaction by itself, for example with a SQLite trigger that uses `RAISE(ROLLBACK)`, `batchInsert()` and `import-log` stop with the error of the statement that failed. Before, the error of their rollback replaced it.
 
 ## Upgrade from 4.x to 5.0
 

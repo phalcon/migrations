@@ -188,3 +188,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - `--skip-foreign-checks` turns off the foreign key checks one time for each version, not for each
   table. On PostgreSQL and SQLite, the checks go off before the transaction of the version
   ([#350](https://github.com/phalcon/migrations/issues/350)).
+- When the database ends a transaction by itself, for example with a SQLite trigger that uses
+  `RAISE(ROLLBACK)`, `batchInsert()` and `import-log` stop with the error of the statement that
+  failed. Before, the error of their rollback replaced it
+  ([#350](https://github.com/phalcon/migrations/issues/350)).
