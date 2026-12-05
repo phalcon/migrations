@@ -69,9 +69,11 @@ abstract class AbstractDialect implements DialectInterface
     protected const DEFAULT_SIZES = [];
 
     /**
-     * The DDL can be a part of a transaction: a version has a transaction (#350)
+     * The DDL can be a part of a transaction: a version has a transaction (#350). The default is
+     * false, not the value of most dialects: a new dialect has no version transaction until it
+     * sets true.
      */
-    protected const HAS_TRANSACTIONAL_DDL = true;
+    protected const HAS_TRANSACTIONAL_DDL = false;
 
     /**
      * @var array<string, int> The size that a type has when the DDL writes none: the same

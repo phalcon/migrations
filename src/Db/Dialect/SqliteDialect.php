@@ -65,6 +65,11 @@ final class SqliteDialect extends AbstractDialect
 
     protected const DDL_WRITES_SIZE = false;
 
+    /**
+     * The DDL can be a part of a transaction: a version is one transaction (#350)
+     */
+    protected const HAS_TRANSACTIONAL_DDL = true;
+
     protected const KEEPS_COMMENT = false;
 
     /**

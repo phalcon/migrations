@@ -79,11 +79,6 @@ final class MysqlDialect extends AbstractDialect
     ];
 
     /**
-     * MySQL DDL commits by itself: a version has no transaction (#350)
-     */
-    protected const HAS_TRANSACTIONAL_DDL = false;
-
-    /**
      * A time type with no precision has the precision 0 (#339)
      */
     protected const IMPLIED_SIZES = [
