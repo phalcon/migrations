@@ -1,0 +1,6 @@
+# 2.2
+
+## Pages
+
+- [Changelog](https://migrations.phalcon.io/2.2/changelog/index.md) — The changes of each release of Phalcon Migrations 2.2.
+- [Introduction](https://migrations.phalcon.io/2.2/introduction/index.md) — The documentation of version 2.2 of Phalcon Migrations, which also covers the versions 1.x.
