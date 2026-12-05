@@ -138,6 +138,8 @@ class Migration implements CommandsInterface
                 'table in the foreign keys (Generating only)',
             'skip-foreign-checks'       => 'Turn off the foreign key checks during ' .
                 'the migration, MySQL and PostgreSQL (Running only)',
+            'skip-transaction'          => 'Run each version with no transaction, ' .
+                'PostgreSQL and SQLite (Running only)',
             'namespace=s'               => 'Namespace of the generated migration classes (Generating only)',
             'dry-run'                   => 'Preview changes without writing (migrate-files only)',
             'help'                      => 'Shows this help [optional]',
@@ -210,6 +212,7 @@ class Migration implements CommandsInterface
         $noAutoIncrement   = $this->flag('no-auto-increment', $config->noAutoIncrement);
         $skipRefSchema     = $this->flag('skip-ref-schema', $config->skipRefSchema);
         $skipForeignChecks = $this->flag('skip-foreign-checks', $config->skipForeignChecks);
+        $skipTransaction   = $this->flag('skip-transaction', $config->skipTransaction);
         $truncate          = $this->flag('truncate', $config->truncate);
 
         $descr      = $this->parser->get('descr') ?? $config->descr;
@@ -251,6 +254,7 @@ class Migration implements CommandsInterface
                     'version'             => $this->parser->get('version'),
                     'verbose'             => $this->flag('verbose'),
                     'skip-foreign-checks' => $skipForeignChecks,
+                    'skip-transaction'    => $skipTransaction,
                     'truncate'            => $truncate,
                     'migrationsInDb'      => $migrationsInDb,
                     ...$logOptions,

@@ -166,6 +166,7 @@ final class ConfigTest extends AbstractTestCase
                 'no-auto-increment'   => $text,
                 'skip-foreign-checks' => $text,
                 'skip-ref-schema'     => $text,
+                'skip-transaction'    => $text,
                 'truncate'            => $text,
                 'ts-based'            => $text,
             ],
@@ -176,6 +177,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame($expected, $config->noAutoIncrement);
         $this->assertSame($expected, $config->skipForeignChecks);
         $this->assertSame($expected, $config->skipRefSchema);
+        $this->assertSame($expected, $config->skipTransaction);
         $this->assertSame($expected, $config->truncate);
     }
 
@@ -209,6 +211,7 @@ final class ConfigTest extends AbstractTestCase
                 'no-auto-increment'       => true,
                 'skip-foreign-checks'     => true,
                 'skip-ref-schema'         => true,
+                'skip-transaction'        => true,
                 'truncate'                => true,
                 'ts-based'                => true,
             ],
@@ -225,6 +228,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertTrue($config->noAutoIncrement);
         $this->assertTrue($config->skipForeignChecks);
         $this->assertTrue($config->skipRefSchema);
+        $this->assertTrue($config->skipTransaction);
         $this->assertTrue($config->truncate);
     }
 
@@ -297,6 +301,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->schema);
         $this->assertFalse($config->skipForeignChecks);
         $this->assertFalse($config->skipRefSchema);
+        $this->assertFalse($config->skipTransaction);
         $this->assertFalse($config->truncate);
         $this->assertNull($config->username);
     }

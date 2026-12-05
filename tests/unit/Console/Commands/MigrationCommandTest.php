@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
+use PDOException;
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
@@ -39,6 +40,7 @@ use function ob_start;
 use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
+use function str_contains;
 use function var_export;
 
 use const E_USER_DEPRECATED;
@@ -93,6 +95,18 @@ final class MigrationCommandTest extends AbstractTestCase
             'on'        => [['--log-in-db=on'], true],
             '1'         => [['--log-in-db=1'], true],
             'no value'  => [['--log-in-db'], true],
+        ];
+    }
+
+    /**
+     * The application block, the flags, and true when the version has no transaction (#350)
+     */
+    public static function skipTransactionProvider(): array
+    {
+        return [
+            'the CLI'    => [[], ['--skip-transaction'], true],
+            'the config' => [['skip-transaction' => true], [], true],
+            'neither'    => [[], [], false],
         ];
     }
 
@@ -233,6 +247,7 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertArrayHasKey('namespace=s', $params);
         $this->assertArrayHasKey('skip-foreign-checks', $params);
         $this->assertArrayHasKey('skip-ref-schema', $params);
+        $this->assertArrayHasKey('skip-transaction', $params);
         $this->assertArrayHasKey('truncate', $params);
         $this->assertArrayHasKey('help', $params);
     }
@@ -752,6 +767,47 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertStringContainsString('Updated 1 file(s) out of 1 scanned.', $output);
         $this->assertSame("<?php\nuse Phalcon\\Migrations\\Db\\Column;\n", file_get_contents($file));
+    }
+
+    /**
+     * The CLI flag and the config key turn the version transaction off: a version that fails
+     * prints the message of a run with no transaction
+     *
+     * @see https://github.com/phalcon/migrations/issues/350
+     */
+    #[DataProvider('skipTransactionProvider')]
+    public function testRunSkipTransactionOfCliAndConfig(array $application, array $flags, bool $message): void
+    {
+        $dir = $this->getOutputDir('cmd-actions/skip-transaction');
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        file_put_contents(
+            $dir . '/m/1.0.0/issue_350_b.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('issue_350_b', ['columns' => [new Column('id', ['notNull' => true,"
+            . " 'primary' => true, 'type' => Column::TYPE_INTEGER])]]);\n    }\n\n"
+            . "    public function up(): void\n    {\n"
+            . "        \$this->getConnection()->execute('INSERT INTO issue_350_missing VALUES (1)');\n    }\n};\n"
+        );
+        $this->writeSqliteConfig($dir, $application);
+
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $this->makeCommand(array_merge(
+                ['run', '--directory=' . $dir, '--config=config.php', '--migrations=m'],
+                $flags
+            ))->run();
+            $this->fail('The run did not stop');
+        } catch (PDOException) {
+            // The version fails: the test reads the output
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        $this->assertSame($message, str_contains($output, 'stopped with no transaction'));
     }
 
     /**
