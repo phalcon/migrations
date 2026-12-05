@@ -13,6 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Console\Commands;
 
+use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\InvalidBooleanOption;
+
 use function strtolower;
 
 /**
@@ -26,7 +29,7 @@ trait BooleanOptionTrait
      * example the value of the config). With no value, true. A value can turn
      * the option off, for example --log-in-db=false.
      *
-     * @throws CommandsException
+     * @throws InvalidArgumentException
      */
     protected function flag(string $name, bool $default = false): bool
     {
@@ -44,7 +47,7 @@ trait BooleanOptionTrait
         return match (strtolower($value)) {
             'true', 'yes', 'y', 'on', '1'  => true,
             'false', 'no', 'n', 'off', '0' => false,
-            default                        => throw CommandsException::invalidBooleanOption($name, $value),
+            default                        => throw new InvalidBooleanOption($name, $value),
         };
     }
 }

@@ -14,18 +14,23 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Exception;
 
 use PDOException;
-use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
+use Phalcon\Migrations\Exception\CleanNeedsForce;
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\ConfigFileNotValid;
+use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
+use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
+use Phalcon\Migrations\Exception\DirectoryNotFound;
+use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -41,6 +46,7 @@ use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogicException;
 use Phalcon\Migrations\Exception\LogImportNoTables;
@@ -51,11 +57,13 @@ use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
+use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
+use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
@@ -64,6 +72,7 @@ use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
+use Phalcon\Migrations\Exception\UnknownAction;
 use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Exception\UnknownVersionType;
 use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
@@ -73,6 +82,7 @@ use Phalcon\Migrations\Exception\VersionClassNamesCollide;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Exception\VersionIsStartOfRun;
 use Phalcon\Migrations\Exception\WrongVersionNumber;
+use Phalcon\Migrations\Exception\YamlExtensionNotLoaded;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
@@ -106,11 +116,30 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "Unable to write '/srv/.phalcon/migration-version' file. Permission denied",
             ],
+            'CleanNeedsForce' => [
+                CleanNeedsForce::class,
+                [],
+                InvalidArgumentException::class,
+                'The clean action drops tables or deletes data: add --force to run it.',
+            ],
             'ColumnNotValid' => [
                 ColumnNotValid::class,
                 ['users', 0],
                 InvalidArgumentException::class,
                 "The item '0' of the columns of the table 'users' is not a Column object.",
+            ],
+            'ConfigFileNotValid' => [
+                ConfigFileNotValid::class,
+                ['/srv/config.json', 'JSON'],
+                RuntimeException::class,
+                "The config file '/srv/config.json' is not valid JSON.",
+            ],
+            'ConfigFormatNotSupported' => [
+                ConfigFormatNotSupported::class,
+                ['/srv/config.xml'],
+                InvalidArgumentException::class,
+                "The config file '/srv/config.xml' must have one of these extensions: php, ini, "
+                . 'json, yaml, yml.',
             ],
             'ConfigMustBeInstance' => [
                 ConfigMustBeInstance::class,
@@ -118,6 +147,12 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 'The option config must be an object of Phalcon\\Migrations\\Utils\\Config '
                 . '(Config::fromArray())',
+            ],
+            'ConfigNotFound' => [
+                ConfigNotFound::class,
+                [],
+                RuntimeException::class,
+                "Can't locate the configuration file.",
             ],
             'DatabaseAdapterNotSet' => [
                 DatabaseAdapterNotSet::class,
@@ -145,6 +180,18 @@ final class ExceptionTest extends AbstractTestCase
                 ['/srv/migrations'],
                 RuntimeException::class,
                 'Directory "/srv/migrations" was not created',
+            ],
+            'DirectoryNotFound' => [
+                DirectoryNotFound::class,
+                ['/srv/migrations'],
+                RuntimeException::class,
+                'Directory not found: /srv/migrations',
+            ],
+            'DryOnlyForGenerate' => [
+                DryOnlyForGenerate::class,
+                [],
+                InvalidArgumentException::class,
+                'The --dry option is for generate only.',
             ],
             'EqualVersions in two folders' => [
                 EqualVersions::class,
@@ -250,6 +297,13 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The item 'email' of the indexes of the table 'users' is not an Index object.",
             ],
+            'InvalidBooleanOption' => [
+                InvalidBooleanOption::class,
+                ['force', 'maybe'],
+                InvalidArgumentException::class,
+                "The value 'maybe' of --force is not valid. Use --force, or --force=<value> with "
+                . 'true, false, yes, no, y, n, on, off, 1 or 0.',
+            ],
             'LogFolderIsFile' => [
                 LogFolderIsFile::class,
                 ['/srv/.phalcon'],
@@ -325,6 +379,12 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 'Migrations directory is not defined. Cannot proceed',
             ],
+            'MigrationsDirectoryRequired' => [
+                MigrationsDirectoryRequired::class,
+                [],
+                InvalidArgumentException::class,
+                'Migrations directory is required. Use --migrations=<path>',
+            ],
             'MorphDropsColumnsWithData with one column' => [
                 MorphDropsColumnsWithData::class,
                 ['users', ['name'], ['full_name']],
@@ -364,6 +424,13 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The item '1' of the references of the table 'users' is not a Reference "
                 . 'object.',
+            ],
+            'RemovedCliOption' => [
+                RemovedCliOption::class,
+                ['exportDataFromTables', 'export-data-from-tables'],
+                InvalidArgumentException::class,
+                "The '--exportDataFromTables' option was removed in 6.0. Use "
+                . "'--export-data-from-tables'.",
             ],
             'RemovedOption' => [
                 RemovedOption::class,
@@ -413,6 +480,12 @@ final class ExceptionTest extends AbstractTestCase
                 LogicException::class,
                 "A migration method of the version '1.0.0' called begin() with no commit() or "
                 . 'rollback(). End each transaction that a migration method starts.',
+            ],
+            'UnknownAction' => [
+                UnknownAction::class,
+                [],
+                InvalidArgumentException::class,
+                'Unknown action. Use help, h or ? to see all available commands',
             ],
             'UnknownOption' => [
                 UnknownOption::class,
@@ -480,6 +553,13 @@ final class ExceptionTest extends AbstractTestCase
                 [],
                 InvalidArgumentException::class,
                 'Wrong version number provided',
+            ],
+            'YamlExtensionNotLoaded' => [
+                YamlExtensionNotLoaded::class,
+                ['/srv/config.yaml'],
+                RuntimeException::class,
+                "The config file '/srv/config.yaml' is YAML. To read it, PHP needs the yaml "
+                . 'extension.',
             ],
         ];
     }
@@ -575,12 +655,9 @@ final class ExceptionTest extends AbstractTestCase
         $this->assertSame(end($arguments), (new $class(...$arguments))->getPrevious());
     }
 
-    public function testCommandsExceptionIsThrowable(): void
+    public function testCommandsExceptionIsRemoved(): void
     {
-        $this->expectException(CommandsException::class);
-        $this->expectExceptionMessage('commands error');
-
-        throw new CommandsException('commands error');
+        $this->assertFalse(class_exists('Phalcon\\Migrations\\Console\\Commands\\CommandsException'));
     }
 
     public function testInvalidArgumentExceptionIsThrowable(): void
