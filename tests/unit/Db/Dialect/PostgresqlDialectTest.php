@@ -167,6 +167,14 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * PostgreSQL DDL can be a part of a transaction: a version has a transaction (#350)
+     */
+    public function testHasTransactionalDdl(): void
+    {
+        $this->assertTrue($this->dialect()->hasTransactionalDdl());
+    }
+
+    /**
      * A time type with no precision has the precision 6: no size (#339)
      */
     public function testImpliedSizeIsNoSize(): void

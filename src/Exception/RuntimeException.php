@@ -386,6 +386,41 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * SQL of a migration method ended the version transaction (#350)
+     */
+    public static function transactionEndedBySql(): self
+    {
+        return new self(
+            'SQL ended the transaction of the version, for example a COMMIT that execute() sent. '
+            . 'Some changes of the version can stay, and the version is not in the log. '
+            . 'Use begin(), commit() and rollback() of the adapter.'
+        );
+    }
+
+    /**
+     * A commit() or rollback() of a migration method at the level of the version
+     * transaction (#350)
+     */
+    public static function transactionEndsVersion(): self
+    {
+        return new self(
+            'commit() or rollback() has no begin() before it. '
+            . 'A migration method cannot end the transaction of the version.'
+        );
+    }
+
+    /**
+     * A begin() of a migration method with no commit() or rollback() (#350)
+     */
+    public static function transactionLeftOpen(string $version): self
+    {
+        return new self(
+            "A migration method of the version '{$version}' called begin() with no commit() or rollback(). "
+            . 'End each transaction that a migration method starts.'
+        );
+    }
+
+    /**
      * A key of the application block near a known key (#415)
      */
     public static function unknownOption(string $key, string $suggestion): self

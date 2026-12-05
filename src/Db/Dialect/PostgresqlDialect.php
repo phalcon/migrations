@@ -85,6 +85,11 @@ final class PostgresqlDialect extends AbstractDialect
     ];
 
     /**
+     * The DDL can be a part of a transaction: a version is one transaction (#350)
+     */
+    protected const HAS_TRANSACTIONAL_DDL = true;
+
+    /**
      * A time type with no precision has the precision 6 (#339)
      */
     protected const IMPLIED_SIZES = [

@@ -48,6 +48,12 @@ interface DialectInterface
     public function defaultSchema(string $dbname): ?string;
 
     /**
+     * True when the DDL can be a part of a transaction: each version of a run
+     * is then one transaction (#350)
+     */
+    public function hasTransactionalDdl(): bool;
+
+    /**
      * True when the two names are one table on the database of the adapter.
      * With no adapter, the rule that needs no connection (#343).
      */

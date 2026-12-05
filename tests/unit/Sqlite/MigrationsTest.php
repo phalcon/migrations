@@ -721,6 +721,35 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame('1.0.10', (string) $version);
     }
 
+    /**
+     * The database ends the transaction of the import by itself (a trigger with RAISE(ROLLBACK)):
+     * the rollback cannot replace the first error
+     *
+     * @see https://github.com/phalcon/migrations/issues/350
+     */
+    public function testImportLogGivesTheFirstErrorWhenTheDatabaseEndsTheTransaction(): void
+    {
+        $file = $this->dir . '/import.log';
+        file_put_contents($file, "1.0.0\n1.0.1\n");
+        $this->db()->execute('CREATE TABLE "mig_import_other" ("id" INTEGER)');
+        $this->db()->execute(
+            'CREATE TABLE "mig_trigger_log" ("version" VARCHAR(191) NOT NULL PRIMARY KEY,'
+            . ' "start_time" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,'
+            . ' "end_time" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'
+        );
+        $this->db()->execute(
+            'CREATE TRIGGER "mig_trigger_stop" BEFORE INSERT ON "mig_trigger_log" WHEN NEW."version" = \'1.0.1\''
+            . ' BEGIN SELECT RAISE(ROLLBACK, \'the import stops\'); END'
+        );
+
+        try {
+            Migrations::importLog(['config' => $this->config(), 'log-path' => $file, 'log-table' => 'mig_trigger_log']);
+            $this->fail('No exception for the trigger');
+        } catch (PDOException $exception) {
+            $this->assertStringContainsString('the import stops', $exception->getMessage());
+        }
+    }
+
     public function testImportLogPrintsTheNumberOfVersions(): void
     {
         $file = $this->dir . '/import.log';

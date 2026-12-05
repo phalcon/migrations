@@ -47,6 +47,7 @@ final class Config
         'no-auto-increment',
         'skip-foreign-checks',
         'skip-ref-schema',
+        'skip-transaction',
         'truncate',
         'ts-based',
     ];
@@ -83,6 +84,7 @@ final class Config
         public readonly ?string $schema = null,
         public readonly bool $skipForeignChecks = false,
         public readonly bool $skipRefSchema = false,
+        public readonly bool $skipTransaction = false,
         public readonly bool $truncate = false,
         public readonly ?string $username = null,
     ) {
@@ -131,6 +133,7 @@ final class Config
             schema:               $db['schema']    ?? null,
             skipForeignChecks:    self::toBool($app['skip-foreign-checks'] ?? false),
             skipRefSchema:        self::toBool($app['skip-ref-schema']     ?? false),
+            skipTransaction:      self::toBool($app['skip-transaction']    ?? false),
             truncate:             self::toBool($app['truncate']            ?? false),
             username:             $db['username']  ?? null,
         );

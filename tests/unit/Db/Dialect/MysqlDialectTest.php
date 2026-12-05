@@ -126,6 +126,14 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * MySQL DDL commits by itself: a version has no transaction (#350)
+     */
+    public function testHasTransactionalDdl(): void
+    {
+        $this->assertFalse($this->dialect()->hasTransactionalDdl());
+    }
+
+    /**
      * A time type with no precision has the precision 0: no size (#339)
      */
     public function testImpliedSizeIsNoSize(): void

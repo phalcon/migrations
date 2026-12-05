@@ -667,7 +667,11 @@ class Migration
                 $this->executeMultiInsert($tableName, $fields, $str);
             }
         } catch (Throwable $e) {
-            $connection->rollback();
+            try {
+                $connection->rollback();
+            } catch (Throwable) {
+                // The database can end the transaction by itself: the caller gets the first error (#350)
+            }
 
             throw $e;
         } finally {
@@ -846,18 +850,25 @@ class Migration
                     }
                 }
             } else {
+                // A create that fails leaves no new table: the next run creates it again (#350)
                 try {
-                    self::$adapter->createTable($tableName, $tableSchema, $definition);
-                } catch (Throwable $e) {
-                    throw RuntimeException::failedToCreateTable(
-                        $tableName,
-                        $this->getMigrationName(),
-                        $e->getMessage()
-                    );
-                }
+                    try {
+                        self::$adapter->createTable($tableName, $tableSchema, $definition);
+                    } catch (Throwable $e) {
+                        throw RuntimeException::failedToCreateTable(
+                            $tableName,
+                            $this->getMigrationName(),
+                            $e->getMessage()
+                        );
+                    }
 
-                if (method_exists($this, 'afterCreateTable')) {
-                    $this->afterCreateTable();
+                    if (method_exists($this, 'afterCreateTable')) {
+                        $this->afterCreateTable();
+                    }
+                } catch (Throwable $e) {
+                    $this->dropNewTable($tableName, $tableSchema);
+
+                    throw $e;
                 }
             }
         }
@@ -1053,6 +1064,27 @@ class Migration
                 $this->getMigrationName(),
                 $e->getMessage()
             );
+        }
+    }
+
+    /**
+     * Drops a new table whose create failed, when the version has no transaction (#350). In the
+     * version transaction, the rollback removes the table, and PostgreSQL refuses SQL in a
+     * transaction that has an error: the method sends no SQL. An error of the drop is ignored:
+     * the caller gets the first error.
+     */
+    private function dropNewTable(string $tableName, string $tableSchema): void
+    {
+        if (self::$adapter->getConnection()->getTransactionFloor() > 0) {
+            return;
+        }
+
+        try {
+            if (self::$adapter->tableExists($tableName, $tableSchema)) {
+                self::$adapter->dropTable($tableName, $tableSchema);
+            }
+        } catch (Throwable) {
+            // The first error is the error that the caller gets
         }
     }
 

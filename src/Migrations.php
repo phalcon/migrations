@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
@@ -577,7 +578,11 @@ class Migrations
                 $storage->execute($sql, [$version]);
             }
         } catch (Throwable $exception) {
-            $storage->rollback();
+            try {
+                $storage->rollback();
+            } catch (Throwable) {
+                // The database can end the transaction by itself: the caller gets the first error (#350)
+            }
 
             throw $exception;
         }
@@ -738,6 +743,7 @@ class Migrations
 
         $optionStack->offsetSetDefault('verbose', false);
         $optionStack->offsetSetDefault('skip-foreign-checks', false);
+        $optionStack->offsetSetDefault('skip-transaction', false);
         $optionStack->offsetSetDefault('truncate', false);
 
         // Define versioning type to be used
@@ -928,40 +934,130 @@ class Migrations
                 }
 
                 sort($migrationFiles);
-
-                foreach ($migrationFiles as $migrationFile) {
-                    ModelMigration::migrate(
-                        $migrationFile,
-                        $initialVersion,
-                        $versionItem,
-                        $optionStack->offsetGet('skip-foreign-checks')
-                    );
-                }
+                $tableNames = $migrationFiles;
             } else {
                 if (!empty($prefix)) {
                     $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
                 }
 
-                $tables = self::tableNames($optionStack->offsetGet('tableName'));
-                foreach ($tables as $tableName) {
-                    ModelMigration::migrate(
-                        $tableName,
-                        $initialVersion,
-                        $versionItem,
-                        $optionStack->offsetGet('skip-foreign-checks')
-                    );
-                }
+                $tableNames = self::tableNames($optionStack->offsetGet('tableName'));
             }
 
+            self::applyVersion(
+                $optionStack,
+                $direction,
+                (string) (ModelMigration::DIRECTION_FORWARD === $direction ? $versionItem : $initialVersion),
+                $migrationStartTime,
+                static function () use ($tableNames, $initialVersion, $versionItem): void {
+                    foreach ($tableNames as $tableName) {
+                        ModelMigration::migrate($tableName, $initialVersion, $versionItem);
+                    }
+                }
+            );
+
             if (ModelMigration::DIRECTION_FORWARD === $direction) {
-                self::addCurrentVersion($optionStack->getOptions(), (string) $versionItem, $migrationStartTime);
                 print Color::success(self::VERSION . (string) $versionItem . ' was successfully migrated');
             } else {
-                self::removeCurrentVersion($optionStack->getOptions(), (string) $initialVersion);
                 print Color::success(self::VERSION . (string) $initialVersion . ' was successfully rolled back');
             }
 
             $initialVersion = $versionItem;
+        }
+    }
+
+    /**
+     * Runs the tables of a version, then writes the version in the log. When the DDL of the
+     * database can be a part of a transaction and the option skip-transaction is off, the
+     * version is one transaction: a version that fails leaves no change, and the first error
+     * goes to the caller (#350). With no transaction, a version that fails prints how to finish
+     * it. The foreign key checks go off around the whole version, outside the transaction.
+     * SQL of a method that ends the version transaction (a COMMIT, a ROLLBACK) stops the version.
+     *
+     * @param callable(): void $tables The migrate() calls of the tables of the version
+     *
+     * @throws Throwable
+     */
+    private static function applyVersion(
+        OptionStack $optionStack,
+        int $direction,
+        string $version,
+        string $startTime,
+        callable $tables
+    ): void {
+        $options     = $optionStack->getOptions();
+        $adapter     = ModelMigration::getAdapter();
+        $dialect     = DialectFactory::create((string) $optionStack->offsetGet('config')->adapter);
+        $transaction = $dialect->hasTransactionalDdl() && !$optionStack->offsetGet('skip-transaction');
+        $log         = static function () use ($options, $direction, $version, $startTime): void {
+            if (ModelMigration::DIRECTION_FORWARD === $direction) {
+                self::addCurrentVersion($options, $version, $startTime);
+            } else {
+                self::removeCurrentVersion($options, $version);
+            }
+        };
+
+        $work = static function () use ($adapter, $direction, $log, $options, $tables, $transaction, $version): void {
+            if (!$transaction) {
+                try {
+                    $tables();
+                    $log();
+                } catch (Throwable $exception) {
+                    print Color::error(
+                        ModelMigration::DIRECTION_FORWARD === $direction
+                            ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
+                                . ' are changed, and the version is not in the log. Correct the error and run again.'
+                                . ' If the version loads data, run again with --truncate.'
+                            : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
+                                . ' before the error are changed, and the version is still in the log. Correct the'
+                                . ' error and run again.'
+                    );
+
+                    throw $exception;
+                }
+
+                return;
+            }
+
+            $connection  = $adapter->getConnection();
+            $databaseLog = self::usesDatabaseLog($options);
+            $connection->begin();
+            $connection->setTransactionFloor(1);
+            try {
+                $tables();
+                if (!$connection->inTransaction()) {
+                    throw RuntimeException::transactionEndedBySql();
+                }
+
+                if ($connection->getTransactionLevel() !== 1) {
+                    throw RuntimeException::transactionLeftOpen($version);
+                }
+
+                if ($databaseLog) {
+                    $log();
+                }
+
+                $connection->setTransactionFloor(0);
+                $connection->commit();
+            } catch (Throwable $exception) {
+                try {
+                    $connection->rollbackAll();
+                } catch (Throwable) {
+                    // The first error is the error that the caller gets
+                }
+
+                throw $exception;
+            }
+
+            // The file log is not a part of the transaction: its line comes after the commit
+            if (!$databaseLog) {
+                $log();
+            }
+        };
+
+        if ($optionStack->offsetGet('skip-foreign-checks')) {
+            $dialect->withoutForeignKeyChecks($adapter, $work);
+        } else {
+            $work();
         }
     }
 

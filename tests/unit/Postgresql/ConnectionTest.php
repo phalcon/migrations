@@ -17,8 +17,13 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+use function array_column;
+use function array_map;
 
 final class ConnectionTest extends AbstractPostgresqlTestCase
 {
@@ -31,11 +36,52 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->connection->connect();
     }
 
+    /**
+     * Closes the connection: a test that fails in a transaction must not lock the schema of the
+     * next test
+     */
+    protected function tearDown(): void
+    {
+        unset($this->connection);
+        parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function endingSqlProvider(): array
+    {
+        return [
+            'COMMIT, begin()'    => ['COMMIT', 'begin'],
+            'COMMIT, commit()'   => ['COMMIT', 'commit'],
+            'COMMIT, rollback()' => ['COMMIT', 'rollback'],
+            'ROLLBACK, begin()'  => ['ROLLBACK', 'begin'],
+        ];
+    }
+
     public function testAdapterFactoryCreatesPostgresqlAdapter(): void
     {
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Postgresql::class, $adapter);
+    }
+
+    /**
+     * SQL ended the transaction, and no floor is set: the next begin() starts a new transaction
+     * (#350)
+     */
+    public function testBeginAfterSqlEndedTheTransactionStartsANewOne(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+        $this->connection->begin();
+        $this->connection->execute('COMMIT');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->commit();
+
+        $this->assertSame([1], $this->values());
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testBeginCommitRollback(): void
@@ -122,6 +168,25 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertCount(2, $rows);
     }
 
+    /**
+     * An inner rollback is a savepoint: the work of the outer level stays (#350)
+     */
+    public function testNestedRollbackKeepsTheOuterWork(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (2)');
+        $this->connection->rollback();
+        $this->connection->commit();
+
+        $this->assertSame([1], $this->values());
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
+    }
+
     public function testQuoteIdentifierForPgsqlDoublesQuote(): void
     {
         $this->assertSame('"a""b"', $this->connection->quoteIdentifier('a"b'));
@@ -132,6 +197,28 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $result = $this->connection->quoteIdentifier('column_name');
 
         $this->assertSame('"column_name"', $result);
+    }
+
+    /**
+     * A rollback of a savepoint ends the error of its level: the outer level goes on (#350)
+     */
+    public function testRollbackOfASavepointAfterAnErrorGoesOn(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->begin();
+        try {
+            $this->connection->execute('INSERT INTO conn_tx_missing VALUES (1)');
+        } catch (PDOException) {
+            // The error stays in the savepoint: the rollback() below ends it
+        }
+        $this->connection->rollback();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (2)');
+        $this->connection->commit();
+
+        $this->assertSame([1, 2], $this->values());
     }
 
     public function testSetLoggerIsInvokedOnExecute(): void
@@ -149,6 +236,32 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * SQL ended the version transaction (a floor is set): the next call of the connection throws,
+     * and the level and the floor go to 0 (#350)
+     */
+    #[DataProvider('endingSqlProvider')]
+    public function testSqlThatEndsTheVersionTransactionThrows(string $sql, string $method): void
+    {
+        $this->connection->begin();
+        $this->connection->setTransactionFloor(1);
+        $this->assertSame(1, $this->connection->getTransactionFloor());
+        $this->assertTrue($this->connection->inTransaction());
+        $this->connection->execute($sql);
+
+        try {
+            $this->connection->$method();
+            $this->fail($method . '() did not throw');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $exception->getMessage());
+        }
+
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
+        $this->assertSame(0, $this->connection->getTransactionFloor());
+        $this->assertFalse($this->connection->inTransaction());
+    }
+
+    /**
      * The config of the test database, with other values for the keys of the database block
      */
     private function config(array $database): Config
@@ -163,5 +276,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
                 'dbname'   => $_ENV['POSTGRES_TEST_DB_DATABASE'],
             ],
         ]);
+    }
+
+    /**
+     * @return int[]
+     */
+    private function values(): array
+    {
+        return array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT v FROM conn_tx_pg ORDER BY v'), 'v')
+        );
     }
 }

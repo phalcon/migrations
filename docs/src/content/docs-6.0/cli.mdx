@@ -42,20 +42,21 @@ description: "The arguments and the options of the command line."
 | `--no-auto-increment`         | Leave out the `AUTO_INCREMENT` value of the table (Generating only)                                                                                       |
 | `--skip-ref-schema`           | Leave out the schema of the referenced table in the foreign keys (Generating only)                                                                        |
 | `--skip-foreign-checks`       | Disable the foreign key checks during the run. MySQL: `SET FOREIGN_KEY_CHECKS`. PostgreSQL: `SET session_replication_role` (Running only)                 |
+| `--skip-transaction`          | Run each version with no transaction, PostgreSQL and SQLite (Running only). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version) |
 | `--help`                      | Shows this help                                                                                                                                           |
 
 A boolean option takes `=false` to turn off a value of the configuration, for example `--log-in-db=false`. See [Application options](/6.0/configuration#application-options).
 
 The command writes the banner `Phalcon Migrations` and the error messages to stderr. The output of the action goes to stdout.
 
-With `--skip-foreign-checks`, the package turns off the foreign key checks before the migration of each table. After the table, it sets the value of before again, also after an error. Thus the checks of the connection are the same before and after the run.
+With `--skip-foreign-checks`, the package turns off the foreign key checks before each version. After the version, it sets the value of before again, also after an error. On PostgreSQL and SQLite, the checks go off before the transaction of the version, and come back after its commit or rollback. Thus the checks of the connection are the same before and after the run.
 
 ## Foreign key checks on PostgreSQL
 
-On PostgreSQL, `--skip-foreign-checks` runs `SET session_replication_role = 'replica'` before the migration of each table. After the table, it sets the value of before again. The `SET` needs a superuser. On PostgreSQL 15 and later, a role that is not a superuser can get the privilege:
+On PostgreSQL, `--skip-foreign-checks` runs `SET session_replication_role = 'replica'` before each version. After the version, it sets the value of before again. The `SET` needs a superuser. On PostgreSQL 15 and later, a role that is not a superuser can get the privilege:
 
 ```sql
 GRANT SET ON PARAMETER session_replication_role TO migrations_user;
 ```
 
-Without the privilege, `run` stops before it changes the table, with the error `The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL 15 and later the SET privilege on session_replication_role`. The error also shows the PostgreSQL error.
+Without the privilege, `run` stops before it changes a table, with the error `The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL 15 and later the SET privilege on session_replication_role`. The error also shows the PostgreSQL error.

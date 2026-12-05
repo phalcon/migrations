@@ -20,7 +20,10 @@ use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
+use function array_map;
 use function iterator_to_array;
 
 final class ConnectionTest extends AbstractMysqlTestCase
@@ -34,11 +37,56 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $this->connection->connect();
     }
 
+    /**
+     * Closes the connection: a test that fails in a transaction must not lock the tables of the
+     * next test
+     */
+    protected function tearDown(): void
+    {
+        unset($this->connection);
+        parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function implicitEndProvider(): array
+    {
+        return [
+            'a DDL'  => ['CREATE TABLE `conn_tx_ddl` (`v` INT)'],
+            'COMMIT' => ['COMMIT'],
+        ];
+    }
+
     public function testAdapterFactoryCreatesMysqlAdapter(): void
     {
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Mysql::class, $adapter);
+    }
+
+    /**
+     * A DDL or a COMMIT ends the transaction on the server: the next begin() starts a new
+     * transaction, not a savepoint (#350)
+     */
+    #[DataProvider('implicitEndProvider')]
+    public function testBeginAfterSqlEndedTheTransactionStartsANewOne(string $sql): void
+    {
+        $this->connection->execute('CREATE TABLE `conn_tx_end` (`v` INT) ENGINE=InnoDB');
+        $this->connection->begin();
+        $this->connection->execute($sql);
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_end` VALUES (1)');
+        $this->connection->commit();
+
+        $values = array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT `v` FROM `conn_tx_end` ORDER BY `v`'), 'v')
+        );
+
+        $this->assertSame([1], $values);
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testBeginCommitRollback(): void
@@ -169,6 +217,32 @@ final class ConnectionTest extends AbstractMysqlTestCase
         }
 
         $this->assertCount(2, $rows);
+    }
+
+    /**
+     * An inner rollback is a savepoint: the work of the outer level stays (#350)
+     */
+    public function testNestedRollbackKeepsTheOuterWork(): void
+    {
+        $this->connection->execute('DROP TABLE IF EXISTS `conn_tx_nested`');
+        $this->connection->execute('CREATE TABLE `conn_tx_nested` (`v` INT) ENGINE=InnoDB');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_nested` VALUES (1)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_nested` VALUES (2)');
+        $this->connection->rollback();
+        $this->connection->commit();
+
+        $values = array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT `v` FROM `conn_tx_nested` ORDER BY `v`'), 'v')
+        );
+        $this->connection->execute('DROP TABLE `conn_tx_nested`');
+
+        $this->assertSame([1], $values);
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     /**

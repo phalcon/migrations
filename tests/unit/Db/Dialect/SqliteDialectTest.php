@@ -167,6 +167,14 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertSame($expected, $column->getType());
     }
 
+    /**
+     * SQLite DDL can be a part of a transaction: a version has a transaction (#350)
+     */
+    public function testHasTransactionalDdl(): void
+    {
+        $this->assertTrue($this->dialect()->hasTransactionalDdl());
+    }
+
     public function testIsSameTableName(): void
     {
         $dialect = $this->dialect();

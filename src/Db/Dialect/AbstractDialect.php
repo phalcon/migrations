@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
+use Throwable;
 
 use function count;
 use function in_array;
@@ -66,6 +67,13 @@ abstract class AbstractDialect implements DialectInterface
      * @var array<string, int> The size that the database gives to a type with no size
      */
     protected const DEFAULT_SIZES = [];
+
+    /**
+     * The DDL can be a part of a transaction: a version has a transaction (#350). The default is
+     * false, not the value of most dialects: a new dialect has no version transaction until it
+     * sets true.
+     */
+    protected const HAS_TRANSACTIONAL_DDL = false;
 
     /**
      * @var array<string, int> The size that a type has when the DDL writes none: the same
@@ -135,6 +143,11 @@ abstract class AbstractDialect implements DialectInterface
     public function ddlType(string $type): string
     {
         return static::DDL_TYPES[$type] ?? strtoupper($type);
+    }
+
+    public function hasTransactionalDdl(): bool
+    {
+        return static::HAS_TRANSACTIONAL_DDL;
     }
 
     public function keepsForeignKeyIndex(): bool
@@ -221,14 +234,26 @@ abstract class AbstractDialect implements DialectInterface
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
 
+    /**
+     * When the callback throws, an error of the put-back is ignored: the caller gets the first
+     * error (#350)
+     */
     public function withoutForeignKeyChecks(AdapterInterface $adapter, callable $callback): void
     {
         $previous = $this->turnOffForeignKeyChecks($adapter);
         try {
             $callback();
-        } finally {
-            $this->putBackForeignKeyChecks($adapter, $previous);
+        } catch (Throwable $exception) {
+            try {
+                $this->putBackForeignKeyChecks($adapter, $previous);
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
         }
+
+        $this->putBackForeignKeyChecks($adapter, $previous);
     }
 
     /**
