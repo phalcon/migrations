@@ -13,11 +13,13 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Exception;
 
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
+
 use function count;
 use function implode;
 use function sprintf;
 
-class RuntimeException extends \InvalidArgumentException
+class RuntimeException extends \RuntimeException implements MigrationsThrowable
 {
     public static function cannotLoadDatabaseConfiguration(): self
     {

@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Migrations;
-use Phalcon\Migrations\Script\ScriptException;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
 use function ob_end_clean;
@@ -24,8 +23,6 @@ final class IssuesTest extends AbstractMysqlTestCase
 {
     /**
      * @see https://github.com/phalcon/migrations/issues/2
-     *
-     * @throws ScriptException
      */
     public function testDisableEnableForeignKeyChecks(): void
     {
@@ -47,8 +44,6 @@ final class IssuesTest extends AbstractMysqlTestCase
 
     /**
      * @see https://github.com/phalcon/migrations/issues/29
-     *
-     * @throws ScriptException
      */
     public function testIssue29(): void
     {

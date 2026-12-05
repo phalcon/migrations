@@ -11,10 +11,14 @@
 
 declare(strict_types=1);
 
-namespace Phalcon\Migrations\Script;
+namespace Phalcon\Migrations\Contracts\Exceptions;
 
-use Exception;
+use Throwable;
 
-class ScriptException extends Exception
+/**
+ * Each error of the package implements this interface. Catch it to get all the errors of the
+ * package with one catch.
+ */
+interface MigrationsThrowable extends Throwable
 {
 }

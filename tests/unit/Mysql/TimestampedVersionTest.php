@@ -15,7 +15,6 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
-use Phalcon\Migrations\Script\ScriptException;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
 use function ob_end_clean;
@@ -24,7 +23,6 @@ use function ob_start;
 final class TimestampedVersionTest extends AbstractMysqlTestCase
 {
     /**
-     * @throws ScriptException
      * @throws \Exception
      */
     public function testSeveralVersions(): void
@@ -65,7 +63,6 @@ final class TimestampedVersionTest extends AbstractMysqlTestCase
         $this->assertTrue($this->getPhalconDb()->tableExists($tableName2));
     }
     /**
-     * @throws ScriptException
      * @throws \Exception
      */
     public function testSingleVersion(): void

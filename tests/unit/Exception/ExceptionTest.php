@@ -14,15 +14,32 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Exception;
 
 use Phalcon\Migrations\Console\Commands\CommandsException;
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\LogicException;
 use Phalcon\Migrations\Exception\RuntimeException;
-use Phalcon\Migrations\Script\ScriptException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+use function class_exists;
+use function is_subclass_of;
 
 final class ExceptionTest extends AbstractTestCase
 {
+    /**
+     * @return array<string, array{0: class-string, 1: class-string}>
+     */
+    public static function parentProvider(): array
+    {
+        return [
+            'invalid argument' => [InvalidArgumentException::class, \InvalidArgumentException::class],
+            'logic'            => [LogicException::class, \LogicException::class],
+            'runtime'          => [RuntimeException::class, \RuntimeException::class],
+        ];
+    }
+
     public function testCommandsExceptionIsThrowable(): void
     {
         $this->expectException(CommandsException::class);
@@ -38,6 +55,14 @@ final class ExceptionTest extends AbstractTestCase
 
         throw new InvalidArgumentException('invalid arg');
     }
+
+    #[DataProvider('parentProvider')]
+    public function testParentExtendsThePhpClassAndIsMigrationsThrowable(string $class, string $php): void
+    {
+        $this->assertTrue(is_subclass_of($class, $php));
+        $this->assertTrue(is_subclass_of($class, MigrationsThrowable::class));
+    }
+
     public function testRuntimeExceptionIsThrowable(): void
     {
         $this->expectException(RuntimeException::class);
@@ -46,12 +71,9 @@ final class ExceptionTest extends AbstractTestCase
         throw new RuntimeException('test message');
     }
 
-    public function testScriptExceptionIsThrowable(): void
+    public function testScriptExceptionIsRemoved(): void
     {
-        $this->expectException(ScriptException::class);
-        $this->expectExceptionMessage('script error');
-
-        throw new ScriptException('script error');
+        $this->assertFalse(class_exists('Phalcon\\Migrations\\Script\\ScriptException'));
     }
 
     public function testUnknownColumnTypeExceptionContainsColumnInfo(): void

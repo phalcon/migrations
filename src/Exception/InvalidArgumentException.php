@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Exception;
 
-class InvalidArgumentException extends \InvalidArgumentException
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
+
+class InvalidArgumentException extends \InvalidArgumentException implements MigrationsThrowable
 {
     public static function parametersNotDefined(string $method): self
     {
