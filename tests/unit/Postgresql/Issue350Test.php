@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use PDOException;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
@@ -87,5 +88,23 @@ final class Issue350Test extends AbstractPostgresqlTestCase
             'origin',
             Migration::getAdapter()->getConnection()->fetchValue("SELECT current_setting('session_replication_role')")
         );
+    }
+
+    /**
+     * With no transaction, an index of a new table that fails drops the table: the create sends
+     * CREATE TABLE, then CREATE INDEX
+     */
+    public function testSkipTransactionDropsANewTableWhoseIndexFails(): void
+    {
+        // An index name is unique in a schema of PostgreSQL
+        $this->getPhalconDb()->execute('CREATE TABLE issue_350_other (id INT)');
+        $this->getPhalconDb()->execute('CREATE INDEX issue_350_idx ON issue_350_other (id)');
+        $this->writeTable('1.0.0', 'issue_350_a', [], ['id'], ['issue_350_idx']);
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertInstanceOf(RuntimeException::class, $error);
+        $this->assertStringContainsString($this->stoppedMessage('1.0.0'), $output);
+        $this->assertNotContains('issue_350_a', $this->tables());
     }
 }

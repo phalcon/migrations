@@ -739,6 +739,7 @@ class Migrations
 
         $optionStack->offsetSetDefault('verbose', false);
         $optionStack->offsetSetDefault('skip-foreign-checks', false);
+        $optionStack->offsetSetDefault('skip-transaction', false);
         $optionStack->offsetSetDefault('truncate', false);
 
         // Define versioning type to be used
@@ -962,9 +963,10 @@ class Migrations
 
     /**
      * Runs the tables of a version, then writes the version in the log. When the DDL of the
-     * database can be a part of a transaction, the version is one transaction: a version that
-     * fails leaves no change, and the first error goes to the caller (#350). The foreign key
-     * checks go off around the whole version, outside the transaction.
+     * database can be a part of a transaction and the option skip-transaction is off, the
+     * version is one transaction: a version that fails leaves no change, and the first error
+     * goes to the caller (#350). With no transaction, a version that fails prints how to finish
+     * it. The foreign key checks go off around the whole version, outside the transaction.
      *
      * @param callable(): void $tables The migrate() calls of the tables of the version
      *
@@ -977,10 +979,11 @@ class Migrations
         string $startTime,
         callable $tables
     ): void {
-        $options = $optionStack->getOptions();
-        $adapter = ModelMigration::getAdapter();
-        $dialect = DialectFactory::create((string) $optionStack->offsetGet('config')->adapter);
-        $log     = static function () use ($options, $direction, $version, $startTime): void {
+        $options     = $optionStack->getOptions();
+        $adapter     = ModelMigration::getAdapter();
+        $dialect     = DialectFactory::create((string) $optionStack->offsetGet('config')->adapter);
+        $transaction = $dialect->hasTransactionalDdl() && !$optionStack->offsetGet('skip-transaction');
+        $log         = static function () use ($options, $direction, $version, $startTime): void {
             if (ModelMigration::DIRECTION_FORWARD === $direction) {
                 self::addCurrentVersion($options, $version, $startTime);
             } else {
@@ -988,10 +991,24 @@ class Migrations
             }
         };
 
-        $work = static function () use ($adapter, $dialect, $log, $options, $tables, $version): void {
-            if (!$dialect->hasTransactionalDdl()) {
-                $tables();
-                $log();
+        $work = static function () use ($adapter, $direction, $log, $options, $tables, $transaction, $version): void {
+            if (!$transaction) {
+                try {
+                    $tables();
+                    $log();
+                } catch (Throwable $exception) {
+                    print Color::error(
+                        ModelMigration::DIRECTION_FORWARD === $direction
+                            ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
+                                . ' are changed, and the version is not in the log. Correct the error and run again.'
+                                . ' If the version loads data, run again with --truncate.'
+                            : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
+                                . ' before the error are changed, and the version is still in the log. Correct the'
+                                . ' error and run again.'
+                    );
+
+                    throw $exception;
+                }
 
                 return;
             }

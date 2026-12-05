@@ -42,6 +42,20 @@ final class Issue350Test extends AbstractSqliteTestCase
     }
 
     /**
+     * In a transaction, the rollback removes the new table: no drop, and no message
+     */
+    public function testFailedLoadOfANewTableInATransactionLeavesNoTableAndNoMessage(): void
+    {
+        $this->writeLoadedTable('1.0.0', ['id'], "1\n1\n", 'afterCreateTable');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertNotContains('issue_350_a', $this->tables());
+        $this->assertStringNotContainsString('stopped with no transaction', $output);
+    }
+
+    /**
      * The checks go off before the transaction and come back after it. Inside run(), the foreign
      * keys of SQLite are off (a new connection), so the test cannot show the toggle itself.
      */
@@ -60,5 +74,34 @@ final class Issue350Test extends AbstractSqliteTestCase
         $this->assertNull($this->runVersions(['skip-foreign-checks' => true])[1]);
         $this->assertSame([1, 2], $this->ids('issue_350_a'));
         $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testSkipTransactionDropsANewTableWhoseLoadFails(): void
+    {
+        $this->writeLoadedTable('1.0.0', ['id'], "1\n1\n", 'afterCreateTable');
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertStringContainsString($this->stoppedMessage('1.0.0'), $output);
+        $this->assertNotContains('issue_350_a', $this->tables());
+
+        $this->writeLoadedTable('1.0.0', ['id'], "1\n2\n", 'afterCreateTable');
+        $this->assertNull($this->runVersions(['skip-transaction' => true])[1]);
+        $this->assertSame([1, 2], $this->ids('issue_350_a'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testSkipTransactionPrintsTheMessageAndKeepsTheChange(): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeFailingTable('1.0.0');
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertStringContainsString($this->stoppedMessage('1.0.0'), $output);
+        $this->assertSame([1, 2], $this->ids('issue_350_a'));
+        $this->assertSame([], $this->logged());
     }
 }

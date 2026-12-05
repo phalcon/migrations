@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests;
 
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Throwable;
@@ -116,6 +117,29 @@ trait Issue350Trait
         }
 
         return [$output, $error];
+    }
+
+    /**
+     * The error line of a forward version that stops with no transaction
+     */
+    private function stoppedMessage(string $version): string
+    {
+        return Color::error(
+            'Version ' . $version . ' stopped with no transaction: the tables before the error are changed, and'
+            . ' the version is not in the log. Correct the error and run again. If the version loads data, run'
+            . ' again with --truncate.'
+        );
+    }
+
+    /**
+     * The error line of a rollback that stops with no transaction
+     */
+    private function stoppedRollbackMessage(string $version): string
+    {
+        return Color::error(
+            'The rollback of version ' . $version . ' stopped with no transaction: the tables before the error'
+            . ' are changed, and the version is still in the log. Correct the error and run again.'
+        );
     }
 
     /**
