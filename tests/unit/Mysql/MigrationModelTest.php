@@ -1255,6 +1255,22 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
+     * An array is not an object: the check stops before method_exists()
+     */
+    public function testMorphTableThrowsWhenAnIndexIsAnArray(): void
+    {
+        $this->expectException(IndexNotValid::class);
+        $this->expectExceptionMessage(
+            "The item '0' of the indexes of the table 'mm_array_index' is not an Index object."
+        );
+
+        (new MigrationFake())->morphTable('mm_array_index', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [['id']],
+        ]);
+    }
+
+    /**
      * An Index has getType(), but it is not an old Phalcon column
      */
     public function testMorphTableThrowsWhenAnIndexIsInColumns(): void
