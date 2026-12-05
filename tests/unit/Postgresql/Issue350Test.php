@@ -239,7 +239,12 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         [, $error] = $this->runVersions();
 
         $this->assertInstanceOf(RuntimeException::class, $error);
-        $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $error->getMessage());
+        $this->assertSame(
+            'SQL ended the transaction of the version, for example a COMMIT that execute() sent. Some changes of'
+            . ' the version can stay, and the version is not in the log. Use begin(), commit() and rollback() of'
+            . ' the adapter.',
+            $error->getMessage()
+        );
         $this->assertSame([], $this->logged());
         $this->assertSame(0, $this->level());
         $this->assertFalse($this->inTransaction());
