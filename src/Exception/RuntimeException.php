@@ -386,6 +386,18 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * SQL of a migration method ended the version transaction (#350)
+     */
+    public static function transactionEndedBySql(): self
+    {
+        return new self(
+            'SQL ended the transaction of the version, for example a COMMIT that execute() sent. '
+            . 'Some changes of the version can stay, and the version is not in the log. '
+            . 'Use begin(), commit() and rollback() of the adapter.'
+        );
+    }
+
+    /**
      * A commit() or rollback() of a migration method at the level of the version
      * transaction (#350)
      */

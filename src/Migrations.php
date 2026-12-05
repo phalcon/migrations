@@ -967,6 +967,7 @@ class Migrations
      * version is one transaction: a version that fails leaves no change, and the first error
      * goes to the caller (#350). With no transaction, a version that fails prints how to finish
      * it. The foreign key checks go off around the whole version, outside the transaction.
+     * SQL of a method that ends the version transaction (a COMMIT, a ROLLBACK) stops the version.
      *
      * @param callable(): void $tables The migrate() calls of the tables of the version
      *
@@ -1019,6 +1020,10 @@ class Migrations
             $connection->setTransactionFloor(1);
             try {
                 $tables();
+                if (!$connection->inTransaction()) {
+                    throw RuntimeException::transactionEndedBySql();
+                }
+
                 if ($connection->getTransactionLevel() !== 1) {
                     throw RuntimeException::transactionLeftOpen($version);
                 }

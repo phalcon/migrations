@@ -17,8 +17,10 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_map;
@@ -44,11 +46,42 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         parent::tearDown();
     }
 
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function endingSqlProvider(): array
+    {
+        return [
+            'COMMIT, begin()'    => ['COMMIT', 'begin'],
+            'COMMIT, commit()'   => ['COMMIT', 'commit'],
+            'COMMIT, rollback()' => ['COMMIT', 'rollback'],
+            'ROLLBACK, begin()'  => ['ROLLBACK', 'begin'],
+        ];
+    }
+
     public function testAdapterFactoryCreatesPostgresqlAdapter(): void
     {
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Postgresql::class, $adapter);
+    }
+
+    /**
+     * SQL ended the transaction, and no floor is set: the next begin() starts a new transaction
+     * (#350)
+     */
+    public function testBeginAfterSqlEndedTheTransactionStartsANewOne(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+        $this->connection->begin();
+        $this->connection->execute('COMMIT');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->commit();
+
+        $this->assertSame([1], $this->values());
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testBeginCommitRollback(): void
@@ -198,6 +231,31 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertNotEmpty($logged);
 
         $this->connection->setLogger(null);
+    }
+
+    /**
+     * SQL ended the version transaction (a floor is set): the next call of the connection throws,
+     * and the level and the floor go to 0 (#350)
+     */
+    #[DataProvider('endingSqlProvider')]
+    public function testSqlThatEndsTheVersionTransactionThrows(string $sql, string $method): void
+    {
+        $this->connection->begin();
+        $this->connection->setTransactionFloor(1);
+        $this->assertSame(1, $this->connection->getTransactionFloor());
+        $this->assertTrue($this->connection->inTransaction());
+        $this->connection->execute($sql);
+
+        try {
+            $this->connection->$method();
+            $this->fail($method . '() did not throw');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $exception->getMessage());
+        }
+
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertSame(0, $this->connection->getTransactionFloor());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     /**

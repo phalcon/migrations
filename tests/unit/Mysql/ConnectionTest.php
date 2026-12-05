@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_map;
@@ -46,11 +47,46 @@ final class ConnectionTest extends AbstractMysqlTestCase
         parent::tearDown();
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function implicitEndProvider(): array
+    {
+        return [
+            'a DDL'  => ['CREATE TABLE `conn_tx_ddl` (`v` INT)'],
+            'COMMIT' => ['COMMIT'],
+        ];
+    }
+
     public function testAdapterFactoryCreatesMysqlAdapter(): void
     {
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Mysql::class, $adapter);
+    }
+
+    /**
+     * A DDL or a COMMIT ends the transaction on the server: the next begin() starts a new
+     * transaction, not a savepoint (#350)
+     */
+    #[DataProvider('implicitEndProvider')]
+    public function testBeginAfterSqlEndedTheTransactionStartsANewOne(string $sql): void
+    {
+        $this->connection->execute('CREATE TABLE `conn_tx_end` (`v` INT) ENGINE=InnoDB');
+        $this->connection->begin();
+        $this->connection->execute($sql);
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_end` VALUES (1)');
+        $this->connection->commit();
+
+        $values = array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT `v` FROM `conn_tx_end` ORDER BY `v`'), 'v')
+        );
+
+        $this->assertSame([1], $values);
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testBeginCommitRollback(): void

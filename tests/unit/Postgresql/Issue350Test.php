@@ -20,6 +20,7 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function implode;
 
@@ -45,6 +46,14 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         $this->removeDir($this->dir);
 
         parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function endingSqlProvider(): array
+    {
+        return ['COMMIT' => ['COMMIT'], 'ROLLBACK' => ['ROLLBACK']];
     }
 
     /**
@@ -159,5 +168,42 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         $this->assertInstanceOf(RuntimeException::class, $error);
         $this->assertStringContainsString($this->stoppedMessage('1.0.0'), $output);
         $this->assertNotContains('issue_350_a', $this->tables());
+    }
+
+    /**
+     * The next begin() finds SQL that ended the version transaction: the changes before the
+     * COMMIT stay
+     */
+    public function testSqlThatEndsTheVersionTransactionStopsTheNextBegin(): void
+    {
+        $this->writeTable('1.0.0', 'issue_350_a', ['up' => "\$this->getConnection()->execute('COMMIT');"]);
+        $this->writeTable('1.0.0', 'issue_350_b', ['up' => '$this->getConnection()->begin();']);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(RuntimeException::class, $error);
+        $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $error->getMessage());
+        $this->assertContains('issue_350_a', $this->tables());
+        $this->assertSame([], $this->logged());
+        $this->assertSame(0, $this->level());
+    }
+
+    /**
+     * SQL ends the version transaction, and no call of the connection comes after it: the check
+     * of applyVersion() finds it
+     */
+    #[DataProvider('endingSqlProvider')]
+    public function testSqlThatEndsTheVersionTransactionStopsTheVersion(string $sql): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeTable('1.0.0', 'issue_350_b', ['up' => "\$this->getConnection()->execute('" . $sql . "');"]);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(RuntimeException::class, $error);
+        $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $error->getMessage());
+        $this->assertSame([], $this->logged());
+        $this->assertSame(0, $this->level());
+        $this->assertFalse($this->inTransaction());
     }
 }

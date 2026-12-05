@@ -112,6 +112,8 @@ final class Connection
      */
     public function begin(): void
     {
+        $this->checkTransactionState();
+
         if ($this->transactionLevel === 0) {
             $this->pdo()->beginTransaction();
         } else {
@@ -127,6 +129,7 @@ final class Connection
      */
     public function commit(): void
     {
+        $this->checkTransactionState();
         $this->checkTransactionFloor();
 
         if ($this->transactionLevel <= 1) {
@@ -199,11 +202,29 @@ final class Connection
     }
 
     /**
+     * The level that commit() and rollback() cannot end: above 0 in the version
+     * transaction (#350)
+     */
+    public function getTransactionFloor(): int
+    {
+        return $this->transactionFloor;
+    }
+
+    /**
      * The count of the open levels: 0 with no transaction (#350)
      */
     public function getTransactionLevel(): int
     {
         return $this->transactionLevel;
+    }
+
+    /**
+     * The transaction state of PDO (#350). On SQLite before PHP 8.4, it is the flag of PDO, not
+     * the state of SQLite: PDO does not see a COMMIT that execute() sends.
+     */
+    public function inTransaction(): bool
+    {
+        return $this->pdo()->inTransaction();
     }
 
     public function isConnected(): bool
@@ -261,6 +282,7 @@ final class Connection
      */
     public function rollback(): void
     {
+        $this->checkTransactionState();
         $this->checkTransactionFloor();
 
         if ($this->transactionLevel <= 1) {
@@ -324,6 +346,27 @@ final class Connection
     {
         if ($this->transactionLevel > 0 && $this->transactionLevel <= $this->transactionFloor) {
             throw RuntimeException::transactionEndsVersion();
+        }
+    }
+
+    /**
+     * SQL can end the transaction with no call of this class (a COMMIT, a ROLLBACK, or a DDL on
+     * MySQL). Then the level and the floor go to 0. In the version transaction (a floor above 0)
+     * this is an error (#350).
+     *
+     * @throws RuntimeException when SQL ended the version transaction
+     */
+    private function checkTransactionState(): void
+    {
+        if ($this->transactionLevel === 0 || $this->pdo()->inTransaction()) {
+            return;
+        }
+
+        $inVersion              = $this->transactionFloor > 0;
+        $this->transactionFloor = 0;
+        $this->transactionLevel = 0;
+        if ($inVersion) {
+            throw RuntimeException::transactionEndedBySql();
         }
     }
 

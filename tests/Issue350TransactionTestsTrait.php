@@ -98,6 +98,7 @@ trait Issue350TransactionTestsTrait
         $this->assertInstanceOf(PDOException::class, $error);
         $this->assertNotContains('issue_350_a', $this->tables());
         $this->assertSame(0, $this->level());
+        $this->assertFalse($this->inTransaction());
     }
 
     public function testFileLogHasNoLineForAFailedVersion(): void
@@ -130,6 +131,7 @@ trait Issue350TransactionTestsTrait
             $error->getMessage()
         );
         $this->assertSame(0, $this->level());
+        $this->assertFalse($this->inTransaction());
         $this->assertNotContains('issue_350_a', $this->tables());
         $this->assertSame([], $this->logged());
     }

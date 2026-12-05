@@ -74,6 +74,14 @@ trait Issue350Trait
     }
 
     /**
+     * The PDO state of the connection of the run
+     */
+    private function inTransaction(): bool
+    {
+        return Migration::getAdapter()->getConnection()->inTransaction();
+    }
+
+    /**
      * The open transaction levels of the connection of the run
      */
     private function level(): int
