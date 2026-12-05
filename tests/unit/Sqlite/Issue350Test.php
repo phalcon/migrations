@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use LogicException;
 use PDOException;
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
 
@@ -39,6 +42,38 @@ final class Issue350Test extends AbstractSqliteTestCase
         $this->removeDir($this->dir);
 
         parent::tearDown();
+    }
+
+    /**
+     * In an open transaction, a failed create sends no drop: the rollback removes the table
+     * (PostgreSQL refuses SQL in a transaction that has an error)
+     */
+    public function testFailedCreateInAnOpenTransactionLeavesTheTableToTheRollback(): void
+    {
+        Migration::setup(static::getMigrationsConfig());
+        $adapter   = Migration::getAdapter();
+        $migration = new class extends Migration {
+            public function afterCreateTable(): void
+            {
+                throw new LogicException('the load fails');
+            }
+        };
+
+        $adapter->begin();
+        try {
+            $migration->morphTable('issue_350_a', ['columns' => [
+                new Column('id', ['notNull' => true, 'primary' => true, 'type' => Column::TYPE_INTEGER]),
+            ]]);
+            $this->fail('The morph did not stop');
+        } catch (LogicException $exception) {
+            $this->assertSame('the load fails', $exception->getMessage());
+        }
+
+        $this->assertContains('issue_350_a', $this->tables());
+
+        $adapter->rollback();
+
+        $this->assertNotContains('issue_350_a', $this->tables());
     }
 
     /**
