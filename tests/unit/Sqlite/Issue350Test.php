@@ -45,21 +45,22 @@ final class Issue350Test extends AbstractSqliteTestCase
     }
 
     /**
-     * In an open transaction, a failed create sends no drop: the rollback removes the table
+     * In the version transaction, a failed create sends no drop: the rollback removes the table
      * (PostgreSQL refuses SQL in a transaction that has an error)
      */
-    public function testFailedCreateInAnOpenTransactionLeavesTheTableToTheRollback(): void
+    public function testFailedCreateInTheVersionTransactionLeavesTheTableToTheRollback(): void
     {
         Migration::setup(static::getMigrationsConfig());
-        $adapter   = Migration::getAdapter();
-        $migration = new class extends Migration {
+        $connection = Migration::getAdapter()->getConnection();
+        $migration  = new class extends Migration {
             public function afterCreateTable(): void
             {
                 throw new LogicException('the load fails');
             }
         };
 
-        $adapter->begin();
+        $connection->begin();
+        $connection->setTransactionFloor(1);
         try {
             $migration->morphTable('issue_350_a', ['columns' => [
                 new Column('id', ['notNull' => true, 'primary' => true, 'type' => Column::TYPE_INTEGER]),
@@ -71,7 +72,7 @@ final class Issue350Test extends AbstractSqliteTestCase
 
         $this->assertContains('issue_350_a', $this->tables());
 
-        $adapter->rollback();
+        $connection->rollbackAll();
 
         $this->assertNotContains('issue_350_a', $this->tables());
     }

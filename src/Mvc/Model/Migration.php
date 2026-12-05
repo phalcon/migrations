@@ -1064,14 +1064,14 @@ class Migration
     }
 
     /**
-     * Drops a new table whose create failed, when no transaction is open (#350). In a
-     * transaction, the rollback removes the table, and PostgreSQL refuses SQL in a transaction
-     * that has an error: the method sends no SQL. An error of the drop is ignored: the caller
-     * gets the first error.
+     * Drops a new table whose create failed, when the version has no transaction (#350). In the
+     * version transaction, the rollback removes the table, and PostgreSQL refuses SQL in a
+     * transaction that has an error: the method sends no SQL. An error of the drop is ignored:
+     * the caller gets the first error.
      */
     private function dropNewTable(string $tableName, string $tableSchema): void
     {
-        if (self::$adapter->getConnection()->getTransactionLevel() !== 0) {
+        if (self::$adapter->getConnection()->getTransactionFloor() > 0) {
             return;
         }
 
