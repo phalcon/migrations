@@ -394,6 +394,24 @@ final class MigrationCommandTest extends AbstractTestCase
         $command->publicLoadConfig($file);
     }
 
+    /**
+     * A YAML file with one text: yaml_parse_file() gives the text, not an array
+     */
+    public function testLoadConfigThrowsOnYamlThatIsNotAnArray(): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-yaml-text') . '/config.yaml';
+        file_put_contents($file, "just a text\n");
+
+        $this->expectException(ConfigFileNotValid::class);
+        $this->expectExceptionMessage("The config file '{$file}' is not valid YAML.");
+
+        $this->makeCommand([])->publicLoadConfig($file);
+    }
+
     #[DataProvider('yamlExtensionProvider')]
     public function testLoadConfigThrowsOnYamlWithNoExtension(string $extension): void
     {
@@ -517,6 +535,22 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertSame('mysql', $config->adapter);
         $this->assertSame('h', $config->host);
+    }
+
+    #[DataProvider('yamlExtensionProvider')]
+    public function testLoadConfigWithYamlFile(string $extension): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-yaml-file') . '/config.' . $extension;
+        file_put_contents($file, "database:\n  adapter: mysql\n  host: db-host\n  dbname: mydb\n");
+
+        $config = $this->makeCommand([])->publicLoadConfig($file);
+
+        $this->assertSame('mysql', $config->adapter);
+        $this->assertSame('db-host', $config->host);
     }
 
     public function testLogOptionsFromConfig(): void
