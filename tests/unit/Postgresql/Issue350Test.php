@@ -57,6 +57,17 @@ final class Issue350Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * @return array<string, array{array<string, bool>}>
+     */
+    public static function foreignChecksProvider(): array
+    {
+        return [
+            'the checks on'       => [[]],
+            'skip-foreign-checks' => [['skip-foreign-checks' => true]],
+        ];
+    }
+
+    /**
      * With no transaction, the drop of a new table whose create fails can also fail (here, a
      * table of afterCreateTable() refers to it): the caller gets the first error
      */
@@ -88,16 +99,19 @@ final class Issue350Test extends AbstractPostgresqlTestCase
 
     /**
      * The rollback of a failed version can also fail (here, the connection is gone): the caller
-     * gets the first error
+     * gets the first error. With skip-foreign-checks, the put-back of the checks also fails.
+     *
+     * @param array<string, bool> $options
      */
-    public function testFailedRollbackOfAVersionGivesTheFirstError(): void
+    #[DataProvider('foreignChecksProvider')]
+    public function testFailedRollbackOfAVersionGivesTheFirstError(array $options): void
     {
         $this->writeLoadedTable('1.0.0');
         $this->writeTable('1.0.0', 'issue_350_b', [
             'up' => "\$this->getConnection()->execute('SELECT pg_terminate_backend(pg_backend_pid())');",
         ]);
 
-        [, $error] = $this->runVersions();
+        [, $error] = $this->runVersions($options);
 
         $this->assertInstanceOf(PDOException::class, $error);
         $this->assertStringContainsString('terminating connection due to administrator command', $error->getMessage());

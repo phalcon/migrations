@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
+use Throwable;
 
 use function count;
 use function in_array;
@@ -231,14 +232,26 @@ abstract class AbstractDialect implements DialectInterface
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
 
+    /**
+     * When the callback throws, an error of the put-back is ignored: the caller gets the first
+     * error (#350)
+     */
     public function withoutForeignKeyChecks(AdapterInterface $adapter, callable $callback): void
     {
         $previous = $this->turnOffForeignKeyChecks($adapter);
         try {
             $callback();
-        } finally {
-            $this->putBackForeignKeyChecks($adapter, $previous);
+        } catch (Throwable $exception) {
+            try {
+                $this->putBackForeignKeyChecks($adapter, $previous);
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
         }
+
+        $this->putBackForeignKeyChecks($adapter, $previous);
     }
 
     /**
