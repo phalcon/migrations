@@ -76,7 +76,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     On PostgreSQL, a method that catches an SQL error with no `begin()` of its own and goes on now
     stops the version: the next statement gets the error `current transaction is aborted`. Put
     such a statement between `begin()` and `commit()`, and call `rollback()` in the `catch` block.
-    Do not send `BEGIN`, `COMMIT` or `ROLLBACK` with `execute()`: use `begin()`, `commit()` and
+    Do not send `BEGIN`, `COMMIT` or `ROLLBACK` with `execute()`: a `COMMIT` or a `ROLLBACK` now
+    stops the version with an error (on SQLite, from PHP 8.4). Use `begin()`, `commit()` and
     `rollback()` of the adapter. On SQLite, a `PRAGMA foreign_keys` of a migration method has no
     effect in the transaction of the version ([#350](https://github.com/phalcon/migrations/issues/350)).
 
