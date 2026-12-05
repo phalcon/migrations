@@ -67,6 +67,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `false` (`--log-in-db=false` on the CLI, `'migrationsInDb' => false` in PHP). With no setting,
     `run` (before it changes the database) and `list` stop with an error when the log table is
     empty, the file log has versions and the database has other tables ([#415](https://github.com/phalcon/migrations/issues/415)).
+14. PostgreSQL and SQLite: examine the migration methods that run SQL. Each version is now one
+    transaction. SQL that cannot run in a transaction (for example `CREATE INDEX CONCURRENTLY` on
+    PostgreSQL, or `VACUUM` on SQLite) stops the version: run such a version with
+    `--skip-transaction` (or `skip-transaction` in the configuration). A migration method must end
+    each transaction that it starts: a `begin()` with no `commit()` or `rollback()`, or a
+    `commit()` or `rollback()` with no `begin()` of the method, stops the version with an error.
+    On SQLite, a `PRAGMA foreign_keys` of a migration method has no effect in the transaction of
+    the version ([#350](https://github.com/phalcon/migrations/issues/350)).
 
 ### Changes you can see
 
@@ -162,3 +170,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   runs as a missed version (see the item before). If the higher versions already make the tables
   of the directory, remove the directory, and do not rename it
   ([#383](https://github.com/phalcon/migrations/issues/383)).
+- PostgreSQL and SQLite: a version that fails leaves no change. The package rolls back the changes
+  of the tables of the version and its log row, and `run` stops with the error of the method.
+  Before, the tables before the failure kept their changes. In a migration method, `begin()`,
+  `commit()` and `rollback()` are savepoints in the transaction of the version. With the file log,
+  the line of a version comes after the commit
+  ([#350](https://github.com/phalcon/migrations/issues/350)).
+- MySQL, and `--skip-transaction`: a version that fails prints how to finish it before `run`
+  stops. A new table whose create or `afterCreateTable()` fails is dropped, so the next run creates
+  it and loads its rows again. Before, the table stayed with no rows, and the next run did not load
+  them ([#350](https://github.com/phalcon/migrations/issues/350)).
+- `--skip-foreign-checks` turns off the foreign key checks one time for each version, not for each
+  table. On PostgreSQL and SQLite, the checks go off before the transaction of the version
+  ([#350](https://github.com/phalcon/migrations/issues/350)).

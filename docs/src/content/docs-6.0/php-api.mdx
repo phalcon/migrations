@@ -50,6 +50,7 @@ The `config` value must be a `Phalcon\Migrations\Utils\Config` object. Use `Conf
 | `log-table`           | `string`           | Name of the log table (database log). Default: `phalcon_migrations`                                                                                                |
 | `verbose`             | `bool`             | `true` - show the SQL that the package sends. See [The verbose key](#the-verbose-key)                                                                              |
 | `skip-foreign-checks` | `bool`             | `true` - disable the foreign key checks during the run                                                                                                             |
+| `skip-transaction`    | `bool`             | `true` - run each version with no transaction (PostgreSQL and SQLite). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version)       |
 | `truncate`            | `bool`             | `true` - empty each table before `batchInsert()` imports its data                                                                                                  |
 
 ## Other actions in PHP
