@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use LogicException;
 use PDOException;
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
@@ -43,6 +45,57 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         $this->removeDir($this->dir);
 
         parent::tearDown();
+    }
+
+    /**
+     * With no transaction, the drop of a new table whose create fails can also fail (here, a
+     * table of afterCreateTable() refers to it): the caller gets the first error
+     */
+    public function testFailedDropOfANewTableGivesTheFirstError(): void
+    {
+        Migration::setup(static::getMigrationsConfig());
+        $migration = new class extends Migration {
+            public function afterCreateTable(): void
+            {
+                $this->getConnection()->execute(
+                    'CREATE TABLE issue_350_b (id INTEGER REFERENCES issue_350_a (id))'
+                );
+
+                throw new LogicException('the load fails');
+            }
+        };
+
+        try {
+            $migration->morphTable('issue_350_a', ['columns' => [
+                new Column('id', ['notNull' => true, 'primary' => true, 'type' => Column::TYPE_INTEGER]),
+            ]]);
+            $this->fail('The morph did not stop');
+        } catch (LogicException $exception) {
+            $this->assertSame('the load fails', $exception->getMessage());
+        }
+
+        $this->assertContains('issue_350_a', $this->tables());
+    }
+
+    /**
+     * The rollback of a failed version can also fail (here, the connection is gone): the caller
+     * gets the first error
+     */
+    public function testFailedRollbackOfAVersionGivesTheFirstError(): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeTable('1.0.0', 'issue_350_b', [
+            'up' => "\$this->getConnection()->execute('SELECT pg_terminate_backend(pg_backend_pid())');",
+        ]);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertStringContainsString('terminating connection due to administrator command', $error->getMessage());
+
+        $this->closeRun();
+        $this->assertNotContains('issue_350_a', $this->tables());
+        $this->assertSame([], $this->logged());
     }
 
     /**
