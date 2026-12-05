@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -252,7 +253,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
             $this->connection->$method();
             $this->fail($method . '() did not throw');
         } catch (RuntimeException $exception) {
-            $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $exception->getMessage());
+            $this->assertSame((new TransactionEndedBySql())->getMessage(), $exception->getMessage());
         }
 
         $this->assertSame(0, $this->connection->getTransactionLevel());

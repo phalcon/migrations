@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -1075,16 +1076,21 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             'CREATE TABLE `mm_add_fk` (`id` INT NOT NULL, `other_id` INT NOT NULL, PRIMARY KEY (`id`))'
         );
 
-        $message = $this->morphTableError('mm_add_fk', [
-            'columns'    => [$this->intColumn('id'), $this->intColumn('other_id')],
-            'references' => [$this->reference('fk_mm_add', 'mm_add_fk_missing', ['other_id'], ['id'])],
-        ]);
-
-        $this->assertSame(
-            "Failed to add foreign key 'fk_mm_add' in 'mm_add_fk'. In '" . MigrationFake::class . "' migration. "
-            . "DB error: SQLSTATE[HY000]: General error: 1824 Failed to open the referenced table 'mm_add_fk_missing'",
-            $message
-        );
+        try {
+            (new MigrationFake())->morphTable('mm_add_fk', [
+                'columns'    => [$this->intColumn('id'), $this->intColumn('other_id')],
+                'references' => [$this->reference('fk_mm_add', 'mm_add_fk_missing', ['other_id'], ['id'])],
+            ]);
+            $this->fail('No exception for a foreign key that the database rejects');
+        } catch (FailedToAddForeignKey $exception) {
+            $this->assertSame(
+                "Failed to add foreign key 'fk_mm_add' in 'mm_add_fk'. In '" . MigrationFake::class . "' migration. "
+                . "DB error: SQLSTATE[HY000]: General error: 1824 Failed to open the referenced table "
+                . "'mm_add_fk_missing'",
+                $exception->getMessage()
+            );
+            $this->assertInstanceOf(PDOException::class, $exception->getPrevious());
+        }
         $this->assertSame([], $this->describeReferences('mm_add_fk'));
     }
 

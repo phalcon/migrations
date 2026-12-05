@@ -13,8 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Console;
 
-use LogicException;
 use Phalcon\Migrations\Console\OptionStack;
+use Phalcon\Migrations\Exception\VersionAlreadyExists;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
@@ -155,7 +155,7 @@ final class OptionStackTest extends AbstractTestCase
             'force'         => false,
         ]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(VersionAlreadyExists::class);
         $this->expectExceptionMessage('Version 1.0.0 already exists');
 
         $options->getVersionNameGeneratingMigration();
@@ -170,7 +170,7 @@ final class OptionStackTest extends AbstractTestCase
 
         $options = new OptionStack(['version' => '1.0.3', 'migrationsDir' => [$dir], 'force' => false]);
 
-        $this->expectException(LogicException::class);
+        $this->expectException(VersionAlreadyExists::class);
         $this->expectExceptionMessage('Version 1.0.3 already exists');
 
         $options->getVersionNameGeneratingMigration();
@@ -231,7 +231,7 @@ final class OptionStackTest extends AbstractTestCase
         try {
             (new OptionStack(['migrationsDir' => $dir, 'version' => '1.0.0']))->getVersionNameGeneratingMigration();
             $this->fail('No exception for a version that exists');
-        } catch (LogicException $exception) {
+        } catch (VersionAlreadyExists $exception) {
             $this->assertSame('Version 1.0.0 already exists', $exception->getMessage());
         } finally {
             restore_error_handler();

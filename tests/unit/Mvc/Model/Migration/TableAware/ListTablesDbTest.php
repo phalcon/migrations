@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Mvc\Model\Migration\TableAware;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Mvc\Model\Migration\TableAware\ListTablesDb;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -62,7 +63,7 @@ final class ListTablesDbTest extends AbstractTestCase
     {
         $this->createTables(['other']);
 
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(TablePrefixNoMatch::class);
         $this->expectExceptionMessage("Specified table prefix doesn't match with any table name");
 
         $this->listTables->listTablesForPrefix('prefix_');

@@ -13,21 +13,323 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Exception;
 
+use PDOException;
 use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\CannotWriteDirectory;
+use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
+use Phalcon\Migrations\Exception\DirectoryNotCreated;
+use Phalcon\Migrations\Exception\EqualVersions;
+use Phalcon\Migrations\Exception\FailedToAddColumn;
+use Phalcon\Migrations\Exception\FailedToAddForeignKey;
+use Phalcon\Migrations\Exception\FailedToAddIndex;
+use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToCreateTable;
+use Phalcon\Migrations\Exception\FailedToDropColumn;
+use Phalcon\Migrations\Exception\FailedToDropForeignKey;
+use Phalcon\Migrations\Exception\FailedToDropIndex;
+use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogicException;
+use Phalcon\Migrations\Exception\LogImportNoTables;
+use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
+use Phalcon\Migrations\Exception\LogTableNotEmpty;
+use Phalcon\Migrations\Exception\MigrationClassDeclared;
+use Phalcon\Migrations\Exception\MigrationClassNotFound;
+use Phalcon\Migrations\Exception\MigrationNotReturned;
+use Phalcon\Migrations\Exception\MigrationsDirNotFound;
+use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
+use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
+use Phalcon\Migrations\Exception\VersionAlreadyExists;
+use Phalcon\Migrations\Exception\VersionClassNamesCollide;
+use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
+use Phalcon\Migrations\Exception\VersionIsStartOfRun;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function class_exists;
+use function end;
 use function is_subclass_of;
 
 final class ExceptionTest extends AbstractTestCase
 {
+    /**
+     * @return array<string, array{0: class-string, 1: array<int, mixed>, 2: class-string, 3: string}>
+     */
+    public static function childProvider(): array
+    {
+        return [
+            'CannotWriteDirectory' => [
+                CannotWriteDirectory::class,
+                ['/srv/migrations'],
+                RuntimeException::class,
+                "Unable to write '/srv/migrations' directory. Permission denied",
+            ],
+            'CannotWriteFile' => [
+                CannotWriteFile::class,
+                ['/srv/.phalcon/migration-version'],
+                RuntimeException::class,
+                "Unable to write '/srv/.phalcon/migration-version' file. Permission denied",
+            ],
+            'DirectoryNotCreated' => [
+                DirectoryNotCreated::class,
+                ['/srv/migrations'],
+                RuntimeException::class,
+                'Directory "/srv/migrations" was not created',
+            ],
+            'EqualVersions in two folders' => [
+                EqualVersions::class,
+                ['1.0.0', '/srv/a', '1.0.0.0', '/srv/b'],
+                RuntimeException::class,
+                "The versions '1.0.0' (in '/srv/a') and '1.0.0.0' (in '/srv/b') are the same "
+                . 'version. Use one config for each set of migrations, each with its own log '
+                . '(--log-table or --log-path).',
+            ],
+            'EqualVersions in one folder' => [
+                EqualVersions::class,
+                ['1.0.0', '/srv/a', '1.0.0.0', '/srv/a'],
+                RuntimeException::class,
+                "The versions '1.0.0' and '1.0.0.0' (in '/srv/a') are the same version. Remove or "
+                . 'rename one of the two version folders.',
+            ],
+            'FailedToAddColumn' => [
+                FailedToAddColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to add column 'name' in table 'users'. In 'UsersMigration_100' migration. "
+                . 'DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToAddForeignKey' => [
+                FailedToAddForeignKey::class,
+                ['fk_users_roles', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to add foreign key 'fk_users_roles' in 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToAddIndex' => [
+                FailedToAddIndex::class,
+                ['users_email', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to add index 'users_email' in 'users'. In 'UsersMigration_100' migration. "
+                . 'DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToAddPrimaryKey' => [
+                FailedToAddPrimaryKey::class,
+                ['PRIMARY', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to add primary key 'PRIMARY' in 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToCreateTable' => [
+                FailedToCreateTable::class,
+                ['users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to create table 'users'. In 'UsersMigration_100' migration. DB error: "
+                . 'SQLSTATE[HY000]: no',
+            ],
+            'FailedToDropColumn' => [
+                FailedToDropColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to drop column 'name' in table 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToDropForeignKey' => [
+                FailedToDropForeignKey::class,
+                ['fk_users_roles', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to drop foreign key 'fk_users_roles' in 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToDropIndex' => [
+                FailedToDropIndex::class,
+                ['users_email', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to drop index 'users_email' in 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToDropPrimaryKey' => [
+                FailedToDropPrimaryKey::class,
+                ['users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to drop primary key in 'users'. In 'UsersMigration_100' migration. DB "
+                . 'error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToModifyColumn' => [
+                FailedToModifyColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to modify column 'name' in table 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FileLogEmpty' => [
+                FileLogEmpty::class,
+                ['/srv/.phalcon/migration-version'],
+                RuntimeException::class,
+                "The file log '/srv/.phalcon/migration-version' does not exist or has no version. "
+                . 'Nothing was imported.',
+            ],
+            'LogFolderIsFile' => [
+                LogFolderIsFile::class,
+                ['/srv/.phalcon'],
+                RuntimeException::class,
+                "The file log needs the folder '/srv/.phalcon', but it is a file. Move the file, "
+                . 'or set the option log-path',
+            ],
+            'LogImportNoTables' => [
+                LogImportNoTables::class,
+                ['phalcon_migrations'],
+                RuntimeException::class,
+                "The database has no table other than the log table 'phalcon_migrations', so the "
+                . 'file log is not its log. The file log was not imported.',
+            ],
+            'LogTableEmptyNextToFileLog with one version' => [
+                LogTableEmptyNextToFileLog::class,
+                ['phalcon_migrations', '/srv/.phalcon/migration-version', 1],
+                RuntimeException::class,
+                "The log table 'phalcon_migrations' is empty, but the file log "
+                . "'/srv/.phalcon/migration-version' has 1 version. If the file is the log of this "
+                . 'database, run import-log, or set log-in-db to false (migrationsInDb in PHP) to '
+                . 'keep the file log. If not, delete or rename the file.',
+            ],
+            'LogTableEmptyNextToFileLog with two versions' => [
+                LogTableEmptyNextToFileLog::class,
+                ['phalcon_migrations', '/srv/.phalcon/migration-version', 2],
+                RuntimeException::class,
+                "The log table 'phalcon_migrations' is empty, but the file log "
+                . "'/srv/.phalcon/migration-version' has 2 versions. If the file is the log of this "
+                . 'database, run import-log, or set log-in-db to false (migrationsInDb in PHP) to '
+                . 'keep the file log. If not, delete or rename the file.',
+            ],
+            'LogTableNotEmpty' => [
+                LogTableNotEmpty::class,
+                ['phalcon_migrations'],
+                RuntimeException::class,
+                "The log table 'phalcon_migrations' is not empty. The file log was not imported.",
+            ],
+            'MigrationClassDeclared' => [
+                MigrationClassDeclared::class,
+                ['UsersMigration_100', '/srv/m/1.0.0/users.php', '/srv/m/1.0.1/users.php'],
+                RuntimeException::class,
+                "The class 'UsersMigration_100' of '/srv/m/1.0.0/users.php' is already declared "
+                . "in '/srv/m/1.0.1/users.php'",
+            ],
+            'MigrationClassNotFound' => [
+                MigrationClassNotFound::class,
+                ['UsersMigration_100', '/srv/m/1.0.0/users.php'],
+                RuntimeException::class,
+                'Migration class cannot be found UsersMigration_100 at /srv/m/1.0.0/users.php',
+            ],
+            'MigrationNotReturned' => [
+                MigrationNotReturned::class,
+                ['/srv/m/1.0.0/users.php'],
+                RuntimeException::class,
+                "The migration file '/srv/m/1.0.0/users.php' does not return a Migration object",
+            ],
+            'MigrationsDirNotFound' => [
+                MigrationsDirNotFound::class,
+                [],
+                RuntimeException::class,
+                'Migrations directory was not found.',
+            ],
+            'MorphDropsColumnsWithData with one column' => [
+                MorphDropsColumnsWithData::class,
+                ['users', ['name'], ['full_name']],
+                RuntimeException::class,
+                "The morph of the table 'users' drops the column 'name', which has data, and adds "
+                . "the column 'full_name'. The morph cannot tell a rename from a new column. To "
+                . 'rename a column, keep its type and its place (see "Renamed columns"). To replace '
+                . 'a column, drop it in one version and add the new column in the next version.',
+            ],
+            'MorphDropsColumnsWithData with two columns' => [
+                MorphDropsColumnsWithData::class,
+                ['users', ['a', 'b'], ['c', 'd']],
+                RuntimeException::class,
+                "The morph of the table 'users' drops the columns 'a', 'b', which have data, and "
+                . "adds the columns 'c', 'd'. The morph cannot tell a rename from a new column. To "
+                . 'rename a column, keep its type and its place (see "Renamed columns"). To replace '
+                . 'a column, drop it in one version and add the new column in the next version.',
+            ],
+            'MorphRenamesNextToDroppedColumn' => [
+                MorphRenamesNextToDroppedColumn::class,
+                ['users', 'name', 'full_name', 'nick'],
+                RuntimeException::class,
+                "The morph of the table 'users' renames the column 'name' to 'full_name' and "
+                . "drops the column 'nick' next to it, which has data. The morph cannot tell which "
+                . 'of the two columns is the rename. Drop the column in one version, and do the '
+                . 'rename in the next version.',
+            ],
+            'SkipForeignChecksNeedsPrivilege' => [
+                SkipForeignChecksNeedsPrivilege::class,
+                [new PDOException('SQLSTATE[42501]: denied')],
+                RuntimeException::class,
+                'The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL '
+                . '15 and later the SET privilege on session_replication_role (GRANT SET ON '
+                . 'PARAMETER session_replication_role TO <role>). DB error: SQLSTATE[42501]: denied',
+            ],
+            'TablePrefixNoMatch' => [
+                TablePrefixNoMatch::class,
+                [],
+                RuntimeException::class,
+                "Specified table prefix doesn't match with any table name",
+            ],
+            'TransactionEndedBySql' => [
+                TransactionEndedBySql::class,
+                [],
+                RuntimeException::class,
+                'SQL ended the transaction of the version, for example a COMMIT that execute() '
+                . 'sent. Some changes of the version can stay, and the version is not in the log. '
+                . 'Use begin(), commit() and rollback() of the adapter.',
+            ],
+            'VersionAlreadyExists' => [
+                VersionAlreadyExists::class,
+                ['1.0.0'],
+                RuntimeException::class,
+                'Version 1.0.0 already exists',
+            ],
+            'VersionClassNamesCollide with no log' => [
+                VersionClassNamesCollide::class,
+                ['1.0.10', '/srv/a', '1.1.0', '/srv/b'],
+                RuntimeException::class,
+                "The versions '1.0.10' (in '/srv/a') and '1.1.0' (in '/srv/b') have the same old "
+                . 'order number, so before this release only one of the two ran. Remove one of the '
+                . 'two versions, or generate one of them again.',
+            ],
+            'VersionClassNamesCollide with a version not run' => [
+                VersionClassNamesCollide::class,
+                ['1.0.10', '/srv/a', '1.1.0', '/srv/b', '1.1.0'],
+                RuntimeException::class,
+                "The versions '1.0.10' (in '/srv/a') and '1.1.0' (in '/srv/b') have the same old "
+                . 'order number, so before this release only one of the two ran. The version '
+                . "'1.1.0' is not in the log: it did not run on this database. Remove it, or "
+                . 'generate it again.',
+            ],
+            'VersionFolderNotFullVersion' => [
+                VersionFolderNotFullVersion::class,
+                ['1.1', '/srv/m', '1.1.0'],
+                RuntimeException::class,
+                "The name of the version folder '1.1' (in '/srv/m') is not a full version. Rename "
+                . "the folder to '1.1.0'.",
+            ],
+            'VersionIsStartOfRun' => [
+                VersionIsStartOfRun::class,
+                ['0.0.0', '/srv/m', '0.0.0'],
+                RuntimeException::class,
+                "The version '0.0.0' (in '/srv/m') is the same version as the start of a run "
+                . '(0.0.0), so run cannot apply it. Rename the version folder to a higher version.',
+            ],
+        ];
+    }
+
     /**
      * @return array<string, array{0: class-string, 1: class-string}>
      */
@@ -38,6 +340,85 @@ final class ExceptionTest extends AbstractTestCase
             'logic'            => [LogicException::class, \LogicException::class],
             'runtime'          => [RuntimeException::class, \RuntimeException::class],
         ];
+    }
+
+    /**
+     * @return array<string, array{0: class-string, 1: array<int, mixed>}>
+     */
+    public static function previousProvider(): array
+    {
+        return [
+            'FailedToAddColumn' => [
+                FailedToAddColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToAddForeignKey' => [
+                FailedToAddForeignKey::class,
+                ['fk_users_roles', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToAddIndex' => [
+                FailedToAddIndex::class,
+                ['users_email', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToAddPrimaryKey' => [
+                FailedToAddPrimaryKey::class,
+                ['PRIMARY', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToCreateTable' => [
+                FailedToCreateTable::class,
+                ['users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToDropColumn' => [
+                FailedToDropColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToDropForeignKey' => [
+                FailedToDropForeignKey::class,
+                ['fk_users_roles', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToDropIndex' => [
+                FailedToDropIndex::class,
+                ['users_email', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToDropPrimaryKey' => [
+                FailedToDropPrimaryKey::class,
+                ['users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToModifyColumn' => [
+                FailedToModifyColumn::class,
+                ['name', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'SkipForeignChecksNeedsPrivilege' => [
+                SkipForeignChecksNeedsPrivilege::class,
+                [new PDOException('SQLSTATE[42501]: denied')],
+            ],
+        ];
+    }
+
+    /**
+     * @param array<int, mixed> $arguments
+     */
+    #[DataProvider('childProvider')]
+    public function testChildHasItsParentAndItsMessage(
+        string $class,
+        array $arguments,
+        string $parent,
+        string $message
+    ): void {
+        $exception = new $class(...$arguments);
+
+        $this->assertInstanceOf($parent, $exception);
+        $this->assertInstanceOf(MigrationsThrowable::class, $exception);
+        $this->assertSame($message, $exception->getMessage());
+    }
+
+    /**
+     * @param array<int, mixed> $arguments
+     */
+    #[DataProvider('previousProvider')]
+    public function testChildKeepsTheFirstErrorAsPrevious(string $class, array $arguments): void
+    {
+        $this->assertSame(end($arguments), (new $class(...$arguments))->getPrevious());
     }
 
     public function testCommandsExceptionIsThrowable(): void
@@ -109,12 +490,5 @@ final class ExceptionTest extends AbstractTestCase
         $exception = InvalidArgumentException::unsupportedDatabaseDriver('oci');
 
         $this->assertSame('Unsupported database driver: oci', $exception->getMessage());
-    }
-
-    public function testVersionAlreadyExistsContainsVersion(): void
-    {
-        $exception = RuntimeException::versionAlreadyExists('1.0.0');
-
-        $this->assertSame('Version 1.0.0 already exists', $exception->getMessage());
     }
 }

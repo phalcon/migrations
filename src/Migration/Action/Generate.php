@@ -370,7 +370,7 @@ class Generate
 
             $columnType = $column->getType();
             if (!isset($supportedColumnTypes[$columnType])) {
-                throw UnknownColumnTypeException::forColumn($column);
+                throw new UnknownColumnTypeException($column);
             }
 
             if (in_array($columnType, $this->numericColumnTypes, true)) {

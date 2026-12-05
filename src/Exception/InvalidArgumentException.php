@@ -22,11 +22,6 @@ class InvalidArgumentException extends \InvalidArgumentException implements Migr
         return new self("Parameters weren't defined in " . $method);
     }
 
-    public static function tablePrefixNoMatch(): self
-    {
-        return new self("Specified table prefix doesn't match with any table name");
-    }
-
     public static function unsupportedDatabaseAdapter(string $adapter): self
     {
         return new self('Unsupported database adapter: ' . $adapter);

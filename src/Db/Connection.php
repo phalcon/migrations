@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
 
@@ -366,7 +367,7 @@ final class Connection
         $this->transactionFloor = 0;
         $this->transactionLevel = 0;
         if ($inVersion) {
-            throw RuntimeException::transactionEndedBySql();
+            throw new TransactionEndedBySql();
         }
     }
 

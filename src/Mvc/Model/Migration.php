@@ -27,7 +27,23 @@ use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
+use Phalcon\Migrations\Exception\FailedToAddColumn;
+use Phalcon\Migrations\Exception\FailedToAddForeignKey;
+use Phalcon\Migrations\Exception\FailedToAddIndex;
+use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToCreateTable;
+use Phalcon\Migrations\Exception\FailedToDropColumn;
+use Phalcon\Migrations\Exception\FailedToDropForeignKey;
+use Phalcon\Migrations\Exception\FailedToDropIndex;
+use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\MigrationClassDeclared;
+use Phalcon\Migrations\Exception\MigrationClassNotFound;
+use Phalcon\Migrations\Exception\MigrationNotReturned;
+use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
+use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
 use Phalcon\Migrations\Migration\Action\Generate as GenerateAction;
@@ -423,7 +439,7 @@ class Migration
             // The path of a version is made from its version, not from the name of its folder
             $version = VersionCollection::createItem($filename);
             if ($version->getVersion() !== $filename) {
-                throw RuntimeException::versionFolderNotFullVersion($filename, $dir, $version->getVersion());
+                throw new VersionFolderNotFullVersion($filename, $dir, $version->getVersion());
             }
 
             $versions[] = $version;
@@ -489,7 +505,7 @@ class Migration
             // its own scope: the variables of the file do not change these.
             $migration = (static fn (string $file): mixed => include $file)($fileName);
             if (!$migration instanceof Migration) {
-                throw RuntimeException::migrationNotReturned($fileName);
+                throw new MigrationNotReturned($fileName);
             }
         }
 
@@ -517,12 +533,12 @@ class Migration
             // The class can come from this file (an earlier load), not from another file
             $declaredIn = (string) (new ReflectionClass($className))->getFileName();
             if (realpath($declaredIn) !== realpath($fileName)) {
-                throw RuntimeException::migrationClassDeclared($className, $fileName, $declaredIn);
+                throw new MigrationClassDeclared($className, $fileName, $declaredIn);
             }
         } else {
             include_once $fileName;
             if (!class_exists($className)) {
-                throw RuntimeException::migrationClassNotFound($className, $fileName);
+                throw new MigrationClassNotFound($className, $fileName);
             }
         }
 
@@ -798,11 +814,11 @@ class Migration
                                 $fieldDefinition->getColumn()
                             );
                         } catch (Throwable $e) {
-                            throw RuntimeException::failedToAddColumn(
+                            throw new FailedToAddColumn(
                                 $fieldDefinition->getName(),
                                 $tableName,
                                 $this->getMigrationName(),
-                                $e->getMessage()
+                                $e
                             );
                         }
 
@@ -818,11 +834,11 @@ class Migration
                                 $localFieldDefinition->getColumn()
                             );
                         } catch (Throwable $e) {
-                            throw RuntimeException::failedToModifyColumn(
+                            throw new FailedToModifyColumn(
                                 $fieldDefinition->getName(),
                                 $tableName,
                                 $this->getMigrationName(),
-                                $e->getMessage()
+                                $e
                             );
                         }
                     }
@@ -841,11 +857,11 @@ class Migration
                     try {
                         self::$adapter->dropColumn($tableName, $tableSchema, $columnName);
                     } catch (Throwable $e) {
-                        throw RuntimeException::failedToDropColumn(
+                        throw new FailedToDropColumn(
                             $columnName,
                             $tableName,
                             $this->getMigrationName(),
-                            $e->getMessage()
+                            $e
                         );
                     }
                 }
@@ -855,10 +871,10 @@ class Migration
                     try {
                         self::$adapter->createTable($tableName, $tableSchema, $definition);
                     } catch (Throwable $e) {
-                        throw RuntimeException::failedToCreateTable(
+                        throw new FailedToCreateTable(
                             $tableName,
                             $this->getMigrationName(),
-                            $e->getMessage()
+                            $e
                         );
                     }
 
@@ -903,11 +919,11 @@ class Migration
         try {
             self::$adapter->addForeignKey($tableName, $schemaName, $reference);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToAddForeignKey(
+            throw new FailedToAddForeignKey(
                 $reference->getName(),
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
@@ -917,11 +933,11 @@ class Migration
         try {
             self::$adapter->addIndex($tableName, $schemaName, $index);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToAddIndex(
+            throw new FailedToAddIndex(
                 $index->getName(),
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
@@ -931,11 +947,11 @@ class Migration
         try {
             self::$adapter->addPrimaryKey($tableName, $schemaName, $index);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToAddPrimaryKey(
+            throw new FailedToAddPrimaryKey(
                 $index->getName(),
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
@@ -976,7 +992,7 @@ class Migration
             fn (string $column): bool => $this->columnHasData($tableName, $tableSchema, $column)
         );
         if ($withData !== []) {
-            throw RuntimeException::morphDropsColumnsWithData($tableName, $withData, $added);
+            throw new MorphDropsColumnsWithData($tableName, $withData, $added);
         }
     }
 
@@ -1008,7 +1024,7 @@ class Migration
                     && in_array($neighbor->getName(), $dropped, true)
                     && $this->columnHasData($tableName, $tableSchema, $neighbor->getName())
                 ) {
-                    throw RuntimeException::morphRenamesNextToDroppedColumn(
+                    throw new MorphRenamesNextToDroppedColumn(
                         $tableName,
                         $pair->getName(),
                         $field->getName(),
@@ -1044,11 +1060,11 @@ class Migration
         try {
             self::$adapter->dropForeignKey($tableName, $schemaName, $referenceName);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToDropForeignKey(
+            throw new FailedToDropForeignKey(
                 $referenceName,
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
@@ -1058,11 +1074,11 @@ class Migration
         try {
             self::$adapter->dropIndex($tableName, $schemaName, $indexName);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToDropIndex(
+            throw new FailedToDropIndex(
                 $indexName,
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
@@ -1093,10 +1109,10 @@ class Migration
         try {
             self::$adapter->dropPrimaryKey($tableName, $schemaName);
         } catch (Throwable $e) {
-            throw RuntimeException::failedToDropPrimaryKey(
+            throw new FailedToDropPrimaryKey(
                 $tableName,
                 $this->getMigrationName(),
-                $e->getMessage()
+                $e
             );
         }
     }
