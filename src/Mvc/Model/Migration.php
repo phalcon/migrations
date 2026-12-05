@@ -107,6 +107,43 @@ class Migration
     public const DIRECTION_BACK    = -1;
     public const DIRECTION_FORWARD = 1;
 
+    /**
+     * The methods of an old Phalcon column that PhalconColumnBridge::fromPhalcon() calls (#420)
+     */
+    private const PHALCON_COLUMN_METHODS = [
+        'getAfterPosition',
+        'getComment',
+        'getDefault',
+        'getName',
+        'getScale',
+        'getSize',
+        'getType',
+        'hasDefault',
+        'isAutoIncrement',
+        'isFirst',
+        'isNotNull',
+        'isPrimary',
+        'isUnsigned',
+    ];
+
+    /**
+     * The methods of an old Phalcon index that morphTable() calls (#420)
+     */
+    private const PHALCON_INDEX_METHODS = ['getColumns', 'getName', 'getType'];
+
+    /**
+     * The methods of an old Phalcon reference that morphTable() calls (#420)
+     */
+    private const PHALCON_REFERENCE_METHODS = [
+        'getColumns',
+        'getName',
+        'getOnDelete',
+        'getOnUpdate',
+        'getReferencedColumns',
+        'getReferencedSchema',
+        'getReferencedTable',
+    ];
+
     private static AdapterInterface $adapter;
 
     /**
@@ -582,6 +619,27 @@ class Migration
     }
 
     /**
+     * True for an object with each method: an old Phalcon object that the morph can change. An
+     * object of another package class (for example a Reference in the indexes) is not (#420)
+     *
+     * @param string[] $methods
+     */
+    private static function hasMethods(mixed $item, array $methods): bool
+    {
+        if (!is_object($item)) {
+            return false;
+        }
+
+        foreach ($methods as $method) {
+            if (!method_exists($item, $method)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * The indexes that generate writes. The file cannot have an index with a
      * part on an expression: generate leaves it out and says so (#391).
      *
@@ -721,7 +779,7 @@ class Migration
                 continue;
             }
 
-            if (!is_object($index) || !method_exists($index, 'getName')) {
+            if (!self::hasMethods($index, self::PHALCON_INDEX_METHODS)) {
                 throw new IndexNotValid($tableName, $key);
             }
 
@@ -737,7 +795,7 @@ class Migration
                 continue;
             }
 
-            if (!is_object($ref) || !method_exists($ref, 'getName')) {
+            if (!self::hasMethods($ref, self::PHALCON_REFERENCE_METHODS)) {
                 throw new ReferenceNotValid($tableName, $key);
             }
 
@@ -761,7 +819,7 @@ class Migration
             foreach ($definition['columns'] as $key => $tableColumn) {
                 if (!$tableColumn instanceof Column) {
                     // Transparently convert Phalcon\Db\Column objects from pre-upgrade migration files
-                    if (is_object($tableColumn) && method_exists($tableColumn, 'getType')) {
+                    if (self::hasMethods($tableColumn, self::PHALCON_COLUMN_METHODS)) {
                         $tableColumn                    = PhalconColumnBridge::fromPhalcon($tableColumn);
                         $definition['columns'][$key]    = $tableColumn;
                     } else {

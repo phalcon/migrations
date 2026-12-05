@@ -1254,6 +1254,56 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame([], $this->describeIndexes('mm_add_pk_fail'));
     }
 
+    /**
+     * An Index has getType(), but it is not an old Phalcon column
+     */
+    public function testMorphTableThrowsWhenAnIndexIsInColumns(): void
+    {
+        $this->expectException(ColumnNotValid::class);
+        $this->expectExceptionMessage(
+            "The item '1' of the columns of the table 'mm_index_in_columns' is not a Column object."
+        );
+
+        (new MigrationFake())->morphTable('mm_index_in_columns', [
+            'columns' => [$this->intColumn('id'), new Index('mm_index_in_columns_id', ['id'])],
+        ]);
+    }
+
+    public function testMorphTableThrowsWhenAnIndexIsInReferences(): void
+    {
+        $this->expectException(ReferenceNotValid::class);
+        $this->expectExceptionMessage(
+            "The item '0' of the references of the table 'mm_index_in_refs' is not a Reference object."
+        );
+
+        (new MigrationFake())->morphTable('mm_index_in_refs', [
+            'columns'    => [$this->intColumn('id')],
+            'references' => [new Index('mm_index_in_refs_id', ['id'])],
+        ]);
+    }
+
+    /**
+     * A Reference has getName() and getColumns(), but it is not an index
+     */
+    public function testMorphTableThrowsWhenAReferenceIsInIndexes(): void
+    {
+        $this->expectException(IndexNotValid::class);
+        $this->expectExceptionMessage(
+            "The item '0' of the indexes of the table 'mm_ref_in_indexes' is not an Index object."
+        );
+
+        (new MigrationFake())->morphTable('mm_ref_in_indexes', [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [
+                new Reference('fk_mm_ref_in_indexes', [
+                    'referencedTable'   => 'mm_ref_in_indexes_parent',
+                    'columns'           => ['id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+    }
+
     public function testMorphTableThrowsWhenChangedForeignKeyCannotBeAdded(): void
     {
         $db = $this->getPhalconDb();
