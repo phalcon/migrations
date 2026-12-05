@@ -386,6 +386,18 @@ class RuntimeException extends \InvalidArgumentException
     }
 
     /**
+     * A commit() or rollback() of a migration method at the level of the version
+     * transaction (#350)
+     */
+    public static function transactionEndsVersion(): self
+    {
+        return new self(
+            'commit() or rollback() has no begin() before it. '
+            . 'A migration method cannot end the transaction of the version.'
+        );
+    }
+
+    /**
      * A key of the application block near a known key (#415)
      */
     public static function unknownOption(string $key, string $suggestion): self

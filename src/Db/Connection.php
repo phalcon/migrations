@@ -19,6 +19,7 @@ use PDOStatement;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
 
@@ -37,6 +38,16 @@ final class Connection
     private $logger = null;
     private ?PDO $pdo      = null;
     private ?Profiler $profiler = null;
+
+    /**
+     * commit() and rollback() cannot end a level at or below the floor (#350)
+     */
+    private int $transactionFloor = 0;
+
+    /**
+     * The count of the open levels: 1 is the transaction, each higher level a savepoint (#350)
+     */
+    private int $transactionLevel = 0;
 
     private function __construct(
         private readonly string $dsn,
@@ -96,14 +107,35 @@ final class Connection
         );
     }
 
+    /**
+     * At level 0 a transaction, at a higher level a savepoint (#350)
+     */
     public function begin(): void
     {
-        $this->pdo()->beginTransaction();
+        if ($this->transactionLevel === 0) {
+            $this->pdo()->beginTransaction();
+        } else {
+            $this->pdo()->exec('SAVEPOINT savepoint_' . ($this->transactionLevel + 1));
+        }
+
+        $this->transactionLevel++;
     }
 
+    /**
+     * At level 1 (or 0) the commit of the transaction, at a higher level the release of the
+     * newest savepoint (#350)
+     */
     public function commit(): void
     {
-        $this->pdo()->commit();
+        $this->checkTransactionFloor();
+
+        if ($this->transactionLevel <= 1) {
+            $this->pdo()->commit();
+        } else {
+            $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+        }
+
+        $this->transactionLevel--;
     }
 
     public function connect(): void
@@ -166,6 +198,14 @@ final class Connection
         return (string) $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
     }
 
+    /**
+     * The count of the open levels: 0 with no transaction (#350)
+     */
+    public function getTransactionLevel(): int
+    {
+        return $this->transactionLevel;
+    }
+
     public function isConnected(): bool
     {
         return $this->pdo !== null;
@@ -215,9 +255,36 @@ final class Connection
         return $this->dialect->quoteIdentifier($name);
     }
 
+    /**
+     * At level 1 (or 0) the rollback of the transaction, at a higher level the rollback to the
+     * newest savepoint and its release (#350)
+     */
     public function rollback(): void
     {
-        $this->pdo()->rollBack();
+        $this->checkTransactionFloor();
+
+        if ($this->transactionLevel <= 1) {
+            $this->pdo()->rollBack();
+        } else {
+            $this->pdo()->exec('ROLLBACK TO SAVEPOINT savepoint_' . $this->transactionLevel);
+            $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+        }
+
+        $this->transactionLevel--;
+    }
+
+    /**
+     * Ends all the levels with a rollback, with no check of the floor. The level and the
+     * floor go to 0 (#350)
+     */
+    public function rollbackAll(): void
+    {
+        $this->transactionFloor = 0;
+        $this->transactionLevel = 0;
+
+        if ($this->pdo()->inTransaction()) {
+            $this->pdo()->rollBack();
+        }
     }
 
     public function setLogger(?callable $logger): void
@@ -231,6 +298,15 @@ final class Connection
     }
 
     /**
+     * commit() and rollback() cannot end a level at or below the floor: run() sets the level
+     * of the version transaction (#350)
+     */
+    public function setTransactionFloor(int $floor): void
+    {
+        $this->transactionFloor = $floor;
+    }
+
+    /**
      * The PDO attribute of the buffered query of MySQL: a constant of Pdo\Mysql
      * since PHP 8.4 (PDO::MYSQL_ATTR_USE_BUFFERED_QUERY is deprecated in 8.5)
      */
@@ -239,6 +315,16 @@ final class Connection
         $prefix = class_exists('Pdo\\Mysql') ? 'Pdo\\Mysql::ATTR_' : 'PDO::MYSQL_ATTR_';
 
         return (int) constant($prefix . 'USE_BUFFERED_QUERY');
+    }
+
+    /**
+     * @throws RuntimeException when the open level is at or below the floor
+     */
+    private function checkTransactionFloor(): void
+    {
+        if ($this->transactionLevel > 0 && $this->transactionLevel <= $this->transactionFloor) {
+            throw RuntimeException::transactionEndsVersion();
+        }
     }
 
     private function log(string $sql): void

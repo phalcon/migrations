@@ -21,6 +21,8 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 
+use function array_column;
+use function array_map;
 use function iterator_to_array;
 
 final class ConnectionTest extends AbstractMysqlTestCase
@@ -32,6 +34,16 @@ final class ConnectionTest extends AbstractMysqlTestCase
         parent::setUp();
         $this->connection = Connection::fromConfig(static::getMigrationsConfig());
         $this->connection->connect();
+    }
+
+    /**
+     * Closes the connection: a test that fails in a transaction must not lock the tables of the
+     * next test
+     */
+    protected function tearDown(): void
+    {
+        unset($this->connection);
+        parent::tearDown();
     }
 
     public function testAdapterFactoryCreatesMysqlAdapter(): void
@@ -169,6 +181,31 @@ final class ConnectionTest extends AbstractMysqlTestCase
         }
 
         $this->assertCount(2, $rows);
+    }
+
+    /**
+     * An inner rollback is a savepoint: the work of the outer level stays (#350)
+     */
+    public function testNestedRollbackKeepsTheOuterWork(): void
+    {
+        $this->connection->execute('DROP TABLE IF EXISTS `conn_tx_nested`');
+        $this->connection->execute('CREATE TABLE `conn_tx_nested` (`v` INT) ENGINE=InnoDB');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_nested` VALUES (1)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_nested` VALUES (2)');
+        $this->connection->rollback();
+        $this->connection->commit();
+
+        $values = array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT `v` FROM `conn_tx_nested` ORDER BY `v`'), 'v')
+        );
+        $this->connection->execute('DROP TABLE `conn_tx_nested`');
+
+        $this->assertSame([1], $values);
+        $this->assertSame(0, $this->connection->getTransactionLevel());
     }
 
     /**

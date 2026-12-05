@@ -20,6 +20,9 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 
+use function array_column;
+use function array_map;
+
 final class ConnectionTest extends AbstractPostgresqlTestCase
 {
     private Connection $connection;
@@ -29,6 +32,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         parent::setUp();
         $this->connection = Connection::fromConfig(static::getMigrationsConfig());
         $this->connection->connect();
+    }
+
+    /**
+     * Closes the connection: a test that fails in a transaction must not lock the schema of the
+     * next test
+     */
+    protected function tearDown(): void
+    {
+        unset($this->connection);
+        parent::tearDown();
     }
 
     public function testAdapterFactoryCreatesPostgresqlAdapter(): void
@@ -122,6 +135,24 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertCount(2, $rows);
     }
 
+    /**
+     * An inner rollback is a savepoint: the work of the outer level stays (#350)
+     */
+    public function testNestedRollbackKeepsTheOuterWork(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (2)');
+        $this->connection->rollback();
+        $this->connection->commit();
+
+        $this->assertSame([1], $this->values());
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+    }
+
     public function testQuoteIdentifierForPgsqlDoublesQuote(): void
     {
         $this->assertSame('"a""b"', $this->connection->quoteIdentifier('a"b'));
@@ -132,6 +163,27 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $result = $this->connection->quoteIdentifier('column_name');
 
         $this->assertSame('"column_name"', $result);
+    }
+
+    /**
+     * A rollback of a savepoint ends the error of its level: the outer level goes on (#350)
+     */
+    public function testRollbackOfASavepointAfterAnErrorGoesOn(): void
+    {
+        $this->connection->execute('CREATE TABLE conn_tx_pg (v INT)');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (1)');
+        $this->connection->begin();
+        try {
+            $this->connection->execute('INSERT INTO conn_tx_missing VALUES (1)');
+        } catch (PDOException) {
+        }
+        $this->connection->rollback();
+        $this->connection->execute('INSERT INTO conn_tx_pg VALUES (2)');
+        $this->connection->commit();
+
+        $this->assertSame([1, 2], $this->values());
     }
 
     public function testSetLoggerIsInvokedOnExecute(): void
@@ -163,5 +215,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
                 'dbname'   => $_ENV['POSTGRES_TEST_DB_DATABASE'],
             ],
         ]);
+    }
+
+    /**
+     * @return int[]
+     */
+    private function values(): array
+    {
+        return array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT v FROM conn_tx_pg ORDER BY v'), 'v')
+        );
     }
 }

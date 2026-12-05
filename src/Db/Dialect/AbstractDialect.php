@@ -68,6 +68,11 @@ abstract class AbstractDialect implements DialectInterface
     protected const DEFAULT_SIZES = [];
 
     /**
+     * The DDL can be a part of a transaction: a version has a transaction (#350)
+     */
+    protected const HAS_TRANSACTIONAL_DDL = true;
+
+    /**
      * @var array<string, int> The size that a type has when the DDL writes none: the same
      *                         as no size (the precision of a time type, #339)
      */
@@ -135,6 +140,11 @@ abstract class AbstractDialect implements DialectInterface
     public function ddlType(string $type): string
     {
         return static::DDL_TYPES[$type] ?? strtoupper($type);
+    }
+
+    public function hasTransactionalDdl(): bool
+    {
+        return static::HAS_TRANSACTIONAL_DDL;
     }
 
     public function keepsForeignKeyIndex(): bool
