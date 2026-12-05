@@ -667,7 +667,11 @@ class Migration
                 $this->executeMultiInsert($tableName, $fields, $str);
             }
         } catch (Throwable $e) {
-            $connection->rollback();
+            try {
+                $connection->rollback();
+            } catch (Throwable) {
+                // The database can end the transaction by itself: the caller gets the first error (#350)
+            }
 
             throw $e;
         } finally {

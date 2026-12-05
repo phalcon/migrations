@@ -578,7 +578,11 @@ class Migrations
                 $storage->execute($sql, [$version]);
             }
         } catch (Throwable $exception) {
-            $storage->rollback();
+            try {
+                $storage->rollback();
+            } catch (Throwable) {
+                // The database can end the transaction by itself: the caller gets the first error (#350)
+            }
 
             throw $exception;
         }

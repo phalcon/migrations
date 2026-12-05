@@ -242,6 +242,7 @@ final class ConnectionTest extends AbstractMysqlTestCase
 
         $this->assertSame([1], $values);
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     /**

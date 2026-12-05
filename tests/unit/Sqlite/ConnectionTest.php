@@ -69,6 +69,7 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->rollbackAll();
 
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testCommitWithNoTransactionThrowsAsBefore(): void
@@ -89,6 +90,7 @@ final class ConnectionTest extends AbstractTestCase
 
         $this->assertSame([1, 2], $this->values());
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testNestedRollbackKeepsTheOuterWork(): void
@@ -102,6 +104,7 @@ final class ConnectionTest extends AbstractTestCase
 
         $this->assertSame([1], $this->values());
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testRollbackAllEndsEachLevel(): void
@@ -113,12 +116,14 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->rollbackAll();
 
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
         $this->assertSame([], $this->values());
 
         // PDO has no open transaction: a new one starts and ends
         $this->connection->begin();
         $this->connection->commit();
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     /**

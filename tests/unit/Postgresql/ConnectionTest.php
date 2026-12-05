@@ -184,6 +184,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
 
         $this->assertSame([1], $this->values());
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
     }
 
     public function testQuoteIdentifierForPgsqlDoublesQuote(): void
@@ -255,6 +256,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         }
 
         $this->assertSame(0, $this->connection->getTransactionLevel());
+        $this->assertFalse($this->connection->inTransaction());
         $this->assertSame(0, $this->connection->getTransactionFloor());
         $this->assertFalse($this->connection->inTransaction());
     }

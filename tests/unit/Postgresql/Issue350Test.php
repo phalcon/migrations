@@ -224,6 +224,7 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         $this->assertContains('issue_350_a', $this->tables());
         $this->assertSame([], $this->logged());
         $this->assertSame(0, $this->level());
+        $this->assertFalse($this->inTransaction());
     }
 
     /**
