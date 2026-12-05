@@ -25,6 +25,7 @@ use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
@@ -87,6 +88,7 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionProperty;
 
 use function array_filter;
 use function basename;
@@ -658,6 +660,24 @@ final class ExceptionTest extends AbstractTestCase
     public function testCommandsExceptionIsRemoved(): void
     {
         $this->assertFalse(class_exists('Phalcon\\Migrations\\Console\\Commands\\CommandsException'));
+    }
+
+    public function testDatabaseErrorKeepsTheFirstError(): void
+    {
+        $error = new PDOException('SQLSTATE[42P01]: no table');
+        // PDO sets the SQLSTATE as the code: a text
+        (new ReflectionProperty(PDOException::class, 'code'))->setValue($error, '42P01');
+        $error->errorInfo = ['42P01', 7, 'no table'];
+
+        $exception = new DatabaseError($error);
+
+        $this->assertSame('SQLSTATE[42P01]: no table', $exception->getMessage());
+        $this->assertSame('42P01', $exception->getCode());
+        $this->assertSame(['42P01', 7, 'no table'], $exception->errorInfo);
+        $this->assertSame($error, $exception->getPrevious());
+        $this->assertInstanceOf(PDOException::class, $exception);
+        $this->assertInstanceOf(\RuntimeException::class, $exception);
+        $this->assertInstanceOf(MigrationsThrowable::class, $exception);
     }
 
     public function testInvalidArgumentExceptionIsThrowable(): void

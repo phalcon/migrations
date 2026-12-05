@@ -15,12 +15,14 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
 use function array_column;
 use function array_map;
+use function iterator_to_array;
 
 /**
  * The savepoints and the floor of the connection (#350)
@@ -45,6 +47,19 @@ final class ConnectionTest extends AbstractTestCase
         unset($this->connection);
         $this->removeDir($this->dir);
         parent::tearDown();
+    }
+
+    /**
+     * The catch of the example of migration-methods.mdx
+     */
+    public function testCatchOfPdoExceptionGetsTheDatabaseError(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (PDOException $exception) {
+            $this->assertInstanceOf(DatabaseError::class, $exception);
+        }
     }
 
     public function testCommitOrRollbackAtTheFloorThrows(): void
@@ -77,6 +92,31 @@ final class ConnectionTest extends AbstractTestCase
         $this->expectException(PDOException::class);
 
         $this->connection->commit();
+    }
+
+    public function testFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->dir . '/missing/db.sqlite'],
+        ]));
+
+        $this->expectException(DatabaseError::class);
+
+        $connection->connect();
+    }
+
+    public function testFetchErrorGivesDatabaseError(): void
+    {
+        $this->expectException(DatabaseError::class);
+
+        $this->connection->fetchAll('SELECT * FROM no_such_table');
+    }
+
+    public function testIterateErrorGivesDatabaseError(): void
+    {
+        $this->expectException(DatabaseError::class);
+
+        iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
     }
 
     public function testNestedCommitKeepsBothLevels(): void
@@ -124,6 +164,17 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->commit();
         $this->assertSame(0, $this->connection->getTransactionLevel());
         $this->assertFalse($this->connection->inTransaction());
+    }
+
+    public function testSqlErrorGivesDatabaseError(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertInstanceOf(PDOException::class, $exception->getPrevious());
+            $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
+        }
     }
 
     /**

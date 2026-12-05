@@ -18,6 +18,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
@@ -186,6 +187,22 @@ final class ConnectionTest extends AbstractMysqlTestCase
     public function testIsConnectedReturnsTrueAfterConnect(): void
     {
         $this->assertTrue($this->connection->isConnected());
+    }
+
+    /**
+     * The query of iterate() is not buffered on MySQL: after an error, the connection runs the
+     * next query
+     */
+    public function testIterateErrorKeepsTheConnectionUsable(): void
+    {
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no_such_table', $exception->getMessage());
+        }
+
+        $this->assertSame('1', (string) $this->connection->fetchValue('SELECT 1'));
     }
 
     /**

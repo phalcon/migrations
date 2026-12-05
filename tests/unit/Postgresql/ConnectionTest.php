@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
@@ -234,6 +235,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertNotEmpty($logged);
 
         $this->connection->setLogger(null);
+    }
+
+    public function testSqlErrorGivesDatabaseErrorWithSqlState(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertSame('42P01', $exception->getCode());
+        }
     }
 
     /**
