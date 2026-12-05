@@ -211,6 +211,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         try {
             $this->connection->execute('INSERT INTO conn_tx_missing VALUES (1)');
         } catch (PDOException) {
+            // The error stays in the savepoint: the rollback() below ends it
         }
         $this->connection->rollback();
         $this->connection->execute('INSERT INTO conn_tx_pg VALUES (2)');

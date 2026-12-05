@@ -140,4 +140,22 @@ final class Issue350Test extends AbstractSqliteTestCase
         $this->assertSame([1, 2], $this->ids('issue_350_a'));
         $this->assertSame([], $this->logged());
     }
+
+    /**
+     * With no transaction, a rollback that fails prints how to finish it, and the version stays
+     * in the log
+     */
+    public function testSkipTransactionWithAFailedRollbackPrintsTheMessage(): void
+    {
+        $this->writeTable('1.0.0', 'issue_350_a');
+        $this->writeTable('1.0.1', 'issue_350_a', [], ['id', 'qty']);
+        $this->writeFailingTable('1.0.1', 'down');
+        $this->assertNull($this->runVersions()[1]);
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0', 'skip-transaction' => true]);
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertStringContainsString($this->stoppedRollbackMessage('1.0.1'), $output);
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
 }

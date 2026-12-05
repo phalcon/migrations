@@ -22,6 +22,7 @@ use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_intersect;
 use function implode;
 
 /**
@@ -65,6 +66,29 @@ final class Issue350Test extends AbstractPostgresqlTestCase
             'the checks on'       => [[]],
             'skip-foreign-checks' => [['skip-foreign-checks' => true]],
         ];
+    }
+
+    /**
+     * The COMMIT itself fails (a deferred foreign key): the version leaves no change
+     */
+    public function testFailedCommitLeavesNoChange(): void
+    {
+        $this->writeLoadedTable('1.0.0');
+        $this->writeTable('1.0.0', 'issue_350_b', ['up' => implode("\n        ", [
+            '$connection = $this->getConnection();',
+            "\$connection->execute('CREATE TABLE issue_350_c (id INTEGER REFERENCES issue_350_a (id)"
+                . " DEFERRABLE INITIALLY DEFERRED)');",
+            "\$connection->execute('INSERT INTO issue_350_c VALUES (99)');",
+        ])]);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(PDOException::class, $error);
+        $this->assertStringContainsString('23503', $error->getMessage());
+        $this->assertSame([], array_intersect(['issue_350_a', 'issue_350_b', 'issue_350_c'], $this->tables()));
+        $this->assertSame([], $this->logged());
+        $this->assertSame(0, $this->level());
+        $this->assertFalse($this->inTransaction());
     }
 
     /**
