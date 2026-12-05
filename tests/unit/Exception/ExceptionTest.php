@@ -90,7 +90,10 @@ use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 
+use function array_column;
+use function array_diff;
 use function array_filter;
+use function array_values;
 use function basename;
 use function class_exists;
 use function dirname;
@@ -489,6 +492,12 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 'Unknown action. Use help, h or ? to see all available commands',
             ],
+            'UnknownColumnTypeException' => [
+                UnknownColumnTypeException::class,
+                [new Column('my_column', ['type' => 9000])],
+                RuntimeException::class,
+                'Unrecognized data type "9000" for column "my_column".',
+            ],
             'UnknownOption' => [
                 UnknownOption::class,
                 ['migratons', 'migrations'],
@@ -687,6 +696,23 @@ final class ExceptionTest extends AbstractTestCase
         $this->assertInstanceOf(PDOException::class, $exception);
         $this->assertInstanceOf(\RuntimeException::class, $exception);
         $this->assertInstanceOf(MigrationsThrowable::class, $exception);
+    }
+
+    /**
+     * Each class of src/Exception has a row in childProvider(). The parents and DatabaseError
+     * do not: DatabaseError has its own test.
+     */
+    public function testEachChildClassHasARowInChildProvider(): void
+    {
+        $skip = [
+            DatabaseError::class,
+            InvalidArgumentException::class,
+            LogicException::class,
+            RuntimeException::class,
+        ];
+        $rows = array_column(self::childProvider(), 0);
+
+        $this->assertSame([], array_values(array_diff($this->exceptionClasses(), $rows, $skip)));
     }
 
     public function testInvalidArgumentExceptionIsThrowable(): void
