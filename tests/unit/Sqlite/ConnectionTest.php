@@ -15,7 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
@@ -56,9 +56,9 @@ final class ConnectionTest extends AbstractTestCase
             try {
                 $this->connection->$method();
                 $this->fail($method . '() did not throw');
-            } catch (RuntimeException $exception) {
+            } catch (TransactionEndsVersion $exception) {
                 $this->assertSame(
-                    RuntimeException::transactionEndsVersion()->getMessage(),
+                    (new TransactionEndsVersion())->getMessage(),
                     $exception->getMessage()
                 );
             }

@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
@@ -1662,8 +1663,8 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             'database' => ['dbname' => 'test'],
         ]);
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unspecified database Adapter');
+        $this->expectException(DatabaseAdapterNotSet::class);
+        $this->expectExceptionMessage((new DatabaseAdapterNotSet())->getMessage());
 
         Migration::setup($config);
     }

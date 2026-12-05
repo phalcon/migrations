@@ -25,9 +25,15 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
+use Phalcon\Migrations\Exception\ConfigMustBeInstance;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DescrNeedsTsBased;
+use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
+use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
+use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogImportNoTables;
 use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
@@ -35,6 +41,7 @@ use Phalcon\Migrations\Exception\LogTableNotEmpty;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
+use Phalcon\Migrations\Exception\TransactionLeftOpen;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
 use Phalcon\Migrations\Exception\VersionIsStartOfRun;
 use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
@@ -171,6 +178,7 @@ class Migrations
      * The log table stays. After a drop of all the tables, the log is reset,
      * so that the next run starts from the first version.
      *
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      */
     public static function clean(array $options): void
@@ -180,11 +188,11 @@ class Migrations
 
         $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         if ($config->adapter === null) {
-            throw RuntimeException::cannotLoadDatabaseConfiguration();
+            throw new DatabaseAdapterNotSet();
         }
 
         // One connection for the tables and the log (decision D4.4)
@@ -263,6 +271,7 @@ class Migrations
      * given), from the migration files: the tables, then the indexes, then the
      * foreign keys. The database does not change.
      *
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      */
     public static function export(array $options): void
@@ -272,11 +281,11 @@ class Migrations
 
         $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         if ($config->adapter === null) {
-            throw RuntimeException::cannotLoadDatabaseConfiguration();
+            throw new DatabaseAdapterNotSet();
         }
 
         VersionCollection::setType(
@@ -362,6 +371,7 @@ class Migrations
      * Generate migrations
      *
      * @throws Exception
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      */
     public static function generate(array $options): void
@@ -408,7 +418,7 @@ class Migrations
 
         // Try to connect to the DB
         if ($optionStack->offsetGet('config')->adapter === null) {
-            throw RuntimeException::cannotLoadDatabaseConfiguration();
+            throw new DatabaseAdapterNotSet();
         }
 
         ModelMigration::setup($optionStack->offsetGet('config'), $verbose);
@@ -549,6 +559,7 @@ class Migrations
      * Copy the versions of the file log into the empty log table of the
      * database, one time. The file log does not change.
      *
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      * @throws Throwable
      */
@@ -558,7 +569,7 @@ class Migrations
         self::resetState();
 
         if (!($options['config'] ?? null) instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         // The database log of this config, on the connection of the action (decision D4.4)
@@ -623,6 +634,7 @@ class Migrations
      * List migrations along with statuses
      *
      * @throws Exception
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      */
     public static function listAll(array $options): void
@@ -639,12 +651,12 @@ class Migrations
 
         $config = $options['config'] ?? null;
         if (!$config instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         // Init ModelMigration
         if ($config->adapter === null) {
-            throw RuntimeException::cannotLoadDatabaseConfiguration();
+            throw new DatabaseAdapterNotSet();
         }
 
         $versionItems      = [];
@@ -743,6 +755,7 @@ class Migrations
     /**
      * Run migrations
      *
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      * @throws Exception
      */
@@ -767,12 +780,12 @@ class Migrations
         }
 
         if (!$optionStack->offsetGet('config') instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         // Init ModelMigration
         if ($optionStack->offsetGet('config')->adapter === null) {
-            throw RuntimeException::cannotLoadDatabaseConfiguration();
+            throw new DatabaseAdapterNotSet();
         }
 
         // One connection for the migration and the log (decision D4.4)
@@ -1042,7 +1055,7 @@ class Migrations
                 }
 
                 if ($connection->getTransactionLevel() !== 1) {
-                    throw RuntimeException::transactionLeftOpen($version);
+                    throw new TransactionLeftOpen($version);
                 }
 
                 if ($databaseLog) {
@@ -1102,28 +1115,28 @@ class Migrations
     /**
      * The checks of the options of generate, before it writes a file
      *
-     * @throws RuntimeException
+     * @throws InvalidArgumentException
      */
     private static function checkGenerateOptions(array $options): void
     {
         if (!($options['config'] ?? null) instanceof Config) {
-            throw RuntimeException::configMustBeInstance();
+            throw new ConfigMustBeInstance();
         }
 
         // A description is a part of a timestamped version only (decision D5.1)
         $descr = (string) ($options['descr'] ?? '');
         if ($descr !== '' && empty($options['tsBased'])) {
-            throw RuntimeException::descrNeedsTsBased();
+            throw new DescrNeedsTsBased();
         }
 
         if ($descr !== '' && preg_match('/^[a-z0-9]+(?:_[a-z0-9]+)*$/', $descr) !== 1) {
-            throw RuntimeException::descrNotValid($descr);
+            throw new DescrNotValid($descr);
         }
 
         // An empty value is no value, as in generate
         $exportData = $options['exportData'] ?? null;
         if (!empty($exportData) && !in_array($exportData, ['always', 'oncreate'], true)) {
-            throw RuntimeException::exportDataNotValid(var_export($exportData, true));
+            throw new ExportDataNotValid(var_export($exportData, true));
         }
     }
 
@@ -1250,6 +1263,7 @@ class Migrations
     /**
      * Initialize migrations log storage
      *
+     * @throws InvalidArgumentException
      * @throws RuntimeException
      */
     private static function connectionSetup(array $options): void
@@ -1261,11 +1275,11 @@ class Migrations
         if (self::usesDatabaseLog($options)) {
             $config = $options['config'] ?? null;
             if (!$config instanceof Config) {
-                throw RuntimeException::configMustBeInstance();
+                throw new ConfigMustBeInstance();
             }
 
             if ($config->adapter === null) {
-                throw RuntimeException::unspecifiedDatabaseAdapter();
+                throw new DatabaseAdapterNotSet();
             }
 
             // The connection of the migration, when the action has one (decision D4.4)

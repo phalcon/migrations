@@ -20,9 +20,14 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\ConfigMustBeInstance;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
+use Phalcon\Migrations\Exception\DescrNeedsTsBased;
+use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
+use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
@@ -43,25 +48,42 @@ use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
 use Phalcon\Migrations\Exception\LogTableNotEmpty;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
+use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
+use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
+use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
+use Phalcon\Migrations\Exception\TransactionLeftOpen;
+use Phalcon\Migrations\Exception\UnknownOption;
+use Phalcon\Migrations\Exception\UnknownVersionType;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseDriver;
 use Phalcon\Migrations\Exception\VersionAlreadyExists;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Exception\VersionIsStartOfRun;
+use Phalcon\Migrations\Exception\WrongVersionNumber;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
+use ReflectionMethod;
 
+use function array_filter;
+use function basename;
 use function class_exists;
+use function dirname;
 use function end;
+use function glob;
 use function is_subclass_of;
 
 final class ExceptionTest extends AbstractTestCase
@@ -90,6 +112,34 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The item '0' of the columns of the table 'users' is not a Column object.",
             ],
+            'ConfigMustBeInstance' => [
+                ConfigMustBeInstance::class,
+                [],
+                InvalidArgumentException::class,
+                'The option config must be an object of Phalcon\\Migrations\\Utils\\Config '
+                . '(Config::fromArray())',
+            ],
+            'DatabaseAdapterNotSet' => [
+                DatabaseAdapterNotSet::class,
+                [],
+                InvalidArgumentException::class,
+                "The configuration has no database adapter. Set 'adapter' in the 'database' block "
+                . 'to mysql, pgsql, postgresql or sqlite.',
+            ],
+            'DescrNeedsTsBased' => [
+                DescrNeedsTsBased::class,
+                [],
+                InvalidArgumentException::class,
+                'The option descr needs ts-based: a description is a part of a timestamped '
+                . 'version only. Set ts-based, or remove descr.',
+            ],
+            'DescrNotValid' => [
+                DescrNotValid::class,
+                ['Add-Users'],
+                InvalidArgumentException::class,
+                "The description 'Add-Users' is not valid: use lower case letters and digits, in "
+                . 'groups with _ between them (for example add_users)',
+            ],
             'DirectoryNotCreated' => [
                 DirectoryNotCreated::class,
                 ['/srv/migrations'],
@@ -110,6 +160,12 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The versions '1.0.0' and '1.0.0.0' (in '/srv/a') are the same version. Remove or "
                 . 'rename one of the two version folders.',
+            ],
+            'ExportDataNotValid' => [
+                ExportDataNotValid::class,
+                ["'sometimes'"],
+                InvalidArgumentException::class,
+                "The option data (exportData) accepts only always or oncreate, not 'sometimes'",
             ],
             'FailedToAddColumn' => [
                 FailedToAddColumn::class,
@@ -245,6 +301,12 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 'Migration class cannot be found UsersMigration_100 at /srv/m/1.0.0/users.php',
             ],
+            'MigrationEntityEmpty' => [
+                MigrationEntityEmpty::class,
+                [],
+                LogicException::class,
+                'Migration entity is empty. Call Generate::createEntity()',
+            ],
             'MigrationNotReturned' => [
                 MigrationNotReturned::class,
                 ['/srv/m/1.0.0/users.php'],
@@ -256,6 +318,12 @@ final class ExceptionTest extends AbstractTestCase
                 [],
                 RuntimeException::class,
                 'Migrations directory was not found.',
+            ],
+            'MigrationsDirectoryNotDefined' => [
+                MigrationsDirectoryNotDefined::class,
+                [],
+                InvalidArgumentException::class,
+                'Migrations directory is not defined. Cannot proceed',
             ],
             'MorphDropsColumnsWithData with one column' => [
                 MorphDropsColumnsWithData::class,
@@ -284,12 +352,25 @@ final class ExceptionTest extends AbstractTestCase
                 . 'of the two columns is the rename. Drop the column in one version, and do the '
                 . 'rename in the next version.',
             ],
+            'ParametersNotDefined' => [
+                ParametersNotDefined::class,
+                ['ListTablesDb::listTablesForPrefix'],
+                InvalidArgumentException::class,
+                "Parameters weren't defined in ListTablesDb::listTablesForPrefix",
+            ],
             'ReferenceNotValid' => [
                 ReferenceNotValid::class,
                 ['users', 1],
                 InvalidArgumentException::class,
                 "The item '1' of the references of the table 'users' is not a Reference "
                 . 'object.',
+            ],
+            'RemovedOption' => [
+                RemovedOption::class,
+                ['exportDataFromTables', 'export-data-from-tables'],
+                InvalidArgumentException::class,
+                "The 'exportDataFromTables' option was removed in 6.0. Use "
+                . "'export-data-from-tables'.",
             ],
             'SkipForeignChecksNeedsPrivilege' => [
                 SkipForeignChecksNeedsPrivilege::class,
@@ -318,6 +399,44 @@ final class ExceptionTest extends AbstractTestCase
                 'SQL ended the transaction of the version, for example a COMMIT that execute() '
                 . 'sent. Some changes of the version can stay, and the version is not in the log. '
                 . 'Use begin(), commit() and rollback() of the adapter.',
+            ],
+            'TransactionEndsVersion' => [
+                TransactionEndsVersion::class,
+                [],
+                LogicException::class,
+                'commit() or rollback() has no begin() before it. A migration method cannot end '
+                . 'the transaction of the version.',
+            ],
+            'TransactionLeftOpen' => [
+                TransactionLeftOpen::class,
+                ['1.0.0'],
+                LogicException::class,
+                "A migration method of the version '1.0.0' called begin() with no commit() or "
+                . 'rollback(). End each transaction that a migration method starts.',
+            ],
+            'UnknownOption' => [
+                UnknownOption::class,
+                ['migratons', 'migrations'],
+                InvalidArgumentException::class,
+                "Unknown option 'migratons'. Did you mean 'migrations'?",
+            ],
+            'UnknownVersionType' => [
+                UnknownVersionType::class,
+                [],
+                LogicException::class,
+                'Could not create an item of unknown type.',
+            ],
+            'UnsupportedDatabaseAdapter' => [
+                UnsupportedDatabaseAdapter::class,
+                ['oci'],
+                InvalidArgumentException::class,
+                'Unsupported database adapter: oci',
+            ],
+            'UnsupportedDatabaseDriver' => [
+                UnsupportedDatabaseDriver::class,
+                ['oci'],
+                InvalidArgumentException::class,
+                'Unsupported database driver: oci',
             ],
             'VersionAlreadyExists' => [
                 VersionAlreadyExists::class,
@@ -355,6 +474,12 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The version '0.0.0' (in '/srv/m') is the same version as the start of a run "
                 . '(0.0.0), so run cannot apply it. Rename the version folder to a higher version.',
+            ],
+            'WrongVersionNumber' => [
+                WrongVersionNumber::class,
+                [],
+                InvalidArgumentException::class,
+                'Wrong version number provided',
             ],
         ];
     }
@@ -466,6 +591,17 @@ final class ExceptionTest extends AbstractTestCase
         throw new InvalidArgumentException('invalid arg');
     }
 
+    public function testNoExceptionClassHasAStaticMethod(): void
+    {
+        foreach ($this->exceptionClasses() as $class) {
+            $static = array_filter(
+                (new ReflectionClass($class))->getMethods(ReflectionMethod::IS_STATIC),
+                static fn (ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === $class
+            );
+            $this->assertSame([], $static, $class);
+        }
+    }
+
     #[DataProvider('parentProvider')]
     public function testParentExtendsThePhpClassAndIsMigrationsThrowable(string $class, string $php): void
     {
@@ -507,17 +643,20 @@ final class ExceptionTest extends AbstractTestCase
         $this->assertSame('test_col', $exception->getColumn()->getName());
     }
 
-    public function testUnsupportedDatabaseAdapterContainsAdapter(): void
+    /**
+     * The classes of the files of src/Exception and src/Exception/Db
+     *
+     * @return list<class-string>
+     */
+    private function exceptionClasses(): array
     {
-        $exception = InvalidArgumentException::unsupportedDatabaseAdapter('oci');
+        $classes = [];
+        foreach (['' => '/src/Exception', 'Db\\' => '/src/Exception/Db'] as $namespace => $folder) {
+            foreach (glob(dirname(__DIR__, 3) . $folder . '/*.php') ?: [] as $file) {
+                $classes[] = 'Phalcon\\Migrations\\Exception\\' . $namespace . basename($file, '.php');
+            }
+        }
 
-        $this->assertSame('Unsupported database adapter: oci', $exception->getMessage());
-    }
-
-    public function testUnsupportedDatabaseDriverContainsDriver(): void
-    {
-        $exception = InvalidArgumentException::unsupportedDatabaseDriver('oci');
-
-        $this->assertSame('Unsupported database driver: oci', $exception->getMessage());
+        return $classes;
     }
 }

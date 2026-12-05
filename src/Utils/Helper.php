@@ -15,7 +15,7 @@ namespace Phalcon\Migrations\Utils;
 
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
 use Phalcon\Migrations\Exception\VersionAlreadyExists;
 use Phalcon\Migrations\Version\ItemInterface;
 
@@ -64,7 +64,7 @@ class Helper
         }
 
         if (!$migrationsDir) {
-            throw RuntimeException::migrationsDirectoryNotDefined();
+            throw new MigrationsDirectoryNotDefined();
         }
 
         if (!file_exists($migrationsDir)) {

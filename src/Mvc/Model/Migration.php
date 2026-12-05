@@ -27,6 +27,7 @@ use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
@@ -160,7 +161,7 @@ class Migration
     public static function setup(Config $config, bool $verbose = false): void
     {
         if ($config->adapter === null) {
-            throw RuntimeException::unspecifiedDatabaseAdapter();
+            throw new DatabaseAdapterNotSet();
         }
 
         $connection = Connection::fromConfig($config);

@@ -24,7 +24,7 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Version\ItemInterface;
@@ -262,7 +262,7 @@ class Generate
     public function checkEntityExists(): void
     {
         if (null === $this->file) {
-            throw RuntimeException::migrationEntityEmpty();
+            throw new MigrationEntityEmpty();
         }
     }
 
@@ -344,7 +344,7 @@ class Generate
     public function getCode(): string
     {
         if (null === $this->class || null === $this->namespace) {
-            throw RuntimeException::migrationEntityEmpty();
+            throw new MigrationEntityEmpty();
         }
 
         $printer = new PsrPrinter();

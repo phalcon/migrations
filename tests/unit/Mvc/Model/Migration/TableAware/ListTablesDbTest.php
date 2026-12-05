@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mvc\Model\Migration\TableAware;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Mvc\Model\Migration\TableAware\ListTablesDb;
@@ -53,7 +53,7 @@ final class ListTablesDbTest extends AbstractTestCase
 
     public function testListTablesForPrefixThrowsOnEmptyPrefix(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ParametersNotDefined::class);
         $this->expectExceptionMessage("Parameters weren't defined in " . ListTablesDb::class . '::listTablesForPrefix');
 
         $this->listTables->listTablesForPrefix('');

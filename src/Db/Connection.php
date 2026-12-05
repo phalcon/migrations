@@ -18,9 +18,10 @@ use PDO;
 use PDOStatement;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
 
@@ -95,7 +96,7 @@ final class Connection
                 break;
 
             default:
-                throw InvalidArgumentException::unsupportedDatabaseAdapter($driver);
+                throw new UnsupportedDatabaseAdapter($driver);
         }
 
         return new self(
@@ -341,12 +342,12 @@ final class Connection
     }
 
     /**
-     * @throws RuntimeException when the open level is at or below the floor
+     * @throws TransactionEndsVersion when the open level is at or below the floor
      */
     private function checkTransactionFloor(): void
     {
         if ($this->transactionLevel > 0 && $this->transactionLevel <= $this->transactionFloor) {
-            throw RuntimeException::transactionEndsVersion();
+            throw new TransactionEndsVersion();
         }
     }
 

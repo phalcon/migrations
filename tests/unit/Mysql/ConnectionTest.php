@@ -18,6 +18,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -146,7 +147,7 @@ final class ConnectionTest extends AbstractMysqlTestCase
 
     public function testFromConfigThrowsOnUnsupportedAdapter(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(UnsupportedDatabaseAdapter::class);
 
         Connection::fromConfig(Config::fromArray([
             'database' => ['adapter' => 'oracle', 'host' => 'localhost', 'dbname' => 'test'],

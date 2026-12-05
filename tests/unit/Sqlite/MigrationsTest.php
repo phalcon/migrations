@@ -15,10 +15,11 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -231,7 +232,7 @@ final class MigrationsTest extends AbstractTestCase
         $options += ['config' => Config::fromArray([])];
 
         $this->assertSame(
-            'Cannot load database configuration',
+            (new DatabaseAdapterNotSet())->getMessage(),
             $this->errorOf(fn () => [Migrations::class, $action]($options))
         );
     }
@@ -656,7 +657,7 @@ final class MigrationsTest extends AbstractTestCase
         $migrations = $this->dir . '/migrations';
 
         $this->assertSame(
-            'Cannot load database configuration',
+            (new DatabaseAdapterNotSet())->getMessage(),
             $this->errorOf(fn () => Migrations::generate([
                 'config'        => Config::fromArray([]),
                 'migrationsDir' => [$migrations],
@@ -689,7 +690,7 @@ final class MigrationsTest extends AbstractTestCase
     public function testGetCompletedVersionsWithNoDatabaseAdapterThrows(): void
     {
         $this->assertSame(
-            'Unspecified database Adapter in your configuration!',
+            (new DatabaseAdapterNotSet())->getMessage(),
             $this->errorOf(fn () => Migrations::getCompletedVersions([
                 'config'         => Config::fromArray([]),
                 'migrationsInDb' => true,
@@ -1657,13 +1658,13 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
-     * The message of the RuntimeException of the call, or null
+     * The message of the error of the package that the call throws, or null
      */
     private function errorOf(callable $run): ?string
     {
         try {
             $this->quiet($run);
-        } catch (RuntimeException $exception) {
+        } catch (MigrationsThrowable $exception) {
             return $exception->getMessage();
         }
 
