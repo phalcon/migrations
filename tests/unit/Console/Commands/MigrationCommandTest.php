@@ -120,6 +120,17 @@ final class MigrationCommandTest extends AbstractTestCase
         ];
     }
 
+    /**
+     * The two extensions of a YAML file
+     */
+    public static function yamlExtensionProvider(): array
+    {
+        return [
+            'yaml' => ['yaml'],
+            'yml'  => ['yml'],
+        ];
+    }
+
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
@@ -383,13 +394,14 @@ final class MigrationCommandTest extends AbstractTestCase
         $command->publicLoadConfig($file);
     }
 
-    public function testLoadConfigThrowsOnYamlWithNoExtension(): void
+    #[DataProvider('yamlExtensionProvider')]
+    public function testLoadConfigThrowsOnYamlWithNoExtension(string $extension): void
     {
         if (function_exists('yaml_parse_file')) {
             $this->markTestSkipped('The yaml extension is loaded');
         }
 
-        $file = $this->getOutputDir('migration-cmd-yaml') . '/config.yaml';
+        $file = $this->getOutputDir('migration-cmd-yaml') . '/config.' . $extension;
         file_put_contents($file, "database:\n  adapter: sqlite\n");
 
         $this->expectException(YamlExtensionNotLoaded::class);

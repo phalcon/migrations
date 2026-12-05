@@ -657,6 +657,15 @@ final class ExceptionTest extends AbstractTestCase
         $this->assertSame(end($arguments), (new $class(...$arguments))->getPrevious());
     }
 
+    /**
+     * @param array<int, mixed> $arguments
+     */
+    #[DataProvider('previousProvider')]
+    public function testChildOfAnErrorHasTheCodeZero(string $class, array $arguments): void
+    {
+        $this->assertSame(0, (new $class(...$arguments))->getCode());
+    }
+
     public function testCommandsExceptionIsRemoved(): void
     {
         $this->assertFalse(class_exists('Phalcon\\Migrations\\Console\\Commands\\CommandsException'));

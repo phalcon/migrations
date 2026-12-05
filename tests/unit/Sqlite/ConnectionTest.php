@@ -62,6 +62,22 @@ final class ConnectionTest extends AbstractTestCase
         }
     }
 
+    public function testCommitOfASavepointReleasesIt(): void
+    {
+        $this->connection->begin();
+        $this->connection->begin();
+        $this->connection->commit();
+
+        try {
+            $this->connection->execute('RELEASE SAVEPOINT savepoint_2');
+            $this->fail('The savepoint exists after its commit');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no such savepoint: savepoint_2', $exception->getMessage());
+        } finally {
+            $this->connection->rollbackAll();
+        }
+    }
+
     public function testCommitOrRollbackAtTheFloorThrows(): void
     {
         $this->connection->begin();
@@ -114,9 +130,32 @@ final class ConnectionTest extends AbstractTestCase
 
     public function testIterateErrorGivesDatabaseError(): void
     {
-        $this->expectException(DatabaseError::class);
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            // The error of PDO, not a DatabaseError in a DatabaseError
+            $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
+        }
+    }
 
-        iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+    /**
+     * The error of the second row comes from fetch(), not from the query
+     */
+    public function testIterateErrorOfARowGivesDatabaseError(): void
+    {
+        $rows = [];
+        try {
+            $sql = 'SELECT abs(x) AS v FROM (SELECT 1 AS x UNION ALL SELECT -9223372036854775807 - 1)';
+            foreach ($this->connection->iterate($sql) as $row) {
+                $rows[] = $row;
+            }
+
+            $this->fail('No exception for the integer overflow of the second row');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('integer overflow', $exception->getMessage());
+            $this->assertCount(1, $rows);
+        }
     }
 
     public function testNestedCommitKeepsBothLevels(): void
@@ -164,6 +203,22 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->commit();
         $this->assertSame(0, $this->connection->getTransactionLevel());
         $this->assertFalse($this->connection->inTransaction());
+    }
+
+    public function testRollbackOfASavepointReleasesIt(): void
+    {
+        $this->connection->begin();
+        $this->connection->begin();
+        $this->connection->rollback();
+
+        try {
+            $this->connection->execute('RELEASE SAVEPOINT savepoint_2');
+            $this->fail('The savepoint exists after its rollback');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no such savepoint: savepoint_2', $exception->getMessage());
+        } finally {
+            $this->connection->rollbackAll();
+        }
     }
 
     public function testSqlErrorGivesDatabaseError(): void
