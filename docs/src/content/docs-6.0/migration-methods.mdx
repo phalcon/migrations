@@ -54,7 +54,7 @@ A migration method must end each transaction that it starts. If it does not, the
 * A `commit()` or a `rollback()` with no `begin()` of the method stops the version with the error `commit() or rollback() has no begin() before it. A migration method cannot end the transaction of the version.`
 * A `begin()` with no `commit()` or `rollback()` stops the version with the error `A migration method of the version '1.0.1' called begin() with no commit() or rollback(). End each transaction that a migration method starts.`
 
-On PostgreSQL, after an SQL error in a transaction, the database refuses all the SQL until a rollback. A method that catches an SQL error and goes on must call `rollback()` of its own `begin()`:
+On PostgreSQL, after an SQL error in a transaction, the database refuses all the SQL until a rollback. A method that catches an SQL error with no `begin()` of its own cannot go on: the next statement of the version stops with the error `current transaction is aborted` (SQLSTATE `25P02`). Put the statement that can fail between `begin()` and `commit()`, and call `rollback()` in the `catch` block:
 
 ```php
 <?php
@@ -82,6 +82,8 @@ return new class extends Migration {
     }
 };
 ```
+
+Do not send transaction SQL (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`) with `execute()`. A `COMMIT` ends the transaction of the version: the changes after it have no transaction. Use `begin()`, `commit()` and `rollback()` of the adapter.
 
 On SQLite, `PRAGMA foreign_keys` has no effect in a transaction. A method that sets it in the transaction of a version changes nothing.
 

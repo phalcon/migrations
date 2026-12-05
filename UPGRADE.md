@@ -73,8 +73,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `--skip-transaction` (or `skip-transaction` in the configuration). A migration method must end
     each transaction that it starts: a `begin()` with no `commit()` or `rollback()`, or a
     `commit()` or `rollback()` with no `begin()` of the method, stops the version with an error.
-    On SQLite, a `PRAGMA foreign_keys` of a migration method has no effect in the transaction of
-    the version ([#350](https://github.com/phalcon/migrations/issues/350)).
+    On PostgreSQL, a method that catches an SQL error with no `begin()` of its own and goes on now
+    stops the version: the next statement gets the error `current transaction is aborted`. Put
+    such a statement between `begin()` and `commit()`, and call `rollback()` in the `catch` block.
+    Do not send `BEGIN`, `COMMIT` or `ROLLBACK` with `execute()`: use `begin()`, `commit()` and
+    `rollback()` of the adapter. On SQLite, a `PRAGMA foreign_keys` of a migration method has no
+    effect in the transaction of the version ([#350](https://github.com/phalcon/migrations/issues/350)).
 
 ### Changes you can see
 
