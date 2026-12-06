@@ -31,6 +31,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 18. Remove each use of `Phalcon\Migrations\Console\Commands\CommandsException` and `Phalcon\Migrations\Script\ScriptException`. The package removes them. The errors of the CLI are children of `InvalidArgumentException`, and `ConfigNotFound` and `DirectoryNotFound` are children of `RuntimeException`. The package did not throw `ScriptException`.
 19. To catch all the errors of the package, catch `Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable`. It also gets `DatabaseError`, the error of the database.
 20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`, remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the class with the old signature.
+21. Change `'verbose' => true` to `'dry' => true` in each call of `Migrations::generate()` that is a dry run. In 6.0, `verbose` shows the SQL, and `generate` writes the files.
 
 ### Changes you can see
 
@@ -78,6 +79,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
   - The other children of `InvalidArgumentException`, and `UnknownVersionType`: `Fatal Error: ` to `Error: `;
   - `TablePrefixNoMatch`, and `VersionAlreadyExists` for a `version` option of `generate`: `Fatal Error: ` to `Runtime Error: `.
 - An error of the database is a `Phalcon\Migrations\Exception\DatabaseError`. In version 5.0.0, it was a `\PDOException`. `DatabaseError` extends `\PDOException`, thus a `catch (\PDOException $exception)` gets it as before. The message, the code and `errorInfo` do not change. `getPrevious()` gives the error of PDO.
+- `generate --verbose` shows the SQL that the package sends, as `run --verbose` does.
 
 ## Upgrade from 4.x to 5.0
 

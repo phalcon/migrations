@@ -76,7 +76,8 @@ Each method starts with the default state of the package. Thus one PHP process c
 | `skip-ref-schema`      | `bool`             | `true` - leave out the schema of the referenced table in the foreign keys                                     |
 | `namespace`            | `string`           | Namespace of the generated migration classes                                                                  |
 | `log-table`            | `string`           | Name of the log table, which `generate` skips. Default: `phalcon_migrations`                                  |
-| `verbose`              | `bool`             | `true` - dry run. `generate` writes no files. See [The verbose key](#the-verbose-key)                         |
+| `dry`                  | `bool`             | `true` - dry run. `generate` writes no files and no directories. It shows the SQL. See [The verbose key](#the-verbose-key) |
+| `verbose`              | `bool`             | `true` - show the SQL that the package sends. `generate` writes the files. See [The verbose key](#the-verbose-key) |
 
 **`Migrations::listAll()`**
 
@@ -139,14 +140,14 @@ Migrations::generate([
 
 ## The verbose key
 
-The `verbose` key has two meanings in the PHP API:
+The `verbose` key shows the SQL that the package sends. `Migrations::run()` and `Migrations::generate()` accept it:
 
 | Method                   | `'verbose' => true`                                                               | CLI option  |
 |--------------------------|-----------------------------------------------------------------------------------|-------------|
 | `Migrations::run()`      | Shows the SQL that the package sends, also the SQL of the database log            | `--verbose` |
-| `Migrations::generate()` | Dry run: `generate` writes no files. It also shows the SQL that the package sends | `--dry`     |
+| `Migrations::generate()` | Shows the SQL that the package sends. `generate` writes the files                 | `--verbose` |
 
-To see the SQL of `generate` and get the files, you cannot use `verbose`. A call with `'verbose' => true` writes no files.
+For a dry run of `generate`, use the `dry` key (`--dry` in the CLI). A dry run writes no files and no directories. It also shows the SQL.
 
 The package shows the SQL only when PHP runs on the command line (`PHP_SAPI` is `cli`).
 
@@ -179,7 +180,7 @@ Migrations::generate([
     'config'        => $config,
     'migrationsDir' => [__DIR__ . '/db/migrations'],
     'tableName'     => '@',
-    'verbose'       => true,
+    'dry'           => true,
 ]);
 ```
 
