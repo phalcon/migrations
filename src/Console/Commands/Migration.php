@@ -422,7 +422,8 @@ class Migration implements CommandsInterface
                 }
 
                 $format = 'YAML';
-                $data   = yaml_parse_file($fileName);
+                // A file that is not valid gives a PHP warning: the error below tells the same
+                $data = @yaml_parse_file($fileName);
                 break;
 
             default:

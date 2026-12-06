@@ -329,11 +329,12 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $file = $this->getOutputDir('migration-cmd-bad-ini') . '/config.ini';
         file_put_contents($file, '[database');
-        $command  = $this->makeCommand([]);
-        $warnings = [];
-        set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
-            // Only a warning that PHP shows: the @ operator hides the others
-            if ((error_reporting() & $level) !== 0) {
+        $command   = $this->makeCommand([]);
+        $warnings  = [];
+        $reporting = error_reporting();
+        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
+            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
+            if (error_reporting() === $reporting) {
                 $warnings[] = $message;
             }
 
@@ -360,6 +361,40 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->expectExceptionMessage("The config file '{$file}' is not valid JSON.");
 
         $this->makeCommand([])->publicLoadConfig($file);
+    }
+
+    /**
+     * yaml_parse_file() gives a PHP warning for this file: the run does not show it
+     */
+    public function testLoadConfigThrowsOnBadYaml(): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-bad-yaml') . '/config.yaml';
+        file_put_contents($file, "database: [db\n");
+        $command   = $this->makeCommand([]);
+        $warnings  = [];
+        $reporting = error_reporting();
+        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
+            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
+            if (error_reporting() === $reporting) {
+                $warnings[] = $message;
+            }
+
+            return true;
+        });
+        try {
+            $command->publicLoadConfig($file);
+            $this->fail('No exception for a YAML file that is not valid');
+        } catch (ConfigFileNotValid $exception) {
+            $this->assertSame("The config file '{$file}' is not valid YAML.", $exception->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
     }
 
     public function testLoadConfigThrowsOnMissingExtension(): void
