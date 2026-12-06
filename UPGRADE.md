@@ -109,6 +109,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 19. To catch all the errors of the package, catch
     `Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable`. It also gets `DatabaseError`, the
     error of the database ([#420](https://github.com/phalcon/migrations/issues/420)).
+20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`,
+    remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the
+    class with the old signature ([#425](https://github.com/phalcon/migrations/issues/425)).
 
 ### Changes you can see
 

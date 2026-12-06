@@ -105,6 +105,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Removed the `$className` parameter of `Generate::createEntity()`, which was not used: `createEntity(bool $recreate = false, string $namespace = '')` [#415](https://github.com/phalcon/migrations/issues/415)
 - Removed the static methods of the exceptions of the package, for example `RuntimeException::cannotWriteFile()` and `UnknownColumnTypeException::forColumn()`. Use `throw new` with the class of the error [#420](https://github.com/phalcon/migrations/issues/420)
 - Removed `Phalcon\Migrations\Console\Commands\CommandsException` (the errors of the CLI have their own classes) and `Phalcon\Migrations\Script\ScriptException` (nothing threw it) [#420](https://github.com/phalcon/migrations/issues/420)
+- Removed the `$sql` parameter of `Observer\Profiler::end()`, which was not used: `end(float $startTime, float $endTime)` [#425](https://github.com/phalcon/migrations/issues/425)
 
 ## [5.0.0](https://github.com/phalcon/migrations/releases/tag/v5.0.0) (2026-11-30)
 
