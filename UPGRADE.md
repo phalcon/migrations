@@ -112,6 +112,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`,
     remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the
     class with the old signature ([#425](https://github.com/phalcon/migrations/issues/425)).
+21. Change `'verbose' => true` to `'dry' => true` in each call of `Migrations::generate()` that is a
+    dry run. In 6.0, `verbose` shows the SQL, and `generate` writes the files
+    ([#427](https://github.com/phalcon/migrations/issues/427)).
 
 ### Changes you can see
 
@@ -263,3 +266,5 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   was a `\PDOException`. `DatabaseError` extends `\PDOException`, thus a `catch (\PDOException
   $exception)` gets it as before. The message, the code and `errorInfo` do not change.
   `getPrevious()` gives the error of PDO ([#420](https://github.com/phalcon/migrations/issues/420)).
+- `generate --verbose` shows the SQL that the package sends, as `run --verbose` does
+  ([#427](https://github.com/phalcon/migrations/issues/427)).
