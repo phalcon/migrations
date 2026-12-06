@@ -292,10 +292,9 @@ final class Issue59Test extends AbstractTestCase
 
     public function testImportLogWithNoDatabaseAdapterThrows(): void
     {
-        $this->assertSame(
-            (new DatabaseAdapterNotSet())->getMessage(),
-            $this->errorOf(fn () => Migrations::importLog(['config' => Config::fromArray([])]))
-        );
+        $this->expectException(DatabaseAdapterNotSet::class);
+
+        $this->quiet(fn () => Migrations::importLog(['config' => Config::fromArray([])]));
     }
 
     public function testListAndCleanWithNoSettingUseTheDatabaseLog(): void

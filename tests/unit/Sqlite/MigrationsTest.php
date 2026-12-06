@@ -231,10 +231,9 @@ final class MigrationsTest extends AbstractTestCase
     {
         $options += ['config' => Config::fromArray([])];
 
-        $this->assertSame(
-            (new DatabaseAdapterNotSet())->getMessage(),
-            $this->errorOf(fn () => [Migrations::class, $action]($options))
-        );
+        $this->expectException(DatabaseAdapterNotSet::class);
+
+        $this->quiet(fn () => [Migrations::class, $action]($options));
     }
 
     /**
@@ -656,14 +655,17 @@ final class MigrationsTest extends AbstractTestCase
     {
         $migrations = $this->dir . '/migrations';
 
-        $this->assertSame(
-            (new DatabaseAdapterNotSet())->getMessage(),
-            $this->errorOf(fn () => Migrations::generate([
+        try {
+            $this->quiet(fn () => Migrations::generate([
                 'config'        => Config::fromArray([]),
                 'migrationsDir' => [$migrations],
                 'tableName'     => '@',
-            ]))
-        );
+            ]));
+            $this->fail('No exception for a config with no database adapter');
+        } catch (DatabaseAdapterNotSet $exception) {
+            $this->assertSame(DatabaseAdapterNotSet::class, $exception::class);
+        }
+
         $this->assertDirectoryDoesNotExist($migrations . '/1.0.0');
     }
 
@@ -689,13 +691,12 @@ final class MigrationsTest extends AbstractTestCase
 
     public function testGetCompletedVersionsWithNoDatabaseAdapterThrows(): void
     {
-        $this->assertSame(
-            (new DatabaseAdapterNotSet())->getMessage(),
-            $this->errorOf(fn () => Migrations::getCompletedVersions([
-                'config'         => Config::fromArray([]),
-                'migrationsInDb' => true,
-            ]))
-        );
+        $this->expectException(DatabaseAdapterNotSet::class);
+
+        $this->quiet(fn () => Migrations::getCompletedVersions([
+            'config'         => Config::fromArray([]),
+            'migrationsInDb' => true,
+        ]));
     }
 
     public function testGetCurrentVersionOfDatabaseLogWithNumberVersion(): void
