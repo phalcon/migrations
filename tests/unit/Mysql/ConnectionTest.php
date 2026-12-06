@@ -129,16 +129,22 @@ final class ConnectionTest extends AbstractMysqlTestCase
     {
         $connection = Connection::fromConfig($this->config(['dbname' => 'no_such_database']));
 
-        $this->expectException(DatabaseError::class);
-
-        $connection->connect();
+        try {
+            $connection->connect();
+            $this->fail('No exception for a database that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertHasTheErrorOfPdo($exception);
+        }
     }
 
     public function testFetchErrorGivesDatabaseError(): void
     {
-        $this->expectException(DatabaseError::class);
-
-        $this->connection->fetchAll('SELECT * FROM no_such_table');
+        try {
+            $this->connection->fetchAll('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertHasTheErrorOfPdo($exception);
+        }
     }
 
     public function testFetchPairsReturnsKeyValueArray(): void
@@ -221,6 +227,7 @@ final class ConnectionTest extends AbstractMysqlTestCase
             $this->fail('No exception for a table that does not exist');
         } catch (DatabaseError $exception) {
             $this->assertStringContainsString('no_such_table', $exception->getMessage());
+            $this->assertHasTheErrorOfPdo($exception);
         }
 
         $this->assertSame('1', (string) $this->connection->fetchValue('SELECT 1'));
