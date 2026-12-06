@@ -33,6 +33,7 @@ use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Throwable;
 
 use function array_column;
 use function array_merge;
@@ -329,26 +330,11 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $file = $this->getOutputDir('migration-cmd-bad-ini') . '/config.ini';
         file_put_contents($file, '[database');
-        $command   = $this->makeCommand([]);
-        $warnings  = [];
-        $reporting = error_reporting();
-        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
-            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
-            if (error_reporting() === $reporting) {
-                $warnings[] = $message;
-            }
 
-            return true;
-        });
-        try {
-            $command->publicLoadConfig($file);
-            $this->fail('No exception for an INI file that is not valid');
-        } catch (ConfigFileNotValid $exception) {
-            $this->assertSame("The config file '{$file}' is not valid INI.", $exception->getMessage());
-        } finally {
-            restore_error_handler();
-        }
+        [$exception, $warnings] = $this->loadConfigWithWarnings($file);
 
+        $this->assertInstanceOf(ConfigFileNotValid::class, $exception);
+        $this->assertSame("The config file '{$file}' is not valid INI.", $exception->getMessage());
         $this->assertSame([], $warnings);
     }
 
@@ -374,26 +360,11 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $file = $this->getOutputDir('migration-cmd-bad-yaml') . '/config.yaml';
         file_put_contents($file, "database: [db\n");
-        $command   = $this->makeCommand([]);
-        $warnings  = [];
-        $reporting = error_reporting();
-        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
-            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
-            if (error_reporting() === $reporting) {
-                $warnings[] = $message;
-            }
 
-            return true;
-        });
-        try {
-            $command->publicLoadConfig($file);
-            $this->fail('No exception for a YAML file that is not valid');
-        } catch (ConfigFileNotValid $exception) {
-            $this->assertSame("The config file '{$file}' is not valid YAML.", $exception->getMessage());
-        } finally {
-            restore_error_handler();
-        }
+        [$exception, $warnings] = $this->loadConfigWithWarnings($file);
 
+        $this->assertInstanceOf(ConfigFileNotValid::class, $exception);
+        $this->assertSame("The config file '{$file}' is not valid YAML.", $exception->getMessage());
         $this->assertSame([], $warnings);
     }
 
@@ -1228,6 +1199,35 @@ final class MigrationCommandTest extends AbstractTestCase
         }
 
         return $messages;
+    }
+
+    /**
+     * Loads the config file. Returns the exception and the warnings that PHP shows.
+     *
+     * @return array{0: Throwable|null, 1: string[]}
+     */
+    private function loadConfigWithWarnings(string $file): array
+    {
+        $exception = null;
+        $warnings  = [];
+        $reporting = error_reporting();
+        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
+            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
+            if (error_reporting() === $reporting) {
+                $warnings[] = $message;
+            }
+
+            return true;
+        });
+        try {
+            $this->makeCommand([])->publicLoadConfig($file);
+        } catch (Throwable $error) {
+            $exception = $error;
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$exception, $warnings];
     }
 
     private function makeCommand(array $argv): MigrationFake
