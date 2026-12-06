@@ -112,6 +112,24 @@ final class BasicTest extends AbstractCliTestCase
         $this->assertExitCode(1);
     }
 
+    /**
+     * PHP with yaml_parse_file() disabled acts as PHP with no yaml extension
+     */
+    public function testErrorOfAYamlConfigFileWithNoYamlExtension(): void
+    {
+        $file = $this->getOutputDir('cli-config-file') . '/config.yaml';
+        file_put_contents($file, "database:\n  adapter: sqlite\n");
+
+        $this->runCommand(
+            'php -d disable_functions=yaml_parse_file bin/phalcon-migrations run --config=' . $file
+        );
+
+        $this->assertInOutput(
+            "Runtime Error: The config file '{$file}' is YAML. To read it, PHP needs the yaml extension."
+        );
+        $this->assertExitCode(1);
+    }
+
     public function testErrorOfTheDatabaseHasTheDbPrefix(): void
     {
         $dir = $this->getOutputDir('cli-db-error');
