@@ -14,7 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use ArrayObject;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\RemovedOption;
+use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -133,7 +134,7 @@ final class ConfigTest extends AbstractTestCase
      */
     public function testFromArrayChecksApplicationObject(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(UnknownOption::class);
         $this->expectExceptionMessage("Unknown option 'migratons'. Did you mean 'migrations'?");
 
         Config::fromArray(['application' => new ArrayObject(['migratons' => 'm'])]);
@@ -321,7 +322,7 @@ final class ConfigTest extends AbstractTestCase
     #[DataProvider('nearKeysProvider')]
     public function testFromArrayWithNearKeyThrows(string $key, string $known): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(UnknownOption::class);
         $this->expectExceptionMessage("Unknown option '{$key}'. Did you mean '{$known}'?");
 
         Config::fromArray(['application' => [$key => 'x']]);
@@ -332,7 +333,7 @@ final class ConfigTest extends AbstractTestCase
      */
     public function testFromArrayWithNewAndRemovedNameThrows(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(RemovedOption::class);
         $this->expectExceptionMessage(
             "The 'exportDataFromTables' option was removed in 6.0. Use 'export-data-from-tables'."
         );
@@ -368,7 +369,7 @@ final class ConfigTest extends AbstractTestCase
     #[DataProvider('removedNamesProvider')]
     public function testFromArrayWithRemovedNameThrows(string $old, string $new): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(RemovedOption::class);
         $this->expectExceptionMessage("The '{$old}' option was removed in 6.0. Use '{$new}'.");
 
         Config::fromArray(['application' => [$old => 'x']]);

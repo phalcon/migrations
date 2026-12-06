@@ -66,6 +66,14 @@ A key of the `application` block that is near an application option stops the ac
 
 The package also reads `.ini`, `.json`, `.yaml` and `.yml` files. These files use the same `database` and `application` sections. A YAML file needs the `yaml` PHP extension.
 
+The extension of the file gives its format. The command stops with an error when the package cannot read the file:
+
+* No extension, or an extension other than `php`, `ini`, `json`, `yaml` or `yml`: `The config file '<file>' must have one of these extensions: php, ini, json, yaml, yml.`
+* PHP cannot read the file as its format, for example a JSON file with a syntax error, or a PHP file that does not return an array: `The config file '<file>' is not valid JSON.` (or `PHP`, `INI`, `YAML`)
+* A `.yaml` or `.yml` file, and PHP does not have the `yaml` extension: `The config file '<file>' is YAML. To read it, PHP needs the yaml extension.`
+
+For the classes of these errors, see [Errors](/6.0/php-api#errors).
+
 ```ini
 [database]
 adapter  = mysql

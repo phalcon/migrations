@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Version;
 
 use InvalidArgumentException;
+use Phalcon\Migrations\Exception\WrongVersionNumber;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\ItemInterface;
 use Phalcon\Migrations\Version\TimestampedItem;
@@ -22,7 +23,7 @@ final class TimestampedItemTest extends AbstractTestCase
 {
     public function testConstructorThrowsOnAlphaVersion(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(WrongVersionNumber::class);
         $this->expectExceptionMessage('Wrong version number provided');
 
         new TimestampedItem('abc');
@@ -30,7 +31,7 @@ final class TimestampedItemTest extends AbstractTestCase
 
     public function testConstructorThrowsOnInvalidVersion(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(WrongVersionNumber::class);
         $this->expectExceptionMessage('Wrong version number provided');
 
         new TimestampedItem('123456');
@@ -42,7 +43,7 @@ final class TimestampedItemTest extends AbstractTestCase
             try {
                 new TimestampedItem($version);
                 $this->fail('No exception for ' . $version);
-            } catch (InvalidArgumentException $exception) {
+            } catch (WrongVersionNumber $exception) {
                 $this->assertSame('Wrong version number provided', $exception->getMessage());
             }
         }

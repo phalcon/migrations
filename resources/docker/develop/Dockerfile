@@ -42,6 +42,7 @@ apt-get install -yq --no-install-recommends \
     libonig-dev \
     libpq-dev \
     libtool \
+    libyaml-dev \
     libzip-dev \
     locales \
     nano \
@@ -50,11 +51,15 @@ apt-get install -yq --no-install-recommends \
     wget \
     zip
 # Dev/test extensions (PIE also enables each extension)
+# The yaml extension is for the tests of the YAML config files
 if php -r 'exit(PHP_VERSION_ID < 80600 ? 0 : 1);'; then
     pie install --no-cache xdebug/xdebug
+    pie install --no-cache pecl/yaml
 else
     # Only an alpha of Xdebug supports PHP 8.6
     pie install --no-cache "xdebug/xdebug:^3.6@alpha"
+    # The yaml release does not compile on PHP 8.6 yet: use the development branch
+    pie install --no-cache pecl/yaml:dev-php7
 fi
 # Runtime extensions
 docker-php-ext-install \

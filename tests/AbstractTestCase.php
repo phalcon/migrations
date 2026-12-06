@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use FilesystemIterator;
+use PDOException;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Utils\Camelize;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\Stamp;
@@ -31,6 +33,22 @@ use function unlink;
 
 abstract class AbstractTestCase extends TestCase
 {
+    /**
+     * The DatabaseError has the message, the code and the errorInfo of the error of PDO, and the
+     * error of PDO as its previous error
+     */
+    protected function assertHasTheErrorOfPdo(DatabaseError $error): void
+    {
+        $previous = $error->getPrevious();
+
+        $this->assertInstanceOf(PDOException::class, $previous);
+        // The error of PDO, not a DatabaseError in a DatabaseError
+        $this->assertNotInstanceOf(DatabaseError::class, $previous);
+        $this->assertSame($previous->getMessage(), $error->getMessage());
+        $this->assertSame($previous->getCode(), $error->getCode());
+        $this->assertSame($previous->errorInfo, $error->errorInfo);
+    }
+
     /**
      * Returns the path to a freshly-created isolated output directory for a test.
      * Any existing directory at that path is removed first.

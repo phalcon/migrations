@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Console;
 
 use ArrayAccess;
-use LogicException;
+use Phalcon\Migrations\Exception\VersionAlreadyExists;
 use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
 use Phalcon\Migrations\Version\IncrementalItem as IncrementalVersion;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
@@ -111,7 +111,7 @@ class OptionStack implements ArrayAccess
                     }
 
                     if (empty($this->options['force'])) {
-                        throw new LogicException('Version ' . $item->getVersion() . ' already exists');
+                        throw new VersionAlreadyExists($item->getVersion());
                     }
 
                     // Force: the files of the version folder that exists are overwritten

@@ -49,6 +49,11 @@ abstract class AbstractCliTestCase extends AbstractMysqlTestCase
         $this->assertStringContainsString($text, $this->lastOutput);
     }
 
+    protected function assertNotInOutput(string $text): void
+    {
+        $this->assertStringNotContainsString($text, $this->lastOutput);
+    }
+
     protected function assertOutputMatches(string $pattern): void
     {
         $this->assertMatchesRegularExpression($pattern, $this->lastOutput);

@@ -15,8 +15,10 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
-use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Console\Commands\MigrateFiles;
+use Phalcon\Migrations\Exception\DirectoryNotFound;
+use Phalcon\Migrations\Exception\InvalidBooleanOption;
+use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 use function array_merge;
@@ -109,7 +111,7 @@ final class MigrateFilesTest extends AbstractTestCase
     {
         $command = new MigrateFiles($this->makeParser(['--migrations=/nonexistent/path/xyz']));
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(DirectoryNotFound::class);
         $this->expectExceptionMessage('Directory not found');
 
         $command->run();
@@ -119,7 +121,7 @@ final class MigrateFilesTest extends AbstractTestCase
     {
         $command = new MigrateFiles($this->makeParser([]));
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(MigrationsDirectoryRequired::class);
         $this->expectExceptionMessage('Migrations directory is required');
 
         $command->run();
@@ -195,7 +197,7 @@ final class MigrateFilesTest extends AbstractTestCase
         $dir     = $this->getOutputDir('migrate-files-dry-unknown');
         $command = new MigrateFiles($this->makeParser(['--migrations=' . $dir, '--dry-run=maybe']));
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(InvalidBooleanOption::class);
         $this->expectExceptionMessage(
             "The value 'maybe' of --dry-run is not valid. Use --dry-run, or --dry-run=<value>"
             . ' with true, false, yes, no, y, n, on, off, 1 or 0.'

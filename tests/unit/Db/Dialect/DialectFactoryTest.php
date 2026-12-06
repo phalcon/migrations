@@ -17,7 +17,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseDriver;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 /**
@@ -34,7 +34,7 @@ final class DialectFactoryTest extends AbstractTestCase
 
     public function testUnknownAdapterThrows(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(UnsupportedDatabaseDriver::class);
         $this->expectExceptionMessage('Unsupported database driver: oracle');
 
         DialectFactory::create('oracle');

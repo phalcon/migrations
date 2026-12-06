@@ -13,10 +13,11 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Version;
 
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
@@ -291,10 +292,9 @@ final class Issue59Test extends AbstractTestCase
 
     public function testImportLogWithNoDatabaseAdapterThrows(): void
     {
-        $this->assertSame(
-            'Unspecified database Adapter in your configuration!',
-            $this->errorOf(fn () => Migrations::importLog(['config' => Config::fromArray([])]))
-        );
+        $this->expectException(DatabaseAdapterNotSet::class);
+
+        $this->quiet(fn () => Migrations::importLog(['config' => Config::fromArray([])]));
     }
 
     public function testListAndCleanWithNoSettingUseTheDatabaseLog(): void
@@ -583,13 +583,13 @@ final class Issue59Test extends AbstractTestCase
     }
 
     /**
-     * The message of the RuntimeException of the call, or null
+     * The message of the error of the package that the call throws, or null
      */
     private function errorOf(callable $run): ?string
     {
         try {
             $this->quiet($run);
-        } catch (RuntimeException $exception) {
+        } catch (MigrationsThrowable $exception) {
             return $exception->getMessage();
         }
 

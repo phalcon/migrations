@@ -11,10 +11,12 @@
 
 declare(strict_types=1);
 
-namespace Phalcon\Migrations\Script;
+namespace Phalcon\Migrations\Exception;
 
-use Exception;
-
-class ScriptException extends Exception
+class CannotWriteFile extends RuntimeException
 {
+    public function __construct(string $path)
+    {
+        parent::__construct("Unable to write '{$path}' file. Permission denied");
+    }
 }

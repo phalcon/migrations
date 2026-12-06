@@ -40,7 +40,7 @@ return [
 ```
 
 :::warning[WARNING]
-Since version 4.0.0, a PHP configuration file must return an array. If the file returns a different value, for example a `Phalcon\Config\Config` object, the package uses an empty configuration. The command then stops with the error `Cannot load database configuration`.
+Since version 4.0.0, a PHP configuration file must return an array. If the file returns a different value, for example a `Phalcon\Config\Config` object, the command stops with the error `The config file '<file>' is not valid PHP.`
 :::
 
 For all the configuration keys, see [Configuration](/6.0/configuration).

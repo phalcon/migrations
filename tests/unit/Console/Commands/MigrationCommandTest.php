@@ -15,21 +15,32 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use PDOException;
 use Phalcon\Cop\Parser;
-use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\CleanNeedsForce;
+use Phalcon\Migrations\Exception\ConfigFileNotValid;
+use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
+use Phalcon\Migrations\Exception\ConfigNotFound;
+use Phalcon\Migrations\Exception\DryOnlyForGenerate;
+use Phalcon\Migrations\Exception\InvalidBooleanOption;
+use Phalcon\Migrations\Exception\RemovedCliOption;
+use Phalcon\Migrations\Exception\UnknownAction;
+use Phalcon\Migrations\Exception\YamlExtensionNotLoaded;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Throwable;
 
 use function array_column;
 use function array_merge;
+use function error_reporting;
 use function file_get_contents;
 use function file_put_contents;
+use function function_exists;
 use function glob;
 use function is_file;
 use function json_encode;
@@ -110,6 +121,17 @@ final class MigrationCommandTest extends AbstractTestCase
         ];
     }
 
+    /**
+     * The two extensions of a YAML file
+     */
+    public static function yamlExtensionProvider(): array
+    {
+        return [
+            'yaml' => ['yaml'],
+            'yml'  => ['yml'],
+        ];
+    }
+
     public function testExportFromTablesFromConfig(): void
     {
         $command = $this->makeCommand([]);
@@ -142,7 +164,7 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(RemovedCliOption::class);
         $this->expectExceptionMessage(
             "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
         );
@@ -157,7 +179,7 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(RemovedCliOption::class);
         $this->expectExceptionMessage(
             "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
         );
@@ -185,7 +207,7 @@ final class MigrationCommandTest extends AbstractTestCase
 
     public function testFlagThrowsOnUnknownValue(): void
     {
-        $this->expectException(CommandsException::class);
+        $this->expectException(InvalidBooleanOption::class);
         $this->expectExceptionMessage(
             "The value 'flase' of --log-in-db is not valid. Use --log-in-db, or --log-in-db=<value>"
             . ' with true, false, yes, no, y, n, on, off, 1 or 0.'
@@ -212,7 +234,7 @@ final class MigrationCommandTest extends AbstractTestCase
         $dir     = $this->getOutputDir('migration-cmd-no-config');
         $command = $this->makeCommand([]);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(ConfigNotFound::class);
         $this->expectExceptionMessage("Can't locate the configuration file");
 
         $command->publicGetConfig($dir . '/');
@@ -301,6 +323,51 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertFalse($command->publicIsAbsolutePath('migrations'));
     }
 
+    /**
+     * parse_ini_file() gives a PHP warning for this file: the run does not show it
+     */
+    public function testLoadConfigThrowsOnBadIni(): void
+    {
+        $file = $this->getOutputDir('migration-cmd-bad-ini') . '/config.ini';
+        file_put_contents($file, '[database');
+
+        [$exception, $warnings] = $this->loadConfigWithWarnings($file);
+
+        $this->assertInstanceOf(ConfigFileNotValid::class, $exception);
+        $this->assertSame("The config file '{$file}' is not valid INI.", $exception->getMessage());
+        $this->assertSame([], $warnings);
+    }
+
+    public function testLoadConfigThrowsOnBadJson(): void
+    {
+        $file = $this->getOutputDir('migration-cmd-bad-json') . '/config.json';
+        file_put_contents($file, '{"database":');
+
+        $this->expectException(ConfigFileNotValid::class);
+        $this->expectExceptionMessage("The config file '{$file}' is not valid JSON.");
+
+        $this->makeCommand([])->publicLoadConfig($file);
+    }
+
+    /**
+     * yaml_parse_file() gives a PHP warning for this file: the run does not show it
+     */
+    public function testLoadConfigThrowsOnBadYaml(): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-bad-yaml') . '/config.yaml';
+        file_put_contents($file, "database: [db\n");
+
+        [$exception, $warnings] = $this->loadConfigWithWarnings($file);
+
+        $this->assertInstanceOf(ConfigFileNotValid::class, $exception);
+        $this->assertSame("The config file '{$file}' is not valid YAML.", $exception->getMessage());
+        $this->assertSame([], $warnings);
+    }
+
     public function testLoadConfigThrowsOnMissingExtension(): void
     {
         $dir  = $this->getOutputDir('migration-cmd-no-ext');
@@ -309,8 +376,10 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand([]);
 
-        $this->expectException(CommandsException::class);
-        $this->expectExceptionMessage('Config file extension not found');
+        $this->expectException(ConfigFormatNotSupported::class);
+        $this->expectExceptionMessage(
+            "The config file '{$file}' must have one of these extensions: php, ini, json, yaml, yml."
+        );
 
         $command->publicLoadConfig($file);
     }
@@ -323,9 +392,46 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand([]);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(ConfigFormatNotSupported::class);
+        $this->expectExceptionMessage(
+            "The config file '{$file}' must have one of these extensions: php, ini, json, yaml, yml."
+        );
 
         $command->publicLoadConfig($file);
+    }
+
+    /**
+     * A YAML file with one text: yaml_parse_file() gives the text, not an array
+     */
+    public function testLoadConfigThrowsOnYamlThatIsNotAnArray(): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-yaml-text') . '/config.yaml';
+        file_put_contents($file, "just a text\n");
+
+        $this->expectException(ConfigFileNotValid::class);
+        $this->expectExceptionMessage("The config file '{$file}' is not valid YAML.");
+
+        $this->makeCommand([])->publicLoadConfig($file);
+    }
+
+    #[DataProvider('yamlExtensionProvider')]
+    public function testLoadConfigThrowsOnYamlWithNoExtension(string $extension): void
+    {
+        if (function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-yaml') . '/config.' . $extension;
+        file_put_contents($file, "database:\n  adapter: sqlite\n");
+
+        $this->expectException(YamlExtensionNotLoaded::class);
+        $this->expectExceptionMessage("The config file '{$file}' is YAML. To read it, PHP needs the yaml extension.");
+
+        $this->makeCommand([])->publicLoadConfig($file);
     }
 
     /**
@@ -336,10 +442,21 @@ final class MigrationCommandTest extends AbstractTestCase
         $dir     = $this->getOutputDir('migration-cmd-missing-config');
         $command = $this->makeCommand([]);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(ConfigNotFound::class);
         $this->expectExceptionMessage("Can't locate the configuration file");
 
         $command->publicLoadConfig($dir . '/missing.php');
+    }
+
+    public function testLoadConfigThrowsWhenPhpFileReturnsNoArray(): void
+    {
+        $file = $this->getOutputDir('migration-cmd-php-no-array') . '/config.php';
+        file_put_contents($file, "<?php return 'x';");
+
+        $this->expectException(ConfigFileNotValid::class);
+        $this->expectExceptionMessage("The config file '{$file}' is not valid PHP.");
+
+        $this->makeCommand([])->publicLoadConfig($file);
     }
 
     public function testLoadConfigWithIniFile(): void
@@ -424,6 +541,22 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertSame('mysql', $config->adapter);
         $this->assertSame('h', $config->host);
+    }
+
+    #[DataProvider('yamlExtensionProvider')]
+    public function testLoadConfigWithYamlFile(string $extension): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('migration-cmd-yaml-file') . '/config.' . $extension;
+        file_put_contents($file, "database:\n  adapter: mysql\n  host: db-host\n  dbname: mydb\n");
+
+        $config = $this->makeCommand([])->publicLoadConfig($file);
+
+        $this->assertSame('mysql', $config->adapter);
+        $this->assertSame('db-host', $config->host);
     }
 
     public function testLogOptionsFromConfig(): void
@@ -543,7 +676,7 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand(['clean', '--directory=' . $dir, '--config=config.php', '--force=false']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(CleanNeedsForce::class);
         $this->expectExceptionMessage('The clean action drops tables or deletes data: add --force to run it.');
 
         ob_start();
@@ -564,7 +697,7 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand(['clean', '--directory=' . $dir, '--config=config.php']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(CleanNeedsForce::class);
         $this->expectExceptionMessage('The clean action drops tables or deletes data: add --force to run it.');
 
         ob_start();
@@ -827,7 +960,7 @@ final class MigrationCommandTest extends AbstractTestCase
             '--config=' . $configDir . '/config.php',
         ]);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(UnknownAction::class);
         $this->expectExceptionMessage('Unknown action');
 
         ob_start();
@@ -890,7 +1023,7 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand(['run', '--directory=' . $dir, '--config=config.php', '--dry']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(DryOnlyForGenerate::class);
         $this->expectExceptionMessage('The --dry option is for generate only');
 
         ob_start();
@@ -1026,7 +1159,7 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $command = $this->makeCommand(['unknown-action', '--directory=' . $dir, '--config=config.php']);
 
-        $this->expectException(CommandsException::class);
+        $this->expectException(UnknownAction::class);
         $this->expectExceptionMessage('Unknown action');
 
         ob_start();
@@ -1066,6 +1199,35 @@ final class MigrationCommandTest extends AbstractTestCase
         }
 
         return $messages;
+    }
+
+    /**
+     * Loads the config file. Returns the exception and the warnings that PHP shows.
+     *
+     * @return array{0: Throwable|null, 1: string[]}
+     */
+    private function loadConfigWithWarnings(string $file): array
+    {
+        $exception = null;
+        $warnings  = [];
+        $reporting = error_reporting();
+        set_error_handler(static function (int $level, string $message) use (&$warnings, $reporting): bool {
+            // Only a warning that PHP shows: the @ operator changes error_reporting() during the call
+            if (error_reporting() === $reporting) {
+                $warnings[] = $message;
+            }
+
+            return true;
+        });
+        try {
+            $this->makeCommand([])->publicLoadConfig($file);
+        } catch (Throwable $error) {
+            $exception = $error;
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$exception, $warnings];
     }
 
     private function makeCommand(array $argv): MigrationFake

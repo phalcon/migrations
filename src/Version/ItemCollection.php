@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Version;
 
-use LogicException;
+use Phalcon\Migrations\Exception\UnknownVersionType;
 
 use function count;
 use function explode;
@@ -124,7 +124,7 @@ class ItemCollection
             return new TimestampedItem($version);
         }
 
-        throw new LogicException('Could not create an item of unknown type.');
+        throw new UnknownVersionType();
     }
 
     /**

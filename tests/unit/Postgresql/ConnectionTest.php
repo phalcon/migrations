@@ -17,13 +17,16 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
 use function array_map;
+use function iterator_to_array;
 
 final class ConnectionTest extends AbstractPostgresqlTestCase
 {
@@ -105,6 +108,28 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->connection->execute('DROP TABLE conn_tx_pg');
     }
 
+    public function testFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig($this->config(['dbname' => 'no_such_database']));
+
+        try {
+            $connection->connect();
+            $this->fail('No exception for a database that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertHasTheErrorOfPdo($exception);
+        }
+    }
+
+    public function testFetchErrorGivesDatabaseError(): void
+    {
+        try {
+            $this->connection->fetchAll('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertHasTheErrorOfPdo($exception);
+        }
+    }
+
     public function testFetchPairsReturnsKeyValueArray(): void
     {
         $this->connection->execute(
@@ -156,6 +181,18 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
     public function testGetDriverName(): void
     {
         $this->assertSame('pgsql', $this->connection->getDriverName());
+    }
+
+    public function testIterateErrorGivesDatabaseError(): void
+    {
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertSame('42P01', $exception->getCode());
+            // The error of PDO, not a DatabaseError in a DatabaseError
+            $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
+        }
     }
 
     public function testIterateYieldsRows(): void
@@ -235,6 +272,16 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->connection->setLogger(null);
     }
 
+    public function testSqlErrorGivesDatabaseErrorWithSqlState(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertSame('42P01', $exception->getCode());
+        }
+    }
+
     /**
      * SQL ended the version transaction (a floor is set): the next call of the connection throws,
      * and the level and the floor go to 0 (#350)
@@ -252,7 +299,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
             $this->connection->$method();
             $this->fail($method . '() did not throw');
         } catch (RuntimeException $exception) {
-            $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $exception->getMessage());
+            $this->assertSame((new TransactionEndedBySql())->getMessage(), $exception->getMessage());
         }
 
         $this->assertSame(0, $this->connection->getTransactionLevel());
