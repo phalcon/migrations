@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Mvc\Model\Migration\TableAware;
 
 use DirectoryIterator;
 use InvalidArgumentException;
+use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Mvc\Model\Migration\TableAware\ListTablesIterator;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
@@ -72,14 +73,14 @@ final class ListTablesIteratorTest extends AbstractTestCase
 
     public function testListTablesForPrefixThrowsOnEmptyPrefix(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ParametersNotDefined::class);
 
         $this->iterator->listTablesForPrefix('');
     }
 
     public function testListTablesForPrefixThrowsOnNullIterator(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectException(ParametersNotDefined::class);
 
         $this->iterator->listTablesForPrefix('prefix_', null);
     }

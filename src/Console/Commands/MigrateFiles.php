@@ -15,6 +15,8 @@ namespace Phalcon\Migrations\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Exception\DirectoryNotFound;
+use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -86,12 +88,12 @@ class MigrateFiles implements CommandsInterface
         }
 
         if (!$path) {
-            throw CommandsException::migrationsDirectoryRequired();
+            throw new MigrationsDirectoryRequired();
         }
 
         $resolved = realpath($path);
         if ($resolved === false) {
-            throw CommandsException::directoryNotFound($path);
+            throw new DirectoryNotFound($path);
         }
 
         $dryRun   = $this->flag('dry-run');

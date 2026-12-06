@@ -58,6 +58,7 @@
         }
     },
     "suggest": {
+        "ext-yaml": "To read a YAML config file",
         "robmorgan/phinx": "Phinx makes it ridiculously easy to manage the database migrations for your PHP app."
     },
     "minimum-stability": "dev",

@@ -14,7 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use PDOException;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
+use Phalcon\Migrations\Exception\TransactionLeftOpen;
 
 use function dirname;
 use function file;
@@ -124,7 +125,7 @@ trait Issue350TransactionTestsTrait
 
         [, $error] = $this->runVersions();
 
-        $this->assertInstanceOf(RuntimeException::class, $error);
+        $this->assertInstanceOf(TransactionLeftOpen::class, $error);
         $this->assertSame(
             "A migration method of the version '1.0.0' called begin() with no commit() or rollback()."
             . ' End each transaction that a migration method starts.',
@@ -169,7 +170,7 @@ trait Issue350TransactionTestsTrait
 
         [, $error] = $this->runVersions();
 
-        $this->assertInstanceOf(RuntimeException::class, $error);
+        $this->assertInstanceOf(TransactionEndsVersion::class, $error);
         $this->assertSame(
             'commit() or rollback() has no begin() before it.'
             . ' A migration method cannot end the transaction of the version.',

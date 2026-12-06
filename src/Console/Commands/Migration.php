@@ -16,6 +16,16 @@ namespace Phalcon\Migrations\Console\Commands;
 use Exception;
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Exception\CleanNeedsForce;
+use Phalcon\Migrations\Exception\ConfigFileNotValid;
+use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
+use Phalcon\Migrations\Exception\ConfigNotFound;
+use Phalcon\Migrations\Exception\DryOnlyForGenerate;
+use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\RemovedCliOption;
+use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\UnknownAction;
+use Phalcon\Migrations\Exception\YamlExtensionNotLoaded;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Utils\Config;
 
@@ -23,6 +33,7 @@ use function array_map;
 use function explode;
 use function file_exists;
 use function file_get_contents;
+use function function_exists;
 use function in_array;
 use function is_array;
 use function is_file;
@@ -147,7 +158,8 @@ class Migration implements CommandsInterface
     }
 
     /**
-     * @throws CommandsException
+     * @throws InvalidArgumentException
+     * @throws RuntimeException
      * @throws Exception
      */
     public function run(): void
@@ -241,7 +253,7 @@ class Migration implements CommandsInterface
                 break;
             case 'run':
                 if ($this->flag('dry')) {
-                    throw CommandsException::dryOnlyForGenerate();
+                    throw new DryOnlyForGenerate();
                 }
 
                 Migrations::run([
@@ -262,7 +274,7 @@ class Migration implements CommandsInterface
                 break;
             case 'clean':
                 if (!$this->flag('force')) {
-                    throw CommandsException::cleanNeedsForce();
+                    throw new CleanNeedsForce();
                 }
 
                 Migrations::clean([
@@ -305,18 +317,18 @@ class Migration implements CommandsInterface
                 break;
 
             default:
-                throw CommandsException::unknownAction();
+                throw new UnknownAction();
         }
     }
 
     /**
-     * @throws CommandsException
+     * @throws InvalidArgumentException
      */
     protected function exportFromTables(Config $config): array
     {
         // The old name of #82, removed in 6.0
         if ($this->parser->has('exportDataFromTables')) {
-            throw CommandsException::removedOption('exportDataFromTables', 'export-data-from-tables');
+            throw new RemovedCliOption('exportDataFromTables', 'export-data-from-tables');
         }
 
         if ($this->parser->has('export-data-from-tables')) {
@@ -330,7 +342,8 @@ class Migration implements CommandsInterface
      * @param string $path Config path
      *
      * @return Config
-     * @throws CommandsException
+     * @throws InvalidArgumentException
+     * @throws RuntimeException
      */
     protected function getConfig(string $path): Config
     {
@@ -343,7 +356,7 @@ class Migration implements CommandsInterface
             }
         }
 
-        throw CommandsException::configNotFound();
+        throw new ConfigNotFound();
     }
 
     /**
@@ -368,40 +381,60 @@ class Migration implements CommandsInterface
      * Determines correct adapter by file name
      * and load config
      *
-     * @throws CommandsException
+     * @throws InvalidArgumentException
+     * @throws RuntimeException
      */
     protected function loadConfig(string $fileName): Config
     {
         if (!is_file($fileName)) {
-            throw CommandsException::configNotFound();
+            throw new ConfigNotFound();
         }
 
         $pathInfo = pathinfo($fileName);
 
         if (!isset($pathInfo['extension'])) {
-            throw CommandsException::configExtensionNotFound();
+            throw new ConfigFormatNotSupported($fileName);
         }
 
         $extension = strtolower(trim($pathInfo['extension']));
 
         switch ($extension) {
             case 'php':
-                $data = include $fileName;
-                return Config::fromArray(is_array($data) ? $data : []);
+                $format = 'PHP';
+                $data   = include $fileName;
+                break;
 
             case 'ini':
-                return Config::fromArray(parse_ini_file($fileName, true) ?: []);
+                $format = 'INI';
+                // A file that is not valid gives a PHP warning: the error below tells the same
+                $data = @parse_ini_file($fileName, true);
+                break;
 
             case 'json':
-                return Config::fromArray(json_decode(file_get_contents($fileName), true) ?? []);
+                $format = 'JSON';
+                $data   = json_decode((string) file_get_contents($fileName), true);
+                break;
 
             case 'yaml':
             case 'yml':
-                return Config::fromArray(yaml_parse_file($fileName) ?: []);
+                if (!function_exists('yaml_parse_file')) {
+                    throw new YamlExtensionNotLoaded($fileName);
+                }
+
+                $format = 'YAML';
+                // A file that is not valid gives a PHP warning: the error below tells the same
+                $data = @yaml_parse_file($fileName);
+                break;
 
             default:
-                throw CommandsException::configBuilderNotFound();
+                throw new ConfigFormatNotSupported($fileName);
         }
+
+        if (!is_array($data)) {
+            throw new ConfigFileNotValid($fileName, $format);
+        }
+
+        return Config::fromArray($data);
     }
 
     /**

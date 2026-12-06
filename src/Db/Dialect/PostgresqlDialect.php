@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 
 /**
  * The rules of PostgreSQL
@@ -196,7 +197,7 @@ final class PostgresqlDialect extends AbstractDialect
         } catch (PDOException $exception) {
             // A role that is not a superuser, and has no SET privilege on the parameter (D2.2)
             if ($exception->getCode() === '42501') {
-                throw RuntimeException::skipForeignChecksNeedsPrivilege($exception->getMessage());
+                throw new SkipForeignChecksNeedsPrivilege($exception);
             }
 
             throw $exception;

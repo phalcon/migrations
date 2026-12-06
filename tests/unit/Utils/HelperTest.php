@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
+use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Utils\FakeStdinWrapper;
@@ -118,7 +119,7 @@ final class HelperTest extends AbstractTestCase
 
     public function testGetMigrationsDirThrowsOnEmptyString(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(MigrationsDirectoryNotDefined::class);
         $this->expectExceptionMessage('Migrations directory is not defined. Cannot proceed');
 
         $this->helper->getMigrationsDir('');

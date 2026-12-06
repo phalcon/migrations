@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseDriver;
 
 use function strtolower;
 
@@ -28,7 +28,7 @@ final class AdapterFactory
             'mysql'  => Mysql::class,
             'pgsql'  => Postgresql::class,
             'sqlite' => Sqlite::class,
-            default  => throw InvalidArgumentException::unsupportedDatabaseDriver($driver),
+            default  => throw new UnsupportedDatabaseDriver($driver),
         };
 
         return new $adapterClass($connection);

@@ -15,11 +15,15 @@ namespace Phalcon\Migrations\Db;
 
 use Generator;
 use PDO;
+use PDOException;
 use PDOStatement;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Utils\Config;
 
@@ -94,7 +98,7 @@ final class Connection
                 break;
 
             default:
-                throw InvalidArgumentException::unsupportedDatabaseAdapter($driver);
+                throw new UnsupportedDatabaseAdapter($driver);
         }
 
         return new self(
@@ -115,9 +119,9 @@ final class Connection
         $this->checkTransactionState();
 
         if ($this->transactionLevel === 0) {
-            $this->pdo()->beginTransaction();
+            $this->pdoCall(fn () => $this->pdo()->beginTransaction());
         } else {
-            $this->pdo()->exec('SAVEPOINT savepoint_' . ($this->transactionLevel + 1));
+            $this->pdoCall(fn () => $this->pdo()->exec('SAVEPOINT savepoint_' . ($this->transactionLevel + 1)));
         }
 
         $this->transactionLevel++;
@@ -133,9 +137,9 @@ final class Connection
         $this->checkTransactionFloor();
 
         if ($this->transactionLevel <= 1) {
-            $this->pdo()->commit();
+            $this->pdoCall(fn () => $this->pdo()->commit());
         } else {
-            $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+            $this->pdoCall(fn () => $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel));
         }
 
         $this->transactionLevel--;
@@ -147,11 +151,13 @@ final class Connection
             return;
         }
 
-        $this->pdo = new PDO($this->dsn, $this->username, $this->password, $this->options);
+        $this->pdoCall(function (): void {
+            $this->pdo = new PDO($this->dsn, $this->username, $this->password, $this->options);
 
-        foreach ($this->queries as $query) {
-            $this->pdo->exec($query);
-        }
+            foreach ($this->queries as $query) {
+                $this->pdo->exec($query);
+            }
+        });
     }
 
     public function execute(string $sql, array $values = []): void
@@ -164,20 +170,20 @@ final class Connection
     {
         $this->log($sql);
 
-        return $this->perform($sql, $values)->fetchAll(PDO::FETCH_ASSOC);
+        return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchAll(PDO::FETCH_ASSOC));
     }
 
     public function fetchColumn(string $sql, array $values = [], int $column = 0): array
     {
         $this->log($sql);
 
-        return $this->perform($sql, $values)->fetchAll(PDO::FETCH_COLUMN, $column);
+        return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchAll(PDO::FETCH_COLUMN, $column));
     }
 
     public function fetchOne(string $sql, array $values = []): array
     {
         $this->log($sql);
-        $result = $this->perform($sql, $values)->fetch(PDO::FETCH_ASSOC);
+        $result = $this->pdoCall(fn () => $this->perform($sql, $values)->fetch(PDO::FETCH_ASSOC));
 
         return is_array($result) ? $result : [];
     }
@@ -186,19 +192,19 @@ final class Connection
     {
         $this->log($sql);
 
-        return $this->perform($sql, $values)->fetchAll(PDO::FETCH_KEY_PAIR);
+        return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     public function fetchValue(string $sql, array $values = []): mixed
     {
         $this->log($sql);
 
-        return $this->perform($sql, $values)->fetchColumn(0);
+        return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchColumn(0));
     }
 
     public function getDriverName(): string
     {
-        return (string) $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
+        return (string) $this->pdoCall(fn () => $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME));
     }
 
     /**
@@ -224,7 +230,7 @@ final class Connection
      */
     public function inTransaction(): bool
     {
-        return $this->pdo()->inTransaction();
+        return $this->pdoCall(fn () => $this->pdo()->inTransaction());
     }
 
     public function isConnected(): bool
@@ -242,9 +248,9 @@ final class Connection
         $this->log($sql);
 
         $buffered = $this->getDriverName() === 'mysql' ? $this->bufferedQueryAttribute() : null;
-        $previous = $buffered === null ? null : $this->pdo()->getAttribute($buffered);
+        $previous = $buffered === null ? null : $this->pdoCall(fn () => $this->pdo()->getAttribute($buffered));
         if ($buffered !== null) {
-            $this->pdo()->setAttribute($buffered, false);
+            $this->pdoCall(fn () => $this->pdo()->setAttribute($buffered, false));
         }
 
         $sth = null;
@@ -255,17 +261,21 @@ final class Connection
             while ($row = $sth->fetch()) {
                 yield $row;
             }
+        } catch (PDOException $error) {
+            throw $error instanceof DatabaseError ? $error : new DatabaseError($error);
         } finally {
             if ($buffered !== null) {
-                $sth?->closeCursor();
-                $this->pdo()->setAttribute($buffered, $previous);
+                $this->pdoCall(function () use ($sth, $buffered, $previous): void {
+                    $sth?->closeCursor();
+                    $this->pdo()->setAttribute($buffered, $previous);
+                });
             }
         }
     }
 
     public function quote(string $value): string
     {
-        return (string) $this->pdo()->quote($value);
+        return (string) $this->pdoCall(fn () => $this->pdo()->quote($value));
     }
 
     /**
@@ -286,10 +296,12 @@ final class Connection
         $this->checkTransactionFloor();
 
         if ($this->transactionLevel <= 1) {
-            $this->pdo()->rollBack();
+            $this->pdoCall(fn () => $this->pdo()->rollBack());
         } else {
-            $this->pdo()->exec('ROLLBACK TO SAVEPOINT savepoint_' . $this->transactionLevel);
-            $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+            $this->pdoCall(function (): void {
+                $this->pdo()->exec('ROLLBACK TO SAVEPOINT savepoint_' . $this->transactionLevel);
+                $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+            });
         }
 
         $this->transactionLevel--;
@@ -304,8 +316,8 @@ final class Connection
         $this->transactionFloor = 0;
         $this->transactionLevel = 0;
 
-        if ($this->pdo()->inTransaction()) {
-            $this->pdo()->rollBack();
+        if ($this->inTransaction()) {
+            $this->pdoCall(fn () => $this->pdo()->rollBack());
         }
     }
 
@@ -340,12 +352,12 @@ final class Connection
     }
 
     /**
-     * @throws RuntimeException when the open level is at or below the floor
+     * @throws TransactionEndsVersion when the open level is at or below the floor
      */
     private function checkTransactionFloor(): void
     {
         if ($this->transactionLevel > 0 && $this->transactionLevel <= $this->transactionFloor) {
-            throw RuntimeException::transactionEndsVersion();
+            throw new TransactionEndsVersion();
         }
     }
 
@@ -358,7 +370,7 @@ final class Connection
      */
     private function checkTransactionState(): void
     {
-        if ($this->transactionLevel === 0 || $this->pdo()->inTransaction()) {
+        if ($this->transactionLevel === 0 || $this->inTransaction()) {
             return;
         }
 
@@ -366,7 +378,7 @@ final class Connection
         $this->transactionFloor = 0;
         $this->transactionLevel = 0;
         if ($inVersion) {
-            throw RuntimeException::transactionEndedBySql();
+            throw new TransactionEndedBySql();
         }
     }
 
@@ -386,18 +398,41 @@ final class Connection
         return $this->pdo;
     }
 
+    /**
+     * Runs calls of PDO: a PDOException of PDO becomes a DatabaseError, with the error of PDO as
+     * the previous one (#420)
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    private function pdoCall(callable $call): mixed
+    {
+        try {
+            return $call();
+        } catch (PDOException $error) {
+            throw $error instanceof DatabaseError ? $error : new DatabaseError($error);
+        }
+    }
+
     private function perform(string $sql, array $values): PDOStatement
     {
         $start = microtime(true);
         $this->profiler?->start($sql, $start);
 
-        $sth = $this->pdo()->prepare($sql);
-        foreach ($values as $key => $value) {
-            $placeholder = is_int($key) ? $key + 1 : $key;
-            $sth->bindValue($placeholder, $value);
-        }
+        $sth = $this->pdoCall(function () use ($sql, $values): PDOStatement {
+            $sth = $this->pdo()->prepare($sql);
+            foreach ($values as $key => $value) {
+                $placeholder = is_int($key) ? $key + 1 : $key;
+                $sth->bindValue($placeholder, $value);
+            }
 
-        $sth->execute();
+            $sth->execute();
+
+            return $sth;
+        });
 
         $this->profiler?->end($sql, $start, microtime(true));
 

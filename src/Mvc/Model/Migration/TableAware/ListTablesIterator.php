@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Mvc\Model\Migration\TableAware;
 
 use DirectoryIterator;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\ParametersNotDefined;
 
 use function array_unique;
 use function explode;
@@ -30,7 +30,7 @@ class ListTablesIterator implements ListTablesInterface
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {
         if (empty($tablePrefix) || $iterator === null) {
-            throw InvalidArgumentException::parametersNotDefined(__METHOD__);
+            throw new ParametersNotDefined(__METHOD__);
         }
 
         $fileNames = [];

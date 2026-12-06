@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\RemovedOption;
+use Phalcon\Migrations\Exception\UnknownOption;
 use Traversable;
 
 use function array_combine;
@@ -143,7 +145,7 @@ final class Config
      * Stop for an old name of a key (#82), and for a key near a known key: a
      * typo. A key far from all the known keys can be a key of the application.
      *
-     * @throws RuntimeException
+     * @throws InvalidArgumentException
      */
     private static function checkKeys(array $app): void
     {
@@ -153,12 +155,12 @@ final class Config
             }
 
             if (isset(self::REMOVED[$key])) {
-                throw RuntimeException::removedOption($key, self::REMOVED[$key]);
+                throw new RemovedOption($key, self::REMOVED[$key]);
             }
 
             $nearest = self::nearest($key);
             if ($nearest !== null) {
-                throw RuntimeException::unknownOption($key, $nearest);
+                throw new UnknownOption($key, $nearest);
             }
         }
     }

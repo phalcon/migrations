@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Dialect;
 
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\UnsupportedDatabaseDriver;
 
 use function strtolower;
 
@@ -33,7 +34,7 @@ final class DialectFactory
             'mysql'      => new MysqlDialect(),
             'postgresql' => new PostgresqlDialect(),
             'sqlite'     => new SqliteDialect(),
-            default      => throw InvalidArgumentException::unsupportedDatabaseDriver($adapter),
+            default      => throw new UnsupportedDatabaseDriver($adapter),
         };
     }
 }

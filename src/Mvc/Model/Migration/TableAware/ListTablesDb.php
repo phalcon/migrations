@@ -14,7 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Mvc\Model\Migration\TableAware;
 
 use DirectoryIterator;
-use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\ParametersNotDefined;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
 
 use function implode;
@@ -29,7 +30,7 @@ class ListTablesDb implements ListTablesInterface
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {
         if (empty($tablePrefix)) {
-            throw InvalidArgumentException::parametersNotDefined(__METHOD__);
+            throw new ParametersNotDefined(__METHOD__);
         }
 
         $schema     = ModelMigration::getSchema() ?? '';
@@ -47,7 +48,7 @@ class ListTablesDb implements ListTablesInterface
         }
 
         if (empty($tablesList)) {
-            throw InvalidArgumentException::tablePrefixNoMatch();
+            throw new TablePrefixNoMatch();
         }
 
         return implode(',', $tablesList);

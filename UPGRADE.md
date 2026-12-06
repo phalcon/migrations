@@ -39,10 +39,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
    [#305](https://github.com/phalcon/migrations/issues/305),
    [#306](https://github.com/phalcon/migrations/issues/306),
    [#308](https://github.com/phalcon/migrations/issues/308)).
-8. If your code catches the exception for a `config` value that is not a `Config` object, examine
-   the message. The new message is `The option config must be an object of
-   Phalcon\Migrations\Utils\Config (Config::fromArray())`. `Migrations::generate()` now also throws
-   this exception ([#334](https://github.com/phalcon/migrations/issues/334)).
+8. If your code catches the exception for a `config` value that is not a `Config` object, catch
+   `Phalcon\Migrations\Exception\ConfigMustBeInstance`. The new message is `The option config must
+   be an object of Phalcon\Migrations\Utils\Config (Config::fromArray())`. `Migrations::generate()`
+   now also throws this exception ([#334](https://github.com/phalcon/migrations/issues/334),
+   [#420](https://github.com/phalcon/migrations/issues/420)).
 9. If your PHP code reads the size of a time column from `listColumns()`, expect the precision:
    the size of a `TIMESTAMP`, `DATETIME` or `TIME` column is now its precision, for example `0` on
    MySQL and `6` on PostgreSQL for a column with no precision
@@ -80,6 +81,34 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     stops the version with an error (on SQLite, from PHP 8.4). Use `begin()`, `commit()` and
     `rollback()` of the adapter. On SQLite, a `PRAGMA foreign_keys` of a migration method has no
     effect in the transaction of the version ([#350](https://github.com/phalcon/migrations/issues/350)).
+15. If your code throws an exception of the package, use the class of the error. The static methods
+    of the exceptions are removed, for example `RuntimeException::cannotWriteFile()` and
+    `UnknownColumnTypeException::forColumn()`. Each error is a class now, for example `throw new
+    CannotWriteFile($path)` ([#420](https://github.com/phalcon/migrations/issues/420)).
+16. Examine each `catch` of `\InvalidArgumentException` or `\LogicException`. The package
+    `RuntimeException` now extends `\RuntimeException`. In version 5.0.0, it extended
+    `\InvalidArgumentException`. Thus a `catch (\InvalidArgumentException $exception)` does not get
+    the runtime errors of the package now
+    ([#420](https://github.com/phalcon/migrations/issues/420)).
+17. Examine each `catch` of an error that has a new parent
+    ([#420](https://github.com/phalcon/migrations/issues/420)):
+    - `RuntimeException` to `InvalidArgumentException`: `ConfigMustBeInstance`,
+      `DatabaseAdapterNotSet`, `DescrNeedsTsBased`, `DescrNotValid`, `ExportDataNotValid`,
+      `MigrationsDirectoryNotDefined`, `RemovedOption`, `UnknownOption`, `TableHasNoColumns` and
+      `ColumnNotValid`;
+    - `RuntimeException` to `LogicException`: `MigrationEntityEmpty`, `TransactionEndsVersion` and
+      `TransactionLeftOpen`;
+    - `InvalidArgumentException` to `RuntimeException`: `TablePrefixNoMatch`;
+    - `\LogicException` to `RuntimeException`: `VersionAlreadyExists` for a `version` option of
+      `generate` that exists.
+18. Remove each use of `Phalcon\Migrations\Console\Commands\CommandsException` and
+    `Phalcon\Migrations\Script\ScriptException`. The package removes them. The errors of the CLI are
+    children of `InvalidArgumentException`, and `ConfigNotFound` and `DirectoryNotFound` are
+    children of `RuntimeException`. The package did not throw `ScriptException`
+    ([#420](https://github.com/phalcon/migrations/issues/420)).
+19. To catch all the errors of the package, catch
+    `Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable`. It also gets `DatabaseError`, the
+    error of the database ([#420](https://github.com/phalcon/migrations/issues/420)).
 
 ### Changes you can see
 
@@ -192,3 +221,42 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `RAISE(ROLLBACK)`, `batchInsert()` and `import-log` stop with the error of the statement that
   failed. Before, the error of their rollback replaced it
   ([#350](https://github.com/phalcon/migrations/issues/350)).
+- Each error of the package is a class, with a parent for its kind. These messages are new
+  ([#420](https://github.com/phalcon/migrations/issues/420)):
+  - No `adapter` in the `database` block: `The configuration has no database adapter. Set 'adapter'
+    in the 'database' block to mysql, pgsql, postgresql or sqlite.` In version 5.0.0, the messages
+    were `Cannot load database configuration` and `Unspecified database Adapter in your
+    configuration!`;
+  - A table definition with an empty `columns` list: `The definition of the table '<table>' has no
+    columns.` An item of `columns` that is not a `Column` object: `The item '<key>' of the columns
+    of the table '<table>' is not a Column object.` In version 5.0.0, the message of the two errors
+    was `Table must have at least one column`;
+  - An item of `indexes` or `references` that is not an `Index` or `Reference` object stops the
+    morph before it changes the database, for example with `The item '<key>' of the indexes of the
+    table '<table>' is not an Index object.` The check also runs for a definition with no `columns`
+    key;
+  - A configuration file with no extension, or with an extension that the package cannot read: `The
+    config file '<file>' must have one of these extensions: php, ini, json, yaml, yml.` In version
+    5.0.0, the messages were `Config file extension not found.` and `Builder can't locate the
+    configuration file.`
+- A configuration file that PHP cannot read as its format stops the command with `The config file
+  '<file>' is not valid <format>.`, for example a PHP file that does not return an array. A YAML
+  file stops with `The config file '<file>' is YAML. To read it, PHP needs the yaml extension.` when
+  PHP does not have the `yaml` extension. In version 5.0.0, the command stopped with the error of
+  the missing adapter, or with a PHP error
+  ([#420](https://github.com/phalcon/migrations/issues/420)).
+- The CLI shows the errors with these prefixes: `DB Error: ` for an error of the database, `Runtime
+  Error: ` for a child of `RuntimeException`, and `Error: ` for the other errors of the package.
+  These prefixes change ([#420](https://github.com/phalcon/migrations/issues/420)):
+  - The errors of the CLI: `Exception Error: ` to `Error: `, or to `Runtime Error: ` for
+    `ConfigNotFound` and `DirectoryNotFound`;
+  - The errors that move from `RuntimeException` to `InvalidArgumentException` or `LogicException`:
+    `Runtime Error: ` to `Error: `;
+  - The other children of `InvalidArgumentException`, and `UnknownVersionType`: `Fatal Error: ` to
+    `Error: `;
+  - `TablePrefixNoMatch`, and `VersionAlreadyExists` for a `version` option of `generate`: `Fatal
+    Error: ` to `Runtime Error: `.
+- An error of the database is a `Phalcon\Migrations\Exception\DatabaseError`. In version 5.0.0, it
+  was a `\PDOException`. `DatabaseError` extends `\PDOException`, thus a `catch (\PDOException
+  $exception)` gets it as before. The message, the code and `errorInfo` do not change.
+  `getPrevious()` gives the error of PDO ([#420](https://github.com/phalcon/migrations/issues/420)).

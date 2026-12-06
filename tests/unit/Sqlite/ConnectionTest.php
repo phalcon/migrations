@@ -15,12 +15,14 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
 use function array_column;
 use function array_map;
+use function iterator_to_array;
 
 /**
  * The savepoints and the floor of the connection (#350)
@@ -47,6 +49,35 @@ final class ConnectionTest extends AbstractTestCase
         parent::tearDown();
     }
 
+    /**
+     * The catch of the example of migration-methods.mdx
+     */
+    public function testCatchOfPdoExceptionGetsTheDatabaseError(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (PDOException $exception) {
+            $this->assertInstanceOf(DatabaseError::class, $exception);
+        }
+    }
+
+    public function testCommitOfASavepointReleasesIt(): void
+    {
+        $this->connection->begin();
+        $this->connection->begin();
+        $this->connection->commit();
+
+        try {
+            $this->connection->execute('RELEASE SAVEPOINT savepoint_2');
+            $this->fail('The savepoint exists after its commit');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no such savepoint: savepoint_2', $exception->getMessage());
+        } finally {
+            $this->connection->rollbackAll();
+        }
+    }
+
     public function testCommitOrRollbackAtTheFloorThrows(): void
     {
         $this->connection->begin();
@@ -56,9 +87,9 @@ final class ConnectionTest extends AbstractTestCase
             try {
                 $this->connection->$method();
                 $this->fail($method . '() did not throw');
-            } catch (RuntimeException $exception) {
+            } catch (TransactionEndsVersion $exception) {
                 $this->assertSame(
-                    RuntimeException::transactionEndsVersion()->getMessage(),
+                    (new TransactionEndsVersion())->getMessage(),
                     $exception->getMessage()
                 );
             }
@@ -77,6 +108,54 @@ final class ConnectionTest extends AbstractTestCase
         $this->expectException(PDOException::class);
 
         $this->connection->commit();
+    }
+
+    public function testFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->dir . '/missing/db.sqlite'],
+        ]));
+
+        $this->expectException(DatabaseError::class);
+
+        $connection->connect();
+    }
+
+    public function testFetchErrorGivesDatabaseError(): void
+    {
+        $this->expectException(DatabaseError::class);
+
+        $this->connection->fetchAll('SELECT * FROM no_such_table');
+    }
+
+    public function testIterateErrorGivesDatabaseError(): void
+    {
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            // The error of PDO, not a DatabaseError in a DatabaseError
+            $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
+        }
+    }
+
+    /**
+     * The error of the second row comes from fetch(), not from the query
+     */
+    public function testIterateErrorOfARowGivesDatabaseError(): void
+    {
+        $rows = [];
+        try {
+            $sql = 'SELECT abs(x) AS v FROM (SELECT 1 AS x UNION ALL SELECT -9223372036854775807 - 1)';
+            foreach ($this->connection->iterate($sql) as $row) {
+                $rows[] = $row;
+            }
+
+            $this->fail('No exception for the integer overflow of the second row');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('integer overflow', $exception->getMessage());
+            $this->assertCount(1, $rows);
+        }
     }
 
     public function testNestedCommitKeepsBothLevels(): void
@@ -124,6 +203,33 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->commit();
         $this->assertSame(0, $this->connection->getTransactionLevel());
         $this->assertFalse($this->connection->inTransaction());
+    }
+
+    public function testRollbackOfASavepointReleasesIt(): void
+    {
+        $this->connection->begin();
+        $this->connection->begin();
+        $this->connection->rollback();
+
+        try {
+            $this->connection->execute('RELEASE SAVEPOINT savepoint_2');
+            $this->fail('The savepoint exists after its rollback');
+        } catch (DatabaseError $exception) {
+            $this->assertStringContainsString('no such savepoint: savepoint_2', $exception->getMessage());
+        } finally {
+            $this->connection->rollbackAll();
+        }
+    }
+
+    public function testSqlErrorGivesDatabaseError(): void
+    {
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+            $this->fail('No exception for a table that does not exist');
+        } catch (DatabaseError $exception) {
+            $this->assertInstanceOf(PDOException::class, $exception->getPrevious());
+            $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
+        }
     }
 
     /**

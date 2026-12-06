@@ -14,8 +14,8 @@ declare(strict_types=1);
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
-use Phalcon\Migrations\Console\Commands\CommandsException;
 use Phalcon\Migrations\Console\Commands\Migration;
+use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Exception\RuntimeException;
 
 try {
@@ -42,14 +42,14 @@ try {
         $parser->parse();
         $command = new Migration($parser);
         $command->run();
-    } catch (CommandsException $commandsException) {
-        fwrite(STDERR, Color::error($commandsException->getMessage(), 'Exception Error: '));
+    } catch (\PDOException $dbException) {
+        fwrite(STDERR, Color::error($dbException->getMessage(), 'DB Error: '));
         exit(1);
     } catch (RuntimeException $runtimeException) {
         fwrite(STDERR, Color::error($runtimeException->getMessage(), 'Runtime Error: '));
         exit(1);
-    } catch (\PDOException $dbException) {
-        fwrite(STDERR, Color::error($dbException->getMessage(), 'DB Error: '));
+    } catch (MigrationsThrowable $exception) {
+        fwrite(STDERR, Color::error($exception->getMessage()));
         exit(1);
     }
 } catch (Throwable $e) {

@@ -14,7 +14,9 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Utils;
 
 use Phalcon\Migrations\Console\Color;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\CannotWriteDirectory;
+use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
+use Phalcon\Migrations\Exception\VersionAlreadyExists;
 use Phalcon\Migrations\Version\ItemInterface;
 
 use function count;
@@ -62,7 +64,7 @@ class Helper
         }
 
         if (!$migrationsDir) {
-            throw RuntimeException::migrationsDirectoryNotDefined();
+            throw new MigrationsDirectoryNotDefined();
         }
 
         if (!file_exists($migrationsDir)) {
@@ -81,10 +83,10 @@ class Helper
             if (!$verbose && $dirIsWritable) {
                 mkdir($migrationPath);
             } elseif (!$dirIsWritable) {
-                throw new RuntimeException("Unable to write '{$migrationPath}' directory. Permission denied");
+                throw new CannotWriteDirectory($migrationPath);
             }
         } elseif (!$force) {
-            throw new RuntimeException('Version ' . $versionItem->getVersion() . ' already exists');
+            throw new VersionAlreadyExists($versionItem->getVersion());
         }
 
         return $migrationPath;

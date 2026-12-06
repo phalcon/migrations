@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Version;
 
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\WrongVersionNumber;
 
 use function explode;
 use function preg_match;
@@ -39,7 +40,7 @@ class TimestampedItem implements ItemInterface
     public function __construct(string $version)
     {
         if ((1 !== preg_match('#^[\d]{7,}(?:\_[a-z0-9]+)*$#', $version)) && $version != '000') {
-            throw InvalidArgumentException::wrongVersionNumber();
+            throw new WrongVersionNumber();
         }
 
         $this->version       = $version;

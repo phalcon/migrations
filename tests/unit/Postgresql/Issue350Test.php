@@ -17,6 +17,7 @@ use LogicException;
 use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue350TransactionTestsTrait;
@@ -220,7 +221,7 @@ final class Issue350Test extends AbstractPostgresqlTestCase
         [, $error] = $this->runVersions();
 
         $this->assertInstanceOf(RuntimeException::class, $error);
-        $this->assertSame(RuntimeException::transactionEndedBySql()->getMessage(), $error->getMessage());
+        $this->assertSame((new TransactionEndedBySql())->getMessage(), $error->getMessage());
         $this->assertContains('issue_350_a', $this->tables());
         $this->assertSame([], $this->logged());
         $this->assertSame(0, $this->level());

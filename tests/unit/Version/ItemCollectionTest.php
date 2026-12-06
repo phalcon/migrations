@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Version;
 
-use LogicException;
+use Phalcon\Migrations\Exception\UnknownVersionType;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection;
@@ -181,7 +181,7 @@ final class ItemCollectionTest extends AbstractTestCase
     {
         ItemCollection::$type = 0;
 
-        $this->expectException(LogicException::class);
+        $this->expectException(UnknownVersionType::class);
         $this->expectExceptionMessage('Could not create an item of unknown type.');
 
         ItemCollection::createItem();

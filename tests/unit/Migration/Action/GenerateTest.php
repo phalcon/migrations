@@ -21,7 +21,7 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
-use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -128,7 +128,7 @@ final class GenerateTest extends AbstractTestCase
             try {
                 $call(new Generate('mysql'));
                 $this->fail('No exception for ' . $name);
-            } catch (RuntimeException $exception) {
+            } catch (MigrationEntityEmpty $exception) {
                 $this->assertSame('Migration entity is empty. Call Generate::createEntity()', $exception->getMessage());
             }
         }
@@ -272,7 +272,7 @@ final class GenerateTest extends AbstractTestCase
     {
         $class = new Generate('mysql');
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(MigrationEntityEmpty::class);
 
         $class->getEntity();
     }
@@ -663,7 +663,7 @@ final class GenerateTest extends AbstractTestCase
     {
         $class = new Generate('mysql');
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(MigrationEntityEmpty::class);
         $this->expectExceptionMessage('Migration entity is empty. Call Generate::createEntity()');
 
         $class->getCode();
