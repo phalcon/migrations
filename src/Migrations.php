@@ -388,6 +388,7 @@ class Migrations
         $optionStack->offsetSetDefault('version');
         $optionStack->offsetSetDefault('descr');
         $optionStack->offsetSetDefault('noAutoIncrement');
+        $optionStack->offsetSetDefault('dry', false);
         $optionStack->offsetSetDefault('verbose', false);
         $optionStack->offsetSetDefault('skip-ref-schema', false);
 
@@ -396,13 +397,14 @@ class Migrations
         $migrationsDir  = $helper->getMigrationsDir($migrationsDirs);
 
         $versionItem = $optionStack->getVersionNameGeneratingMigration();
+        $dry         = $optionStack->offsetGet('dry');
         $verbose     = $optionStack->offsetGet('verbose');
         $force       = $optionStack->offsetGet('force');
 
-        // A dry run ("verbose") writes no files, also no data files
+        // A dry run writes no files, also no data files
         $exportData   = null;
         $exportTables = [];
-        if (!$verbose) {
+        if (!$dry) {
             $exportData   = $optionStack->offsetGet('exportData') ?: null;
             $exportTables = $optionStack->offsetGet('exportDataFromTables') ?: [];
         }
@@ -412,7 +414,7 @@ class Migrations
 
         // With data, always a new version. The export of the data writes into the folder.
         $compare = $exportData === null && $exportTables === [];
-        if (!$compare && !$verbose && !is_dir($migrationPath)) {
+        if (!$compare && !$dry && !is_dir($migrationPath)) {
             mkdir($migrationPath);
         }
 
@@ -421,7 +423,8 @@ class Migrations
             throw new DatabaseAdapterNotSet();
         }
 
-        ModelMigration::setup($optionStack->offsetGet('config'), $verbose);
+        // A dry run also shows the SQL
+        ModelMigration::setup($optionStack->offsetGet('config'), $dry || $verbose);
         ModelMigration::setSkipAutoIncrement((bool) $optionStack->offsetGet('noAutoIncrement'));
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
@@ -442,7 +445,7 @@ class Migrations
 
             if ($optionStack->offsetGet('tableName') === '') {
                 // As before: an empty version folder
-                if (!$verbose && !is_dir($migrationPath)) {
+                if (!$dry && !is_dir($migrationPath)) {
                     mkdir($migrationPath);
                 }
 
@@ -472,7 +475,7 @@ class Migrations
         }
 
         $wasMigrated = false;
-        if (!$verbose) {
+        if (!$dry) {
             if (!is_dir($migrationPath)) {
                 mkdir($migrationPath);
             }
@@ -488,7 +491,7 @@ class Migrations
                 print Color::success(
                     self::VERSION . $versionItem->getVersion() . ' was successfully generated'
                 ) . PHP_EOL;
-            } elseif (!$verbose) {
+            } elseif (!$dry) {
                 print Color::info('Nothing to generate. You should create tables first.') . PHP_EOL;
             }
         }

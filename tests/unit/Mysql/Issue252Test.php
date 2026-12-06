@@ -38,7 +38,7 @@ final class Issue252Test extends AbstractMysqlTestCase
                 'exportData'    => 'always',
                 'migrationsDir' => $migrationsDir,
                 'tableName'     => '@',
-                'verbose'       => true,
+                'dry'           => true,
                 'version'       => '1.0.0',
             ]);
         } finally {

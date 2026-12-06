@@ -245,7 +245,7 @@ class Migration implements CommandsInterface
                     'noAutoIncrement'      => $noAutoIncrement,
                     'config'               => $config,
                     'descr'                => $descr,
-                    'verbose'              => $this->flag('dry'),
+                    'dry'                  => $this->flag('dry'),
                     'skip-ref-schema'      => $skipRefSchema,
                     'namespace'            => $this->parser->get('namespace') ?? $config->namespace,
                     ...$logOptions,
