@@ -74,6 +74,8 @@ final class BasicTest extends AbstractCliTestCase
         $this->runCommand('php bin/phalcon-migrations run --config=' . $file);
 
         $this->assertInOutput(sprintf($message, $file));
+        // parse_ini_file() gives a PHP warning for the INI file: the run does not show it
+        $this->assertNotInOutput('Warning');
         $this->assertExitCode(1);
     }
 
@@ -109,6 +111,8 @@ final class BasicTest extends AbstractCliTestCase
         $this->runCommand('php bin/phalcon-migrations run --config=' . $file);
 
         $this->assertInOutput("Runtime Error: The config file '{$file}' is not valid YAML.");
+        // yaml_parse_file() gives a PHP warning for this file: the run does not show it
+        $this->assertNotInOutput('Warning');
         $this->assertExitCode(1);
     }
 
