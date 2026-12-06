@@ -17,11 +17,43 @@ use Phalcon\Migrations\Tests\AbstractCliTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_put_contents;
+use function function_exists;
 use function mkdir;
+use function sprintf;
 use function var_export;
 
 final class BasicTest extends AbstractCliTestCase
 {
+    /**
+     * The name and the content of a config file that is not valid, and the error of the CLI
+     *
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function configFileErrorProvider(): array
+    {
+        $extensions = "  Error: The config file '%s' must have one of these extensions: php, ini, json, yaml, yml.";
+
+        return [
+            'no extension'      => ['config', '', $extensions],
+            'another extension' => ['config.txt', '', $extensions],
+            'PHP'               => [
+                'config.php',
+                '<?php return 1;',
+                "Runtime Error: The config file '%s' is not valid PHP.",
+            ],
+            'INI'               => [
+                'config.ini',
+                '[database',
+                "Runtime Error: The config file '%s' is not valid INI.",
+            ],
+            'JSON'              => [
+                'config.json',
+                '{"database":',
+                "Runtime Error: The config file '%s' is not valid JSON.",
+            ],
+        ];
+    }
+
     public static function helpArgumentsDataProvider(): array
     {
         return [
@@ -31,6 +63,18 @@ final class BasicTest extends AbstractCliTestCase
             ['?'],
             [null],
         ];
+    }
+
+    #[DataProvider('configFileErrorProvider')]
+    public function testErrorOfAConfigFileNamesTheFile(string $name, string $content, string $message): void
+    {
+        $file = $this->getOutputDir('cli-config-file') . '/' . $name;
+        file_put_contents($file, $content);
+
+        $this->runCommand('php bin/phalcon-migrations run --config=' . $file);
+
+        $this->assertInOutput(sprintf($message, $file));
+        $this->assertExitCode(1);
     }
 
     public function testErrorOfAMissingConfigHasTheRuntimePrefix(): void
@@ -50,6 +94,21 @@ final class BasicTest extends AbstractCliTestCase
 
         // Two spaces come before the prefix: "Exception Error: " does not match
         $this->assertOutputMatches('/  Error: Unknown action\. Use help, h or \? to see all available commands/');
+        $this->assertExitCode(1);
+    }
+
+    public function testErrorOfAYamlConfigFileNamesTheFile(): void
+    {
+        if (!function_exists('yaml_parse_file')) {
+            $this->markTestSkipped('The yaml extension is not loaded');
+        }
+
+        $file = $this->getOutputDir('cli-config-file') . '/config.yaml';
+        file_put_contents($file, "database: [db\n");
+
+        $this->runCommand('php bin/phalcon-migrations run --config=' . $file);
+
+        $this->assertInOutput("Runtime Error: The config file '{$file}' is not valid YAML.");
         $this->assertExitCode(1);
     }
 
