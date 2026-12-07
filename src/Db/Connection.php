@@ -434,7 +434,7 @@ final class Connection
             return $sth;
         });
 
-        $this->profiler?->end($sql, $start, microtime(true));
+        $this->profiler?->end($start, microtime(true));
 
         return $sth;
     }

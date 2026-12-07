@@ -30,6 +30,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
     - `\LogicException` to `RuntimeException`: `VersionAlreadyExists` for a `version` option of `generate` that exists
 18. Remove each use of `Phalcon\Migrations\Console\Commands\CommandsException` and `Phalcon\Migrations\Script\ScriptException`. The package removes them. The errors of the CLI are children of `InvalidArgumentException`, and `ConfigNotFound` and `DirectoryNotFound` are children of `RuntimeException`. The package did not throw `ScriptException`.
 19. To catch all the errors of the package, catch `Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable`. It also gets `DatabaseError`, the error of the database.
+20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`, remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the class with the old signature.
 
 ### Changes you can see
 
