@@ -48,7 +48,7 @@ The `config` value must be a `Phalcon\Migrations\Utils\Config` object. Use `Conf
 | `migrationsInDb`      | `bool`             | `true` - keep the migrations log in the database. `false` - keep it in a file. If you do not set it, the package uses the database log                              |
 | `log-path`            | `string`           | Path of the log file (file log). Default: `.phalcon/migration-version` in the project directory                                                                    |
 | `log-table`           | `string`           | Name of the log table (database log). Default: `phalcon_migrations`                                                                                                |
-| `verbose`             | `bool`             | `true` - show the SQL that the package sends. See [The verbose key](#the-verbose-key)                                                                              |
+| `verbose`             | `bool`             | `true` - show the SQL that the package sends. See [The dry and verbose keys](#the-dry-and-verbose-keys)                                                            |
 | `skip-foreign-checks` | `bool`             | `true` - disable the foreign key checks during the run                                                                                                             |
 | `skip-transaction`    | `bool`             | `true` - run each version with no transaction (PostgreSQL and SQLite). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version)       |
 | `truncate`            | `bool`             | `true` - empty each table before `batchInsert()` imports its data                                                                                                  |
@@ -76,8 +76,8 @@ Each method starts with the default state of the package. Thus one PHP process c
 | `skip-ref-schema`      | `bool`             | `true` - leave out the schema of the referenced table in the foreign keys                                     |
 | `namespace`            | `string`           | Namespace of the generated migration classes                                                                  |
 | `log-table`            | `string`           | Name of the log table, which `generate` skips. Default: `phalcon_migrations`                                  |
-| `dry`                  | `bool`             | `true` - dry run. `generate` writes no files and makes no version folder. It shows the SQL. See [The verbose key](#the-verbose-key) |
-| `verbose`              | `bool`             | `true` - show the SQL that the package sends. `generate` writes the files. See [The verbose key](#the-verbose-key) |
+| `dry`                  | `bool`             | `true` - dry run. `generate` writes no files and makes no version folder. It shows the SQL. See [The dry and verbose keys](#the-dry-and-verbose-keys) |
+| `verbose`              | `bool`             | `true` - show the SQL that the package sends. `generate` writes the files. See [The dry and verbose keys](#the-dry-and-verbose-keys) |
 
 **`Migrations::listAll()`**
 
@@ -138,7 +138,7 @@ Migrations::generate([
 ]);
 ```
 
-## The verbose key
+## The dry and verbose keys
 
 The `verbose` key shows the SQL that the package sends. `Migrations::run()` and `Migrations::generate()` accept it:
 
@@ -148,6 +148,8 @@ The `verbose` key shows the SQL that the package sends. `Migrations::run()` and 
 | `Migrations::generate()` | Shows the SQL that the package sends. `generate` writes the files                 | `--verbose` |
 
 For a dry run of `generate`, use the `dry` key (`--dry` in the CLI). A dry run writes no files and makes no version folder. It also shows the SQL. If the migrations folder does not exist, `generate` makes it, also in a dry run.
+
+`Migrations::generate()` accepts only `true` or `false` for `dry` and `verbose`. Another value, for example the text `'no'`, throws `BoolOptionNotValid`.
 
 The package shows the SQL only when PHP runs on the command line (`PHP_SAPI` is `cli`).
 
@@ -253,6 +255,7 @@ The children of `InvalidArgumentException`:
 
 | Class                           | Cause                                                                                                     |
 |---------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `BoolOptionNotValid`            | `dry` or `verbose` of `generate()` is not `true` or `false`                                               |
 | `CleanNeedsForce`               | `clean` on the CLI has no `--force`                                                                       |
 | `ColumnNotValid`                | An item of the `columns` of a table definition is not a `Column` object                                   |
 | `ConfigFormatNotSupported`      | The configuration file has no extension, or an extension other than `php`, `ini`, `json`, `yaml` or `yml` |
