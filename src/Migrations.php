@@ -23,6 +23,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
@@ -63,6 +64,7 @@ use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_intersect_key;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -85,6 +87,7 @@ use function file_put_contents;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_dir;
 use function is_file;
 use function is_writable;
@@ -1134,6 +1137,13 @@ class Migrations
 
         if ($descr !== '' && preg_match('/^[a-z0-9]+(?:_[a-z0-9]+)*$/', $descr) !== 1) {
             throw new DescrNotValid($descr);
+        }
+
+        // A text such as 'no' is not false
+        foreach (['dry', 'verbose'] as $option) {
+            if (array_key_exists($option, $options) && !is_bool($options[$option])) {
+                throw new BoolOptionNotValid($option, var_export($options[$option], true));
+            }
         }
 
         // An empty value is no value, as in generate

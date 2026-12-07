@@ -124,6 +124,18 @@ final class MigrationsTest extends AbstractTestCase
     /**
      * The action that reads the version folders, and its other options
      */
+    /**
+     * @return array<string, array{0: string, 1: mixed, 2: string}>
+     */
+    public static function notBoolProvider(): array
+    {
+        return [
+            'dry, a text'         => ['dry', 'false', "'false'"],
+            'verbose, a text'     => ['verbose', 'no', "'no'"],
+            'verbose, an integer' => ['verbose', 1, '1'],
+        ];
+    }
+
     public static function shortVersionFolderProvider(): array
     {
         return [
@@ -669,6 +681,26 @@ final class MigrationsTest extends AbstractTestCase
 
         $this->assertDirectoryDoesNotExist($migrations . '/1.0.0');
         $this->assertStringContainsString('PRAGMA "main".table_info("mig_dry_verbose")', $output);
+    }
+
+    /**
+     * dry and verbose accept only true or false: a text such as 'no' is not false
+     */
+    #[DataProvider('notBoolProvider')]
+    public function testGenerateWithDryOrVerboseNotBoolThrows(string $option, mixed $value, string $shown): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            'The option ' . $option . ' accepts only true or false, not ' . $shown,
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+                $option         => $value,
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations);
     }
 
     /**
