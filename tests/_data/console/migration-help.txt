@@ -42,7 +42,7 @@ Options:
  --log-path=s                   Path of the migrations log file. With the database log, run reads it when the log table is empty. Default: .phalcon/migration-version
  --log-table=s                  Name of the migrations log table (database log only). Default: phalcon_migrations
  --dry                          Attempt requested operation without making changes to system (Generating only)
- --verbose                      Output of debugging information during operation (Running only)
+ --verbose                      Output of debugging information during operation (Generating and running only)
  --no-auto-increment            Disable auto increment (Generating only)
  --skip-ref-schema              Leave out the schema of the referenced table in the foreign keys (Generating only)
  --skip-foreign-checks          Turn off the foreign key checks during the migration, MySQL and PostgreSQL (Running only)

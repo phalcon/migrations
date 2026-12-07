@@ -124,6 +124,18 @@ final class MigrationsTest extends AbstractTestCase
     /**
      * The action that reads the version folders, and its other options
      */
+    /**
+     * @return array<string, array{0: string, 1: mixed, 2: string}>
+     */
+    public static function notBoolProvider(): array
+    {
+        return [
+            'dry, a text'         => ['dry', 'false', "'false'"],
+            'verbose, a text'     => ['verbose', 'no', "'no'"],
+            'verbose, an integer' => ['verbose', 1, '1'],
+        ];
+    }
+
     public static function shortVersionFolderProvider(): array
     {
         return [
@@ -451,6 +463,28 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertDirectoryDoesNotExist($migrations . '/1.0.2');
     }
 
+    /**
+     * A dry run with force does not write over the files of the version
+     */
+    public function testGenerateDryWithForceKeepsTheFilesOfTheVersion(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_dry_force" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+        $options    = [
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+            'tableName'     => '@',
+            'version'       => '1.0.0',
+        ];
+        $this->quiet(fn () => Migrations::generate($options));
+        $before = file_get_contents($migrations . '/1.0.0/mig_dry_force.php');
+        $this->db()->execute('ALTER TABLE "mig_dry_force" ADD COLUMN "name" TEXT');
+
+        $this->quiet(fn () => Migrations::generate($options + ['force' => true, 'dry' => true]));
+
+        $this->assertSame($before, file_get_contents($migrations . '/1.0.0/mig_dry_force.php'));
+    }
+
     public function testGenerateOfEmptyDatabasePrintsNothingToGenerate(): void
     {
         $output = $this->quiet(fn () => Migrations::generate([
@@ -470,7 +504,7 @@ final class MigrationsTest extends AbstractTestCase
             'config'        => $this->config(),
             'migrationsDir' => [$migrations],
             'tableName'     => 'shop_*',
-            'verbose'       => true,
+            'dry'           => true,
         ]));
 
         // A dry run makes no folder. The dry run also prints the SQL.
@@ -630,6 +664,46 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
+     * With dry and verbose, dry wins: no files, and the SQL
+     */
+    public function testGenerateWithDryAndVerboseWritesNoFiles(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_dry_verbose" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+
+        $output = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+            'tableName'     => '@',
+            'dry'           => true,
+            'verbose'       => true,
+        ]));
+
+        $this->assertDirectoryDoesNotExist($migrations . '/1.0.0');
+        $this->assertStringContainsString('PRAGMA "main".table_info("mig_dry_verbose")', $output);
+    }
+
+    /**
+     * dry and verbose accept only true or false: a text such as 'no' is not false
+     */
+    #[DataProvider('notBoolProvider')]
+    public function testGenerateWithDryOrVerboseNotBoolThrows(string $option, mixed $value, string $shown): void
+    {
+        $migrations = $this->dir . '/migrations';
+
+        $this->assertSame(
+            'The option ' . $option . ' accepts only true or false, not ' . $shown,
+            $this->errorOf(fn () => Migrations::generate([
+                'config'        => $this->config(),
+                'migrationsDir' => [$migrations],
+                'tableName'     => '@',
+                $option         => $value,
+            ]))
+        );
+        $this->assertDirectoryDoesNotExist($migrations);
+    }
+
+    /**
      * A wrong text, and --data with no value (true)
      *
      * @see https://github.com/phalcon/migrations/issues/334
@@ -687,6 +761,29 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertFileExists($migrations . '/1.0.0/shop_items.php');
         $this->assertFileExists($migrations . '/1.0.0/shop_orders.php');
         $this->assertFileDoesNotExist($migrations . '/1.0.0/users.php');
+    }
+
+    /**
+     * verbose shows the SQL: it is not a dry run
+     */
+    public function testGenerateWithVerboseWritesTheFilesAndPrintsTheSql(): void
+    {
+        $this->db()->execute('CREATE TABLE "mig_verbose" ("id" INTEGER NOT NULL)');
+        $migrations = $this->dir . '/migrations';
+
+        $output = $this->quiet(fn () => Migrations::generate([
+            'config'        => $this->config(),
+            'migrationsDir' => [$migrations],
+            'tableName'     => '@',
+            'verbose'       => true,
+        ]));
+
+        $this->assertFileExists($migrations . '/1.0.0/mig_verbose.php');
+        $this->assertStringContainsString('PRAGMA "main".table_info("mig_verbose")', $output);
+        $this->assertStringEndsWith(
+            Color::success('Version 1.0.0 was successfully generated') . PHP_EOL,
+            $output
+        );
     }
 
     public function testGetCompletedVersionsWithNoDatabaseAdapterThrows(): void

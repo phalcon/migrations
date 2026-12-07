@@ -780,8 +780,8 @@ final class MigrationCommandTest extends AbstractTestCase
         // Force writes over the version
         $this->runAction(array_merge($base, ['--version=2.0.0', '--force']));
         $this->runAction(array_merge($base, ['--version=3.0.0', '--export-data-from-tables=cmd_gen']));
-        // A dry run writes no files
-        $this->runAction(array_merge($base, ['--version=4.0.0', '--dry']));
+        // A dry run writes no files, and shows the SQL
+        $dry = $this->runAction(array_merge($base, ['--version=4.0.0', '--dry']));
 
         $this->assertFileExists($dir . '/m/2.0.0/cmd_gen.dat');
         $this->assertFileDoesNotExist($dir . '/m/2.0.0/cmd_gen_log.php');
@@ -792,6 +792,7 @@ final class MigrationCommandTest extends AbstractTestCase
         );
         $this->assertFileExists($dir . '/m/3.0.0/cmd_gen.dat');
         $this->assertDirectoryDoesNotExist($dir . '/m/4.0.0');
+        $this->assertStringContainsString('PRAGMA "main".table_info("cmd_gen")', $dry);
     }
 
     /**
@@ -821,6 +822,21 @@ final class MigrationCommandTest extends AbstractTestCase
 
         // A dotted version, not a timestamp version
         $this->assertDirectoryExists($dir . '/m/1.0.0');
+    }
+
+    public function testRunGenerateVerbosePrintsTheSqlAndWritesTheFiles(): void
+    {
+        $dir = $this->getOutputDir('cmd-verbose');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, []);
+        $this->sqliteDb($dir)->execute('CREATE TABLE "cmd_verbose" ("id" INTEGER NOT NULL)');
+
+        $output = $this->runAction(
+            ['generate', '--directory=' . $dir, '--config=config.php', '--migrations=m', '--verbose']
+        );
+
+        $this->assertFileExists($dir . '/m/1.0.0/cmd_verbose.php');
+        $this->assertStringContainsString('PRAGMA "main".table_info("cmd_verbose")', $output);
     }
 
     public function testRunGivesTheLogOptionsToEachAction(): void

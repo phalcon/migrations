@@ -23,6 +23,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
@@ -63,6 +64,7 @@ use function array_filter;
 use function array_flip;
 use function array_intersect;
 use function array_intersect_key;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -85,6 +87,7 @@ use function file_put_contents;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_dir;
 use function is_file;
 use function is_writable;
@@ -388,6 +391,7 @@ class Migrations
         $optionStack->offsetSetDefault('version');
         $optionStack->offsetSetDefault('descr');
         $optionStack->offsetSetDefault('noAutoIncrement');
+        $optionStack->offsetSetDefault('dry', false);
         $optionStack->offsetSetDefault('verbose', false);
         $optionStack->offsetSetDefault('skip-ref-schema', false);
 
@@ -396,13 +400,14 @@ class Migrations
         $migrationsDir  = $helper->getMigrationsDir($migrationsDirs);
 
         $versionItem = $optionStack->getVersionNameGeneratingMigration();
+        $dry         = $optionStack->offsetGet('dry');
         $verbose     = $optionStack->offsetGet('verbose');
         $force       = $optionStack->offsetGet('force');
 
-        // A dry run ("verbose") writes no files, also no data files
+        // A dry run writes no files, also no data files
         $exportData   = null;
         $exportTables = [];
-        if (!$verbose) {
+        if (!$dry) {
             $exportData   = $optionStack->offsetGet('exportData') ?: null;
             $exportTables = $optionStack->offsetGet('exportDataFromTables') ?: [];
         }
@@ -412,7 +417,7 @@ class Migrations
 
         // With data, always a new version. The export of the data writes into the folder.
         $compare = $exportData === null && $exportTables === [];
-        if (!$compare && !$verbose && !is_dir($migrationPath)) {
+        if (!$compare && !$dry && !is_dir($migrationPath)) {
             mkdir($migrationPath);
         }
 
@@ -421,7 +426,8 @@ class Migrations
             throw new DatabaseAdapterNotSet();
         }
 
-        ModelMigration::setup($optionStack->offsetGet('config'), $verbose);
+        // A dry run also shows the SQL
+        ModelMigration::setup($optionStack->offsetGet('config'), $dry || $verbose);
         ModelMigration::setSkipAutoIncrement((bool) $optionStack->offsetGet('noAutoIncrement'));
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
@@ -442,7 +448,7 @@ class Migrations
 
             if ($optionStack->offsetGet('tableName') === '') {
                 // As before: an empty version folder
-                if (!$verbose && !is_dir($migrationPath)) {
+                if (!$dry && !is_dir($migrationPath)) {
                     mkdir($migrationPath);
                 }
 
@@ -472,7 +478,7 @@ class Migrations
         }
 
         $wasMigrated = false;
-        if (!$verbose) {
+        if (!$dry) {
             if (!is_dir($migrationPath)) {
                 mkdir($migrationPath);
             }
@@ -488,7 +494,7 @@ class Migrations
                 print Color::success(
                     self::VERSION . $versionItem->getVersion() . ' was successfully generated'
                 ) . PHP_EOL;
-            } elseif (!$verbose) {
+            } elseif (!$dry) {
                 print Color::info('Nothing to generate. You should create tables first.') . PHP_EOL;
             }
         }
@@ -1131,6 +1137,13 @@ class Migrations
 
         if ($descr !== '' && preg_match('/^[a-z0-9]+(?:_[a-z0-9]+)*$/', $descr) !== 1) {
             throw new DescrNotValid($descr);
+        }
+
+        // A text such as 'no' is not false
+        foreach (['dry', 'verbose'] as $option) {
+            if (array_key_exists($option, $options) && !is_bool($options[$option])) {
+                throw new BoolOptionNotValid($option, var_export($options[$option], true));
+            }
         }
 
         // An empty value is no value, as in generate

@@ -143,7 +143,7 @@ class Migration implements CommandsInterface
             'dry'                       => 'Attempt requested operation without ' .
                 'making changes to system (Generating only)',
             'verbose'                   => 'Output of debugging information ' .
-                'during operation (Running only)',
+                'during operation (Generating and running only)',
             'no-auto-increment'         => 'Disable auto increment (Generating only)',
             'skip-ref-schema'           => 'Leave out the schema of the referenced ' .
                 'table in the foreign keys (Generating only)',
@@ -234,7 +234,6 @@ class Migration implements CommandsInterface
         switch ($action) {
             case 'generate':
                 Migrations::generate([
-                    'directory'            => $path,
                     'tableName'            => $tableName,
                     'exportData'           => $this->parser->get('data'),
                     'exportDataFromTables' => $this->exportFromTables($config),
@@ -245,7 +244,8 @@ class Migration implements CommandsInterface
                     'noAutoIncrement'      => $noAutoIncrement,
                     'config'               => $config,
                     'descr'                => $descr,
-                    'verbose'              => $this->flag('dry'),
+                    'dry'                  => $this->flag('dry'),
+                    'verbose'              => $this->flag('verbose'),
                     'skip-ref-schema'      => $skipRefSchema,
                     'namespace'            => $this->parser->get('namespace') ?? $config->namespace,
                     ...$logOptions,
