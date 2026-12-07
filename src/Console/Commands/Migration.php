@@ -234,7 +234,6 @@ class Migration implements CommandsInterface
         switch ($action) {
             case 'generate':
                 Migrations::generate([
-                    'directory'            => $path,
                     'tableName'            => $tableName,
                     'exportData'           => $this->parser->get('data'),
                     'exportDataFromTables' => $this->exportFromTables($config),
