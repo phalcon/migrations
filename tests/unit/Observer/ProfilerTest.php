@@ -21,6 +21,7 @@ use Phalcon\Migrations\Utils\Config;
 use function microtime;
 use function ob_get_clean;
 use function ob_start;
+use function preg_match;
 
 use const PHP_EOL;
 
@@ -40,7 +41,12 @@ final class ProfilerTest extends AbstractTestCase
         $connection->execute('SELECT 1');
         $output = ob_get_clean();
 
-        $this->assertMatchesRegularExpression('/^[0-9.E+-]+: SELECT 1  => [0-9.E+-]+ \([0-9.E+-]+\)\R$/', $output);
+        $pattern = '/^[0-9.E+-]+: SELECT 1  => [0-9.E+-]+ \(([0-9.E+-]+)\)\R$/';
+        $this->assertMatchesRegularExpression($pattern, $output);
+
+        // The duration is not negative: the connection gives the start time first
+        preg_match($pattern, $output, $matches);
+        $this->assertGreaterThanOrEqual(0.0, (float) $matches[1]);
     }
 
     public function testEndOutputsDuration(): void
