@@ -251,10 +251,11 @@ final class AdapterTest extends AbstractMysqlTestCase
                 . "    `changed` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n"
                 . "    PRIMARY KEY (`id`),\n"
                 . "    UNIQUE KEY `code_unique` (`code`),\n"
-                . "    KEY `name_index` (`name`),\n"
-                . "    CONSTRAINT `fk_sql_parent` FOREIGN KEY (`parent_id`) REFERENCES `{$schema}`.`adapter_sql_parent`"
-                . " (`id`) ON DELETE CASCADE ON UPDATE RESTRICT\n"
+                . "    KEY `name_index` (`name`)\n"
                 . ") ENGINE=InnoDB COLLATE=utf8mb4_general_ci",
+                // The foreign keys come after the table (#344)
+                "ALTER TABLE `{$schema}`.`adapter_sql_child` ADD CONSTRAINT `fk_sql_parent` FOREIGN KEY (`parent_id`)"
+                . " REFERENCES `{$schema}`.`adapter_sql_parent` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT",
             ],
             $logged
         );

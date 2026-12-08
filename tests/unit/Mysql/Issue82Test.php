@@ -28,6 +28,7 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 use function sort;
+use function unlink;
 use function var_export;
 
 /**
@@ -94,7 +95,7 @@ final class Issue82Test extends AbstractMysqlTestCase
 
     public function testRunSkipForeignChecksOfCliWinsOverConfig(): void
     {
-        // The table "a" refers to the table "z", and the run creates "a" first
+        // The table "a" refers to the table "z", and the version has no file of "z"
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE `issue_82_fk_z` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
         $db->execute(
@@ -103,6 +104,7 @@ final class Issue82Test extends AbstractMysqlTestCase
         );
         $dir = $this->getOutputDir('issue_82_fk');
         $this->generate($dir, 'issue_82_fk_a,issue_82_fk_z', null);
+        unlink($dir . '/m/1.0.0/issue_82_fk_z.php');
         $db->execute('DROP TABLE `issue_82_fk_a`');
         $db->execute('DROP TABLE `issue_82_fk_z`');
 

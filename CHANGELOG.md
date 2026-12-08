@@ -80,6 +80,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed a config file that PHP cannot read as its format (a PHP file that does not return an array, an INI or JSON file that is not valid): the command stopped with the error of the missing database adapter. Now it stops with `The config file '<file>' is not valid <format>.` [#420](https://github.com/phalcon/migrations/issues/420)
 - Fixed a YAML config file when PHP does not have the `yaml` extension: the command stopped with a PHP error. Now it stops with `The config file '<file>' is YAML. To read it, PHP needs the yaml extension.`, and `composer.json` suggests `ext-yaml` [#420](https://github.com/phalcon/migrations/issues/420)
 - Fixed a package `Reference` in the `indexes` of a table definition, an `Index` in `references` or in `columns`: the morph stopped with a PHP error. Now it stops with `IndexNotValid`, `ReferenceNotValid` or `ColumnNotValid` [#420](https://github.com/phalcon/migrations/issues/420)
+- Fixed `run` adding the foreign keys of a table with the table, in the order of the file names: a foreign key to a table of the same version with a later name failed on MySQL and PostgreSQL. `run` now adds the foreign keys of a version after all its tables [#344](https://github.com/phalcon/migrations/issues/344)
 
 ### Changed
 
@@ -100,6 +101,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Changed the messages of the missing database adapter (`The configuration has no database adapter. Set 'adapter' in the 'database' block to mysql, pgsql, postgresql or sqlite.`, was `Cannot load database configuration` and `Unspecified database Adapter in your configuration!`), of a table definition with no columns (`The definition of the table '<table>' has no columns.`, was `Table must have at least one column`) and of a config file with no extension or another extension (`The config file '<file>' must have one of these extensions: php, ini, json, yaml, yml.`, was `Config file extension not found.` and `Builder can't locate the configuration file.`) [#420](https://github.com/phalcon/migrations/issues/420)
 - Changed the prefixes of the errors on the CLI: `DB Error: ` for an error of the database, `Runtime Error: ` for a `RuntimeException`, and `Error: ` for the other errors of the package. Before, the errors of the CLI had `Exception Error: `, and the `InvalidArgumentException` and `LogicException` of the package had `Fatal Error: ` [#420](https://github.com/phalcon/migrations/issues/420)
 - Changed the `verbose` key of `Migrations::generate()`: it shows the SQL that the package sends, and `generate` writes the files. It is not a dry run; use `dry` [#427](https://github.com/phalcon/migrations/issues/427)
+- Changed `createTable()` of the MySQL and PostgreSQL adapters: the foreign keys are `ALTER TABLE` statements after the `CREATE TABLE` [#344](https://github.com/phalcon/migrations/issues/344)
 
 ### Removed
 

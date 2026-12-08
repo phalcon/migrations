@@ -19,6 +19,7 @@ use Phalcon\Migrations\Tests\AbstractCliTestCase;
 
 use function file_get_contents;
 use function strpos;
+use function unlink;
 
 final class RunTest extends AbstractCliTestCase
 {
@@ -38,6 +39,8 @@ final class RunTest extends AbstractCliTestCase
         $migrationContent = file_get_contents($this->getOutputPath('1.0.0/' . $table2 . '.php'));
         $this->assertNotFalse(strpos($migrationContent, "'referencedTable' => '" . $table1 . "',"));
 
+        // The version has no file of the referenced table: the table does not exist at its end
+        unlink($this->getOutputPath('1.0.0/' . $table1 . '.php'));
         $this->getPhalconDb()->dropTable($table2);
         $this->getPhalconDb()->dropTable($table1);
 
@@ -61,6 +64,8 @@ final class RunTest extends AbstractCliTestCase
         $migrationContent = file_get_contents($this->getOutputPath('1.0.0/' . $table2 . '.php'));
         $this->assertNotFalse(strpos($migrationContent, "'referencedTable' => '" . $table1 . "',"));
 
+        // The version has no file of the referenced table: its morph does not add the column again
+        unlink($this->getOutputPath('1.0.0/' . $table1 . '.php'));
         $this->getPhalconDb()->dropTable($table2);
         $this->getPhalconDb()->addColumn($table1, $schema, new Column('stub', ['type' => Column::TYPE_INTEGER]));
         $this->getPhalconDb()->dropColumn($table1, $schema, 'id');
@@ -85,6 +90,8 @@ final class RunTest extends AbstractCliTestCase
         $migrationContent = file_get_contents($this->getOutputPath('1.0.0/' . $table2 . '.php'));
         $this->assertNotFalse(strpos($migrationContent, "'referencedTable' => '" . $table1 . "',"));
 
+        // The version has no file of the referenced table: its morph does not add the key again
+        unlink($this->getOutputPath('1.0.0/' . $table1 . '.php'));
         $this->getPhalconDb()->dropTable($table2);
         $this->getPhalconDb()->dropPrimaryKey($table1, $schema);
 

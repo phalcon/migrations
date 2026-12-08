@@ -163,10 +163,12 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 . "    \"place\" POINT,\n"
                 . "    \"created\" TIMESTAMP DEFAULT NOW(),\n"
                 . "    \"changed\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
-                . "    PRIMARY KEY (\"id\"),\n"
-                . "    CONSTRAINT \"fk_pg_sql\" FOREIGN KEY (\"parent_id\")"
-                . " REFERENCES \"{$this->schema}\".\"pg_sql_parent\" (\"id\") ON DELETE CASCADE\n"
+                . "    PRIMARY KEY (\"id\")\n"
                 . ')',
+                // The foreign keys come after the table (#344)
+                "ALTER TABLE \"{$this->schema}\".\"pg_sql_child\" ADD CONSTRAINT \"fk_pg_sql\""
+                . " FOREIGN KEY (\"parent_id\") REFERENCES \"{$this->schema}\".\"pg_sql_parent\" (\"id\")"
+                . ' ON DELETE CASCADE',
             ],
             $logged
         );
