@@ -276,10 +276,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   does not agree with a new foreign key stops the version at that statement, with
   `FailedToAddForeignKey`. On PostgreSQL, this is also true with `--skip-foreign-checks`. A
   `morph()` that turns off the foreign key checks itself does not cover the foreign keys of its
-  table: use `--skip-foreign-checks`. SQL in `morph()` after `morphTable()`, in
-  `afterCreateTable()`, `up()` or `afterUp()` that uses a new foreign key of the same version by its
-  name, for example to change or drop it, runs before that foreign key exists. Move that SQL to the
-  next version ([#344](https://github.com/phalcon/migrations/issues/344)).
+  table, and a `SET` that turns them on again turns them on for the foreign keys of the version,
+  also with `--skip-foreign-checks`: remove these `SET` statements from `morph()`, and use
+  `--skip-foreign-checks`. SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or
+  `afterUp()` that uses a new foreign key of the same version by its name, for example to change or
+  drop it, runs before that foreign key exists. Move that SQL to the next version
+  ([#344](https://github.com/phalcon/migrations/issues/344)).
 - `AdapterInterface::createTable()` on MySQL and PostgreSQL sends the foreign keys as `ALTER TABLE
   ... ADD CONSTRAINT` statements after the `CREATE TABLE`. On PostgreSQL, they come after the
-  indexes and the column comments ([#344](https://github.com/phalcon/migrations/issues/344)).
+  indexes and the column comments. These are separate statements: if a foreign key fails, the table
+  stays ([#344](https://github.com/phalcon/migrations/issues/344)).
