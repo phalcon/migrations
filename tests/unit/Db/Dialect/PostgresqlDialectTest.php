@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
+use PDOException;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
@@ -226,6 +228,32 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => Column::TYPE_VARCHAR]));
 
         $this->assertNull($column->getSize());
+    }
+
+    /**
+     * An error of the SET that is not the error of the privilege goes to the caller as it is, and
+     * the callback does not run
+     *
+     * @see https://github.com/phalcon/migrations/issues/322
+     */
+    public function testWithoutForeignKeyChecksGivesAnotherErrorOfTheSet(): void
+    {
+        $error   = new PDOException('canceling statement due to statement timeout');
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('fetchOne')->willReturn(['role' => 'origin']);
+        $adapter->method('execute')->willThrowException($error);
+        $called = false;
+
+        try {
+            $this->dialect()->withoutForeignKeyChecks($adapter, function () use (&$called): void {
+                $called = true;
+            });
+            $this->fail('No exception from the SET');
+        } catch (PDOException $exception) {
+            $this->assertSame($error, $exception);
+        }
+
+        $this->assertFalse($called);
     }
 
     protected function dialect(): DialectInterface
