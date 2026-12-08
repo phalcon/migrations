@@ -81,6 +81,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed a YAML config file when PHP does not have the `yaml` extension: the command stopped with a PHP error. Now it stops with `The config file '<file>' is YAML. To read it, PHP needs the yaml extension.`, and `composer.json` suggests `ext-yaml` [#420](https://github.com/phalcon/migrations/issues/420)
 - Fixed a package `Reference` in the `indexes` of a table definition, an `Index` in `references` or in `columns`: the morph stopped with a PHP error. Now it stops with `IndexNotValid`, `ReferenceNotValid` or `ColumnNotValid` [#420](https://github.com/phalcon/migrations/issues/420)
 - Fixed `run` adding the foreign keys of a table with the table, in the order of the file names: a foreign key to a table of the same version with a later name failed on MySQL and PostgreSQL. `run` now adds the foreign keys of a version after all its tables [#344](https://github.com/phalcon/migrations/issues/344)
+- Fixed `listReferences()` of the PostgreSQL adapter: it did not list a foreign key that refers to a unique index, so `generate` did not write it and the morph did not see it [#435](https://github.com/phalcon/migrations/issues/435)
 
 ### Changed
 
