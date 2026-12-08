@@ -955,25 +955,7 @@ class Migrations
 
             $migrationStartTime = date(self::DATE_FORMAT);
 
-            if ($optionStack->offsetGet('tableName') === '@') {
-                $migrationFiles = [];
-                foreach ($iterator as $fileInfo) {
-                    if (!$fileInfo->isFile() || 0 !== strcasecmp($fileInfo->getExtension(), 'php')) {
-                        continue;
-                    }
-
-                    $migrationFiles[] = $fileInfo->getBasename('.php');
-                }
-
-                sort($migrationFiles);
-                $tableNames = $migrationFiles;
-            } else {
-                if (!empty($prefix)) {
-                    $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
-                }
-
-                $tableNames = self::tableNames($optionStack->offsetGet('tableName'));
-            }
+            $tableNames = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
 
             self::applyVersion(
                 $optionStack,
@@ -1571,5 +1553,40 @@ class Migrations
     private static function usesDatabaseLog(array $options): bool
     {
         return (bool) ($options['migrationsInDb'] ?? true);
+    }
+
+    /**
+     * The tables of a version: the files of the folder of the version, in
+     * the order of their names ("@"), else the tables of the option or of
+     * the prefix
+     *
+     * @return string[]
+     */
+    private static function versionTableNames(
+        OptionStack $optionStack,
+        DirectoryIterator $iterator,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): array {
+        if ($optionStack->offsetGet('tableName') === '@') {
+            $migrationFiles = [];
+            foreach ($iterator as $fileInfo) {
+                if (!$fileInfo->isFile() || 0 !== strcasecmp($fileInfo->getExtension(), 'php')) {
+                    continue;
+                }
+
+                $migrationFiles[] = $fileInfo->getBasename('.php');
+            }
+
+            sort($migrationFiles);
+
+            return $migrationFiles;
+        }
+
+        if (!empty($prefix)) {
+            $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
+        }
+
+        return self::tableNames($optionStack->offsetGet('tableName'));
     }
 }
