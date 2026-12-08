@@ -513,6 +513,8 @@ A generated file always has the `indexes` and `references` keys, also when the l
 
 Before the morph drops a column, it drops the foreign keys that use that column.
 
+The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version.
+
 An index with a part on an expression, for example `lower(email)`, is not in the files of `generate`. For each such index, `generate` prints this message:
 
 ```

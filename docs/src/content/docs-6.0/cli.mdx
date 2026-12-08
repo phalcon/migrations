@@ -51,6 +51,8 @@ The command writes the banner `Phalcon Migrations` and the error messages to std
 
 With `--skip-foreign-checks`, the package turns off the foreign key checks before each version. After the version, it sets the value of before again, also after an error. On PostgreSQL and SQLite, the checks go off before the transaction of the version, and come back after its commit or rollback. Thus the checks of the connection are the same before and after the run. If the version fails, and the package cannot set the value of before again, `run` stops with the error of the version. The checks can then stay off on that connection.
 
+A foreign key to a table of the same version does not need `--skip-foreign-checks`: on MySQL and PostgreSQL, `run` adds the foreign keys of a version after all its tables. A `morph()` that turns off the checks itself, for example with `SET FOREIGN_KEY_CHECKS=0` before `morphTable()` and `SET FOREIGN_KEY_CHECKS=1` after it, does not cover the foreign keys of its table. Use `--skip-foreign-checks`.
+
 ## Foreign key checks on PostgreSQL
 
 On PostgreSQL, `--skip-foreign-checks` runs `SET session_replication_role = 'replica'` before each version. After the version, it sets the value of before again. The `SET` needs a superuser. On PostgreSQL 15 and later, a role that is not a superuser can get the privilege:
