@@ -21,6 +21,7 @@ use Throwable;
 
 use function array_column;
 use function array_map;
+use function file_get_contents;
 use function file_put_contents;
 use function implode;
 use function is_dir;
@@ -28,6 +29,7 @@ use function mkdir;
 use function ob_get_clean;
 use function ob_start;
 use function sort;
+use function str_replace;
 
 /**
  * The tests and the helpers of the order of the tables of a version: a foreign key can refer to
@@ -102,6 +104,33 @@ trait Issue344Trait
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
     }
 
+    /**
+     * Two foreign keys with no name: the version adds each of them
+     */
+    public function testNewTableGetsItsForeignKeysWithNoName(): void
+    {
+        $this->writeTable(
+            '1.0.0',
+            'issue_344_orders',
+            ['id', 'account_id', 'user_id'],
+            ['account_id' => ['issue_344_accounts', 'id'], 'user_id' => ['issue_344_users', 'id']]
+        );
+        $this->writeTable('1.0.0', 'issue_344_accounts', ['id']);
+        $this->writeTable('1.0.0', 'issue_344_users', ['id']);
+        $file = $this->dir . '/1.0.0/issue_344_orders.php';
+        file_put_contents($file, str_replace(
+            ["'fk_issue_344_orders_account_id'", "'fk_issue_344_orders_user_id'"],
+            "''",
+            (string) file_get_contents($file)
+        ));
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['issue_344_accounts', 'issue_344_users'], $this->referencedTables('issue_344_orders'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
     public function testNewTableRefersToALaterNewTable(): void
     {
         $this->writeOrdersAndUsers();
@@ -150,6 +179,21 @@ trait Issue344Trait
         $this->writeOrdersAndUsers();
 
         [, $error] = $this->runVersions(['tableName' => 'issue_344_orders,issue_344_users']);
+
+        $this->assertNull($error);
+        $this->assertSame(['issue_344_users'], $this->referencedTables('issue_344_orders'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The second morph of a table in the version gives the add of its foreign key again (the
+     * foreign key does not exist yet): the version adds it one time
+     */
+    public function testTableTwiceInTheVersionAddsItsForeignKeyOneTime(): void
+    {
+        $this->writeOrdersAndUsers();
+
+        [, $error] = $this->runVersions(['tableName' => 'issue_344_users,issue_344_orders,issue_344_orders']);
 
         $this->assertNull($error);
         $this->assertSame(['issue_344_users'], $this->referencedTables('issue_344_orders'));

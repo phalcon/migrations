@@ -191,7 +191,7 @@ class Migration
      * The foreign key adds of the version of run(), for the end of the version (#344). With no
      * list, the morph adds each foreign key at once.
      *
-     * @var array<int, array{0: Migration, 1: string, 2: string, 3: Reference}>|null
+     * @var array<int|string, array{0: Migration, 1: string, 2: string, 3: Reference}>|null
      */
     private static ?array $versionForeignKeys = null;
 
@@ -1328,7 +1328,9 @@ class Migration
     }
 
     /**
-     * Adds the foreign key, or keeps it for the end of the version of run() (#344)
+     * Adds the foreign key, or keeps it for the end of the version of run() (#344). A second morph
+     * of the table in the version gives the add again, because the foreign key does not exist
+     * yet: the list keeps one item for each name.
      */
     private function queueForeignKey(string $tableName, string $schemaName, Reference $reference): void
     {
@@ -1338,6 +1340,13 @@ class Migration
             return;
         }
 
-        self::$versionForeignKeys[] = [$this, $tableName, $schemaName, $reference];
+        $item = [$this, $tableName, $schemaName, $reference];
+        if ($reference->getName() === '') {
+            self::$versionForeignKeys[] = $item;
+
+            return;
+        }
+
+        self::$versionForeignKeys[$schemaName . '.' . $tableName . '.' . $reference->getName()] = $item;
     }
 }
