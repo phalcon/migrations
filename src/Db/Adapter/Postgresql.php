@@ -209,26 +209,46 @@ class Postgresql extends AbstractAdapter
     public function listReferences(string $schema, string $table): array
     {
         $rows = $this->connection->fetchAll(
-            // Each column of the foreign key, with the column of the referenced
-            // key at the same position (also for a table in another schema)
-            "SELECT kcu.constraint_name  AS constraint_name,
-                    kcu.column_name      AS column_name,
-                    ref.table_schema     AS referenced_schema,
-                    ref.table_name       AS referenced_table,
-                    ref.column_name      AS referenced_column,
-                    rc.update_rule       AS update_rule,
-                    rc.delete_rule       AS delete_rule
-             FROM information_schema.referential_constraints rc
-             JOIN information_schema.key_column_usage kcu
-                  ON  kcu.constraint_schema = rc.constraint_schema
-                  AND kcu.constraint_name   = rc.constraint_name
-             JOIN information_schema.key_column_usage ref
-                  ON  ref.constraint_schema = rc.unique_constraint_schema
-                  AND ref.constraint_name   = rc.unique_constraint_name
-                  AND ref.ordinal_position  = kcu.position_in_unique_constraint
-             WHERE kcu.table_schema = :schema
-             AND   kcu.table_name   = :table
-             ORDER BY kcu.constraint_name, kcu.ordinal_position",
+            // Each column of the foreign key, with the referenced column at the
+            // same position (also for a table in another schema). The catalog
+            // has each foreign key, also a foreign key to a unique index, which
+            // information_schema does not show (#435).
+            "SELECT con.conname      AS constraint_name,
+                    col.attname      AS column_name,
+                    refns.nspname    AS referenced_schema,
+                    ref.relname      AS referenced_table,
+                    refcol.attname   AS referenced_column,
+                    CASE con.confupdtype
+                        WHEN 'r' THEN 'RESTRICT'
+                        WHEN 'c' THEN 'CASCADE'
+                        WHEN 'n' THEN 'SET NULL'
+                        WHEN 'd' THEN 'SET DEFAULT'
+                        ELSE 'NO ACTION'
+                    END              AS update_rule,
+                    CASE con.confdeltype
+                        WHEN 'r' THEN 'RESTRICT'
+                        WHEN 'c' THEN 'CASCADE'
+                        WHEN 'n' THEN 'SET NULL'
+                        WHEN 'd' THEN 'SET DEFAULT'
+                        ELSE 'NO ACTION'
+                    END              AS delete_rule
+             FROM pg_catalog.pg_constraint con
+             JOIN pg_catalog.pg_class tbl      ON tbl.oid = con.conrelid
+             JOIN pg_catalog.pg_namespace ns   ON ns.oid = tbl.relnamespace
+             JOIN pg_catalog.pg_class ref      ON ref.oid = con.confrelid
+             JOIN pg_catalog.pg_namespace refns ON refns.oid = ref.relnamespace
+             CROSS JOIN LATERAL unnest(con.conkey, con.confkey)
+                  WITH ORDINALITY AS pair(attnum, refattnum, position)
+             JOIN pg_catalog.pg_attribute col
+                  ON  col.attrelid = con.conrelid
+                  AND col.attnum   = pair.attnum
+             JOIN pg_catalog.pg_attribute refcol
+                  ON  refcol.attrelid = con.confrelid
+                  AND refcol.attnum   = pair.refattnum
+             WHERE con.contype  = 'f'
+             AND   ns.nspname   = :schema
+             AND   tbl.relname  = :table
+             ORDER BY con.conname, pair.position",
             ['schema' => $schema, 'table' => $table]
         );
 
