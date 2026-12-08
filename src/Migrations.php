@@ -981,9 +981,7 @@ class Migrations
                 (string) (ModelMigration::DIRECTION_FORWARD === $direction ? $versionItem : $initialVersion),
                 $migrationStartTime,
                 static function () use ($tableNames, $initialVersion, $versionItem): void {
-                    foreach ($tableNames as $tableName) {
-                        ModelMigration::migrate($tableName, $initialVersion, $versionItem);
-                    }
+                    ModelMigration::migrateVersion($tableNames, $initialVersion, $versionItem);
                 }
             );
 

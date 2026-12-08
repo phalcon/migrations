@@ -54,7 +54,6 @@ class AccessTokenMigration_1 extends Migration
                         'fk_accessToken_client_1',
                         [
                             'referencedTable' => 'client',
-                            'referencedSchema' => 'public',
                             'columns' => ['clientId'],
                             'referencedColumns' => ['id'],
                             'onUpdate' => 'NO ACTION',

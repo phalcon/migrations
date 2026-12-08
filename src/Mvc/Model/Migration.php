@@ -187,6 +187,14 @@ class Migration
      */
     private static bool $truncate = false;
 
+    /**
+     * The foreign key adds of the version of run(), for the end of the version (#344). With no
+     * list, the morph adds each foreign key at once.
+     *
+     * @var array<int, array{0: Migration, 1: string, 2: string, 3: Reference}>|null
+     */
+    private static ?array $versionForeignKeys = null;
+
     protected ?string $version = null;
 
     /**
@@ -443,18 +451,50 @@ class Migration
     }
 
     /**
+     * Migrates the tables of one version of run() in two phases (#344): the morph and the methods
+     * of each table, then the foreign key adds of all the tables. Thus a foreign key can refer to
+     * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
+     *
+     * @internal
+     *
+     * @param string[] $tableNames
+     */
+    public static function migrateVersion(
+        array $tableNames,
+        ?ItemInterface $fromVersion,
+        ?ItemInterface $toVersion
+    ): void {
+        if (DialectFactory::create((string) self::$databaseConfig->adapter)->changesForeignKeys()) {
+            self::$versionForeignKeys = [];
+        }
+
+        try {
+            foreach ($tableNames as $tableName) {
+                self::migrate($tableName, $fromVersion, $toVersion);
+            }
+
+            foreach (self::$versionForeignKeys ?? [] as [$migration, $tableName, $schemaName, $reference]) {
+                $migration->addForeignKey($tableName, $schemaName, $reference);
+            }
+        } finally {
+            self::$versionForeignKeys = null;
+        }
+    }
+
+    /**
      * The default state of the model, except the connection: each action of
      * Migrations calls it at its start (many actions in one process, D4.3)
      */
     public static function reset(): void
     {
-        self::$collected      = null;
-        self::$migrationPath  = '';
-        self::$migrationsDirs = [];
-        self::$namespace      = '';
-        self::$skipAI         = true;
-        self::$skippedFolders = [];
-        self::$truncate       = false;
+        self::$collected          = null;
+        self::$migrationPath      = '';
+        self::$migrationsDirs     = [];
+        self::$namespace          = '';
+        self::$skipAI             = true;
+        self::$skippedFolders     = [];
+        self::$truncate           = false;
+        self::$versionForeignKeys = null;
     }
 
     public static function resolveDbSchema(Config $config): ?string
@@ -942,26 +982,7 @@ class Migration
                     }
                 }
             } else {
-                // A create that fails leaves no new table: the next run creates it again (#350)
-                try {
-                    try {
-                        self::$adapter->createTable($tableName, $tableSchema, $definition);
-                    } catch (Throwable $e) {
-                        throw new FailedToCreateTable(
-                            $tableName,
-                            $this->getMigrationName(),
-                            $e
-                        );
-                    }
-
-                    if (method_exists($this, 'afterCreateTable')) {
-                        $this->afterCreateTable();
-                    }
-                } catch (Throwable $e) {
-                    $this->dropNewTable($tableName, $tableSchema);
-
-                    throw $e;
-                }
+                $this->createNewTable($tableName, $tableSchema, $definition);
             }
         }
 
@@ -1131,6 +1152,42 @@ class Migration
         return self::$adapter->fetchOne($sql) !== [];
     }
 
+    /**
+     * Creates a new table, then calls afterCreateTable(). In the version of run(), the foreign
+     * keys of the table go to the end of the version (#344). A create that fails leaves no new
+     * table: the next run creates it again (#350).
+     */
+    private function createNewTable(string $tableName, string $tableSchema, array $definition): void
+    {
+        if (self::$versionForeignKeys !== null) {
+            foreach ($definition['references'] ?? [] as $reference) {
+                $this->queueForeignKey($tableName, $tableSchema, $reference);
+            }
+
+            unset($definition['references']);
+        }
+
+        try {
+            try {
+                self::$adapter->createTable($tableName, $tableSchema, $definition);
+            } catch (Throwable $e) {
+                throw new FailedToCreateTable(
+                    $tableName,
+                    $this->getMigrationName(),
+                    $e
+                );
+            }
+
+            if (method_exists($this, 'afterCreateTable')) {
+                $this->afterCreateTable();
+            }
+        } catch (Throwable $e) {
+            $this->dropNewTable($tableName, $tableSchema);
+
+            throw $e;
+        }
+    }
+
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
     {
         try {
@@ -1241,7 +1298,7 @@ class Migration
         }
 
         foreach ($diff->addForeignKeys as $reference) {
-            $this->addForeignKey($tableName, $schema, $reference);
+            $this->queueForeignKey($tableName, $schema, $reference);
         }
     }
 
@@ -1268,5 +1325,19 @@ class Migration
                 : $pair,
             $pairs
         );
+    }
+
+    /**
+     * Adds the foreign key, or keeps it for the end of the version of run() (#344)
+     */
+    private function queueForeignKey(string $tableName, string $schemaName, Reference $reference): void
+    {
+        if (self::$versionForeignKeys === null) {
+            $this->addForeignKey($tableName, $schemaName, $reference);
+
+            return;
+        }
+
+        self::$versionForeignKeys[] = [$this, $tableName, $schemaName, $reference];
     }
 }
