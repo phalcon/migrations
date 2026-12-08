@@ -1154,16 +1154,14 @@ class Migration
 
     /**
      * Creates a new table, then calls afterCreateTable(). In the version of run(), the foreign
-     * keys of the table go to the end of the version (#344). A create that fails leaves no new
-     * table: the next run creates it again (#350).
+     * keys of the table go to the end of the version (#344), only when the table is created. A
+     * create that fails leaves no new table: the next run creates it again (#350).
      */
     private function createNewTable(string $tableName, string $tableSchema, array $definition): void
     {
+        $references = [];
         if (self::$versionForeignKeys !== null) {
-            foreach ($definition['references'] ?? [] as $reference) {
-                $this->queueForeignKey($tableName, $tableSchema, $reference);
-            }
-
+            $references = $definition['references'] ?? [];
             unset($definition['references']);
         }
 
@@ -1185,6 +1183,10 @@ class Migration
             $this->dropNewTable($tableName, $tableSchema);
 
             throw $e;
+        }
+
+        foreach ($references as $reference) {
+            $this->queueForeignKey($tableName, $tableSchema, $reference);
         }
     }
 
@@ -1330,7 +1332,8 @@ class Migration
     /**
      * Adds the foreign key, or keeps it for the end of the version of run() (#344). A second morph
      * of the table in the version gives the add again, because the foreign key does not exist
-     * yet: the list keeps one item for each name.
+     * yet: the list keeps one item for each table and foreign key name. All the tables of a run
+     * have the schema of the config.
      */
     private function queueForeignKey(string $tableName, string $schemaName, Reference $reference): void
     {
@@ -1347,6 +1350,6 @@ class Migration
             return;
         }
 
-        self::$versionForeignKeys[$schemaName . '.' . $tableName . '.' . $reference->getName()] = $item;
+        self::$versionForeignKeys[$tableName . '.' . $reference->getName()] = $item;
     }
 }

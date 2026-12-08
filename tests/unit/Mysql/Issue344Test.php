@@ -62,6 +62,40 @@ final class Issue344Test extends AbstractMysqlTestCase
     }
 
     /**
+     * A morph() that turns off the foreign key checks and turns them on again (the file of issue
+     * #2) does not cover the foreign keys of its table: they come after the morph, with the checks
+     * on, also with --skip-foreign-checks. With no SET in the morph, --skip-foreign-checks covers
+     * them.
+     */
+    public function testMorphThatSetsTheChecksDoesNotCoverItsForeignKey(): void
+    {
+        $this->writeTable('1.0.0', 'issue_344_orders', ['id', 'user_id'], ['user_id' => ['issue_344_missing', 'id']]);
+        $this->wrapMorphTable(
+            '1.0.0',
+            'issue_344_orders',
+            "\$this->getConnection()->execute('SET FOREIGN_KEY_CHECKS=0'); ",
+            " \$this->getConnection()->execute('SET FOREIGN_KEY_CHECKS=1');"
+        );
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(FailedToAddForeignKey::class, $error);
+        $this->assertSame([], $this->logged());
+
+        [, $error] = $this->runVersions(['skip-foreign-checks' => true]);
+
+        $this->assertInstanceOf(FailedToAddForeignKey::class, $error);
+        $this->assertSame([], $this->logged());
+
+        $this->writeTable('1.0.0', 'issue_344_orders', ['id', 'user_id'], ['user_id' => ['issue_344_missing', 'id']]);
+
+        [, $error] = $this->runVersions(['skip-foreign-checks' => true]);
+
+        $this->assertNull($error);
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
      * The rows agree after the user deletes the row that does not agree: the next run adds the
      * foreign key and logs the version
      */

@@ -30,6 +30,7 @@ use function ob_get_clean;
 use function ob_start;
 use function sort;
 use function str_replace;
+use function substr_count;
 
 /**
  * The tests and the helpers of the order of the tables of a version: a foreign key can refer to
@@ -60,20 +61,57 @@ trait Issue344Trait
     }
 
     /**
+     * A morph() that catches the error of its new table, with no version transaction: the table is
+     * dropped, and the version keeps no foreign key of it
+     */
+    public function testCaughtErrorOfANewTableKeepsNoForeignKey(): void
+    {
+        $this->writeTable(
+            '1.0.0',
+            'issue_344_orders',
+            ['id', 'user_id'],
+            ['user_id' => ['issue_344_users', 'id']],
+            ['afterCreateTable' => "throw new \\RuntimeException('No rows');"]
+        );
+        $this->writeTable('1.0.0', 'issue_344_users', ['id']);
+        $this->wrapMorphTable('1.0.0', 'issue_344_orders', 'try { ', ' } catch (\\RuntimeException) {}');
+
+        [, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertNull($error);
+        $this->assertNotContains('issue_344_orders', $this->tables());
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
      * A table of an earlier version gets a foreign key to a new table of a later version. The two
-     * versions run in one run: the list of the first version does not go into the second.
+     * versions run in one run, and each adds one foreign key: the list of the first version does
+     * not go into the second.
      */
     public function testExistingTableGetsAForeignKeyToALaterNewTable(): void
     {
-        $this->writeTable('1.0.0', 'issue_344_orders', ['id', 'user_id']);
-        $this->writeTable('1.1.0', 'issue_344_orders', ['id', 'user_id'], ['user_id' => ['issue_344_users', 'id']]);
+        $this->writeTable(
+            '1.0.0',
+            'issue_344_orders',
+            ['id', 'account_id', 'user_id'],
+            ['account_id' => ['issue_344_accounts', 'id']]
+        );
+        $this->writeTable('1.0.0', 'issue_344_accounts', ['id']);
+        $this->writeTable(
+            '1.1.0',
+            'issue_344_orders',
+            ['id', 'account_id', 'user_id'],
+            ['account_id' => ['issue_344_accounts', 'id'], 'user_id' => ['issue_344_users', 'id']]
+        );
+        $this->writeTable('1.1.0', 'issue_344_accounts', ['id']);
         $this->writeTable('1.1.0', 'issue_344_users', ['id']);
 
-        [, $error] = $this->runVersions();
+        [$output, $error] = $this->runVersions(['verbose' => true]);
 
         $this->assertNull($error);
+        $this->assertSame($this->changesForeignKeys() ? 2 : 0, substr_count($output, 'ADD CONSTRAINT'));
         $this->assertSame(
-            $this->changesForeignKeys() ? ['issue_344_users'] : [],
+            $this->changesForeignKeys() ? ['issue_344_accounts', 'issue_344_users'] : ['issue_344_accounts'],
             $this->referencedTables('issue_344_orders')
         );
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
@@ -123,6 +161,24 @@ trait Issue344Trait
             "''",
             (string) file_get_contents($file)
         ));
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['issue_344_accounts', 'issue_344_users'], $this->referencedTables('issue_344_orders'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testNewTableGetsItsTwoForeignKeys(): void
+    {
+        $this->writeTable(
+            '1.0.0',
+            'issue_344_orders',
+            ['id', 'account_id', 'user_id'],
+            ['account_id' => ['issue_344_accounts', 'id'], 'user_id' => ['issue_344_users', 'id']]
+        );
+        $this->writeTable('1.0.0', 'issue_344_accounts', ['id']);
+        $this->writeTable('1.0.0', 'issue_344_users', ['id']);
 
         [, $error] = $this->runVersions();
 
@@ -381,4 +437,18 @@ trait Issue344Trait
 
         file_put_contents($folder . '/' . $table . '.php', $code . "};\n");
     }
+
+    /**
+     * Puts code before and after the morphTable() call in the morph() of the file of the table
+     */
+    private function wrapMorphTable(string $version, string $table, string $before, string $after): void
+    {
+        $file = $this->dir . '/' . $version . '/' . $table . '.php';
+        file_put_contents($file, str_replace(
+            ["        \$this->morphTable(", "        ]);\n    }\n"],
+            ["        " . $before . "\$this->morphTable(", "        ]);" . $after . "\n    }\n"],
+            (string) file_get_contents($file)
+        ));
+    }
+
 }

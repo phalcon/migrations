@@ -20,6 +20,9 @@ use Phalcon\Migrations\Tests\Issue344Trait;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 
 use function array_column;
+use function file_get_contents;
+use function file_put_contents;
+use function str_replace;
 use function strpos;
 use function strrpos;
 
@@ -121,6 +124,30 @@ final class Issue344Test extends AbstractPostgresqlTestCase
         $this->assertSame([], $this->logged());
         $this->assertNotContains('issue_344_orders', $this->tables());
         $this->assertNotContains('issue_344_users', $this->tables());
+    }
+
+    /**
+     * PostgreSQL keeps the name of a foreign key for each table: two tables of the version can
+     * have a foreign key with the same name
+     */
+    public function testTwoTablesGetForeignKeysWithTheSameName(): void
+    {
+        $this->writeTable('1.0.0', 'issue_344_accounts', ['id', 'user_id'], ['user_id' => ['issue_344_users', 'id']]);
+        $this->writeTable('1.0.0', 'issue_344_orders', ['id', 'user_id'], ['user_id' => ['issue_344_users', 'id']]);
+        $this->writeTable('1.0.0', 'issue_344_users', ['id']);
+        foreach (['issue_344_accounts', 'issue_344_orders'] as $table) {
+            $file = $this->dir . '/1.0.0/' . $table . '.php';
+            file_put_contents(
+                $file,
+                str_replace("'fk_" . $table . "_user_id'", "'fk_user_id'", (string) file_get_contents($file))
+            );
+        }
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['issue_344_users'], $this->referencedTables('issue_344_accounts'));
+        $this->assertSame(['issue_344_users'], $this->referencedTables('issue_344_orders'));
     }
 
     public function testVerbosePrintsTheForeignKeysAfterTheTables(): void
