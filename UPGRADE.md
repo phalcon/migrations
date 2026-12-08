@@ -268,3 +268,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `getPrevious()` gives the error of PDO ([#420](https://github.com/phalcon/migrations/issues/420)).
 - `generate --verbose` shows the SQL that the package sends, as `run --verbose` does
   ([#427](https://github.com/phalcon/migrations/issues/427)).
+- `run` adds the foreign keys of a version after all the tables of the version (MySQL and
+  PostgreSQL). The `CREATE TABLE` of a new table has no foreign keys, and an `ALTER TABLE ... ADD
+  CONSTRAINT` statement comes after the last table of the version, also with `--verbose`. A foreign
+  key can refer to a table of the version with a later name. Before, the version stopped with an
+  error of the database, for example `1824 Failed to open the referenced table` on MySQL. A row that
+  does not agree with a new foreign key stops the version at that statement, with
+  `FailedToAddForeignKey`. On PostgreSQL, this is also true with `--skip-foreign-checks`. A
+  `morph()` that turns off the foreign key checks itself does not cover the foreign keys of its
+  table: use `--skip-foreign-checks` ([#344](https://github.com/phalcon/migrations/issues/344)).
+- `AdapterInterface::createTable()` on MySQL and PostgreSQL sends the foreign keys as `ALTER TABLE
+  ... ADD CONSTRAINT` statements after the `CREATE TABLE`. On PostgreSQL, they come after the
+  indexes and the column comments ([#344](https://github.com/phalcon/migrations/issues/344)).
