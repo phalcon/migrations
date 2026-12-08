@@ -85,10 +85,16 @@ abstract class AbstractAdapter implements AdapterInterface
         $this->connection->commit();
     }
 
+    /**
+     * The CREATE TABLE has no foreign keys: they come after the table (#344)
+     */
     public function createTable(string $table, string $schema, array $definition): void
     {
-        $sql = $this->buildCreateTableSql($table, $schema, $definition);
-        $this->connection->execute($sql);
+        $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
+
+        foreach ($definition['references'] ?? [] as $reference) {
+            $this->addForeignKey($table, $schema, $reference);
+        }
     }
 
     public function dropColumn(string $table, string $schema, string $column): void
@@ -149,15 +155,12 @@ abstract class AbstractAdapter implements AdapterInterface
 
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
-        $references = $definition['references'] ?? [];
-        unset($definition['references']);
-
         $sql = [
             'tables'     => [$this->buildCreateTableSql($table, $schema, $definition)],
             'indexes'    => [],
             'references' => [],
         ];
-        foreach ($references as $reference) {
+        foreach ($definition['references'] ?? [] as $reference) {
             $sql['references'][] = $this->buildAddForeignKeySql($table, $schema, $reference);
         }
 
@@ -355,25 +358,6 @@ abstract class AbstractAdapter implements AdapterInterface
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    KEY {$name} ({$cols})";
             }
-        }
-
-        foreach ($definition['references'] ?? [] as $ref) {
-            $cols  = $this->quoteColumns($ref->getColumns());
-            $rt    = $this->qualifyTable($ref->getReferencedTable(), $ref->getReferencedSchema() ?? '');
-            $rcols = $this->quoteColumns($ref->getReferencedColumns());
-            $cname = $ref->getName() !== ''
-                ? 'CONSTRAINT ' . $this->connection->quoteIdentifier($ref->getName()) . ' '
-                : '';
-
-            $fk = "    {$cname}FOREIGN KEY ({$cols}) REFERENCES {$rt} ({$rcols})";
-            if ($ref->getOnDelete() !== '') {
-                $fk .= ' ON DELETE ' . $ref->getOnDelete();
-            }
-            if ($ref->getOnUpdate() !== '') {
-                $fk .= ' ON UPDATE ' . $ref->getOnUpdate();
-            }
-
-            $parts[] = $fk;
         }
 
         $sql = "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";

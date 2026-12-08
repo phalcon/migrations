@@ -55,12 +55,14 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * The CREATE TABLE has only the primary key and no comments. Create the
-     * other indexes and set the column comments after the table.
+     * The CREATE TABLE has only the primary key, no comments and no foreign
+     * keys. Create the other indexes and set the column comments after the
+     * table, then add the foreign keys: a foreign key can refer to a unique
+     * index of the same table (#344).
      */
     public function createTable(string $table, string $schema, array $definition): void
     {
-        parent::createTable($table, $schema, $definition);
+        $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
 
         foreach ($definition['indexes'] ?? [] as $index) {
             if (!$this->isPrimaryIndex($index)) {
@@ -72,6 +74,10 @@ class Postgresql extends AbstractAdapter
             if ($column->getComment() !== '') {
                 $this->setColumnComment($table, $schema, $column);
             }
+        }
+
+        foreach ($definition['references'] ?? [] as $reference) {
+            $this->addForeignKey($table, $schema, $reference);
         }
     }
 
@@ -429,25 +435,6 @@ class Postgresql extends AbstractAdapter
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
             }
-        }
-
-        foreach ($definition['references'] ?? [] as $ref) {
-            $cols  = $this->quoteColumns($ref->getColumns());
-            $rt    = $this->qualifyTable($ref->getReferencedTable(), $ref->getReferencedSchema() ?? '');
-            $rcols = $this->quoteColumns($ref->getReferencedColumns());
-            $cname = $ref->getName() !== ''
-                ? 'CONSTRAINT ' . $this->connection->quoteIdentifier($ref->getName()) . ' '
-                : '';
-
-            $fk = "    {$cname}FOREIGN KEY ({$cols}) REFERENCES {$rt} ({$rcols})";
-            if ($ref->getOnDelete() !== '') {
-                $fk .= ' ON DELETE ' . $ref->getOnDelete();
-            }
-            if ($ref->getOnUpdate() !== '') {
-                $fk .= ' ON UPDATE ' . $ref->getOnUpdate();
-            }
-
-            $parts[] = $fk;
         }
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
