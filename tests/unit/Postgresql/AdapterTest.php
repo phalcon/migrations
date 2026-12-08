@@ -717,6 +717,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 new Column('parent_a', ['type' => Column::TYPE_INTEGER]),
                 new Column('parent_b', ['type' => Column::TYPE_INTEGER]),
                 new Column('parent_c', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_d', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_e', ['type' => Column::TYPE_INTEGER]),
             ],
             'references' => [
                 new Reference('fk_pg_rule_a', [
@@ -741,6 +743,22 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                     'columns'           => ['parent_c'],
                     'referencedColumns' => ['id'],
                 ]),
+                new Reference('fk_pg_rule_d', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_d'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'SET NULL',
+                    'onDelete'          => 'RESTRICT',
+                ]),
+                new Reference('fk_pg_rule_e', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_e'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'SET DEFAULT',
+                    'onDelete'          => 'CASCADE',
+                ]),
             ],
         ]);
 
@@ -757,6 +775,14 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame(
             ['NO ACTION', 'NO ACTION'],
             [$refs['fk_pg_rule_c']->getOnUpdate(), $refs['fk_pg_rule_c']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['SET NULL', 'RESTRICT'],
+            [$refs['fk_pg_rule_d']->getOnUpdate(), $refs['fk_pg_rule_d']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['SET DEFAULT', 'CASCADE'],
+            [$refs['fk_pg_rule_e']->getOnUpdate(), $refs['fk_pg_rule_e']->getOnDelete()]
         );
     }
 
