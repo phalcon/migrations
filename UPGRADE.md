@@ -286,3 +286,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ... ADD CONSTRAINT` statements after the `CREATE TABLE`. On PostgreSQL, they come after the
   indexes and the column comments. These are separate statements: if a foreign key fails, the table
   stays ([#344](https://github.com/phalcon/migrations/issues/344)).
+- On PostgreSQL, `generate` writes a foreign key that refers to a unique index, and the morph sees
+  it. A migration file that `generate` wrote before has no such foreign key: the morph of that file
+  now drops the foreign key. Add the foreign key to the file, or generate the version again
+  ([#435](https://github.com/phalcon/migrations/issues/435)).

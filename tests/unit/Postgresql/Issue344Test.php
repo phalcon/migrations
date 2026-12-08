@@ -19,7 +19,6 @@ use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue344Trait;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 
-use function array_column;
 use function file_get_contents;
 use function file_put_contents;
 use function str_replace;
@@ -66,13 +65,17 @@ final class Issue344Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The rollback to 1.0.0 adds the foreign key of issue_344_orders after the unique index of
-     * issue_344_users. listReferences() does not list a foreign key to a unique index, so the
-     * morph of 1.1.0 cannot drop it: the file of 1.0.0 gets its foreign key after the run.
+     * The morph of 1.1.0 drops the foreign key of issue_344_orders before the unique index of
+     * issue_344_users. The rollback to 1.0.0 adds the foreign key after the unique index.
      */
     public function testRollbackAddsTheForeignKeyAfterTheKeyOfALaterTable(): void
     {
-        $this->writeTable('1.0.0', 'issue_344_orders', ['id', 'user_code']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_344_orders',
+            ['id', 'user_code'],
+            ['user_code' => ['issue_344_users', 'code']]
+        );
         $this->writeTable('1.0.0', 'issue_344_users', ['id', 'code'], [], [], ['code']);
         $this->writeTable('1.1.0', 'issue_344_orders', ['id', 'user_code']);
         $this->writeTable('1.1.0', 'issue_344_users', ['id', 'code']);
@@ -80,13 +83,7 @@ final class Issue344Test extends AbstractPostgresqlTestCase
         [, $error] = $this->runVersions();
 
         $this->assertNull($error);
-
-        $this->writeTable(
-            '1.0.0',
-            'issue_344_orders',
-            ['id', 'user_code'],
-            ['user_code' => ['issue_344_users', 'code']]
-        );
+        $this->assertSame([], $this->referencedTables('issue_344_orders'));
 
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
@@ -176,27 +173,5 @@ final class Issue344Test extends AbstractPostgresqlTestCase
 
         Migration::migrate('issue_344_users', null, $version);
         Migration::migrate('issue_344_orders', null, $version);
-    }
-
-    /**
-     * The tables that the foreign keys of the table refer to, from the catalog: listReferences()
-     * does not list a foreign key to a unique index
-     *
-     * @return string[]
-     */
-    private function referencedTables(string $table): array
-    {
-        return array_column(
-            Migration::getAdapter()->fetchAll(
-                'SELECT referenced.relname AS name FROM pg_constraint foreign_key'
-                . ' JOIN pg_class owner ON owner.oid = foreign_key.conrelid'
-                . ' JOIN pg_namespace space ON space.oid = owner.relnamespace'
-                . ' JOIN pg_class referenced ON referenced.oid = foreign_key.confrelid'
-                . " WHERE foreign_key.contype = 'f' AND space.nspname = :schema AND owner.relname = :table"
-                . ' ORDER BY referenced.relname',
-                ['schema' => (string) Migration::getSchema(), 'table' => $table]
-            ),
-            'name'
-        );
     }
 }

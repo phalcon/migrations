@@ -658,6 +658,189 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame(['fk_pg_ref', 'fk_pg_ref_other'], array_keys($refs));
     }
 
+    /**
+     * The column names are correct when the table and the referenced table have a dropped column
+     *
+     * @see https://github.com/phalcon/migrations/issues/435
+     */
+    public function testListReferencesAfterADroppedColumn(): void
+    {
+        $this->adapter->createTable('pg_drop_parent', $this->schema, [
+            'columns' => [
+                new Column('old', ['type' => Column::TYPE_INTEGER]),
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            ],
+            'indexes' => [
+                new Index('pg_drop_parent_pkey', ['id'], Index::TYPE_PRIMARY),
+            ],
+        ]);
+        $this->adapter->createTable('pg_drop_child', $this->schema, [
+            'columns' => [
+                new Column('old', ['type' => Column::TYPE_INTEGER]),
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER]),
+            ],
+        ]);
+        $this->adapter->dropColumn('pg_drop_parent', $this->schema, 'old');
+        $this->adapter->dropColumn('pg_drop_child', $this->schema, 'old');
+        $this->adapter->addForeignKey('pg_drop_child', $this->schema, new Reference('fk_pg_drop', [
+            'referencedSchema'  => $this->schema,
+            'referencedTable'   => 'pg_drop_parent',
+            'columns'           => ['parent_id'],
+            'referencedColumns' => ['id'],
+        ]));
+
+        $refs = $this->adapter->listReferences($this->schema, 'pg_drop_child');
+
+        $this->assertSame(['parent_id'], $refs['fk_pg_drop']->getColumns());
+        $this->assertSame(['id'], $refs['fk_pg_drop']->getReferencedColumns());
+    }
+
+    /**
+     * The rules of a foreign key have the same texts as the rules of the migration files
+     *
+     * @see https://github.com/phalcon/migrations/issues/435
+     */
+    public function testListReferencesKeepsTheRuleTexts(): void
+    {
+        $this->adapter->createTable('pg_rule_parent', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            ],
+            'indexes' => [
+                new Index('pg_rule_parent_pkey', ['id'], Index::TYPE_PRIMARY),
+            ],
+        ]);
+        $this->adapter->createTable('pg_rule_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_a', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_b', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_c', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_d', ['type' => Column::TYPE_INTEGER]),
+                new Column('parent_e', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'references' => [
+                new Reference('fk_pg_rule_a', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_a'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'RESTRICT',
+                    'onDelete'          => 'SET DEFAULT',
+                ]),
+                new Reference('fk_pg_rule_b', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_b'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'CASCADE',
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_pg_rule_c', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_c'],
+                    'referencedColumns' => ['id'],
+                ]),
+                new Reference('fk_pg_rule_d', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_d'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'SET NULL',
+                    'onDelete'          => 'RESTRICT',
+                ]),
+                new Reference('fk_pg_rule_e', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_rule_parent',
+                    'columns'           => ['parent_e'],
+                    'referencedColumns' => ['id'],
+                    'onUpdate'          => 'SET DEFAULT',
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $refs = $this->adapter->listReferences($this->schema, 'pg_rule_child');
+
+        $this->assertSame(
+            ['RESTRICT', 'SET DEFAULT'],
+            [$refs['fk_pg_rule_a']->getOnUpdate(), $refs['fk_pg_rule_a']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['CASCADE', 'SET NULL'],
+            [$refs['fk_pg_rule_b']->getOnUpdate(), $refs['fk_pg_rule_b']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['NO ACTION', 'NO ACTION'],
+            [$refs['fk_pg_rule_c']->getOnUpdate(), $refs['fk_pg_rule_c']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['SET NULL', 'RESTRICT'],
+            [$refs['fk_pg_rule_d']->getOnUpdate(), $refs['fk_pg_rule_d']->getOnDelete()]
+        );
+        $this->assertSame(
+            ['SET DEFAULT', 'CASCADE'],
+            [$refs['fk_pg_rule_e']->getOnUpdate(), $refs['fk_pg_rule_e']->getOnDelete()]
+        );
+    }
+
+    /**
+     * A unique index is not a constraint: the foreign keys to it are in the list, with the column
+     * pairs in the order of the foreign key
+     *
+     * @see https://github.com/phalcon/migrations/issues/435
+     */
+    public function testListReferencesListsAForeignKeyToAUniqueIndex(): void
+    {
+        $this->adapter->createTable('pg_uref_parent', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER]),
+                new Column('a', ['type' => Column::TYPE_INTEGER]),
+                new Column('b', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'indexes' => [
+                new Index('pg_uref_parent_pkey', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_uref_parent_code', ['code'], Index::TYPE_UNIQUE),
+                new Index('pg_uref_parent_ab', ['a', 'b'], Index::TYPE_UNIQUE),
+            ],
+        ]);
+        $this->adapter->createTable('pg_uref_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('user_code', ['type' => Column::TYPE_INTEGER]),
+                new Column('ua', ['type' => Column::TYPE_INTEGER]),
+                new Column('ub', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'references' => [
+                new Reference('fk_pg_uref_code', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_uref_parent',
+                    'columns'           => ['user_code'],
+                    'referencedColumns' => ['code'],
+                ]),
+                new Reference('fk_pg_uref_pair', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_uref_parent',
+                    'columns'           => ['ub', 'ua'],
+                    'referencedColumns' => ['b', 'a'],
+                ]),
+            ],
+        ]);
+
+        $refs = $this->adapter->listReferences($this->schema, 'pg_uref_child');
+
+        $this->assertSame(['fk_pg_uref_code', 'fk_pg_uref_pair'], array_keys($refs));
+        $this->assertSame(['user_code'], $refs['fk_pg_uref_code']->getColumns());
+        $this->assertSame(['code'], $refs['fk_pg_uref_code']->getReferencedColumns());
+        $this->assertSame(['ub', 'ua'], $refs['fk_pg_uref_pair']->getColumns());
+        $this->assertSame(['b', 'a'], $refs['fk_pg_uref_pair']->getReferencedColumns());
+        $this->assertSame('pg_uref_parent', $refs['fk_pg_uref_pair']->getReferencedTable());
+        $this->assertSame($this->schema, $refs['fk_pg_uref_pair']->getReferencedSchema());
+    }
+
     public function testListTables(): void
     {
         $this->adapter->createTable('pg_list_test', $this->schema, [
