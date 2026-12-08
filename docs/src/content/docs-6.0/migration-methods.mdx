@@ -19,6 +19,8 @@ After all the tables of the version, on MySQL and PostgreSQL, the package adds t
 
 A row that does not agree with a new foreign key stops the version at the add of that foreign key, with `FailedToAddForeignKey`. On MySQL, `--skip-foreign-checks` also turns off this check. On PostgreSQL, it does not.
 
+SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or `afterUp()` that uses a new foreign key of the same version by its name, for example to change or drop it, runs before that foreign key exists. Move that SQL to the next version.
+
 **Running to down**
 
 For each table of the version that the package removes, it calls:
