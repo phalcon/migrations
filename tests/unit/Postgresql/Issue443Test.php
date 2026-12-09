@@ -13,9 +13,16 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\FailedToAddForeignKey;
+use Phalcon\Migrations\Exception\FailedToAttachPartition;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Throwable;
 
+use function array_keys;
 use function array_map;
 use function basename;
 use function file_get_contents;
@@ -23,7 +30,13 @@ use function glob;
 use function is_dir;
 use function mkdir;
 use function ob_end_clean;
+use function ob_get_clean;
 use function ob_start;
+use function str_starts_with;
+use function strpos;
+use function strrpos;
+use function substr_count;
+use function unlink;
 
 /**
  * PostgreSQL partitioned tables in generate and run
@@ -40,6 +53,33 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The partitioned table of a new partition does not exist: the version stops, and the
+     * rollback of the transaction removes the new table
+     */
+    public function testAttachToAMissingTableStops(): void
+    {
+        [, $error] = $this->runDir($this->getDataDir('issues/443/missing'));
+
+        $this->assertInstanceOf(FailedToAttachPartition::class, $error);
+        $this->assertNotContains('issue_443_orphan', $this->tables());
+    }
+
+    /**
+     * A partitioned table runs before its partition, and only once
+     */
+    public function testEachTableOfTheVersionRunsOnce(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_443_once (id INT NOT NULL) PARTITION BY RANGE (id)');
+        $db->execute('CREATE TABLE issue_443_once_p1 PARTITION OF issue_443_once FOR VALUES FROM (0) TO (100)');
+
+        [$output, $error] = $this->runDir($this->getDataDir('issues/443/once'));
+
+        $this->assertNull($error);
+        $this->assertSame(1, substr_count($output, 'up of issue_443_once'));
+    }
+
+    /**
      * The name of a partitioned table in export-data-from-tables exports the data of its partitions
      */
     public function testExportDataFromAPartitionedTableWritesTheDataOfItsPartitions(): void
@@ -52,6 +92,36 @@ final class Issue443Test extends AbstractPostgresqlTestCase
             ['issue_443_a_orders_p1.dat', 'issue_443_orders_def.dat', 'issue_443_orders_p2a.dat'],
             $this->dataFiles($dir . '/1.0.0')
         );
+    }
+
+    /**
+     * The SQL export prints the attaches after the indexes and before the foreign keys
+     */
+    public function testExportPrintsTheAttachBetweenTheIndexesAndTheForeignKeys(): void
+    {
+        $this->createSchema();
+        $dir = $this->generateAll('1.0.0');
+
+        ob_start();
+        try {
+            Migrations::export([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => [$dir],
+                'tableName'     => '@',
+                'version'       => '1.0.0',
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $lastIndex   = strrpos($output, 'CREATE INDEX');
+        $firstAttach = strpos($output, 'ATTACH PARTITION');
+        $firstKey    = strpos($output, 'FOREIGN KEY');
+        $this->assertNotFalse($lastIndex);
+        $this->assertNotFalse($firstAttach);
+        $this->assertNotFalse($firstKey);
+        $this->assertLessThan($firstAttach, $lastIndex);
+        $this->assertLessThan($firstKey, $firstAttach);
     }
 
     /**
@@ -98,6 +168,175 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $this->assertStringNotContainsString(
             'PARTITION',
             (string) file_get_contents($dir . '/1.0.0/issue_443_customers.php')
+        );
+    }
+
+    /**
+     * A later version with only a new partition file creates the partition and attaches it to
+     * the partitioned table that exists
+     */
+    public function testLaterVersionAttachesANewPartition(): void
+    {
+        $this->createSchema();
+        $dir = $this->generateAll('1.0.0');
+
+        // The DEFAULT partition has only the row 500
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE issue_443_orders_p3 PARTITION OF issue_443_orders FOR VALUES FROM (200) TO (300)'
+        );
+        $after = $this->snapshot();
+        $this->generateAll('1.1.0');
+        foreach (glob($dir . '/1.1.0/*') ?: [] as $file) {
+            if (basename($file) !== 'issue_443_orders_p3.php') {
+                unlink($file);
+            }
+        }
+
+        $this->dropSchema();
+        $this->runDir($dir, ['version' => '1.0.0']);
+        [, $error] = $this->runDir($dir);
+
+        $this->assertNull($error);
+        $this->assertSame($after, $this->snapshot());
+    }
+
+    /**
+     * A later version adds a column, an index and a primary key to a partitioned table. The
+     * name of a partition comes before the name of the partitioned table.
+     */
+    public function testLaterVersionChangesAPartitionedTableInAnyNameOrder(): void
+    {
+        $dir   = $this->generateTwoVersions();
+        $after = $this->snapshot();
+
+        $this->dropSchema();
+        $this->runDir($dir, ['version' => '1.0.0']);
+        [, $error] = $this->runDir($dir);
+
+        $this->assertNull($error);
+        $this->assertSame($after, $this->snapshot());
+    }
+
+    /**
+     * A morph with no version of run() attaches each new partition at once
+     */
+    public function testMorphTableWithNoVersionAttachesANewPartitionAtOnce(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_443_alone (id INT NOT NULL) PARTITION BY RANGE (id)');
+        Migration::setup(static::getMigrationsConfig());
+
+        $ranges = ['issue_443_alone_p1' => '(0) TO (100)', 'issue_443_alone_p2' => '(100) TO (200)'];
+        foreach ($ranges as $table => $range) {
+            (new MigrationFake())->morphTable($table, [
+                'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+                'options' => [
+                    'PARTITION_OF'    => 'issue_443_alone',
+                    'PARTITION_BOUND' => 'FOR VALUES FROM ' . $range,
+                ],
+            ]);
+        }
+
+        $this->assertSame(
+            ['issue_443_alone_p1' => 'issue_443_alone', 'issue_443_alone_p2' => 'issue_443_alone'],
+            $db->listPartitions($this->getDefaultSchema())
+        );
+    }
+
+    /**
+     * An old file of a partitioned table has no indexes: the morph now sees the indexes of the
+     * table, and drops the indexes that are not the primary key
+     */
+    public function testOldFileOfAPartitionedTableDropsItsIndex(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_443_old (id INT, code INT, PRIMARY KEY (id)) PARTITION BY RANGE (id)');
+        $db->execute('CREATE INDEX issue_443_old_code_idx ON issue_443_old (code)');
+
+        [, $error] = $this->runDir($this->getDataDir('issues/443/old'));
+
+        $this->assertNull($error);
+        $this->assertSame(
+            ['issue_443_old_pkey'],
+            array_keys($db->listIndexes($this->getDefaultSchema(), 'issue_443_old'))
+        );
+    }
+
+    /**
+     * The rollback of the later version runs the partitioned table before its partitions too
+     */
+    public function testRollbackOfALaterVersionWorksInAnyNameOrder(): void
+    {
+        $dir = $this->generateTwoVersions();
+
+        $this->dropSchema();
+        $this->runDir($dir, ['version' => '1.0.0']);
+        $first = $this->snapshot();
+        [, $forward] = $this->runDir($dir);
+        $second      = $this->snapshot();
+        [, $error]   = $this->runDir($dir, ['version' => '1.0.0']);
+
+        $this->assertNull($forward);
+        $this->assertNotSame($first, $second);
+        $this->assertNull($error);
+        $this->assertSame($first, $this->snapshot());
+    }
+
+    /**
+     * On a database without the tables, the run creates the partitioned tables, attaches the
+     * partitions and loads the rows of the partitions
+     */
+    public function testRunOnADatabaseWithoutTheTablesMakesThePartitions(): void
+    {
+        $this->createSchema();
+        $before = $this->snapshot();
+        $dir    = $this->generateAll('1.0.0', ['exportData' => 'oncreate']);
+
+        $this->dropSchema();
+        [, $error] = $this->runDir($dir);
+
+        $this->assertNull($error);
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame(3, $this->rowCount('issue_443_orders'));
+        $this->assertSame(2, $this->rowCount('issue_443_events'));
+    }
+
+    public function testRunOnTheSameDatabaseChangesNothing(): void
+    {
+        $this->createSchema();
+        $before = $this->snapshot();
+        $dir    = $this->generateAll('1.0.0');
+
+        [, $error] = $this->runDir($dir);
+
+        $this->assertNull($error);
+        $this->assertSame($before, $this->snapshot());
+    }
+
+    /**
+     * With no transaction, the new partition that is not attached goes, so that the next run
+     * creates and attaches it again
+     */
+    public function testSkipTransactionDropsANewPartitionThatIsNotAttached(): void
+    {
+        [, $error] = $this->runDir($this->getDataDir('issues/443/missing'), ['skip-transaction' => true]);
+
+        $this->assertInstanceOf(FailedToAttachPartition::class, $error);
+        $this->assertNotContains('issue_443_orphan', $this->tables());
+    }
+
+    /**
+     * With no transaction, a partition that is attached stays when a foreign key stops the
+     * version later
+     */
+    public function testSkipTransactionKeepsAnAttachedPartitionAfterALaterError(): void
+    {
+        [, $error] = $this->runDir($this->getDataDir('issues/443/attached'), ['skip-transaction' => true]);
+
+        $this->assertInstanceOf(FailedToAddForeignKey::class, $error);
+        $this->assertSame(
+            ['issue_443_fk_orders_p1' => 'issue_443_fk_orders'],
+            $this->getPhalconDb()->listPartitions($this->getDefaultSchema())
         );
     }
 
@@ -155,6 +394,15 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         );
     }
 
+    private function dropSchema(): void
+    {
+        foreach ($this->tables() as $table) {
+            if (str_starts_with($table, 'issue_443_')) {
+                $this->getPhalconDb()->execute('DROP TABLE IF EXISTS "' . $table . '" CASCADE');
+            }
+        }
+    }
+
     /**
      * Generate all the tables into the output folder of the test. A second
      * version goes into the same folder.
@@ -179,5 +427,121 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         }
 
         return $dir;
+    }
+
+    /**
+     * Version 1.0.0: a partitioned table with no primary key and two partitions, the first
+     * name before the name of the partitioned table. Version 1.1.0: a new column, an index
+     * and a primary key on the partitioned table.
+     */
+    private function generateTwoVersions(): string
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_443_orders (id INT NOT NULL, customer_id INT) PARTITION BY RANGE (id)');
+        $db->execute(
+            'CREATE TABLE issue_443_a_orders_p1 PARTITION OF issue_443_orders FOR VALUES FROM (0) TO (100)'
+        );
+        $db->execute(
+            'CREATE TABLE issue_443_orders_p2 PARTITION OF issue_443_orders FOR VALUES FROM (100) TO (200)'
+        );
+        $dir = $this->generateAll('1.0.0');
+
+        $db->execute('ALTER TABLE issue_443_orders ADD COLUMN status INT');
+        $db->execute('CREATE INDEX issue_443_orders_status_idx ON issue_443_orders (status)');
+        $db->execute('ALTER TABLE issue_443_orders ADD PRIMARY KEY (id)');
+        $this->generateAll('1.1.0');
+
+        return $dir;
+    }
+
+    private function rowCount(string $table): int
+    {
+        return (int) $this->getPhalconDb()->fetchOne('SELECT COUNT(*) AS n FROM "' . $table . '"')['n'];
+    }
+
+    /**
+     * @return array{0: string, 1: ?Throwable}
+     */
+    private function runDir(string $dir, array $options = []): array
+    {
+        $error = null;
+        ob_start();
+        try {
+            Migrations::run($options + [
+                'config'         => static::getMigrationsConfig(),
+                'migrationsDir'  => [$dir],
+                'migrationsInDb' => true,
+            ]);
+        } catch (Throwable $exception) {
+            $error = $exception;
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return [$output, $error];
+    }
+
+    /**
+     * The tables of the test: the kind, the partitioned table, the bound, the columns, the
+     * indexes and the foreign keys of the user
+     */
+    private function snapshot(): array
+    {
+        $db     = $this->getPhalconDb();
+        $schema = ['schema' => $this->getDefaultSchema()];
+
+        return [
+            'tables'  => $db->fetchAll(
+                "SELECT c.relname, c.relkind, p.relname AS parent, pg_get_expr(c.relpartbound, c.oid) AS bound
+                 FROM   pg_catalog.pg_class c
+                 JOIN   pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                 LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
+                 LEFT JOIN pg_catalog.pg_class p    ON p.oid = i.inhparent
+                 WHERE  n.nspname = :schema
+                 AND    c.relkind IN ('r', 'p')
+                 AND    c.relname LIKE 'issue\\_443\\_%'
+                 ORDER BY c.relname",
+                $schema
+            ),
+            'columns' => $db->fetchAll(
+                "SELECT table_name, column_name, data_type, is_nullable
+                 FROM   information_schema.columns
+                 WHERE  table_schema = :schema
+                 AND    table_name LIKE 'issue\\_443\\_%'
+                 ORDER BY table_name, ordinal_position",
+                $schema
+            ),
+            'indexes' => $db->fetchAll(
+                "SELECT t.relname AS table_name, i.relname AS index_name
+                 FROM   pg_catalog.pg_index ix
+                 JOIN   pg_catalog.pg_class i     ON i.oid = ix.indexrelid
+                 JOIN   pg_catalog.pg_class t     ON t.oid = ix.indrelid
+                 JOIN   pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+                 WHERE  n.nspname = :schema
+                 AND    t.relname LIKE 'issue\\_443\\_%'
+                 ORDER BY 1, 2",
+                $schema
+            ),
+            'keys'    => $db->fetchAll(
+                "SELECT t.relname AS table_name, con.conname
+                 FROM   pg_catalog.pg_constraint con
+                 JOIN   pg_catalog.pg_class t     ON t.oid = con.conrelid
+                 JOIN   pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+                 WHERE  n.nspname = :schema
+                 AND    con.contype = 'f'
+                 AND    con.conparentid = 0
+                 AND    t.relname LIKE 'issue\\_443\\_%'
+                 ORDER BY 1, 2",
+                $schema
+            ),
+        ];
+    }
+
+    /**
+     * @return string[]
+     */
+    private function tables(): array
+    {
+        return $this->getPhalconDb()->listTables($this->getDefaultSchema());
     }
 }

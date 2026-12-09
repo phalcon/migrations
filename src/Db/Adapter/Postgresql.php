@@ -202,7 +202,7 @@ class Postgresql extends AbstractAdapter
             ] as $key => $column
         ) {
             if (($row[$column] ?? null) !== null) {
-                $options[$key] = (string) $row[$column];
+                $options[$key] = $row[$column];
             }
         }
 
@@ -281,7 +281,7 @@ class Postgresql extends AbstractAdapter
 
         $partitions = [];
         foreach ($rows as $row) {
-            $partitions[(string) $row['partition_name']] = (string) $row['parent_name'];
+            $partitions[$row['partition_name']] = $row['parent_name'];
         }
 
         return $partitions;

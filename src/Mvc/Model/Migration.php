@@ -34,6 +34,7 @@ use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
 use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToAttachPartition;
 use Phalcon\Migrations\Exception\FailedToCreateTable;
 use Phalcon\Migrations\Exception\FailedToDropColumn;
 use Phalcon\Migrations\Exception\FailedToDropForeignKey;
@@ -67,6 +68,7 @@ use function array_filter;
 use function array_intersect;
 use function array_keys;
 use function array_map;
+use function array_reverse;
 use function class_exists;
 use function count;
 use function fclose;
@@ -195,6 +197,14 @@ class Migration
      * @var array<int|string, array{0: Migration, 1: string, 2: string, 3: Reference}>|null
      */
     private static ?array $versionForeignKeys = null;
+
+    /**
+     * The new partitions of the version of run(), for the attach at the end of the version
+     * (#443). With no list, the morph attaches each new partition at once.
+     *
+     * @var array<int, array{0: Migration, 1: string, 2: string, 3: string, 4: string}>|null
+     */
+    private static ?array $versionPartitions = null;
 
     protected ?string $version = null;
 
@@ -466,6 +476,8 @@ class Migration
      * Migrates the tables of one version of run() in two phases (#344): the morph and the methods
      * of each table, then the foreign key adds of all the tables. Thus a foreign key can refer to
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
+     * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
+     * partition runs after its partitioned table (#443).
      *
      * @internal
      *
@@ -480,16 +492,29 @@ class Migration
             self::$versionForeignKeys = [];
         }
 
+        self::$versionPartitions = [];
+
         try {
-            foreach ($tableNames as $tableName) {
+            foreach (self::partitionsAfterTheirTables($tableNames) as $tableName) {
                 self::migrate($tableName, $fromVersion, $toVersion);
+            }
+
+            // An attached partition leaves the list
+            foreach (self::$versionPartitions as $key => [$migration, $tableName, $schemaName, $parent, $bound]) {
+                $migration->attachPartition($tableName, $schemaName, $parent, $bound);
+                unset(self::$versionPartitions[$key]);
             }
 
             foreach (self::$versionForeignKeys ?? [] as [$migration, $tableName, $schemaName, $reference]) {
                 $migration->addForeignKey($tableName, $schemaName, $reference);
             }
+        } catch (Throwable $e) {
+            self::dropUnattachedPartitions();
+
+            throw $e;
         } finally {
             self::$versionForeignKeys = null;
+            self::$versionPartitions  = null;
         }
     }
 
@@ -507,6 +532,7 @@ class Migration
         self::$skippedFolders     = [];
         self::$truncate           = false;
         self::$versionForeignKeys = null;
+        self::$versionPartitions  = null;
     }
 
     public static function resolveDbSchema(Config $config): ?string
@@ -676,6 +702,18 @@ class Migration
      *
      * @param string[] $methods
      */
+    /**
+     * With no transaction, a new partition that is not attached goes, as a new table whose create
+     * fails (#350). The next run creates and attaches it again (#443). In a transaction, the
+     * rollback removes it.
+     */
+    private static function dropUnattachedPartitions(): void
+    {
+        foreach (self::$versionPartitions ?? [] as [$migration, $tableName, $schemaName]) {
+            $migration->dropNewTable($tableName, $schemaName);
+        }
+    }
+
     private static function hasMethods(mixed $item, array $methods): bool
     {
         if (!is_object($item)) {
@@ -748,6 +786,36 @@ class Migration
         print Color::info(
             'The folder ' . $path . ' is skipped: the name of a version folder is only its version (for example 1.0.0)'
         );
+    }
+
+    /**
+     * A partition runs after its partitioned table when both are in the version, so that a
+     * change of the partitioned table goes to its partitions first (#443). PostgreSQL does not
+     * change a column or an attached index of a partition alone. The other tables keep their
+     * order.
+     *
+     * @param string[] $tableNames
+     *
+     * @return string[]
+     */
+    private static function partitionsAfterTheirTables(array $tableNames): array
+    {
+        $parents = self::$adapter->listPartitions(self::resolveDbSchema(self::$databaseConfig) ?? '');
+        $ordered = [];
+        foreach ($tableNames as $table) {
+            $chain = [$table];
+            for ($name = $parents[$table] ?? null; $name !== null; $name = $parents[$name] ?? null) {
+                $chain[] = $name;
+            }
+
+            foreach (array_reverse($chain) as $name) {
+                if (in_array($name, $tableNames, true) && !in_array($name, $ordered, true)) {
+                    $ordered[] = $name;
+                }
+            }
+        }
+
+        return $ordered;
     }
 
     public function batchDelete(string $tableName): void
@@ -1087,6 +1155,15 @@ class Migration
     /**
      * The positions of the fields of a boolean column of the table
      */
+    private function attachPartition(string $tableName, string $schemaName, string $parent, string $bound): void
+    {
+        try {
+            self::$adapter->attachPartition($tableName, $schemaName, $parent, $bound);
+        } catch (Throwable $e) {
+            throw new FailedToAttachPartition($tableName, $parent, $this->getMigrationName(), $e);
+        }
+    }
+
     private function booleanFields(string $tableName, array $fields): array
     {
         $schema   = self::resolveDbSchema(self::$databaseConfig);
@@ -1219,6 +1296,8 @@ class Migration
         foreach ($references as $reference) {
             $this->queueForeignKey($tableName, $tableSchema, $reference);
         }
+
+        $this->queuePartition($tableName, $tableSchema, $definition['options'] ?? []);
     }
 
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
@@ -1382,5 +1461,27 @@ class Migration
         }
 
         self::$versionForeignKeys[$tableName . '.' . $reference->getName()] = $item;
+    }
+
+    /**
+     * A new partition: the attach to its partitioned table goes to the end of the version of
+     * run(), after the tables and before the foreign keys (#443). With no list, the attach is at
+     * once.
+     */
+    private function queuePartition(string $tableName, string $schemaName, array $options): void
+    {
+        if (!isset($options[Postgresql::PARTITION_OF], $options[Postgresql::PARTITION_BOUND])) {
+            return;
+        }
+
+        $parent = $options[Postgresql::PARTITION_OF];
+        $bound  = $options[Postgresql::PARTITION_BOUND];
+        if (self::$versionPartitions === null) {
+            $this->attachPartition($tableName, $schemaName, $parent, $bound);
+
+            return;
+        }
+
+        self::$versionPartitions[] = [$this, $tableName, $schemaName, $parent, $bound];
     }
 }

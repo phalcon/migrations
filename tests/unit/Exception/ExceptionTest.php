@@ -39,6 +39,7 @@ use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
 use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
+use Phalcon\Migrations\Exception\FailedToAttachPartition;
 use Phalcon\Migrations\Exception\FailedToCreateTable;
 use Phalcon\Migrations\Exception\FailedToDropColumn;
 use Phalcon\Migrations\Exception\FailedToDropForeignKey;
@@ -252,6 +253,13 @@ final class ExceptionTest extends AbstractTestCase
                 ['PRIMARY', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
                 RuntimeException::class,
                 "Failed to add primary key 'PRIMARY' in 'users'. In 'UsersMigration_100' "
+                . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FailedToAttachPartition' => [
+                FailedToAttachPartition::class,
+                ['orders_p1', 'orders', 'OrdersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+                RuntimeException::class,
+                "Failed to attach partition 'orders_p1' to 'orders'. In 'OrdersMigration_100' "
                 . 'migration. DB error: SQLSTATE[HY000]: no',
             ],
             'FailedToCreateTable' => [
@@ -615,6 +623,10 @@ final class ExceptionTest extends AbstractTestCase
             'FailedToAddPrimaryKey' => [
                 FailedToAddPrimaryKey::class,
                 ['PRIMARY', 'users', 'UsersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
+            ],
+            'FailedToAttachPartition' => [
+                FailedToAttachPartition::class,
+                ['orders_p1', 'orders', 'OrdersMigration_100', new PDOException('SQLSTATE[HY000]: no')],
             ],
             'FailedToCreateTable' => [
                 FailedToCreateTable::class,
