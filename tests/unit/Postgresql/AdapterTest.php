@@ -841,6 +841,85 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame($this->schema, $refs['fk_pg_uref_pair']->getReferencedSchema());
     }
 
+    /**
+     * A partition gets a copy of each foreign key of its partitioned table. PostgreSQL owns the
+     * copy: the list has only the foreign keys of the partition itself
+     *
+     * @see https://github.com/phalcon/migrations/issues/437
+     */
+    public function testListReferencesListsNoForeignKeyOfAPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute("CREATE TABLE {$schema}.pg_part_ref (id INT PRIMARY KEY)");
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_part_orders (id INT, ref_id INT, other_id INT,"
+            . " CONSTRAINT fk_pg_part_orders FOREIGN KEY (ref_id) REFERENCES {$schema}.pg_part_ref (id))"
+            . ' PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_part_orders_p1 PARTITION OF {$schema}.pg_part_orders"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+        $this->connection->execute(
+            "ALTER TABLE {$schema}.pg_part_orders_p1 ADD CONSTRAINT fk_pg_part_orders_p1_other"
+            . " FOREIGN KEY (other_id) REFERENCES {$schema}.pg_part_ref (id)"
+        );
+
+        $this->assertSame(
+            ['fk_pg_part_orders'],
+            array_keys($this->adapter->listReferences($this->schema, 'pg_part_orders'))
+        );
+        $this->assertSame(
+            ['fk_pg_part_orders_p1_other'],
+            array_keys($this->adapter->listReferences($this->schema, 'pg_part_orders_p1'))
+        );
+    }
+
+    /**
+     * A foreign key to a partitioned table gets one internal foreign key for each partition.
+     * PostgreSQL owns them: the list has only the foreign key of the user
+     *
+     * @see https://github.com/phalcon/migrations/issues/437
+     */
+    public function testListReferencesListsOneForeignKeyToAPartitionedTable(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_part_parent (id INT, PRIMARY KEY (id)) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_part_parent_p1 PARTITION OF {$schema}.pg_part_parent"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_part_parent_p2 PARTITION OF {$schema}.pg_part_parent"
+            . ' FOR VALUES FROM (100) TO (200)'
+        );
+        $this->adapter->createTable('pg_part_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'references' => [
+                new Reference('fk_pg_part_child', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_part_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                    'onDelete'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $refs = $this->adapter->listReferences($this->schema, 'pg_part_child');
+
+        $this->assertSame(['fk_pg_part_child'], array_keys($refs));
+        $this->assertSame('pg_part_parent', $refs['fk_pg_part_child']->getReferencedTable());
+        $this->assertSame(['parent_id'], $refs['fk_pg_part_child']->getColumns());
+        $this->assertSame(['id'], $refs['fk_pg_part_child']->getReferencedColumns());
+        $this->assertSame('CASCADE', $refs['fk_pg_part_child']->getOnDelete());
+    }
+
     public function testListTables(): void
     {
         $this->adapter->createTable('pg_list_test', $this->schema, [

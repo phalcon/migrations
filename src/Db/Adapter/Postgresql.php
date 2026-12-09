@@ -212,7 +212,9 @@ class Postgresql extends AbstractAdapter
             // Each column of the foreign key, with the referenced column at the
             // same position (also for a table in another schema). The catalog
             // has each foreign key, also a foreign key to a unique index, which
-            // information_schema does not show (#435).
+            // information_schema does not show (#435). A foreign key with a
+            // parent is a copy that PostgreSQL makes and owns for a partition,
+            // and the user cannot drop it (#437).
             "SELECT con.conname      AS constraint_name,
                     col.attname      AS column_name,
                     refns.nspname    AS referenced_schema,
@@ -248,6 +250,7 @@ class Postgresql extends AbstractAdapter
              WHERE con.contype  = 'f'
              AND   ns.nspname   = :schema
              AND   tbl.relname  = :table
+             AND   con.conparentid = 0
              ORDER BY con.conname, pair.position",
             ['schema' => $schema, 'table' => $table]
         );
