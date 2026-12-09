@@ -546,7 +546,7 @@ A partition that is also a partitioned table has the three options. The file of 
 ],
 ```
 
-When the morph creates a partition, it creates a plain table. After all the tables of the version, `run` attaches the table to its partitioned table, before the foreign keys. See [Migration Methods](/6.0/migration-methods) and [Supported databases](/6.0/introduction#supported-databases).
+When the morph creates a partition, it creates a plain table. After all the tables of the version, `run` attaches the table to its partitioned table, before the foreign keys. Then the partition gets each column default of its partitioned table that it does not have, for example the `nextval()` of a serial key, as with `CREATE TABLE ... PARTITION OF`. See [Migration Methods](/6.0/migration-methods) and [Supported databases](/6.0/introduction#supported-databases).
 
 ## Files from version 4.0.1 or earlier
 
