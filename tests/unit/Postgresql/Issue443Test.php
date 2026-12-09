@@ -244,14 +244,16 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * An old file of a partitioned table has no indexes: the morph now sees the indexes of the
-     * table, and drops the indexes that are not the primary key
+     * An old file of a partitioned table has no indexes and no column comments: the morph now sees
+     * the indexes and the comments of the table, and drops the indexes that are not the primary
+     * key, and the comments
      */
-    public function testOldFileOfAPartitionedTableDropsItsIndex(): void
+    public function testOldFileOfAPartitionedTableDropsItsIndexAndItsComment(): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE issue_443_old (id INT, code INT, PRIMARY KEY (id)) PARTITION BY RANGE (id)');
         $db->execute('CREATE INDEX issue_443_old_code_idx ON issue_443_old (code)');
+        $db->execute("COMMENT ON COLUMN issue_443_old.code IS 'The code'");
 
         [, $error] = $this->runDir($this->getDataDir('issues/443/old'));
 
@@ -259,6 +261,12 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $this->assertSame(
             ['issue_443_old_pkey'],
             array_keys($db->listIndexes($this->getDefaultSchema(), 'issue_443_old'))
+        );
+        $this->assertNull(
+            $db->fetchOne(
+                "SELECT col_description(attrelid, attnum) AS comment FROM pg_catalog.pg_attribute
+                 WHERE attrelid = 'issue_443_old'::regclass AND attname = 'code'"
+            )['comment']
         );
     }
 
@@ -341,20 +349,21 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A partitioned table with a partition name before its own name, a
-     * sub-partition, a DEFAULT partition, a LIST partition with a quote, and a
-     * foreign key to the partitioned table
+     * A partitioned table with a serial key, a column comment, a partition name before its own
+     * name, a sub-partition, a DEFAULT partition, a LIST partition with a quote, and a foreign
+     * key to the partitioned table
      */
     private function createSchema(): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE issue_443_customers (id INT PRIMARY KEY)');
         $db->execute(
-            'CREATE TABLE issue_443_orders (id INT, customer_id INT, PRIMARY KEY (id),'
+            'CREATE TABLE issue_443_orders (id SERIAL, customer_id INT, PRIMARY KEY (id),'
             . ' CONSTRAINT fk_issue_443_orders_customer FOREIGN KEY (customer_id)'
             . ' REFERENCES issue_443_customers (id)) PARTITION BY RANGE (id)'
         );
         $db->execute('CREATE INDEX issue_443_orders_customer_idx ON issue_443_orders (customer_id)');
+        $db->execute("COMMENT ON COLUMN issue_443_orders.customer_id IS 'The customer'");
         $db->execute(
             'CREATE TABLE issue_443_a_orders_p1 PARTITION OF issue_443_orders FOR VALUES FROM (0) TO (100)'
         );
@@ -504,7 +513,9 @@ final class Issue443Test extends AbstractPostgresqlTestCase
                 $schema
             ),
             'columns' => $db->fetchAll(
-                "SELECT table_name, column_name, data_type, is_nullable
+                "SELECT table_name, column_name, data_type, is_nullable, column_default,
+                        col_description(format('%I.%I', table_schema, table_name)::regclass, ordinal_position::int)
+                        AS comment
                  FROM   information_schema.columns
                  WHERE  table_schema = :schema
                  AND    table_name LIKE 'issue\\_443\\_%'

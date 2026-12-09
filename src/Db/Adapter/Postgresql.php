@@ -62,6 +62,39 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
+     * The attach does not copy the column defaults of the partitioned table, for example the
+     * nextval() of a serial key, as CREATE TABLE ... PARTITION OF does. Set each default that the
+     * partition does not have. The default also goes to the partitions of the partition (#443).
+     */
+    public function attachPartition(string $table, string $schema, string $parent, string $bound): void
+    {
+        parent::attachPartition($table, $schema, $parent, $bound);
+
+        $defaults = $this->connection->fetchPairs(
+            "SELECT a.attname, pg_get_expr(d.adbin, d.adrelid)
+             FROM   pg_catalog.pg_attribute a
+             JOIN   pg_catalog.pg_attrdef d    ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             JOIN   pg_catalog.pg_attribute p  ON p.attrelid = CAST(:partition AS regclass)
+                                              AND p.attname  = a.attname
+             LEFT JOIN pg_catalog.pg_attrdef pd ON pd.adrelid = p.attrelid AND pd.adnum = p.attnum
+             WHERE  a.attrelid = CAST(:parent AS regclass)
+             AND    pd.oid IS NULL",
+            [
+                'parent'    => $this->qualifyTable($parent, $schema),
+                'partition' => $this->qualifyTable($table, $schema),
+            ]
+        );
+
+        foreach ($defaults as $column => $default) {
+            $this->connection->execute(
+                'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+                . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column)
+                . ' SET DEFAULT ' . $default
+            );
+        }
+    }
+
+    /**
      * The CREATE TABLE has only the primary key, no comments and no foreign
      * keys. Create the other indexes and set the column comments after the
      * table, then add the foreign keys: a foreign key can refer to a unique
@@ -505,9 +538,12 @@ class Postgresql extends AbstractAdapter
         $t     = $this->qualifyTable($table, $schema);
         $parts = [];
 
+        // A new partition gets the default of a serial key from its partitioned table at the
+        // attach, not a sequence of its own (#443)
+        $serial = !isset($definition['options'][self::PARTITION_OF]);
         foreach ($definition['columns'] ?? [] as $column) {
             $col = $this->buildColumnDefinitionSql($column);
-            if ($column->isPrimary() && $column->isAutoIncrement()) {
+            if ($serial && $column->isPrimary() && $column->isAutoIncrement()) {
                 $col = $this->connection->quoteIdentifier($column->getName()) . ' SERIAL';
             }
 
@@ -596,13 +632,15 @@ class Postgresql extends AbstractAdapter
     /** @param Column[] $columns */
     protected function processColumnInformation(string $schema, string $table, array $columns): array
     {
+        // pg_class, not pg_statio_all_tables: the view does not list a partitioned table (#443)
         $comments = $this->connection->fetchPairs(
             "SELECT i.column_name, d.description
-             FROM pg_catalog.pg_statio_all_tables s
-             JOIN pg_catalog.pg_description d       ON d.objoid     = s.relid
+             FROM pg_catalog.pg_class c
+             JOIN pg_catalog.pg_namespace n         ON n.oid        = c.relnamespace
+             JOIN pg_catalog.pg_description d       ON d.objoid     = c.oid
              JOIN information_schema.columns i       ON d.objsubid  = i.ordinal_position
-                                                    AND i.table_schema = s.schemaname
-                                                    AND i.table_name   = s.relname
+                                                    AND i.table_schema = n.nspname
+                                                    AND i.table_name   = c.relname
              WHERE i.table_schema = :schema
              AND   i.table_name   = :table",
             ['schema' => $schema, 'table' => $table]
