@@ -46,6 +46,16 @@ SQLite adds a new column at the end of the table. It ignores `first` and `after`
 To make these changes, drop the table and create it again. A new SQLite table gets its primary key and its foreign keys in the `CREATE TABLE` statement. A primary key of more than one column keeps the order of the key.
 :::
 
+:::warning[WARNING]
+The package does not support PostgreSQL partitioned tables (`PARTITION BY`):
+
+* `generate` writes a partitioned table and each of its partitions as plain tables. The file of the partitioned table has no indexes.
+* When a partitioned table has a primary key, a `run` of these files on the same database stops with `FailedToAddPrimaryKey`.
+* On a database without these tables, `run` creates plain tables.
+
+A foreign key from a plain table to a partitioned table works. PostgreSQL adds a foreign key for each partition. `generate` does not write these foreign keys, and the morph does not drop them.
+:::
+
 ## Installing via Composer
 
 ```
