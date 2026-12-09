@@ -290,3 +290,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   it. A migration file that `generate` wrote before has no such foreign key: the morph of that file
   now drops the foreign key. Add the foreign key to the file, or generate the version again
   ([#435](https://github.com/phalcon/migrations/issues/435)).
+- On PostgreSQL, `generate` does not write the foreign keys that PostgreSQL adds for each partition
+  of a partitioned table, and the morph does not see them. A migration file that `generate` wrote
+  before can have such foreign keys: a foreign key to a partition, with the name of the foreign key
+  of the table and a number (for example `fk_orders_user_id_1`), or, in the file of a partition, the
+  foreign key of its partitioned table. The morph of that file now stops with
+  `FailedToAddForeignKey`. Remove these foreign keys from the file, or generate the table again
+  ([#437](https://github.com/phalcon/migrations/issues/437)).
