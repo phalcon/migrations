@@ -876,6 +876,41 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A new partition and a sub-partition after the foreign key get internal foreign keys also.
+     * The list does not change
+     *
+     * @see https://github.com/phalcon/migrations/issues/437
+     */
+    public function testListReferencesListsOneForeignKeyAfterANewPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_late_parent (id INT, PRIMARY KEY (id)) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_late_parent_p1 PARTITION OF {$schema}.pg_late_parent"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_late_child (id INT PRIMARY KEY, parent_id INT,"
+            . " CONSTRAINT fk_pg_late_child FOREIGN KEY (parent_id) REFERENCES {$schema}.pg_late_parent (id))"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_late_parent_p2 PARTITION OF {$schema}.pg_late_parent"
+            . ' FOR VALUES FROM (100) TO (200) PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_late_parent_p2a PARTITION OF {$schema}.pg_late_parent_p2"
+            . ' FOR VALUES FROM (100) TO (150)'
+        );
+
+        $this->assertSame(
+            ['fk_pg_late_child'],
+            array_keys($this->adapter->listReferences($this->schema, 'pg_late_child'))
+        );
+    }
+
+    /**
      * A foreign key to a partitioned table gets one internal foreign key for each partition.
      * PostgreSQL owns them: the list has only the foreign key of the user
      *
@@ -918,6 +953,76 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame(['parent_id'], $refs['fk_pg_part_child']->getColumns());
         $this->assertSame(['id'], $refs['fk_pg_part_child']->getReferencedColumns());
         $this->assertSame('CASCADE', $refs['fk_pg_part_child']->getOnDelete());
+    }
+
+    /**
+     * After DETACH PARTITION, the copy of the foreign key belongs to the table: the user can drop
+     * it, and the list has it
+     *
+     * @see https://github.com/phalcon/migrations/issues/437
+     */
+    public function testListReferencesListsTheForeignKeyOfADetachedPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute("CREATE TABLE {$schema}.pg_det_ref (id INT PRIMARY KEY)");
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_det_orders (id INT, ref_id INT,"
+            . " CONSTRAINT fk_pg_det_orders FOREIGN KEY (ref_id) REFERENCES {$schema}.pg_det_ref (id))"
+            . ' PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_det_orders_p1 PARTITION OF {$schema}.pg_det_orders"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+
+        $this->assertSame([], $this->adapter->listReferences($this->schema, 'pg_det_orders_p1'));
+
+        $this->connection->execute(
+            "ALTER TABLE {$schema}.pg_det_orders DETACH PARTITION {$schema}.pg_det_orders_p1"
+        );
+
+        $this->assertSame(
+            ['fk_pg_det_orders'],
+            array_keys($this->adapter->listReferences($this->schema, 'pg_det_orders_p1'))
+        );
+    }
+
+    /**
+     * A partitioned table with a foreign key to another partitioned table: the partitioned table
+     * has its foreign key, and its partitions and sub-partitions have only internal foreign keys
+     *
+     * @see https://github.com/phalcon/migrations/issues/437
+     */
+    public function testListReferencesOfTwoPartitionedTables(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_two_parent (id INT, PRIMARY KEY (id)) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_two_parent_p1 PARTITION OF {$schema}.pg_two_parent"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_two_child (id INT, parent_id INT,"
+            . " CONSTRAINT fk_pg_two_child FOREIGN KEY (parent_id) REFERENCES {$schema}.pg_two_parent (id))"
+            . ' PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_two_child_p1 PARTITION OF {$schema}.pg_two_child"
+            . ' FOR VALUES FROM (0) TO (100) PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_two_child_p1a PARTITION OF {$schema}.pg_two_child_p1"
+            . ' FOR VALUES FROM (0) TO (50)'
+        );
+
+        $this->assertSame(
+            ['fk_pg_two_child'],
+            array_keys($this->adapter->listReferences($this->schema, 'pg_two_child'))
+        );
+        $this->assertSame([], $this->adapter->listReferences($this->schema, 'pg_two_child_p1'));
+        $this->assertSame([], $this->adapter->listReferences($this->schema, 'pg_two_child_p1a'));
     }
 
     public function testListTables(): void
