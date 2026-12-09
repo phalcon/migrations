@@ -515,6 +515,8 @@ Before the morph drops a column, it drops the foreign keys that use that column.
 
 The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version.
 
+On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. The package does not support partitioned tables. See [Supported databases](/6.0/introduction#supported-databases).
+
 An index with a part on an expression, for example `lower(email)`, is not in the files of `generate`. For each such index, `generate` prints this message:
 
 ```
