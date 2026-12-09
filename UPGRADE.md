@@ -115,6 +115,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 21. Change `'verbose' => true` to `'dry' => true` in each call of `Migrations::generate()` that is a
     dry run. In 6.0, `verbose` shows the SQL, and `generate` writes the files
     ([#427](https://github.com/phalcon/migrations/issues/427)).
+22. PostgreSQL: use PostgreSQL 11 or later. `listReferences()` reads the column `conparentid` of
+    `pg_constraint`, which PostgreSQL 10 and earlier do not have
+    ([#437](https://github.com/phalcon/migrations/issues/437)).
 
 ### Changes you can see
 
@@ -294,6 +297,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   of a partitioned table, and the morph does not see them. A migration file that `generate` wrote
   before can have such foreign keys: a foreign key to a partition, with the name of the foreign key
   of the table and a number (for example `fk_orders_user_id_1`), or, in the file of a partition, the
-  foreign key of its partitioned table. The morph of that file now stops with
+  foreign key of its partitioned table. For a table that became a partition with `ATTACH PARTITION`,
+  this can be its own foreign key, with its own name. The morph of that file now stops with
   `FailedToAddForeignKey`. Remove these foreign keys from the file, or generate the table again
   ([#437](https://github.com/phalcon/migrations/issues/437)).

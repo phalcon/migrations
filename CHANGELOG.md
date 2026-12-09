@@ -104,6 +104,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Changed the prefixes of the errors on the CLI: `DB Error: ` for an error of the database, `Runtime Error: ` for a `RuntimeException`, and `Error: ` for the other errors of the package. Before, the errors of the CLI had `Exception Error: `, and the `InvalidArgumentException` and `LogicException` of the package had `Fatal Error: ` [#420](https://github.com/phalcon/migrations/issues/420)
 - Changed the `verbose` key of `Migrations::generate()`: it shows the SQL that the package sends, and `generate` writes the files. It is not a dry run; use `dry` [#427](https://github.com/phalcon/migrations/issues/427)
 - Changed `createTable()` of the MySQL and PostgreSQL adapters: the foreign keys are `ALTER TABLE` statements after the `CREATE TABLE` [#344](https://github.com/phalcon/migrations/issues/344)
+- Changed the lowest PostgreSQL version to 11: `listReferences()` of the PostgreSQL adapter reads the column `conparentid` of `pg_constraint` [#437](https://github.com/phalcon/migrations/issues/437)
 
 ### Removed
 
