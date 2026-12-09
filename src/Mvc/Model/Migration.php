@@ -68,7 +68,6 @@ use function array_filter;
 use function array_intersect;
 use function array_keys;
 use function array_map;
-use function array_reverse;
 use function class_exists;
 use function count;
 use function fclose;
@@ -261,7 +260,8 @@ class Migration
         $shouldExportDataFromTable = false;
         if (isset($options[Postgresql::PARTITION_BY])) {
             $exportData = null;
-        } else {
+        } elseif ($exportTables !== []) {
+            // Only a table in export-data-from-tables needs the list of the partitions
             $shouldExportDataFromTable = self::isExportedTable(
                 $table,
                 $exportTables,
@@ -791,8 +791,8 @@ class Migration
     /**
      * A partition runs after its partitioned table when both are in the version, so that a
      * change of the partitioned table goes to its partitions first (#443). PostgreSQL does not
-     * change a column or an attached index of a partition alone. The other tables keep their
-     * order.
+     * change a column or an attached index of a partition alone. A partition waits for the
+     * nearest of its partitioned tables in the version. The other tables keep their order.
      *
      * @param string[] $tableNames
      *
@@ -802,17 +802,27 @@ class Migration
     {
         $parents = self::$adapter->listPartitions(self::resolveDbSchema(self::$databaseConfig) ?? '');
         $ordered = [];
-        foreach ($tableNames as $table) {
-            $chain = [$table];
-            for ($name = $parents[$table] ?? null; $name !== null; $name = $parents[$name] ?? null) {
-                $chain[] = $name;
+        $waiting = [];
+        $place   = static function (string $table) use (&$place, &$ordered, &$waiting, $parents, $tableNames): void {
+            $parent = $parents[$table] ?? null;
+            while ($parent !== null && !in_array($parent, $tableNames, true)) {
+                $parent = $parents[$parent] ?? null;
             }
 
-            foreach (array_reverse($chain) as $name) {
-                if (in_array($name, $tableNames, true) && !in_array($name, $ordered, true)) {
-                    $ordered[] = $name;
-                }
+            if ($parent !== null && !in_array($parent, $ordered, true)) {
+                $waiting[$parent][] = $table;
+
+                return;
             }
+
+            $ordered[] = $table;
+            foreach ($waiting[$table] ?? [] as $partition) {
+                $place($partition);
+            }
+        };
+
+        foreach ($tableNames as $table) {
+            $place($table);
         }
 
         return $ordered;
@@ -1153,7 +1163,7 @@ class Migration
     }
 
     /**
-     * The positions of the fields of a boolean column of the table
+     * A failed attach gives the name of the migration (#443)
      */
     private function attachPartition(string $tableName, string $schemaName, string $parent, string $bound): void
     {
@@ -1164,6 +1174,9 @@ class Migration
         }
     }
 
+    /**
+     * The positions of the fields of a boolean column of the table
+     */
     private function booleanFields(string $tableName, array $fields): array
     {
         $schema   = self::resolveDbSchema(self::$databaseConfig);

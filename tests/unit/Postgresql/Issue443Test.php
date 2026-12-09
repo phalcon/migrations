@@ -32,10 +32,10 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function preg_match_all;
 use function str_starts_with;
 use function strpos;
 use function strrpos;
-use function substr_count;
 use function unlink;
 
 /**
@@ -53,6 +53,37 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A partition runs after the nearest of its partitioned tables in the version, also on 3
+     * levels and through a partitioned table with no file in the version, and only once. The
+     * other tables keep the name order.
+     */
+    public function testAPartitionRunsAfterItsPartitionedTable(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_443_ord_m (id INT NOT NULL)');
+        $db->execute('CREATE TABLE issue_443_ord_z (id INT NOT NULL) PARTITION BY RANGE (id)');
+        $db->execute(
+            'CREATE TABLE issue_443_ord_a PARTITION OF issue_443_ord_z FOR VALUES FROM (0) TO (100)'
+            . ' PARTITION BY RANGE (id)'
+        );
+        $db->execute('CREATE TABLE issue_443_ord_0 PARTITION OF issue_443_ord_a FOR VALUES FROM (0) TO (50)');
+        $db->execute(
+            'CREATE TABLE issue_443_ord_y PARTITION OF issue_443_ord_z FOR VALUES FROM (100) TO (200)'
+            . ' PARTITION BY RANGE (id)'
+        );
+        $db->execute('CREATE TABLE issue_443_ord_b PARTITION OF issue_443_ord_y FOR VALUES FROM (100) TO (150)');
+
+        [$output, $error] = $this->runDir($this->getDataDir('issues/443/order'));
+
+        $this->assertNull($error);
+        preg_match_all('/up of (issue_443_ord_\w);/', $output, $matches);
+        $this->assertSame(
+            ['issue_443_ord_m', 'issue_443_ord_z', 'issue_443_ord_a', 'issue_443_ord_0', 'issue_443_ord_b'],
+            $matches[1]
+        );
+    }
+
+    /**
      * The partitioned table of a new partition does not exist: the version stops, and the
      * rollback of the transaction removes the new table
      */
@@ -62,21 +93,6 @@ final class Issue443Test extends AbstractPostgresqlTestCase
 
         $this->assertInstanceOf(FailedToAttachPartition::class, $error);
         $this->assertNotContains('issue_443_orphan', $this->tables());
-    }
-
-    /**
-     * A partitioned table runs before its partition, and only once
-     */
-    public function testEachTableOfTheVersionRunsOnce(): void
-    {
-        $db = $this->getPhalconDb();
-        $db->execute('CREATE TABLE issue_443_once (id INT NOT NULL) PARTITION BY RANGE (id)');
-        $db->execute('CREATE TABLE issue_443_once_p1 PARTITION OF issue_443_once FOR VALUES FROM (0) TO (100)');
-
-        [$output, $error] = $this->runDir($this->getDataDir('issues/443/once'));
-
-        $this->assertNull($error);
-        $this->assertSame(1, substr_count($output, 'up of issue_443_once'));
     }
 
     /**
@@ -122,6 +138,20 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $this->assertNotFalse($firstKey);
         $this->assertLessThan($firstAttach, $lastIndex);
         $this->assertLessThan($firstKey, $firstAttach);
+    }
+
+    /**
+     * Only a table in export-data-from-tables needs the list of the partitions
+     */
+    public function testGenerateListsThePartitionsOnlyForExportDataFromTables(): void
+    {
+        $this->createSchema();
+
+        $plain  = $this->generateVerbose('1.0.0', []);
+        $export = $this->generateVerbose('1.1.0', ['exportDataFromTables' => ['issue_443_orders']]);
+
+        $this->assertStringNotContainsString('partition_name', $plain);
+        $this->assertStringContainsString('partition_name', $export);
     }
 
     /**
@@ -193,9 +223,10 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         }
 
         $this->dropSchema();
-        $this->runDir($dir, ['version' => '1.0.0']);
+        [, $first] = $this->runDir($dir, ['version' => '1.0.0']);
         [, $error] = $this->runDir($dir);
 
+        $this->assertNull($first);
         $this->assertNull($error);
         $this->assertSame($after, $this->snapshot());
     }
@@ -210,9 +241,10 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $after = $this->snapshot();
 
         $this->dropSchema();
-        $this->runDir($dir, ['version' => '1.0.0']);
+        [, $first] = $this->runDir($dir, ['version' => '1.0.0']);
         [, $error] = $this->runDir($dir);
 
+        $this->assertNull($first);
         $this->assertNull($error);
         $this->assertSame($after, $this->snapshot());
     }
@@ -278,12 +310,13 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $dir = $this->generateTwoVersions();
 
         $this->dropSchema();
-        $this->runDir($dir, ['version' => '1.0.0']);
-        $first = $this->snapshot();
+        [, $initial] = $this->runDir($dir, ['version' => '1.0.0']);
+        $first       = $this->snapshot();
         [, $forward] = $this->runDir($dir);
         $second      = $this->snapshot();
         [, $error]   = $this->runDir($dir, ['version' => '1.0.0']);
 
+        $this->assertNull($initial);
         $this->assertNull($forward);
         $this->assertNotSame($first, $second);
         $this->assertNull($error);
@@ -327,10 +360,21 @@ final class Issue443Test extends AbstractPostgresqlTestCase
      */
     public function testSkipTransactionDropsANewPartitionThatIsNotAttached(): void
     {
-        [, $error] = $this->runDir($this->getDataDir('issues/443/missing'), ['skip-transaction' => true]);
+        $dir = $this->getDataDir('issues/443/missing');
+
+        [, $error] = $this->runDir($dir, ['skip-transaction' => true]);
 
         $this->assertInstanceOf(FailedToAttachPartition::class, $error);
         $this->assertNotContains('issue_443_orphan', $this->tables());
+
+        $this->getPhalconDb()->execute('CREATE TABLE issue_443_missing (id INT NOT NULL) PARTITION BY RANGE (id)');
+        [, $error] = $this->runDir($dir, ['skip-transaction' => true]);
+
+        $this->assertNull($error);
+        $this->assertSame(
+            ['issue_443_orphan' => 'issue_443_missing'],
+            $this->getPhalconDb()->listPartitions($this->getDefaultSchema())
+        );
     }
 
     /**
@@ -461,6 +505,32 @@ final class Issue443Test extends AbstractPostgresqlTestCase
         $this->generateAll('1.1.0');
 
         return $dir;
+    }
+
+    /**
+     * The output of generate with the SQL that it sends
+     */
+    private function generateVerbose(string $version, array $options): string
+    {
+        $dir = $this->getOutputPath('issue-443');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        ob_start();
+        try {
+            Migrations::generate($options + [
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $dir,
+                'tableName'     => '@',
+                'verbose'       => true,
+                'version'       => $version,
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 
     private function rowCount(string $table): int

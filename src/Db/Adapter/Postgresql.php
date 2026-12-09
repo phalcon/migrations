@@ -196,8 +196,8 @@ class Postgresql extends AbstractAdapter
             $sql['partitions'][] = $this->buildAttachPartitionSql(
                 $table,
                 $schema,
-                (string) $options[self::PARTITION_OF],
-                (string) $options[self::PARTITION_BOUND]
+                $options[self::PARTITION_OF],
+                $options[self::PARTITION_BOUND]
             );
         }
 

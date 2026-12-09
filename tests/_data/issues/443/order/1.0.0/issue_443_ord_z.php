@@ -6,14 +6,18 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 return new class extends Migration {
     public function morph(): void
     {
-        $this->morphTable('issue_443_once_p1', [
+        $this->morphTable('issue_443_ord_z', [
             'columns' => [
                 new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
             ],
             'options' => [
-                'PARTITION_OF'    => 'issue_443_once',
-                'PARTITION_BOUND' => 'FOR VALUES FROM (0) TO (100)',
+                'PARTITION_BY' => 'RANGE (id)',
             ],
         ]);
+    }
+
+    public function up(): void
+    {
+        echo 'up of issue_443_ord_z;';
     }
 };
