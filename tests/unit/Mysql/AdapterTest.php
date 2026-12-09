@@ -687,6 +687,22 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(['id', null], $indexes['adapter_idx_expr_mixed']->getColumns());
     }
 
+    /**
+     * The package reads no partitions of MySQL
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testListPartitionsIsEmpty(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+
+        $this->adapter->createTable('adapter_partitions_test', $schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+        ]);
+
+        $this->assertSame([], $this->adapter->listPartitions($schema));
+    }
+
     public function testListReferences(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];

@@ -454,6 +454,18 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame('', $indexes['lite_idx_name']->getType());
     }
 
+    /**
+     * The package reads no partitions of SQLite
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testListPartitionsIsEmpty(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_partitions_test" ("id" INTEGER NOT NULL)');
+
+        $this->assertSame([], $this->adapter->listPartitions(''));
+    }
+
     public function testListReferencesOfTwoForeignKeys(): void
     {
         $this->adapter->execute('CREATE TABLE "lite_ref_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');

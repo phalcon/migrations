@@ -28,6 +28,13 @@ interface AdapterInterface
 
     public function addPrimaryKey(string $table, string $schema, Index $index): void;
 
+    /**
+     * Attach the table to the partitioned table $parent, with the bound of
+     * the partition, for example "FOR VALUES FROM (0) TO (100)" or "DEFAULT"
+     * (#443)
+     */
+    public function attachPartition(string $table, string $schema, string $parent, string $bound): void;
+
     public function begin(): void;
 
     public function commit(): void;
@@ -65,9 +72,10 @@ interface AdapterInterface
      * The SQL of a new table, with no change to the database: "tables" (the
      * CREATE TABLE), "indexes" (the other statements of the table) and
      * "references" (the foreign keys), so that a schema can be created in
-     * the order tables, then indexes, then foreign keys
+     * the order tables, then indexes, then foreign keys. PostgreSQL also gives
+     * "partitions" (the attach of a partition, before the foreign keys, #443).
      *
-     * @return array{tables: string[], indexes: string[], references: string[]}
+     * @return array{tables: string[], indexes: string[], references: string[], partitions?: string[]}
      */
     public function getCreateTableSql(string $table, string $schema, array $definition): array;
 
@@ -80,6 +88,14 @@ interface AdapterInterface
 
     /** @return Index[] */
     public function listIndexes(string $schema, string $table): array;
+
+    /**
+     * Each table of the schema that is a partition, with the name of its
+     * partitioned table, in the order of the partition names (#443)
+     *
+     * @return array<string, string>
+     */
+    public function listPartitions(string $schema): array;
 
     /** @return Reference[] */
     public function listReferences(string $schema, string $table): array;
