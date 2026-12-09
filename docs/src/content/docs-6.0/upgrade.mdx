@@ -33,6 +33,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`, remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the class with the old signature.
 21. Change `'verbose' => true` to `'dry' => true` in each call of `Migrations::generate()` that is a dry run. In 6.0, `verbose` shows the SQL, and `generate` writes the files.
 22. PostgreSQL: use PostgreSQL 11 or later. `listReferences()` reads the column `conparentid` of `pg_constraint`, which PostgreSQL 10 and earlier do not have.
+23. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not extend `AbstractAdapter`, add the methods `attachPartition(string $table, string $schema, string $parent, string $bound): void` and `listPartitions(string $schema): array`. PHP does not load the class without them.
 
 ### Changes you can see
 

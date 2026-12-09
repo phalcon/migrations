@@ -5,7 +5,7 @@ description: "The methods of a migration class: drop a table, the helper methods
 
 Each migration file is for one table. Its class can have the methods below. The package calls each method that the class has. A method can contain any code.
 
-The package calls the methods for each table, not one time for the run. In each version, it takes the tables in the alphabetical order of the file names, or in the order of `--table`. On PostgreSQL, when a version has the files of a partitioned table and of its partition, the partition comes after the partitioned table.
+The package calls the methods for each table, not one time for the run. In each version, it takes the tables in the alphabetical order of the file names, or in the order of `--table`. On PostgreSQL, when a version has the files of a partitioned table and of its partition, the partition comes after the partitioned table. The other tables keep their order.
 
 **Running to up**
 
