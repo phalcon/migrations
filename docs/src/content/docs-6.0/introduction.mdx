@@ -27,7 +27,7 @@ Since version 4.0.0, the package does not use the Phalcon extension. It has its 
 | Database   | `adapter` value | Notes                                                                                                   |
 |------------|-----------------|---------------------------------------------------------------------------------------------------------|
 | MySQL      | `mysql`         | Default port: `3306`. The connection uses the `charset` value of the configuration. Default: `utf8mb4`. |
-| PostgreSQL | `postgresql`    | Default port: `5432`. Default schema: `public`.                                                         |
+| PostgreSQL | `postgresql`    | Version 11 or later. Default port: `5432`. Default schema: `public`.                                    |
 | SQLite     | `sqlite`        | The `dbname` value is the path to the database file.                                                    |
 
 The `adapter` value is not case-sensitive. The PDO name `pgsql` is an alias of `postgresql`.

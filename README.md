@@ -19,6 +19,7 @@ Main idea of Phalcon migrations is to automatically detect changes and morphing 
 *  PHP >= 8.2
 *  PHP ext-pdo, with the PDO driver of your database (pdo_mysql, pdo_pgsql or pdo_sqlite)
 *  PHP ext-posix (Linux)
+*  PostgreSQL 11 or later, if you use PostgreSQL
 
 ## Installing via Composer
 
