@@ -17,6 +17,7 @@ use DirectoryIterator;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
@@ -245,7 +246,18 @@ class Migration
         $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
 
-        $shouldExportDataFromTable = in_array($table, $exportTables, true);
+        // A partitioned table has no rows of its own: its partitions have the
+        // rows (#443)
+        $shouldExportDataFromTable = false;
+        if (isset($options[Postgresql::PARTITION_BY])) {
+            $exportData = null;
+        } else {
+            $shouldExportDataFromTable = self::isExportedTable(
+                $table,
+                $exportTables,
+                self::$adapter->listPartitions($defaultSchema ?? '')
+            );
+        }
 
         $generateAction = new GenerateAction(
             $adapter,
@@ -707,6 +719,25 @@ class Migration
      * the backup 1.0.0-old), is skipped with a notice, one time in an action
      * (decision D6.2)
      */
+    /**
+     * The data of the table goes into the files when its name is in the list.
+     * A partition also exports its data when the name of one of its
+     * partitioned tables is in the list (#443).
+     *
+     * @param string[]              $exportTables
+     * @param array<string, string> $partitions
+     */
+    private static function isExportedTable(string $table, array $exportTables, array $partitions): bool
+    {
+        for ($name = $table; $name !== null; $name = $partitions[$name] ?? null) {
+            if (in_array($name, $exportTables, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static function noticeSkippedFolder(string $path, string $filename): void
     {
         if (isset(self::$skippedFolders[$path]) || !VersionCollection::containsVersion($filename)) {
