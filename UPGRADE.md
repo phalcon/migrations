@@ -118,6 +118,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 22. PostgreSQL: use PostgreSQL 11 or later. `listReferences()` reads the column `conparentid` of
     `pg_constraint`, which PostgreSQL 10 and earlier do not have
     ([#437](https://github.com/phalcon/migrations/issues/437)).
+23. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does
+    not extend `AbstractAdapter`, add the methods
+    `attachPartition(string $table, string $schema, string $parent, string $bound): void` and
+    `listPartitions(string $schema): array`. PHP does not load the class without them
+    ([#443](https://github.com/phalcon/migrations/issues/443)).
 
 ### Changes you can see
 
