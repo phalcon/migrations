@@ -46,12 +46,13 @@ SQLite adds a new column at the end of the table. It ignores `first` and `after`
 To make these changes, drop the table and create it again. A new SQLite table gets its primary key and its foreign keys in the `CREATE TABLE` statement. A primary key of more than one column keeps the order of the key.
 :::
 
-:::warning[WARNING]
-The package does not support PostgreSQL partitioned tables (`PARTITION BY`):
+:::info[NOTE]
+PostgreSQL partitioned tables (`PARTITION BY`) work in `generate` and `run`. The file of a partitioned table has the option `PARTITION_BY`. The file of a partition has the options `PARTITION_OF` and `PARTITION_BOUND`. See [Table options](/6.0/migration-files#table-options). These limits apply:
 
-* `generate` writes a partitioned table and each of its partitions as plain tables. The file of the partitioned table has no indexes.
-* When a partitioned table has a primary key, a `run` of these files on the same database stops with `FailedToAddPrimaryKey`.
-* On a database without these tables, `run` creates plain tables.
+* The options apply only when the morph creates a table. The morph does not make a plain table a partition, or a partition a plain table.
+* The partitioned table and its partitions are in the same schema.
+* On a database without these tables, `run` creates each partition as a plain table. After all the tables of the version, it attaches each partition to its partitioned table, then it adds the foreign keys. Thus SQL in `morph()`, `afterCreateTable()`, `up()` or `afterUp()` that inserts rows into a new partitioned table runs before the table has partitions, and PostgreSQL rejects the rows.
+* When a version has the files of a partitioned table and of its partition, the partition runs after the partitioned table. PostgreSQL makes some changes, for example a new column, only on the partitioned table, and then on each partition. `run` with `--table` and only the name of a partition cannot make such a change.
 
 A foreign key from a plain table to a partitioned table works. PostgreSQL adds a foreign key for each partition. `generate` does not write these foreign keys, and the morph does not drop them.
 :::

@@ -118,6 +118,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 22. PostgreSQL: use PostgreSQL 11 or later. `listReferences()` reads the column `conparentid` of
     `pg_constraint`, which PostgreSQL 10 and earlier do not have
     ([#437](https://github.com/phalcon/migrations/issues/437)).
+23. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does
+    not extend `AbstractAdapter`, add the methods
+    `attachPartition(string $table, string $schema, string $parent, string $bound): void` and
+    `listPartitions(string $schema): array`. PHP does not load the class without them
+    ([#443](https://github.com/phalcon/migrations/issues/443)).
 
 ### Changes you can see
 
@@ -301,3 +306,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   this can be its own foreign key, with its own name. The morph of that file now stops with
   `FailedToAddForeignKey`. Remove these foreign keys from the file, or generate the table again
   ([#437](https://github.com/phalcon/migrations/issues/437)).
+- On PostgreSQL, `generate` writes the indexes and the column comments of a partitioned table, and
+  the options `PARTITION_BY`, `PARTITION_OF` and `PARTITION_BOUND` of the partitioned tables and the
+  partitions. `run` creates the partitioned tables and attaches the partitions. A file of a
+  partitioned table that `generate` wrote before has `'indexes' => []` and no column comments: the
+  morph of that file now drops the indexes of the table, other than the primary key, and the column
+  comments. Generate the files of the partitioned tables and the partitions again
+  ([#443](https://github.com/phalcon/migrations/issues/443)).

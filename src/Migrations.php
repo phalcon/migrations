@@ -346,7 +346,7 @@ class Migrations
         $tables = array_keys($tables);
         sort($tables);
 
-        $sql = ['tables' => [], 'indexes' => [], 'references' => []];
+        $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
             if ($filter !== null && !in_array($table, $filter, true)) {
                 continue;

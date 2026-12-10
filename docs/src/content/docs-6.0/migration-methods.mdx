@@ -5,7 +5,7 @@ description: "The methods of a migration class: drop a table, the helper methods
 
 Each migration file is for one table. Its class can have the methods below. The package calls each method that the class has. A method can contain any code.
 
-The package calls the methods for each table, not one time for the run. In each version, it takes the tables in the alphabetical order of the file names, or in the order of `--table`.
+The package calls the methods for each table, not one time for the run. In each version, it takes the tables in the alphabetical order of the file names, or in the order of `--table`. On PostgreSQL, when a version has the files of a partitioned table and of its partition, the partition comes after the partitioned table. The other tables keep their order.
 
 **Running to up**
 
@@ -15,7 +15,7 @@ For each table of the version, the package calls:
 2. `up()`.
 3. `afterUp()`, only if the class has an `up()` method.
 
-After all the tables of the version, on MySQL and PostgreSQL, the package adds the foreign keys that the morphs of the version add. Thus the methods run before these foreign keys exist, and a foreign key can refer to a table of the version with a later name. SQLite keeps the foreign keys of a new table in its `CREATE TABLE`, and does not check the referenced table there. Then the package adds the version to the log. On PostgreSQL and SQLite, the tables, the foreign keys and the log row are one transaction (see [The transaction of a version](#the-transaction-of-a-version)).
+After all the tables of the version, on PostgreSQL, the package attaches each new partition to its partitioned table (see [Table options](/6.0/migration-files#table-options)). Then, on MySQL and PostgreSQL, it adds the foreign keys that the morphs of the version add. Thus the methods run before these foreign keys exist, and a foreign key can refer to a table of the version with a later name. SQLite keeps the foreign keys of a new table in its `CREATE TABLE`, and does not check the referenced table there. Then the package adds the version to the log. On PostgreSQL and SQLite, the tables, the foreign keys and the log row are one transaction (see [The transaction of a version](#the-transaction-of-a-version)).
 
 A row that does not agree with a new foreign key stops the version at the add of that foreign key, with `FailedToAddForeignKey`. On MySQL, `--skip-foreign-checks` also turns off this check. On PostgreSQL, it does not.
 
@@ -29,7 +29,7 @@ For each table of the version that the package removes, it calls:
 2. `afterDown()`, only if the class has a `down()` method.
 3. `morph()` of the previous version. If the previous version has no file for the table, the package uses the newest earlier version that has one, in all the migrations directories.
 
-After all the tables of the version, on MySQL and PostgreSQL, the package adds the foreign keys that the morphs of the previous version add. Then the package removes the version from the log.
+After all the tables of the version, on PostgreSQL, the package attaches each new partition to its partitioned table. Then, on MySQL and PostgreSQL, it adds the foreign keys that the morphs of the previous version add. Then the package removes the version from the log.
 
 :::info[NOTE]
 The package cannot reset the models metadata of your application. After `run`, reset the metadata, for example with `$di->get('modelsMetadata')->reset()`, or delete the metadata cache directory. See [Models Metadata](https://docs.phalcon.io/latest/db-models-metadata).
@@ -109,6 +109,7 @@ With no transaction (MySQL, or `--skip-transaction`):
   ```
 
 * If `morphTable()` creates a table, and the create or `afterCreateTable()` fails, the package drops the new table. Thus the next run creates the table and loads its rows again.
+* If the version stops before the package attaches a new PostgreSQL partition, the package drops the new partition. Thus the next run creates the partition and attaches it again.
 
 ## Drop a table
 
@@ -243,6 +244,8 @@ The option data (exportData) accepts only always or oncreate, not 'alway'
 ```
 
 The tables in `export-data-from-tables` (or `--export-data-from-tables`) get the same code as `always`.
+
+A PostgreSQL partitioned table has no rows of its own: its partitions have the rows. `generate` writes no `.dat` file and no `batchInsert()` for a partitioned table. The name of a partitioned table in `export-data-from-tables` exports the data of its partitions, also of the partitions of a partition.
 
 `generate` writes the rows in the order of the primary key, if the table has one. Thus two exports of the same data give the same file. On MySQL, `generate` reads the rows one at a time, so a large table does not have to fit in the memory of PHP.
 

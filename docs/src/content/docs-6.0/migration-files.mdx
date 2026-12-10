@@ -515,7 +515,7 @@ Before the morph drops a column, it drops the foreign keys that use that column.
 
 The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version.
 
-On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. The package does not support partitioned tables. See [Supported databases](/6.0/introduction#supported-databases).
+On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
 An index with a part on an expression, for example `lower(email)`, is not in the files of `generate`. For each such index, `generate` prints this message:
 
@@ -528,6 +528,25 @@ The morph does not drop or change such an index, also when an older PostgreSQL f
 ## Table options
 
 `generate` writes the `options` of the table, for example `ENGINE`, `TABLE_COLLATION`, `AUTO_INCREMENT` and, if the MySQL table sets it, `ROW_FORMAT`. The options apply only when the morph creates the table. The morph does not change the options of a table that exists.
+
+On PostgreSQL, `generate` writes these options for partitioned tables and partitions:
+
+| Option            | Table               | Value                                                                    |
+|-------------------|---------------------|--------------------------------------------------------------------------|
+| `PARTITION_BY`    | A partitioned table | The partition key, for example `RANGE (id)`                              |
+| `PARTITION_OF`    | A partition         | The name of its partitioned table                                        |
+| `PARTITION_BOUND` | A partition         | The bound, for example `FOR VALUES FROM (0) TO (100)` or `DEFAULT`       |
+
+A partition that is also a partitioned table has the three options. The file of a partition of the table `orders` has:
+
+```php
+'options' => [
+    'PARTITION_OF'    => 'orders',
+    'PARTITION_BOUND' => 'FOR VALUES FROM (0) TO (100)',
+],
+```
+
+When the morph creates a partition, it creates a plain table. After all the tables of the version, `run` attaches the table to its partitioned table, before the foreign keys. Then the partition gets each column default of its partitioned table that it does not have, for example the `nextval()` of a serial key, as with `CREATE TABLE ... PARTITION OF`. See [Migration Methods](/6.0/migration-methods) and [Supported databases](/6.0/introduction#supported-databases).
 
 ## Files from version 4.0.1 or earlier
 

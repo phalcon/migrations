@@ -34,6 +34,13 @@ use function trim;
 class Postgresql extends AbstractAdapter
 {
     /**
+     * The table options of a partition and of a partitioned table (#443)
+     */
+    public const PARTITION_BOUND = 'PARTITION_BOUND';
+    public const PARTITION_BY    = 'PARTITION_BY';
+    public const PARTITION_OF    = 'PARTITION_OF';
+
+    /**
      * A text default starts with a quote: 'text'::character varying (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
@@ -51,6 +58,39 @@ class Postgresql extends AbstractAdapter
 
         if ($column->getComment() !== '') {
             $this->setColumnComment($table, $schema, $column);
+        }
+    }
+
+    /**
+     * The attach does not copy the column defaults of the partitioned table, for example the
+     * nextval() of a serial key, as CREATE TABLE ... PARTITION OF does. Set each default that the
+     * partition does not have. The default also goes to the partitions of the partition (#443).
+     */
+    public function attachPartition(string $table, string $schema, string $parent, string $bound): void
+    {
+        parent::attachPartition($table, $schema, $parent, $bound);
+
+        $defaults = $this->connection->fetchPairs(
+            "SELECT a.attname, pg_get_expr(d.adbin, d.adrelid)
+             FROM   pg_catalog.pg_attribute a
+             JOIN   pg_catalog.pg_attrdef d    ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             JOIN   pg_catalog.pg_attribute p  ON p.attrelid = CAST(:partition AS regclass)
+                                              AND p.attname  = a.attname
+             LEFT JOIN pg_catalog.pg_attrdef pd ON pd.adrelid = p.attrelid AND pd.adnum = p.attnum
+             WHERE  a.attrelid = CAST(:parent AS regclass)
+             AND    pd.oid IS NULL",
+            [
+                'parent'    => $this->qualifyTable($parent, $schema),
+                'partition' => $this->qualifyTable($table, $schema),
+            ]
+        );
+
+        foreach ($defaults as $column => $default) {
+            $this->connection->execute(
+                'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+                . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column)
+                . ' SET DEFAULT ' . $default
+            );
         }
     }
 
@@ -150,12 +190,56 @@ class Postgresql extends AbstractAdapter
             }
         }
 
+        // A partition: the attach comes after the tables and the indexes (#443)
+        $options = $definition['options'] ?? [];
+        if (isset($options[self::PARTITION_OF], $options[self::PARTITION_BOUND])) {
+            $sql['partitions'][] = $this->buildAttachPartitionSql(
+                $table,
+                $schema,
+                $options[self::PARTITION_OF],
+                $options[self::PARTITION_BOUND]
+            );
+        }
+
         return $sql;
     }
 
+    /**
+     * The partition data of the table (#443): the key of a partitioned table
+     * (PARTITION_BY), and for a partition, its partitioned table
+     * (PARTITION_OF) and its bound (PARTITION_BOUND). A table with no
+     * partition data has no options.
+     */
     public function getTableOptions(string $schema, string $table): array
     {
-        return [];
+        $row = $this->connection->fetchOne(
+            "SELECT pg_get_partkeydef(c.oid)          AS partition_by,
+                    p.relname                          AS partition_of,
+                    pg_get_expr(c.relpartbound, c.oid) AS partition_bound
+             FROM   pg_catalog.pg_class c
+             JOIN   pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+             LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
+             LEFT JOIN pg_catalog.pg_class p    ON p.oid = i.inhparent
+             WHERE  n.nspname = :schema
+             AND    c.relname = :table
+             AND    c.relkind IN ('r', 'p')",
+            ['schema' => $schema, 'table' => $table]
+        );
+
+        $options = [];
+        foreach (
+            [
+                self::PARTITION_BY    => 'partition_by',
+                self::PARTITION_OF    => 'partition_of',
+                self::PARTITION_BOUND => 'partition_bound',
+            ] as $key => $column
+        ) {
+            if (($row[$column] ?? null) !== null) {
+                $options[$key] = $row[$column];
+            }
+        }
+
+        return $options;
     }
 
     public function listIndexes(string $schema, string $table): array
@@ -163,7 +247,7 @@ class Postgresql extends AbstractAdapter
         $rows = $this->connection->fetchAll(
             // Each part of the index, in the order of the index. The number of
             // a part on an expression is 0: it has no column, so the name is
-            // null (#391).
+            // null (#391). A partitioned table has the relkind 'p' (#443).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
@@ -175,7 +259,7 @@ class Postgresql extends AbstractAdapter
              JOIN pg_namespace n ON n.oid = t.relnamespace
              CROSS JOIN LATERAL unnest(ix.indkey::int2[]) WITH ORDINALITY AS k(attnum, position)
              LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-             WHERE t.relkind   = 'r'
+             WHERE t.relkind   IN ('r', 'p')
              AND   t.relname   = :table
              AND   n.nspname   = :schema
              ORDER BY i.relname, k.position",
@@ -204,6 +288,36 @@ class Postgresql extends AbstractAdapter
         }
 
         return $indexes;
+    }
+
+    /**
+     * The partitions of the schema, with their partitioned table (#443). An
+     * index can be a partition too: the relkind keeps only the tables.
+     *
+     * @return array<string, string>
+     */
+    public function listPartitions(string $schema): array
+    {
+        $rows = $this->connection->fetchAll(
+            "SELECT c.relname AS partition_name,
+                    p.relname AS parent_name
+             FROM   pg_catalog.pg_class c
+             JOIN   pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+             JOIN   pg_catalog.pg_inherits i  ON i.inhrelid = c.oid
+             JOIN   pg_catalog.pg_class p     ON p.oid = i.inhparent
+             WHERE  n.nspname = :schema
+             AND    c.relispartition
+             AND    c.relkind IN ('r', 'p')
+             ORDER BY c.relname",
+            ['schema' => $schema]
+        );
+
+        $partitions = [];
+        foreach ($rows as $row) {
+            $partitions[$row['partition_name']] = $row['parent_name'];
+        }
+
+        return $partitions;
     }
 
     public function listReferences(string $schema, string $table): array
@@ -424,9 +538,12 @@ class Postgresql extends AbstractAdapter
         $t     = $this->qualifyTable($table, $schema);
         $parts = [];
 
+        // A new partition gets the default of a serial key from its partitioned table at the
+        // attach, not a sequence of its own (#443)
+        $serial = !isset($definition['options'][self::PARTITION_OF]);
         foreach ($definition['columns'] ?? [] as $column) {
             $col = $this->buildColumnDefinitionSql($column);
-            if ($column->isPrimary() && $column->isAutoIncrement()) {
+            if ($serial && $column->isPrimary() && $column->isAutoIncrement()) {
                 $col = $this->connection->quoteIdentifier($column->getName()) . ' SERIAL';
             }
 
@@ -460,7 +577,8 @@ class Postgresql extends AbstractAdapter
             }
         }
 
-        return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
+        return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)"
+            . $this->buildTableOptionsSql($definition['options'] ?? []);
     }
 
     protected function buildDropForeignKeySql(string $table, string $schema, string $name): string
@@ -474,6 +592,19 @@ class Postgresql extends AbstractAdapter
     // -------------------------------------------------------------------------
     // Driver-specific SQL fragments
     // -------------------------------------------------------------------------
+
+    /**
+     * A partitioned table: PARTITION BY and its key (#443). The other options
+     * of a partition give no SQL in the CREATE TABLE.
+     */
+    protected function buildTableOptionsSql(array $options): string
+    {
+        if (!isset($options[self::PARTITION_BY])) {
+            return '';
+        }
+
+        return ' PARTITION BY ' . $options[self::PARTITION_BY];
+    }
 
     protected function getAutoIncSql(): string
     {
@@ -501,13 +632,15 @@ class Postgresql extends AbstractAdapter
     /** @param Column[] $columns */
     protected function processColumnInformation(string $schema, string $table, array $columns): array
     {
+        // pg_class, not pg_statio_all_tables: the view does not list a partitioned table (#443)
         $comments = $this->connection->fetchPairs(
             "SELECT i.column_name, d.description
-             FROM pg_catalog.pg_statio_all_tables s
-             JOIN pg_catalog.pg_description d       ON d.objoid     = s.relid
+             FROM pg_catalog.pg_class c
+             JOIN pg_catalog.pg_namespace n         ON n.oid        = c.relnamespace
+             JOIN pg_catalog.pg_description d       ON d.objoid     = c.oid
              JOIN information_schema.columns i       ON d.objsubid  = i.ordinal_position
-                                                    AND i.table_schema = s.schemaname
-                                                    AND i.table_name   = s.relname
+                                                    AND i.table_schema = n.nspname
+                                                    AND i.table_name   = c.relname
              WHERE i.table_schema = :schema
              AND   i.table_name   = :table",
             ['schema' => $schema, 'table' => $table]

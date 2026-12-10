@@ -71,7 +71,7 @@ Each method starts with the default state of the package. Thus one PHP process c
 | `tsBased`              | `bool`             | `true` - generate a timestamp based version                                                                   |
 | `descr`                | `string`           | Description of a timestamp based version. Use it with `tsBased`                                               |
 | `exportData`           | `string`           | `always` or `oncreate`. Other values throw an exception. See [Export data](/6.0/migration-methods#export-data)                      |
-| `exportDataFromTables` | `array`            | Tables to export data from                                                                                    |
+| `exportDataFromTables` | `array`            | Tables to export data from. The name of a PostgreSQL partitioned table exports the data of its partitions      |
 | `noAutoIncrement`      | `bool`             | `true` - leave out the `AUTO_INCREMENT` value of the table                                                    |
 | `skip-ref-schema`      | `bool`             | `true` - leave out the schema of the referenced table in the foreign keys                                     |
 | `namespace`            | `string`           | Namespace of the generated migration classes                                                                  |
@@ -305,6 +305,7 @@ The children of `RuntimeException`:
 | `FailedToAddForeignKey`           | The database cannot add a foreign key                                                                      |
 | `FailedToAddIndex`                | The database cannot add an index                                                                           |
 | `FailedToAddPrimaryKey`           | The database cannot add a primary key                                                                      |
+| `FailedToAttachPartition`         | The database cannot attach a partition                                                                     |
 | `FailedToCreateTable`             | The database cannot create a table                                                                         |
 | `FailedToDropColumn`              | The database cannot drop a column                                                                          |
 | `FailedToDropForeignKey`          | The database cannot drop a foreign key                                                                     |

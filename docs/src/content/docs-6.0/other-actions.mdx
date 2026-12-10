@@ -27,7 +27,7 @@ The `export` action shows the SQL of the schema of the migration files at a vers
 vendor/bin/phalcon-migrations export --config=migrations.php --version=1.0.0
 ```
 
-The output has the `CREATE TABLE` statements first. Then it has the other statements of the tables, for example the PostgreSQL and SQLite indexes and the PostgreSQL column comments. Then it has the foreign keys. For the example file above, the output on MySQL is:
+The output has the `CREATE TABLE` statements first. Then it has the other statements of the tables, for example the PostgreSQL and SQLite indexes and the PostgreSQL column comments. Then, on PostgreSQL, it has the `ATTACH PARTITION` statements of the partitions. Then it has the foreign keys. For the example file above, the output on MySQL is:
 
 ```sql
 CREATE TABLE `users` (

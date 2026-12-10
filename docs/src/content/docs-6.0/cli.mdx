@@ -27,7 +27,7 @@ description: "The arguments and the options of the command line."
 | `--version=s`                 | Version to generate, version to migrate to, or version to export                                                                                          |
 | `--descr=s`                   | Migration description (used for timestamp-based migration). Use it with `--ts-based`                                                                      |
 | `--data=s`                    | Export data ['always' or 'oncreate'] (Data is imported during migration run). Other values stop `generate` with an error                                  |
-| `--export-data-from-tables=s` | Export data from specific tables, use comma-separated string                                                                                              |
+| `--export-data-from-tables=s` | Export data from specific tables, use comma-separated string. The name of a PostgreSQL partitioned table exports the data of its partitions               |
 | `--truncate`                  | Empty each table before its data is imported (Running only). See [Export data](/6.0/migration-methods#export-data)                                                              |
 | `--force`                     | Forces to overwrite existing migrations, or confirms the `clean` action                                                                                   |
 | `--data-only`                 | Delete the data and keep the tables (`clean` only)                                                                                                        |

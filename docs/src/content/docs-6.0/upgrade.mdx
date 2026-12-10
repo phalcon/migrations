@@ -33,6 +33,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 20. If a class of your code extends `Phalcon\Migrations\Observer\Profiler` and overrides `end()`, remove the `$sql` parameter: `end(float $startTime, float $endTime)`. PHP does not load the class with the old signature.
 21. Change `'verbose' => true` to `'dry' => true` in each call of `Migrations::generate()` that is a dry run. In 6.0, `verbose` shows the SQL, and `generate` writes the files.
 22. PostgreSQL: use PostgreSQL 11 or later. `listReferences()` reads the column `conparentid` of `pg_constraint`, which PostgreSQL 10 and earlier do not have.
+23. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not extend `AbstractAdapter`, add the methods `attachPartition(string $table, string $schema, string $parent, string $bound): void` and `listPartitions(string $schema): array`. PHP does not load the class without them.
 
 ### Changes you can see
 
@@ -85,6 +86,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - `AdapterInterface::createTable()` on MySQL and PostgreSQL sends the foreign keys as `ALTER TABLE ... ADD CONSTRAINT` statements after the `CREATE TABLE`. On PostgreSQL, they come after the indexes and the column comments. These are separate statements: if a foreign key fails, the table stays.
 - On PostgreSQL, `generate` writes a foreign key that refers to a unique index, and the morph sees it. A migration file that `generate` wrote before has no such foreign key: the morph of that file now drops the foreign key. Add the foreign key to the file, or generate the version again.
 - On PostgreSQL, `generate` does not write the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not see them. A migration file that `generate` wrote before can have such foreign keys: a foreign key to a partition, with the name of the foreign key of the table and a number (for example `fk_orders_user_id_1`), or, in the file of a partition, the foreign key of its partitioned table. For a table that became a partition with `ATTACH PARTITION`, this can be its own foreign key, with its own name. The morph of that file now stops with `FailedToAddForeignKey`. Remove these foreign keys from the file, or generate the table again.
+- On PostgreSQL, `generate` writes the indexes and the column comments of a partitioned table, and the options `PARTITION_BY`, `PARTITION_OF` and `PARTITION_BOUND` of the partitioned tables and the partitions (see [Table options](/6.0/migration-files#table-options)). `run` creates the partitioned tables and attaches the partitions. A file of a partitioned table that `generate` wrote before has `'indexes' => []` and no column comments: the morph of that file now drops the indexes of the table, other than the primary key, and the column comments. Generate the files of the partitioned tables and the partitions again.
 
 ## Upgrade from 4.x to 5.0
 

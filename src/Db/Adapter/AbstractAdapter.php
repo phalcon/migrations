@@ -75,6 +75,14 @@ abstract class AbstractAdapter implements AdapterInterface
         $this->connection->execute($this->buildAddPrimaryKeySql($table, $schema, $index));
     }
 
+    /**
+     * Only the files of PostgreSQL have the partition options (#443)
+     */
+    public function attachPartition(string $table, string $schema, string $parent, string $bound): void
+    {
+        $this->connection->execute($this->buildAttachPartitionSql($table, $schema, $parent, $bound));
+    }
+
     public function begin(): void
     {
         $this->connection->begin();
@@ -189,6 +197,16 @@ abstract class AbstractAdapter implements AdapterInterface
         return $this->processColumnInformation($schema, $table, $columns);
     }
 
+    /**
+     * MySQL and SQLite: the package reads no partitions (#443)
+     *
+     * @return array<string, string>
+     */
+    public function listPartitions(string $schema): array
+    {
+        return [];
+    }
+
     public function quote(string $value): string
     {
         return $this->connection->quote($value);
@@ -268,6 +286,13 @@ abstract class AbstractAdapter implements AdapterInterface
         $cols = $this->quoteColumns($index->getColumns());
 
         return "ALTER TABLE {$t} ADD PRIMARY KEY ({$cols})";
+    }
+
+    protected function buildAttachPartitionSql(string $table, string $schema, string $parent, string $bound): string
+    {
+        return 'ALTER TABLE ' . $this->qualifyTable($parent, $schema)
+            . ' ATTACH PARTITION ' . $this->qualifyTable($table, $schema)
+            . ' ' . $bound;
     }
 
     protected function buildColumn(array $row, bool $isFirst, ?string $previous): Column

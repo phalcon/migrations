@@ -101,6 +101,29 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertArrayNotHasKey('fk_pg_add', $refs);
     }
 
+    /**
+     * A plain table becomes a partition of a partitioned table
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testAttachPartitionAttachesAPlainTable(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT NOT NULL) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute("CREATE TABLE {$schema}.pg_pt_orders_p1 (id INT NOT NULL)");
+
+        $this->adapter->attachPartition(
+            'pg_pt_orders_p1',
+            $this->schema,
+            'pg_pt_orders',
+            'FOR VALUES FROM (0) TO (100)'
+        );
+
+        $this->assertSame(['pg_pt_orders_p1' => 'pg_pt_orders'], $this->adapter->listPartitions($this->schema));
+    }
+
     public function testBeginCommitRollback(): void
     {
         $this->adapter->createTable('pg_tx_test', $this->schema, [
@@ -120,6 +143,24 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $rows = $this->adapter->fetchAll('SELECT v FROM pg_tx_test');
         $this->assertCount(1, $rows);
+    }
+
+    /**
+     * The option PARTITION_BY makes a partitioned table
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testCreateTableMakesAPartitionedTable(): void
+    {
+        $this->adapter->createTable('pg_pt_orders', $this->schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'options' => ['PARTITION_BY' => 'RANGE (id)'],
+        ]);
+
+        $this->assertSame(
+            ['PARTITION_BY' => 'RANGE (id)'],
+            $this->adapter->getTableOptions($this->schema, 'pg_pt_orders')
+        );
     }
 
     public function testCreateTableSqlOfColumnsAndReferences(): void
@@ -394,11 +435,143 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         }
     }
 
+    /**
+     * A partition: the SQL has the attach to its partitioned table
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetCreateTableSqlOfAPartition(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_pt_orders_p1', $this->schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'options' => [
+                'PARTITION_OF'    => 'pg_pt_orders',
+                'PARTITION_BOUND' => 'FOR VALUES FROM (0) TO (100)',
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                'ALTER TABLE "' . $this->schema . '"."pg_pt_orders" ATTACH PARTITION "' . $this->schema
+                . '"."pg_pt_orders_p1" FOR VALUES FROM (0) TO (100)',
+            ],
+            $sql['partitions']
+        );
+        $this->assertStringEndsWith('"id" INTEGER NOT NULL' . "\n)", $sql['tables'][0]);
+    }
+
+    /**
+     * A partitioned table: the CREATE TABLE has PARTITION BY, and there is no attach
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetCreateTableSqlOfAPartitionedTable(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_pt_orders', $this->schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'options' => ['PARTITION_BY' => 'RANGE (id)'],
+        ]);
+
+        $this->assertStringEndsWith(') PARTITION BY RANGE (id)', $sql['tables'][0]);
+        $this->assertSame([], $sql['partitions'] ?? []);
+    }
+
     public function testGetCurrentSchema(): void
     {
         $schema = $this->adapter->getCurrentSchema();
 
         $this->assertSame($this->schema, $schema);
+    }
+
+    /**
+     * The bound of a LIST partition keeps the quotes of its values
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetTableOptionsKeepsTheQuotesOfABound(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_events (id INT, kind TEXT) PARTITION BY LIST (kind)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_events_a PARTITION OF {$schema}.pg_pt_events"
+            . " FOR VALUES IN ('a', 'it''s')"
+        );
+
+        $this->assertSame(
+            "FOR VALUES IN ('a', 'it''s')",
+            $this->adapter->getTableOptions($this->schema, 'pg_pt_events_a')['PARTITION_BOUND']
+        );
+    }
+
+    /**
+     * The bound of a DEFAULT partition
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetTableOptionsOfADefaultPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT NOT NULL) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_def PARTITION OF {$schema}.pg_pt_orders DEFAULT"
+        );
+
+        $this->assertSame(
+            ['PARTITION_OF' => 'pg_pt_orders', 'PARTITION_BOUND' => 'DEFAULT'],
+            $this->adapter->getTableOptions($this->schema, 'pg_pt_orders_def')
+        );
+    }
+
+    /**
+     * A partition: its partitioned table and its bound
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetTableOptionsOfAPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT NOT NULL) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_p1 PARTITION OF {$schema}.pg_pt_orders"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+
+        $this->assertSame(
+            ['PARTITION_OF' => 'pg_pt_orders', 'PARTITION_BOUND' => 'FOR VALUES FROM (0) TO (100)'],
+            $this->adapter->getTableOptions($this->schema, 'pg_pt_orders_p1')
+        );
+    }
+
+    /**
+     * A partition that is partitioned too has the three options
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testGetTableOptionsOfASubPartition(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT NOT NULL) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_p2 PARTITION OF {$schema}.pg_pt_orders"
+            . ' FOR VALUES FROM (100) TO (200) PARTITION BY HASH (id)'
+        );
+
+        $this->assertSame(
+            [
+                'PARTITION_BY'    => 'HASH (id)',
+                'PARTITION_OF'    => 'pg_pt_orders',
+                'PARTITION_BOUND' => 'FOR VALUES FROM (100) TO (200)',
+            ],
+            $this->adapter->getTableOptions($this->schema, 'pg_pt_orders_p2')
+        );
     }
 
     public function testGetTableOptionsReturnsEmptyArray(): void
@@ -611,6 +784,63 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_order');
 
         $this->assertSame(['name', 'code', 'id'], $indexes['pg_idx_order_name_code_id']->getColumns());
+    }
+
+    /**
+     * A partitioned table has its primary key and its indexes
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testListIndexesOfAPartitionedTable(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT, customer_id INT, PRIMARY KEY (id))"
+            . ' PARTITION BY RANGE (id)'
+        );
+        $this->connection->execute(
+            "CREATE INDEX pg_pt_orders_customer_idx ON {$schema}.pg_pt_orders (customer_id)"
+        );
+
+        $indexes = $this->adapter->listIndexes($this->schema, 'pg_pt_orders');
+
+        $this->assertSame(['pg_pt_orders_customer_idx', 'pg_pt_orders_pkey'], array_keys($indexes));
+        $this->assertSame(Index::TYPE_PRIMARY, $indexes['pg_pt_orders_pkey']->getType());
+    }
+
+    /**
+     * Each partition with its partitioned table, also on more levels. A plain table is not in the list.
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testListPartitionsListsEachPartitionWithItsPartitionedTable(): void
+    {
+        $schema = '"' . $this->schema . '"';
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders (id INT NOT NULL) PARTITION BY RANGE (id)"
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_p1 PARTITION OF {$schema}.pg_pt_orders"
+            . ' FOR VALUES FROM (0) TO (100)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_p2 PARTITION OF {$schema}.pg_pt_orders"
+            . ' FOR VALUES FROM (100) TO (200) PARTITION BY HASH (id)'
+        );
+        $this->connection->execute(
+            "CREATE TABLE {$schema}.pg_pt_orders_p2a PARTITION OF {$schema}.pg_pt_orders_p2"
+            . ' FOR VALUES WITH (MODULUS 1, REMAINDER 0)'
+        );
+        $this->connection->execute("CREATE TABLE {$schema}.pg_pt_plain (id INT)");
+
+        $this->assertSame(
+            [
+                'pg_pt_orders_p1'  => 'pg_pt_orders',
+                'pg_pt_orders_p2'  => 'pg_pt_orders',
+                'pg_pt_orders_p2a' => 'pg_pt_orders_p2',
+            ],
+            $this->adapter->listPartitions($this->schema)
+        );
     }
 
     public function testListReferences(): void

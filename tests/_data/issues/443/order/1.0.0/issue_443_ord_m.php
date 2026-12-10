@@ -1,0 +1,20 @@
+<?php
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Mvc\Model\Migration;
+
+return new class extends Migration {
+    public function morph(): void
+    {
+        $this->morphTable('issue_443_ord_m', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+    }
+
+    public function up(): void
+    {
+        echo 'up of issue_443_ord_m;';
+    }
+};
