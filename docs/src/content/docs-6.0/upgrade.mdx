@@ -91,6 +91,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - An error in the first call of `morph()`, for example an exception of its code, stops the version before it changes a table. Before, the version stopped at the morph of that table.
 - `up()` and `afterUp()` of each table run after the foreign key drops of all the tables of the version. Before, they ran after the drops of their own table and of the tables with an earlier name only. `down()` and `afterDown()` run after the foreign key drops of the version. Before, they ran before the drops of their own table and of the tables with a later name.
 - With `--verbose`, the `DROP FOREIGN KEY` (MySQL) or `DROP CONSTRAINT` (PostgreSQL) statements of the version come first.
+- MySQL, and PostgreSQL with `--skip-transaction`: a version that stops after its first step keeps the foreign key drops of all its tables, also when the stop comes from a check of a table before the package changes that table. Before, only the tables before the error had changes. The next run of the version adds the foreign keys of the files again.
 
 ## Upgrade from 4.x to 5.0
 

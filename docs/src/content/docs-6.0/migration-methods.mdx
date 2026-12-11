@@ -112,6 +112,7 @@ With no transaction (MySQL, or `--skip-transaction`):
   The rollback of version 1.0.1 stopped with no transaction: the tables before the error are changed, and the version is still in the log. Correct the error and run again.
   ```
 
+* On MySQL and PostgreSQL, the first step of the version drops the foreign keys that the version drops or changes (see Running to up). If the version stops after this step, these foreign keys stay dropped, also when the stop comes from a check of a table before the package changes that table, for example a morph that drops a column with data. The next run of the version adds the foreign keys of the files again.
 * If `morphTable()` creates a table, and the create or `afterCreateTable()` fails, the package drops the new table. Thus the next run creates the table and loads its rows again.
 * If the version stops before the package attaches a new PostgreSQL partition, the package drops the new partition. Thus the next run creates the partition and attaches it again.
 
