@@ -339,3 +339,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   the package changes that table. Before, only the tables before the error had changes. The next
   run of the version adds the foreign keys of the files again
   ([#438](https://github.com/phalcon/migrations/issues/438)).
+- On SQLite, a version that drops a column of the primary key or of a foreign key of its table
+  stops with `MorphDropsKeyColumn` before it changes the table. Before, it stopped with
+  `FailedToDropColumn` after the adds and the changes of the columns of the table; with
+  `--skip-transaction`, these changes stayed. To drop such a column, drop the table and create it
+  again ([#439](https://github.com/phalcon/migrations/issues/439)).
