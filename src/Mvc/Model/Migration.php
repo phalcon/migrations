@@ -360,20 +360,11 @@ class Migration
      */
     public static function getTableDefinition(ItemInterface $version, string $tableName): ?array
     {
-        $migration = self::createPrevClassWithMorphMethod($version, $tableName);
-        if ($migration === null || !method_exists($migration, 'morph')) {
-            return null;
-        }
+        $migration  = self::createPrevClassWithMorphMethod($version, $tableName);
+        $definition = $migration === null ? null : self::collectDefinition($migration, $tableName);
 
-        self::$collected = [];
-        try {
-            $migration->morph();
-            $definition = self::collectedDefinition($tableName);
-        } finally {
-            self::$collected = null;
-        }
-
-        return $definition;
+        // A definition with no columns key gives no table (#438)
+        return isset($definition['columns']) ? $definition : null;
     }
 
     /**
@@ -595,6 +586,26 @@ class Migration
     public static function setTruncate(bool $truncate): void
     {
         self::$truncate = $truncate;
+    }
+
+    /**
+     * Runs the morph() of the migration in the collect mode: the definition that morphTable() keeps
+     * for the table, also with no columns key, or null. The database does not change (#438).
+     */
+    private static function collectDefinition(Migration $migration, string $tableName): ?array
+    {
+        if (!method_exists($migration, 'morph')) {
+            return null;
+        }
+
+        self::$collected = [];
+        try {
+            $migration->morph();
+
+            return self::collectedDefinition($tableName);
+        } finally {
+            self::$collected = null;
+        }
     }
 
     private static function collectedDefinition(string $tableName): ?array
@@ -958,12 +969,12 @@ class Migration
             ]);
         }
 
+        $fields = [];
         if (isset($definition['columns'])) {
             if (count($definition['columns']) === 0) {
                 throw new TableHasNoColumns($tableName);
             }
 
-            $fields        = [];
             $previousField = null;
             foreach ($definition['columns'] as $key => $tableColumn) {
                 if (!$tableColumn instanceof Column) {
@@ -985,14 +996,17 @@ class Migration
                 $previousField                     = $field;
                 $fields[$field->getName()]         = $field;
             }
+        }
 
-            // The collect mode of getTableDefinition()
-            if (self::$collected !== null) {
-                self::$collected[$tableName] = $definition;
+        // The collect mode keeps the definition after the checks and changes nothing, also with
+        // no columns key (#438)
+        if (self::$collected !== null) {
+            self::$collected[$tableName] = $definition;
 
-                return;
-            }
+            return;
+        }
 
+        if (isset($definition['columns'])) {
             if ($tableExists) {
                 $localFields   = [];
                 $previousField = null;
