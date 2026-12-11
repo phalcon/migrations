@@ -423,7 +423,7 @@ class Migration
 
         $work = static function () use ($fromVersion, $toVersion, $tableName): void {
             if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::createClass($toVersion, $tableName);
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
 
                 if ($toMigration !== null) {
                     if (method_exists($toMigration, 'morph')) {
@@ -446,7 +446,7 @@ class Migration
                     }
                 }
 
-                $toMigration = self::createPrevClassWithMorphMethod($toVersion, $tableName);
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
                 if ($toMigration !== null && method_exists($toMigration, 'morph')) {
                     $toMigration->morph();
                 }
@@ -468,7 +468,8 @@ class Migration
      * of each table, then the foreign key adds of all the tables. Thus a foreign key can refer to
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
      * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
-     * partition runs after its partitioned table (#443).
+     * partition runs after its partitioned table (#443). The foreign key drops of the version come
+     * first, before the tables (#438).
      *
      * @internal
      *
@@ -486,7 +487,12 @@ class Migration
         self::$versionPartitions = [];
 
         try {
-            foreach (self::partitionsAfterTheirTables($tableNames) as $tableName) {
+            $tableNames = self::partitionsAfterTheirTables($tableNames);
+            if (self::$versionForeignKeys !== null) {
+                self::dropVersionForeignKeys($tableNames, $fromVersion, $toVersion);
+            }
+
+            foreach ($tableNames as $tableName) {
                 self::migrate($tableName, $fromVersion, $toVersion);
             }
 
@@ -725,6 +731,62 @@ class Migration
         }
     }
 
+    /**
+     * The first step of a version of run() (#438): drops the foreign keys that the version drops
+     * or changes, before a table of the version changes. Thus a table can drop an index or a
+     * column that a foreign key of another table needs, in each order of the names. MySQL also
+     * drops the index of each of these foreign keys (#361). The step reads the definition of each
+     * table with the collect mode of morph().
+     *
+     * @param string[] $tableNames
+     *
+     * @throws RuntimeException
+     */
+    private static function dropVersionForeignKeys(
+        array $tableNames,
+        ?ItemInterface $fromVersion,
+        ?ItemInterface $toVersion
+    ): void {
+        $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
+        $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
+
+        if (VersionCollection::compare($fromVersion, $toVersion) === 0) {
+            return;
+        }
+
+        $schema  = (string) self::resolveDbSchema(self::$databaseConfig);
+        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
+        foreach ($tableNames as $tableName) {
+            $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
+            if ($migration === null) {
+                continue;
+            }
+
+            $definition = self::collectDefinition($migration, $tableName);
+            if ($definition === null || !self::$adapter->tableExists($tableName, $schema)) {
+                continue;
+            }
+
+            $diff = KeyDiff::between(
+                $dialect,
+                $schema,
+                $definition['indexes'] ?? null,
+                $definition['references'] ?? null,
+                $definition['columns'] ?? [],
+                self::$adapter->listIndexes($schema, $tableName),
+                self::$adapter->listReferences($schema, $tableName)
+            );
+
+            foreach ($diff->dropForeignKeys as $name) {
+                $migration->dropForeignKey($tableName, $schema, $name);
+            }
+
+            foreach ($diff->dropForeignKeyIndexes as $name) {
+                $migration->dropIndex($tableName, $schema, $name);
+            }
+        }
+    }
+
     private static function hasMethods(mixed $item, array $methods): bool
     {
         if (!is_object($item)) {
@@ -785,6 +847,22 @@ class Migration
         }
 
         return false;
+    }
+
+    /**
+     * The migration whose morph() changes the table in migrate(): forward, the file of the new
+     * version; for a rollback, the newest file with a morph() at the version
+     *
+     * @throws RuntimeException
+     */
+    private static function morphMigration(
+        string $tableName,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): ?Migration {
+        return VersionCollection::compare($fromVersion, $toVersion) < 0
+            ? self::createClass($toVersion, $tableName)
+            : self::createPrevClassWithMorphMethod($toVersion, $tableName);
     }
 
     private static function noticeSkippedFolder(string $path, string $filename): void
