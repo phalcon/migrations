@@ -27,7 +27,7 @@
     },
     "require": {
         "php": ">=8.2",
-        "phalcon/cli-options-parser": "^2.0",
+        "phalcon/cli-options-parser": "^3.0",
         "nette/php-generator": "^4.0"
     },
     "require-dev": {
