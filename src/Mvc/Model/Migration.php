@@ -735,8 +735,8 @@ class Migration
      * The first step of a version of run() (#438): drops the foreign keys that the version drops
      * or changes, before a table of the version changes. Thus a table can drop an index or a
      * column that a foreign key of another table needs, in each order of the names. MySQL also
-     * drops the index of each of these foreign keys (#361). The step reads the definition of each
-     * table with the collect mode of morph().
+     * drops the index of each of these foreign keys (#361), after the foreign keys of all the
+     * tables. The step reads the definition of each table with the collect mode of morph().
      *
      * @param string[] $tableNames
      *
@@ -754,8 +754,9 @@ class Migration
             return;
         }
 
-        $schema  = (string) self::resolveDbSchema(self::$databaseConfig);
-        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $schema      = (string) self::resolveDbSchema(self::$databaseConfig);
+        $dialect     = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $dropIndexes = [];
         foreach ($tableNames as $tableName) {
             $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
             if ($migration === null) {
@@ -782,8 +783,13 @@ class Migration
             }
 
             foreach ($diff->dropForeignKeyIndexes as $name) {
-                $migration->dropIndex($tableName, $schema, $name);
+                $dropIndexes[] = [$migration, $tableName, $name];
             }
+        }
+
+        // The index of a dropped foreign key can be the key of a foreign key of a later table
+        foreach ($dropIndexes as [$migration, $tableName, $name]) {
+            $migration->dropIndex($tableName, $schema, $name);
         }
     }
 

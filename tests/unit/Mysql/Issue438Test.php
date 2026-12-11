@@ -65,4 +65,47 @@ final class Issue438Test extends AbstractMysqlTestCase
         $this->assertNull($error);
         $this->assertSame(['owner_id'], $references[0]->getColumns());
     }
+
+    /**
+     * The index of a dropped foreign key (#361) is also the key of a foreign key of the later
+     * table issue_438_c_items: the first step drops it after the foreign keys of all the tables
+     */
+    public function testIndexOfADroppedForeignKeyGoesAfterTheForeignKeysOfLaterTables(): void
+    {
+        $this->writeTable('1.0.0', 'issue_438_a_users', ['id']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_438_b_orders',
+            ['id', 'user_id'],
+            ['user_id' => ['issue_438_a_users', 'id']],
+            [],
+            ['user_id']
+        );
+        $this->writeTable(
+            '1.0.0',
+            'issue_438_c_items',
+            ['id', 'order_user'],
+            ['order_user' => ['issue_438_b_orders', 'user_id']]
+        );
+
+        // The unique index has the name of the foreign key of its table
+        $file = $this->dir . '/1.0.0/issue_438_b_orders.php';
+        file_put_contents($file, str_replace(
+            "new Index('issue_438_b_orders_user_id'",
+            "new Index('fk_issue_438_b_orders_user_id'",
+            (string) file_get_contents($file)
+        ));
+
+        $this->writeTable('1.1.0', 'issue_438_a_users', ['id']);
+        $this->writeTable('1.1.0', 'issue_438_b_orders', ['id', 'user_id']);
+        $this->writeTable('1.1.0', 'issue_438_c_items', ['id', 'order_user']);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame([], $this->referencedTables('issue_438_b_orders'));
+        $this->assertSame([], $this->referencedTables('issue_438_c_items'));
+        $this->assertNotContains('fk_issue_438_b_orders_user_id', $this->indexNames('issue_438_b_orders'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
 }
