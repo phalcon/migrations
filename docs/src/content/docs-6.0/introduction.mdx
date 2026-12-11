@@ -43,6 +43,8 @@ SQLite cannot do some changes with `ALTER TABLE`. When a migration changes an ex
 
 SQLite adds a new column at the end of the table. It ignores `first` and `after`.
 
+Before SQLite drops a column, the package drops the indexes of the column, and the morph adds again the indexes of the migration file. The package does not drop an index with a part on an expression (for example `lower(email)`), so the drop of a column of such an index stops with `FailedToDropColumn`. SQLite cannot drop a column of the primary key or of a foreign key of the table: the morph stops with `MorphDropsKeyColumn` before it changes the table.
+
 To make these changes, drop the table and create it again. A new SQLite table gets its primary key and its foreign keys in the `CREATE TABLE` statement. A primary key of more than one column keeps the order of the key.
 :::
 
