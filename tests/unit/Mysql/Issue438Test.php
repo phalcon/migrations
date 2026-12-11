@@ -18,9 +18,6 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue438Trait;
 
 use function array_values;
-use function file_get_contents;
-use function file_put_contents;
-use function str_replace;
 
 /**
  * MySQL drops the foreign keys of a version before the tables of the version
@@ -49,11 +46,7 @@ final class Issue438Test extends AbstractMysqlTestCase
             );
         }
 
-        $file = $this->dir . '/1.1.0/issue_438_b_orders.php';
-        file_put_contents(
-            $file,
-            str_replace("'columns' => ['user_id']", "'columns' => ['owner_id']", (string) file_get_contents($file))
-        );
+        $this->replaceInFile('1.1.0', 'issue_438_b_orders', "'columns' => ['user_id']", "'columns' => ['owner_id']");
         $this->removeDefinitionKey('1.1.0', 'issue_438_b_orders', 'indexes');
 
         [, $error] = $this->runVersions();
@@ -61,9 +54,16 @@ final class Issue438Test extends AbstractMysqlTestCase
         $references = array_values(
             Migration::getAdapter()->listReferences((string) Migration::getSchema(), 'issue_438_b_orders')
         );
+        $indexes    = [];
+        $schema     = (string) Migration::getSchema();
+        foreach (Migration::getAdapter()->listIndexes($schema, 'issue_438_b_orders') as $index) {
+            $indexes[$index->getName()] = $index->getColumns();
+        }
 
         $this->assertNull($error);
         $this->assertSame(['owner_id'], $references[0]->getColumns());
+        $this->assertSame(['owner_id'], $indexes['fk_issue_438_b_orders_user_id'] ?? null);
+        $this->assertNotContains(['user_id'], $indexes);
     }
 
     /**
@@ -89,12 +89,12 @@ final class Issue438Test extends AbstractMysqlTestCase
         );
 
         // The unique index has the name of the foreign key of its table
-        $file = $this->dir . '/1.0.0/issue_438_b_orders.php';
-        file_put_contents($file, str_replace(
+        $this->replaceInFile(
+            '1.0.0',
+            'issue_438_b_orders',
             "new Index('issue_438_b_orders_user_id'",
-            "new Index('fk_issue_438_b_orders_user_id'",
-            (string) file_get_contents($file)
-        ));
+            "new Index('fk_issue_438_b_orders_user_id'"
+        );
 
         $this->writeTable('1.1.0', 'issue_438_a_users', ['id']);
         $this->writeTable('1.1.0', 'issue_438_b_orders', ['id', 'user_id']);

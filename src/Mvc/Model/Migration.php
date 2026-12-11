@@ -349,9 +349,6 @@ class Migration
     }
 
     /**
-     * @throws RuntimeException
-     */
-    /**
      * The definition of the table at the version, from the newest migration
      * file of the table with a morph(). The database does not change: only the
      * morphTable() call of the morph() is collected.
@@ -414,12 +411,12 @@ class Migration
         ?ItemInterface $toVersion = null,
         bool $skipForeignChecks = false
     ): void {
-        $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
-        $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
-
-        if (VersionCollection::compare($fromVersion, $toVersion) === 0) {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
             return;
         }
+
+        [$fromVersion, $toVersion] = $versions;
 
         $work = static function () use ($fromVersion, $toVersion, $tableName): void {
             if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
@@ -714,12 +711,6 @@ class Migration
     }
 
     /**
-     * True for an object with each method: an old Phalcon object that the morph can change. An
-     * object of another package class (for example a Reference in the indexes) is not (#420)
-     *
-     * @param string[] $methods
-     */
-    /**
      * With no transaction, a new partition that is not attached goes, as a new table whose create
      * fails (#350). The next run creates and attaches it again (#443). In a transaction, the
      * rollback removes it.
@@ -747,16 +738,17 @@ class Migration
         ?ItemInterface $fromVersion,
         ?ItemInterface $toVersion
     ): void {
-        $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
-        $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
-
-        if (VersionCollection::compare($fromVersion, $toVersion) === 0) {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
             return;
         }
 
-        $schema      = (string) self::resolveDbSchema(self::$databaseConfig);
-        $dialect     = DialectFactory::create((string) self::$databaseConfig->adapter);
-        $dropIndexes = [];
+        [$fromVersion, $toVersion] = $versions;
+
+        $schema  = (string) self::resolveDbSchema(self::$databaseConfig);
+        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $tables  = [];
+        $renames = [];
         foreach ($tableNames as $tableName) {
             $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
             if ($migration === null) {
@@ -768,6 +760,17 @@ class Migration
                 continue;
             }
 
+            $tables[]            = [$migration, $tableName, $definition];
+            $renames[$tableName] = $migration->renamedColumns(
+                $dialect,
+                $schema,
+                $tableName,
+                $definition['columns'] ?? []
+            );
+        }
+
+        $dropIndexes = [];
+        foreach ($tables as [$migration, $tableName, $definition]) {
             $diff = KeyDiff::between(
                 $dialect,
                 $schema,
@@ -775,7 +778,15 @@ class Migration
                 $definition['references'] ?? null,
                 $definition['columns'] ?? [],
                 self::$adapter->listIndexes($schema, $tableName),
-                self::$adapter->listReferences($schema, $tableName)
+                array_map(
+                    static fn (Reference $reference): Reference => self::referenceAfterRenames(
+                        $reference,
+                        $schema,
+                        $tableName,
+                        $renames
+                    ),
+                    self::$adapter->listReferences($schema, $tableName)
+                )
             );
 
             foreach ($diff->dropForeignKeys as $name) {
@@ -793,6 +804,35 @@ class Migration
         }
     }
 
+    /**
+     * The definitions of the columns by name, each with its previous and its next column
+     *
+     * @param Column[] $columns
+     *
+     * @return FieldDefinition[]
+     */
+    private static function fieldDefinitions(DialectInterface $dialect, array $columns): array
+    {
+        $fields   = [];
+        $previous = null;
+        foreach ($columns as $column) {
+            $field = new FieldDefinition($column, compareColumn: $dialect->normalizeColumn($column));
+            $field->setPrevious($previous);
+            $previous?->setNext($field);
+
+            $previous                  = $field;
+            $fields[$field->getName()] = $field;
+        }
+
+        return $fields;
+    }
+
+    /**
+     * True for an object with each method: an old Phalcon object that the morph can change. An
+     * object of another package class (for example a Reference in the indexes) is not (#420)
+     *
+     * @param string[] $methods
+     */
     private static function hasMethods(mixed $item, array $methods): bool
     {
         if (!is_object($item)) {
@@ -832,11 +872,6 @@ class Migration
     }
 
     /**
-     * A folder with a version in its name, which is not a version (for example
-     * the backup 1.0.0-old), is skipped with a notice, one time in an action
-     * (decision D6.2)
-     */
-    /**
      * The data of the table goes into the files when its name is in the list.
      * A partition also exports its data when the name of one of its
      * partitioned tables is in the list (#443).
@@ -856,6 +891,19 @@ class Migration
     }
 
     /**
+     * The versions of a migration, with 0.0.0 for no version, or null for two equal versions
+     *
+     * @return array{ItemInterface, ItemInterface}|null
+     */
+    private static function migrationVersions(?ItemInterface $fromVersion, ?ItemInterface $toVersion): ?array
+    {
+        $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
+        $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
+
+        return VersionCollection::compare($fromVersion, $toVersion) === 0 ? null : [$fromVersion, $toVersion];
+    }
+
+    /**
      * The migration whose morph() changes the table in migrate(): forward, the file of the new
      * version; for a rollback, the newest file with a morph() at the version
      *
@@ -871,6 +919,11 @@ class Migration
             : self::createPrevClassWithMorphMethod($toVersion, $tableName);
     }
 
+    /**
+     * A folder with a version in its name, which is not a version (for example
+     * the backup 1.0.0-old), is skipped with a notice, one time in an action
+     * (decision D6.2)
+     */
     private static function noticeSkippedFolder(string $path, string $filename): void
     {
         if (isset(self::$skippedFolders[$path]) || !VersionCollection::containsVersion($filename)) {
@@ -921,6 +974,40 @@ class Migration
         }
 
         return $ordered;
+    }
+
+    /**
+     * The foreign key of the table after the column renames of the version: a rename keeps the
+     * foreign key (#438). The renames are by table name: all the tables of a run have the schema
+     * of the config. A foreign key to a table of another schema keeps its referenced columns.
+     *
+     * @param array<string, array<string, string>> $renames The new name of each column by its old
+     *                                                      name, by table
+     */
+    private static function referenceAfterRenames(
+        Reference $reference,
+        string $schema,
+        string $tableName,
+        array $renames
+    ): Reference {
+        $rename = static fn (array $columns, string $table): array => array_map(
+            static fn (string $column): string => $renames[$table][$column] ?? $column,
+            $columns
+        );
+
+        $referencedColumns = $reference->getReferencedColumns();
+        if (($reference->getReferencedSchema() ?: $schema) === $schema) {
+            $referencedColumns = $rename($referencedColumns, $reference->getReferencedTable());
+        }
+
+        return new Reference($reference->getName(), [
+            'referencedTable'   => $reference->getReferencedTable(),
+            'referencedSchema'  => $reference->getReferencedSchema(),
+            'columns'           => $rename($reference->getColumns(), $tableName),
+            'referencedColumns' => $referencedColumns,
+            'onUpdate'          => $reference->getOnUpdate(),
+            'onDelete'          => $reference->getOnDelete(),
+        ]);
     }
 
     public function batchDelete(string $tableName): void
@@ -1059,27 +1146,20 @@ class Migration
                 throw new TableHasNoColumns($tableName);
             }
 
-            $previousField = null;
             foreach ($definition['columns'] as $key => $tableColumn) {
-                if (!$tableColumn instanceof Column) {
-                    // Transparently convert Phalcon\Db\Column objects from pre-upgrade migration files
-                    if (self::hasMethods($tableColumn, self::PHALCON_COLUMN_METHODS)) {
-                        $tableColumn                    = PhalconColumnBridge::fromPhalcon($tableColumn);
-                        $definition['columns'][$key]    = $tableColumn;
-                    } else {
-                        throw new ColumnNotValid($tableName, $key);
-                    }
+                if ($tableColumn instanceof Column) {
+                    continue;
                 }
 
-                $field = new FieldDefinition($tableColumn, compareColumn: $dialect->normalizeColumn($tableColumn));
-                $field->setPrevious($previousField);
-                if ($previousField !== null) {
-                    $previousField->setNext($field);
+                // Transparently convert Phalcon\Db\Column objects from pre-upgrade migration files
+                if (!self::hasMethods($tableColumn, self::PHALCON_COLUMN_METHODS)) {
+                    throw new ColumnNotValid($tableName, $key);
                 }
 
-                $previousField                     = $field;
-                $fields[$field->getName()]         = $field;
+                $definition['columns'][$key] = PhalconColumnBridge::fromPhalcon($tableColumn);
             }
+
+            $fields = self::fieldDefinitions($dialect, $definition['columns']);
         }
 
         // The collect mode keeps the definition after the checks and changes nothing, also with
@@ -1092,21 +1172,7 @@ class Migration
 
         if (isset($definition['columns'])) {
             if ($tableExists) {
-                $localFields   = [];
-                $previousField = null;
-                foreach (self::$adapter->listColumns($schema ?? '', $tableName) as $localColumn) {
-                    $field = new FieldDefinition(
-                        $localColumn,
-                        compareColumn: $dialect->normalizeColumn($localColumn)
-                    );
-                    $field->setPrevious($previousField);
-                    if ($previousField !== null) {
-                        $previousField->setNext($field);
-                    }
-
-                    $previousField                 = $field;
-                    $localFields[$field->getName()] = $field;
-                }
+                $localFields = self::fieldDefinitions($dialect, self::$adapter->listColumns($schema ?? '', $tableName));
 
                 // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
                 $pairs          = $this->pairColumns($fields, $localFields);
@@ -1598,5 +1664,31 @@ class Migration
         }
 
         self::$versionPartitions[] = [$this, $tableName, $schemaName, $parent, $bound];
+    }
+
+    /**
+     * The column renames of the morph of a table that exists, with the pairs of the morph: the new
+     * name of each column by its old name (#438)
+     *
+     * @param Column[] $columns The columns of the file
+     *
+     * @return array<string, string>
+     */
+    private function renamedColumns(DialectInterface $dialect, string $schema, string $tableName, array $columns): array
+    {
+        $fields  = self::fieldDefinitions($dialect, $columns);
+        $pairs   = $this->pairColumns(
+            $fields,
+            self::fieldDefinitions($dialect, self::$adapter->listColumns($schema, $tableName))
+        );
+        $renames = [];
+        foreach ($fields as $field) {
+            $pair = $pairs[$field->getName()];
+            if ($pair !== null && $pair->getName() !== $field->getName()) {
+                $renames[$pair->getName()] = $field->getName();
+            }
+        }
+
+        return $renames;
     }
 }

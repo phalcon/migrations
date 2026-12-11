@@ -145,6 +145,15 @@ trait VersionFilesTrait
     }
 
     /**
+     * Replaces a text in the file of the table that writeTable() wrote
+     */
+    private function replaceInFile(string $version, string $table, string $search, string $replace): void
+    {
+        $file = $this->dir . '/' . $version . '/' . $table . '.php';
+        file_put_contents($file, str_replace($search, $replace, (string) file_get_contents($file)));
+    }
+
+    /**
      * Runs the versions of the folder, with the database log
      *
      * @return array{0: string, 1: Throwable|null} The output and the error of the run

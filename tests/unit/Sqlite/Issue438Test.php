@@ -13,12 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
-use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
+use Phalcon\Migrations\Tests\Issue438ExportTrait;
 use Phalcon\Migrations\Tests\VersionFilesTrait;
 
-use function ob_get_clean;
-use function ob_start;
 use function substr_count;
 
 /**
@@ -29,32 +27,8 @@ use function substr_count;
  */
 final class Issue438Test extends AbstractSqliteTestCase
 {
+    use Issue438ExportTrait;
     use VersionFilesTrait;
-
-    /**
-     * The collect mode of export changes nothing, also for a file with no columns key
-     */
-    public function testExportOfAFileWithNoColumnsChangesNothing(): void
-    {
-        $this->writeTable('1.0.0', 'issue_438_keys', ['id', 'code'], [], [], ['code']);
-
-        [, $error] = $this->runVersions();
-
-        $this->assertNull($error);
-
-        $this->writeTable('1.1.0', 'issue_438_keys', ['id', 'code']);
-        $this->removeDefinitionKey('1.1.0', 'issue_438_keys', 'columns');
-
-        ob_start();
-        try {
-            Migrations::export(['config' => static::getMigrationsConfig(), 'migrationsDir' => [$this->dir]]);
-        } finally {
-            $output = (string) ob_get_clean();
-        }
-
-        $this->assertSame('', $output);
-        $this->assertContains('issue_438_keys_code', $this->indexNames('issue_438_keys'));
-    }
 
     /**
      * SQLite has no first step in a version: morph() runs one time

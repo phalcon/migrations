@@ -14,13 +14,11 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Exception\FailedToDropIndex;
-use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Version\IncrementalItem;
 
 use function array_values;
-use function ob_get_clean;
-use function ob_start;
+use function ksort;
 use function strpos;
 use function substr_count;
 
@@ -34,6 +32,7 @@ use function substr_count;
  */
 trait Issue438Trait
 {
+    use Issue438ExportTrait;
     use VersionFilesTrait;
 
     /**
@@ -57,31 +56,6 @@ trait Issue438Trait
         $this->assertSame('No morph', $error?->getMessage());
         $this->assertNotContains('code', $this->columnNames('issue_438_a_users'));
         $this->assertSame(['1.0.0'], $this->logged());
-    }
-
-    /**
-     * The collect mode of export changes nothing, also for a file with no columns key
-     */
-    public function testExportOfAFileWithNoColumnsChangesNothing(): void
-    {
-        $this->writeTable('1.0.0', 'issue_438_keys', ['id', 'code'], [], [], ['code']);
-
-        [, $error] = $this->runVersions();
-
-        $this->assertNull($error);
-
-        $this->writeTable('1.1.0', 'issue_438_keys', ['id', 'code']);
-        $this->removeDefinitionKey('1.1.0', 'issue_438_keys', 'columns');
-
-        ob_start();
-        try {
-            Migrations::export(['config' => static::getMigrationsConfig(), 'migrationsDir' => [$this->dir]]);
-        } finally {
-            $output = (string) ob_get_clean();
-        }
-
-        $this->assertSame('', $output);
-        $this->assertContains('issue_438_keys_code', $this->indexNames('issue_438_keys'));
     }
 
     /**
@@ -177,6 +151,8 @@ trait Issue438Trait
 
         $this->assertNotNull($error);
         $this->assertNotInstanceOf(FailedToDropIndex::class, $error);
+        $this->assertSame([], $this->referencedTables('issue_438_b_orders'));
+        $this->assertSame(['1.0.0'], $this->logged());
 
         $this->writeTable('1.1.0', 'issue_438_c_items', ['id']);
 
@@ -186,6 +162,93 @@ trait Issue438Trait
         $this->assertSame([], $this->referencedTables('issue_438_b_orders'));
         $this->assertNotContains('issue_438_a_users_code', $this->indexNames('issue_438_a_users'));
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * A rename of the column that a foreign key of a later table refers to: the first step does
+     * not drop the foreign key, and the rename keeps it, as before #438
+     */
+    public function testRenameOfAReferencedColumnKeepsTheForeignKeyToIt(): void
+    {
+        $this->writeIndexAndForeignKey('1.0.0', 'issue_438_a_users');
+        $this->writeTable('1.1.0', 'issue_438_a_users', ['id', 'ref_code'], [], [], ['ref_code']);
+        $this->replaceInFile('1.1.0', 'issue_438_a_users', "'issue_438_a_users_ref_code'", "'issue_438_a_users_code'");
+        $this->writeTable(
+            '1.1.0',
+            'issue_438_b_orders',
+            ['id', 'user_code'],
+            ['user_code' => ['issue_438_a_users', 'ref_code']]
+        );
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+
+        $references = array_values(
+            Migration::getAdapter()->listReferences((string) Migration::getSchema(), 'issue_438_b_orders')
+        );
+
+        $this->assertNull($error);
+        $this->assertStringNotContainsString('fk_issue_438_b_orders_user_code', $output);
+        $this->assertCount(1, $references);
+        $this->assertSame(['ref_code'], $references[0]->getReferencedColumns());
+    }
+
+    /**
+     * A rename of two columns of foreign keys in one table: the first step does not drop the
+     * foreign keys, and the renames keep them, as before #438
+     */
+    public function testRenameOfTwoColumnsKeepsTheirForeignKeys(): void
+    {
+        $this->writeTable('1.0.0', 'issue_438_a_users', ['id', 'code'], [], [], ['code']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_438_b_orders',
+            ['id', 'user_code', 'note', 'item_code'],
+            ['user_code' => ['issue_438_a_users', 'code'], 'item_code' => ['issue_438_a_users', 'code']]
+        );
+        $this->writeTable('1.1.0', 'issue_438_a_users', ['id', 'code'], [], [], ['code']);
+        $this->writeTable(
+            '1.1.0',
+            'issue_438_b_orders',
+            ['id', 'owner_code', 'note', 'product_code'],
+            ['owner_code' => ['issue_438_a_users', 'code'], 'product_code' => ['issue_438_a_users', 'code']]
+        );
+        foreach (['owner_code' => 'user_code', 'product_code' => 'item_code'] as $new => $old) {
+            $this->replaceInFile(
+                '1.1.0',
+                'issue_438_b_orders',
+                "'fk_issue_438_b_orders_" . $new . "'",
+                "'fk_issue_438_b_orders_" . $old . "'"
+            );
+        }
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+
+        $columns = [];
+        $schema  = (string) Migration::getSchema();
+        foreach (Migration::getAdapter()->listReferences($schema, 'issue_438_b_orders') as $reference) {
+            $columns[$reference->getName()] = $reference->getColumns();
+        }
+
+        ksort($columns);
+
+        $this->assertNull($error);
+        $this->assertStringNotContainsString('fk_issue_438_b_orders_user_code', $output);
+        $this->assertStringNotContainsString('fk_issue_438_b_orders_item_code', $output);
+        $this->assertSame(
+            [
+                'fk_issue_438_b_orders_item_code' => ['product_code'],
+                'fk_issue_438_b_orders_user_code' => ['owner_code'],
+            ],
+            $columns
+        );
     }
 
     /**
@@ -351,6 +414,38 @@ trait Issue438Trait
         $this->assertSame([], $this->referencedTables('issue_438_b_orders'));
         $this->assertNotContains('issue_438_c_users_code', $this->indexNames('issue_438_c_users'));
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * A foreign key with an update and a delete action that the version keeps: the first step
+     * does not drop it
+     */
+    public function testVersionKeepsAForeignKeyWithActions(): void
+    {
+        foreach (['1.0.0', '1.1.0'] as $version) {
+            $this->writeTable($version, 'issue_438_a_users', ['id']);
+            $this->writeTable(
+                $version,
+                'issue_438_b_orders',
+                ['id', 'user_id'],
+                ['user_id' => ['issue_438_a_users', 'id']]
+            );
+            $this->replaceInFile(
+                $version,
+                'issue_438_b_orders',
+                "'referencedColumns' => ['id']]",
+                "'referencedColumns' => ['id'], 'onUpdate' => 'CASCADE', 'onDelete' => 'CASCADE']"
+            );
+        }
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+
+        $this->assertNull($error);
+        $this->assertStringNotContainsString('fk_issue_438_b_orders_user_id', $output);
     }
 
     /**
