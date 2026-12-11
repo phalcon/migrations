@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Reference;
 use function array_values;
 use function count;
 use function implode;
+use function in_array;
 use function ksort;
 use function preg_match;
 use function preg_replace;
@@ -62,6 +63,25 @@ class Sqlite extends AbstractAdapter
                 $this->addIndex($table, $schema, $index);
             }
         }
+    }
+
+    /**
+     * SQLite cannot drop a column that an index has: drop these indexes first. The morph adds
+     * again the indexes of the file. An index on an expression stays (#391, #439).
+     */
+    public function dropColumn(string $table, string $schema, string $column): void
+    {
+        foreach ($this->listIndexes($schema, $table) as $index) {
+            if (
+                !$this->isPrimaryIndex($index)
+                && !$index->hasExpression()
+                && in_array($column, $index->getColumns(), true)
+            ) {
+                $this->dropIndex($table, $schema, $index->getName());
+            }
+        }
+
+        parent::dropColumn($table, $schema, $column);
     }
 
     public function dropForeignKey(string $table, string $schema, string $name): void
