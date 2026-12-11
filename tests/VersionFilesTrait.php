@@ -177,6 +177,19 @@ trait VersionFilesTrait
     }
 
     /**
+     * Puts code before and after the morphTable() call in the morph() of the file of the table
+     */
+    private function wrapMorphTable(string $version, string $table, string $before, string $after): void
+    {
+        $file = $this->dir . '/' . $version . '/' . $table . '.php';
+        file_put_contents($file, str_replace(
+            ["        \$this->morphTable(", "        ]);\n    }\n"],
+            ["        " . $before . "\$this->morphTable(", "        ]);" . $after . "\n    }\n"],
+            (string) file_get_contents($file)
+        ));
+    }
+
+    /**
      * Writes the migration file of the table: a file that returns an anonymous class. The first
      * column is the integer primary key; the other columns are integers that accept null.
      *
@@ -229,18 +242,5 @@ trait VersionFilesTrait
         }
 
         file_put_contents($folder . '/' . $table . '.php', $code . "};\n");
-    }
-
-    /**
-     * Puts code before and after the morphTable() call in the morph() of the file of the table
-     */
-    private function wrapMorphTable(string $version, string $table, string $before, string $after): void
-    {
-        $file = $this->dir . '/' . $version . '/' . $table . '.php';
-        file_put_contents($file, str_replace(
-            ["        \$this->morphTable(", "        ]);\n    }\n"],
-            ["        " . $before . "\$this->morphTable(", "        ]);" . $after . "\n    }\n"],
-            (string) file_get_contents($file)
-        ));
     }
 }
