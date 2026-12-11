@@ -513,7 +513,7 @@ A generated file always has the `indexes` and `references` keys, also when the l
 
 Before the morph drops a column, it drops the foreign keys that use that column.
 
-The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version.
+The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` drops the foreign keys of a version before all the tables of the version, and adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version, and a version can drop an index or a column that a foreign key of another table needs, in any order of the table names.
 
 On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
