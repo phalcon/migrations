@@ -334,3 +334,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#438](https://github.com/phalcon/migrations/issues/438)).
 - With `--verbose`, the `DROP FOREIGN KEY` (MySQL) or `DROP CONSTRAINT` (PostgreSQL) statements of
   the version come first ([#438](https://github.com/phalcon/migrations/issues/438)).
+- MySQL, and PostgreSQL with `--skip-transaction`: a version that stops after its first step keeps
+  the foreign key drops of all its tables, also when the stop comes from a check of a table before
+  the package changes that table. Before, only the tables before the error had changes. The next
+  run of the version adds the foreign keys of the files again
+  ([#438](https://github.com/phalcon/migrations/issues/438)).
