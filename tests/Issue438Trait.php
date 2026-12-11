@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Version\IncrementalItem;
 
 use function array_values;
 use function ob_get_clean;
@@ -98,6 +99,29 @@ trait Issue438Trait
         $this->assertNull($error);
         $this->assertSame(['issue_438_a_users'], $this->referencedTables('issue_438_b_orders'));
         $this->assertContains('extra', $this->columnNames('issue_438_a_users'));
+    }
+
+    /**
+     * migrateVersion() with two equal versions changes nothing, as migrate() does: the first step
+     * drops no foreign key. run() does not call it with two equal versions.
+     */
+    public function testMigrateVersionWithEqualVersionsDropsNoForeignKey(): void
+    {
+        $this->writeIndexAndForeignKey('1.0.0', 'issue_438_a_users');
+        $this->writeTable('1.1.0', 'issue_438_a_users', ['id', 'code']);
+        $this->writeTable('1.1.0', 'issue_438_b_orders', ['id', 'user_code']);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        $version = new IncrementalItem('1.1.0');
+        Migration::setMigrationPath($this->dir);
+        Migration::setMigrationsDirs([$this->dir]);
+        Migration::migrateVersion(['issue_438_a_users', 'issue_438_b_orders'], $version, $version);
+
+        $this->assertSame(['issue_438_a_users'], $this->referencedTables('issue_438_b_orders'));
+        $this->assertContains('issue_438_a_users_code', $this->indexNames('issue_438_a_users'));
     }
 
     /**
