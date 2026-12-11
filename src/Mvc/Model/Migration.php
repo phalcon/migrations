@@ -1406,6 +1406,10 @@ class Migration
             $this->dropForeignKey($tableName, $schema, $name);
         }
 
+        foreach ($diff->dropForeignKeyIndexes as $name) {
+            $this->dropIndex($tableName, $schema, $name);
+        }
+
         foreach ($diff->dropIndexes as $name) {
             $this->dropIndex($tableName, $schema, $name);
         }
