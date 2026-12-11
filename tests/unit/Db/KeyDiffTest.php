@@ -127,13 +127,15 @@ final class KeyDiffTest extends AbstractTestCase
             $diff  = self::diff($dialect, $fileIndexes, [$file], $table, $tables[1]);
 
             $this->assertSame(['fk_a'], $diff->dropForeignKeys);
-            $this->assertSame(['fk_a'], $diff->dropIndexes);
+            $this->assertSame(['fk_a'], $diff->dropForeignKeyIndexes);
+            $this->assertSame([], $diff->dropIndexes);
             $this->assertSame([], $diff->addIndexes);
             $this->assertSame([$file], $diff->addForeignKeys);
         }
 
         // The file has the index: it stays
         $diff = self::diff($dialect, [new Index('fk_a', ['a_id'])], [$file], $tables[0], $tables[1]);
+        $this->assertSame([], $diff->dropForeignKeyIndexes);
         $this->assertSame([], $diff->dropIndexes);
     }
 
@@ -351,6 +353,7 @@ final class KeyDiffTest extends AbstractTestCase
 
         $this->assertSame($changes ? ['fk_a'] : [], $diff->dropForeignKeys);
         $this->assertSame($changes ? [$file] : [], $diff->addForeignKeys);
+        $this->assertSame([], $diff->dropForeignKeyIndexes);
         $this->assertSame([], $diff->dropIndexes);
         $this->assertFalse($diff->dropPrimaryKey);
         $this->assertNull($diff->addPrimaryKey);
@@ -360,6 +363,7 @@ final class KeyDiffTest extends AbstractTestCase
     private function assertNoSteps(KeyDiff $diff): void
     {
         $this->assertSame([], $diff->dropForeignKeys);
+        $this->assertSame([], $diff->dropForeignKeyIndexes);
         $this->assertSame([], $diff->dropIndexes);
         $this->assertFalse($diff->dropPrimaryKey);
         $this->assertNull($diff->addPrimaryKey);

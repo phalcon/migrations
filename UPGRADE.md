@@ -313,3 +313,24 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   morph of that file now drops the indexes of the table, other than the primary key, and the column
   comments. Generate the files of the partitioned tables and the partitions again
   ([#443](https://github.com/phalcon/migrations/issues/443)).
+- `run` drops the foreign keys of a version before all the tables of the version (MySQL and
+  PostgreSQL). For this, it first calls `morph()` of each table to read its definition. In this
+  call, `morphTable()` does not change the database. Code in `morph()` other than `morphTable()` now
+  runs two times, and the first time is before a table of the version changes. SQL there that needs
+  a change of the version, for example a new column, now fails and stops the version, also in the
+  next runs: put that code in `up()` or `afterUp()`. A version can drop an index or a column and
+  the foreign key of another table that needs it, in any order of the table names. Before, the
+  version stopped with an error of the database when the table of the index or the column came
+  first by name, for example `1553` or `1829` on MySQL and `2BP01` on PostgreSQL. A file with no
+  `references` key does not change the foreign keys of its table, as before
+  ([#438](https://github.com/phalcon/migrations/issues/438)).
+- An error in the first call of `morph()`, for example an exception of its code, stops the version
+  before it changes a table. Before, the version stopped at the morph of that table
+  ([#438](https://github.com/phalcon/migrations/issues/438)).
+- `up()` and `afterUp()` of each table run after the foreign key drops of all the tables of the
+  version. Before, they ran after the drops of their own table and of the tables with an earlier
+  name only. `down()` and `afterDown()` run after the foreign key drops of the version. Before, they
+  ran before the drops of their own table and of the tables with a later name
+  ([#438](https://github.com/phalcon/migrations/issues/438)).
+- With `--verbose`, the `DROP FOREIGN KEY` (MySQL) or `DROP CONSTRAINT` (PostgreSQL) statements of
+  the version come first ([#438](https://github.com/phalcon/migrations/issues/438)).

@@ -84,6 +84,8 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `listReferences()` of the PostgreSQL adapter: it did not list a foreign key that refers to a unique index, so `generate` did not write it and the morph did not see it. Also, it gave each column of a foreign key two times for a partitioned table or a partition, and when another table of the schema had a foreign key with the same name (then the rules could be the rules of the other foreign key) [#435](https://github.com/phalcon/migrations/issues/435)
 - Fixed `listReferences()` of the PostgreSQL adapter: it listed the foreign keys that PostgreSQL adds for each partition of a partitioned table, so `generate` wrote them and the morph of a later version stopped when it dropped them [#437](https://github.com/phalcon/migrations/issues/437)
 - Fixed the PostgreSQL partitioned tables in `generate` and `run`: `listIndexes()` and `listColumns()` read the indexes and the column comments of a partitioned table, `generate` writes the options `PARTITION_BY`, `PARTITION_OF` and `PARTITION_BOUND`, and `run` creates the partitioned tables and attaches the partitions. `AdapterInterface` has the new methods `listPartitions()` and `attachPartition()` [#443](https://github.com/phalcon/migrations/issues/443)
+- Fixed `run` on MySQL and PostgreSQL for a version that drops an index or a column and the foreign key of another table that needs it: the foreign key drops of a version come before its tables, in each order of the table names [#438](https://github.com/phalcon/migrations/issues/438)
+- Fixed `export` for a migration file with no `columns` key: it changed the keys of the table [#438](https://github.com/phalcon/migrations/issues/438)
 
 ### Changed
 

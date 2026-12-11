@@ -360,20 +360,11 @@ class Migration
      */
     public static function getTableDefinition(ItemInterface $version, string $tableName): ?array
     {
-        $migration = self::createPrevClassWithMorphMethod($version, $tableName);
-        if ($migration === null || !method_exists($migration, 'morph')) {
-            return null;
-        }
+        $migration  = self::createPrevClassWithMorphMethod($version, $tableName);
+        $definition = $migration === null ? null : self::collectDefinition($migration, $tableName);
 
-        self::$collected = [];
-        try {
-            $migration->morph();
-            $definition = self::collectedDefinition($tableName);
-        } finally {
-            self::$collected = null;
-        }
-
-        return $definition;
+        // A definition with no columns key gives no table (#438)
+        return isset($definition['columns']) ? $definition : null;
     }
 
     /**
@@ -432,7 +423,7 @@ class Migration
 
         $work = static function () use ($fromVersion, $toVersion, $tableName): void {
             if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::createClass($toVersion, $tableName);
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
 
                 if ($toMigration !== null) {
                     if (method_exists($toMigration, 'morph')) {
@@ -455,7 +446,7 @@ class Migration
                     }
                 }
 
-                $toMigration = self::createPrevClassWithMorphMethod($toVersion, $tableName);
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
                 if ($toMigration !== null && method_exists($toMigration, 'morph')) {
                     $toMigration->morph();
                 }
@@ -477,7 +468,8 @@ class Migration
      * of each table, then the foreign key adds of all the tables. Thus a foreign key can refer to
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
      * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
-     * partition runs after its partitioned table (#443).
+     * partition runs after its partitioned table (#443). The foreign key drops of the version come
+     * first, before the tables (#438).
      *
      * @internal
      *
@@ -495,7 +487,12 @@ class Migration
         self::$versionPartitions = [];
 
         try {
-            foreach (self::partitionsAfterTheirTables($tableNames) as $tableName) {
+            $tableNames = self::partitionsAfterTheirTables($tableNames);
+            if (self::$versionForeignKeys !== null) {
+                self::dropVersionForeignKeys($tableNames, $fromVersion, $toVersion);
+            }
+
+            foreach ($tableNames as $tableName) {
                 self::migrate($tableName, $fromVersion, $toVersion);
             }
 
@@ -595,6 +592,26 @@ class Migration
     public static function setTruncate(bool $truncate): void
     {
         self::$truncate = $truncate;
+    }
+
+    /**
+     * Runs the morph() of the migration in the collect mode: the definition that morphTable() keeps
+     * for the table, also with no columns key, or null. The database does not change (#438).
+     */
+    private static function collectDefinition(Migration $migration, string $tableName): ?array
+    {
+        if (!method_exists($migration, 'morph')) {
+            return null;
+        }
+
+        self::$collected = [];
+        try {
+            $migration->morph();
+
+            return self::collectedDefinition($tableName);
+        } finally {
+            self::$collected = null;
+        }
     }
 
     private static function collectedDefinition(string $tableName): ?array
@@ -714,6 +731,68 @@ class Migration
         }
     }
 
+    /**
+     * The first step of a version of run() (#438): drops the foreign keys that the version drops
+     * or changes, before a table of the version changes. Thus a table can drop an index or a
+     * column that a foreign key of another table needs, in each order of the names. MySQL also
+     * drops the index of each of these foreign keys (#361), after the foreign keys of all the
+     * tables. The step reads the definition of each table with the collect mode of morph().
+     *
+     * @param string[] $tableNames
+     *
+     * @throws RuntimeException
+     */
+    private static function dropVersionForeignKeys(
+        array $tableNames,
+        ?ItemInterface $fromVersion,
+        ?ItemInterface $toVersion
+    ): void {
+        $fromVersion = $fromVersion ?: VersionCollection::createItem($fromVersion);
+        $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
+
+        if (VersionCollection::compare($fromVersion, $toVersion) === 0) {
+            return;
+        }
+
+        $schema      = (string) self::resolveDbSchema(self::$databaseConfig);
+        $dialect     = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $dropIndexes = [];
+        foreach ($tableNames as $tableName) {
+            $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
+            if ($migration === null) {
+                continue;
+            }
+
+            $definition = self::collectDefinition($migration, $tableName);
+            if ($definition === null || !self::$adapter->tableExists($tableName, $schema)) {
+                continue;
+            }
+
+            $diff = KeyDiff::between(
+                $dialect,
+                $schema,
+                $definition['indexes'] ?? null,
+                $definition['references'] ?? null,
+                $definition['columns'] ?? [],
+                self::$adapter->listIndexes($schema, $tableName),
+                self::$adapter->listReferences($schema, $tableName)
+            );
+
+            foreach ($diff->dropForeignKeys as $name) {
+                $migration->dropForeignKey($tableName, $schema, $name);
+            }
+
+            foreach ($diff->dropForeignKeyIndexes as $name) {
+                $dropIndexes[] = [$migration, $tableName, $name];
+            }
+        }
+
+        // The index of a dropped foreign key can be the key of a foreign key of a later table
+        foreach ($dropIndexes as [$migration, $tableName, $name]) {
+            $migration->dropIndex($tableName, $schema, $name);
+        }
+    }
+
     private static function hasMethods(mixed $item, array $methods): bool
     {
         if (!is_object($item)) {
@@ -774,6 +853,22 @@ class Migration
         }
 
         return false;
+    }
+
+    /**
+     * The migration whose morph() changes the table in migrate(): forward, the file of the new
+     * version; for a rollback, the newest file with a morph() at the version
+     *
+     * @throws RuntimeException
+     */
+    private static function morphMigration(
+        string $tableName,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): ?Migration {
+        return VersionCollection::compare($fromVersion, $toVersion) < 0
+            ? self::createClass($toVersion, $tableName)
+            : self::createPrevClassWithMorphMethod($toVersion, $tableName);
     }
 
     private static function noticeSkippedFolder(string $path, string $filename): void
@@ -958,12 +1053,12 @@ class Migration
             ]);
         }
 
+        $fields = [];
         if (isset($definition['columns'])) {
             if (count($definition['columns']) === 0) {
                 throw new TableHasNoColumns($tableName);
             }
 
-            $fields        = [];
             $previousField = null;
             foreach ($definition['columns'] as $key => $tableColumn) {
                 if (!$tableColumn instanceof Column) {
@@ -985,14 +1080,17 @@ class Migration
                 $previousField                     = $field;
                 $fields[$field->getName()]         = $field;
             }
+        }
 
-            // The collect mode of getTableDefinition()
-            if (self::$collected !== null) {
-                self::$collected[$tableName] = $definition;
+        // The collect mode keeps the definition after the checks and changes nothing, also with
+        // no columns key (#438)
+        if (self::$collected !== null) {
+            self::$collected[$tableName] = $definition;
 
-                return;
-            }
+            return;
+        }
 
+        if (isset($definition['columns'])) {
             if ($tableExists) {
                 $localFields   = [];
                 $previousField = null;
@@ -1404,6 +1502,10 @@ class Migration
 
         foreach ($diff->dropForeignKeys as $name) {
             $this->dropForeignKey($tableName, $schema, $name);
+        }
+
+        foreach ($diff->dropForeignKeyIndexes as $name) {
+            $this->dropIndex($tableName, $schema, $name);
         }
 
         foreach ($diff->dropIndexes as $name) {

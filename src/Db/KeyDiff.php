@@ -33,14 +33,17 @@ final class KeyDiff
     private const PRIMARY = 'PRIMARY';
 
     /**
-     * @param list<string>    $dropForeignKeys The names of the foreign keys of the table
-     * @param list<string>    $dropIndexes     The names of the indexes of the table
-     * @param Index|null      $addPrimaryKey   The primary key of the file
-     * @param list<Index>     $addIndexes      The indexes of the file
-     * @param list<Reference> $addForeignKeys  The foreign keys of the file
+     * @param list<string>    $dropForeignKeys       The names of the foreign keys of the table
+     * @param list<string>    $dropForeignKeyIndexes MySQL: the names of the indexes of the dropped
+     *                                               foreign keys (#361)
+     * @param list<string>    $dropIndexes           The names of the other indexes of the table
+     * @param Index|null      $addPrimaryKey         The primary key of the file
+     * @param list<Index>     $addIndexes            The indexes of the file
+     * @param list<Reference> $addForeignKeys        The foreign keys of the file
      */
     private function __construct(
         public readonly array $dropForeignKeys,
+        public readonly array $dropForeignKeyIndexes,
         public readonly array $dropIndexes,
         public readonly bool $dropPrimaryKey,
         public readonly ?Index $addPrimaryKey,
@@ -98,18 +101,20 @@ final class KeyDiff
 
         // MySQL: the index of a dropped foreign key goes too, so that a new
         // foreign key can make its own index (#361)
+        $dropForeignKeyIndexes = [];
         if ($dialect->keepsForeignKeyIndex()) {
             $fileNames  = self::names($fileIndexes ?? []);
             $tableNames = self::names($tableIndexes);
             foreach ($dropForeignKeys as $name) {
                 if (in_array($name, $tableNames, true) && !in_array($name, $fileNames, true)) {
-                    $dropIndexes[] = $name;
+                    $dropForeignKeyIndexes[] = $name;
                 }
             }
         }
 
         return new self(
             $dropForeignKeys,
+            $dropForeignKeyIndexes,
             $dropIndexes,
             $dropPrimaryKey,
             $addPrimaryKey,

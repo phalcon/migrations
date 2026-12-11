@@ -9,6 +9,8 @@ The package calls the methods for each table, not one time for the run. In each 
 
 **Running to up**
 
+On MySQL and PostgreSQL, before the tables of the version, the package calls `morph()` of each table to read its definition. In this call, `morphTable()` does not change the database. Then the package drops the foreign keys that the version drops or changes. Thus the methods below run after these drops, and a version can drop an index or a column and the foreign key that needs it, in any order of the table names. Code in `morph()` other than `morphTable()` runs two times, and the first time is before a table of the version changes: SQL there that needs a change of the version, for example a new column, fails and stops the version. Put that code in `up()` or `afterUp()`. An error in the first call of `morph()` stops the version before it changes a table.
+
 For each table of the version, the package calls:
 
 1. `morph()`. When `morphTable()` creates the table, it calls `afterCreateTable()`. It does not call `afterCreateTable()` for a table that exists.
@@ -22,6 +24,8 @@ A row that does not agree with a new foreign key stops the version at the add of
 SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or `afterUp()` that uses a new foreign key of the same version by its name, for example to change or drop it, runs before that foreign key exists. Move that SQL to the next version.
 
 **Running to down**
+
+On MySQL and PostgreSQL, before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, and drops the foreign keys that the rollback drops or changes, as when running to up. Thus `down()` and `afterDown()` run after these drops.
 
 For each table of the version that the package removes, it calls:
 
