@@ -87,7 +87,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `run` on MySQL and PostgreSQL for a version that drops an index or a column and the foreign key of another table that needs it: the foreign key drops of a version come before its tables, in each order of the table names [#438](https://github.com/phalcon/migrations/issues/438)
 - Fixed `export` for a migration file with no `columns` key: it changed the keys of the table [#438](https://github.com/phalcon/migrations/issues/438)
 - Fixed `run` on SQLite for a version that drops a column with an index: SQLite cannot drop such a column, so the package now drops the indexes of the column first, and the morph adds again the indexes of the migration file [#439](https://github.com/phalcon/migrations/issues/439)
-- Fixed `run` on SQLite for a version that drops a column of the primary key or of a foreign key of the table: the morph now stops with `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn` after the adds and the changes of the columns of the table [#439](https://github.com/phalcon/migrations/issues/439)
+- Fixed `run` on SQLite for a version that drops a column of the primary key, of a `UNIQUE` constraint or of a foreign key of the table, or a column that a foreign key of another table refers to: the morph now stops with `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn` after the adds and the changes of the columns of the table [#439](https://github.com/phalcon/migrations/issues/439)
 
 ### Changed
 
