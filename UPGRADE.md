@@ -316,8 +316,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - `run` drops the foreign keys of a version before all the tables of the version (MySQL and
   PostgreSQL). For this, it first calls `morph()` of each table to read its definition. In this
   call, `morphTable()` does not change the database. Code in `morph()` other than `morphTable()` now
-  runs two times: put that code in `up()` or `afterUp()`. A version can drop an index or a column
-  and the foreign key of another table that needs it, in any order of the table names. Before, the
+  runs two times, and the first time is before a table of the version changes. SQL there that needs
+  a change of the version, for example a new column, now fails and stops the version, also in the
+  next runs: put that code in `up()` or `afterUp()`. A version can drop an index or a column and
+  the foreign key of another table that needs it, in any order of the table names. Before, the
   version stopped with an error of the database when the table of the index or the column came
   first by name, for example `1553` or `1829` on MySQL and `2BP01` on PostgreSQL. A file with no
   `references` key does not change the foreign keys of its table, as before
