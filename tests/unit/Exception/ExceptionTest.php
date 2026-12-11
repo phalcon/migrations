@@ -63,6 +63,7 @@ use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
+use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
@@ -422,6 +423,22 @@ final class ExceptionTest extends AbstractTestCase
                 . "adds the columns 'c', 'd'. The morph cannot tell a rename from a new column. To "
                 . 'rename a column, keep its type and its place (see "Renamed columns"). To replace '
                 . 'a column, drop it in one version and add the new column in the next version.',
+            ],
+            'MorphDropsKeyColumn with one column' => [
+                MorphDropsKeyColumn::class,
+                ['users', ['code']],
+                RuntimeException::class,
+                "The morph of the table 'users' drops the column 'code', which is in the primary key, in a "
+                . 'UNIQUE constraint or in a foreign key of the table, or which a foreign key refers to. SQLite '
+                . 'cannot drop this column with ALTER TABLE. Drop the table and create it again.',
+            ],
+            'MorphDropsKeyColumn with two columns' => [
+                MorphDropsKeyColumn::class,
+                ['users', ['id', 'code']],
+                RuntimeException::class,
+                "The morph of the table 'users' drops the columns 'id', 'code', which are in the primary key, "
+                . 'in a UNIQUE constraint or in a foreign key of the table, or which a foreign key refers to. '
+                . 'SQLite cannot drop these columns with ALTER TABLE. Drop the table and create it again.',
             ],
             'MorphRenamesNextToDroppedColumn' => [
                 MorphRenamesNextToDroppedColumn::class,

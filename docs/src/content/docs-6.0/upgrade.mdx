@@ -92,6 +92,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - `up()` and `afterUp()` of each table run after the foreign key drops of all the tables of the version. Before, they ran after the drops of their own table and of the tables with an earlier name only. `down()` and `afterDown()` run after the foreign key drops of the version. Before, they ran before the drops of their own table and of the tables with a later name.
 - With `--verbose`, the `DROP FOREIGN KEY` (MySQL) or `DROP CONSTRAINT` (PostgreSQL) statements of the version come first.
 - MySQL, and PostgreSQL with `--skip-transaction`: a version that stops after its first step keeps the foreign key drops of all its tables, also when the stop comes from a check of a table before the package changes that table. Before, only the tables before the error had changes. The next run of the version adds the foreign keys of the files again.
+- On SQLite, a version that drops a column of the primary key, of a `UNIQUE` constraint or of a foreign key of its table, or a column that a foreign key of another table refers to, stops with `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn` after the adds and the changes of the columns of the table; with `--skip-transaction`, these changes stayed. To drop such a column, drop the table and create it again.
 
 ## Upgrade from 4.x to 5.0
 
