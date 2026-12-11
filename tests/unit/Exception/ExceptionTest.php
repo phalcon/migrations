@@ -428,17 +428,17 @@ final class ExceptionTest extends AbstractTestCase
                 MorphDropsKeyColumn::class,
                 ['users', ['code']],
                 RuntimeException::class,
-                "The morph of the table 'users' drops the column 'code', which is in the primary key or in a "
-                . 'foreign key of the table. SQLite cannot drop this column with ALTER TABLE. Drop the table '
-                . 'and create it again.',
+                "The morph of the table 'users' drops the column 'code', which is in the primary key, in a "
+                . 'UNIQUE constraint or in a foreign key of the table, or which a foreign key refers to. SQLite '
+                . 'cannot drop this column with ALTER TABLE. Drop the table and create it again.',
             ],
             'MorphDropsKeyColumn with two columns' => [
                 MorphDropsKeyColumn::class,
                 ['users', ['id', 'code']],
                 RuntimeException::class,
-                "The morph of the table 'users' drops the columns 'id', 'code', which are in the primary key or "
-                . 'in a foreign key of the table. SQLite cannot drop these columns with ALTER TABLE. Drop the '
-                . 'table and create it again.',
+                "The morph of the table 'users' drops the columns 'id', 'code', which are in the primary key, "
+                . 'in a UNIQUE constraint or in a foreign key of the table, or which a foreign key refers to. '
+                . 'SQLite cannot drop these columns with ALTER TABLE. Drop the table and create it again.',
             ],
             'MorphRenamesNextToDroppedColumn' => [
                 MorphRenamesNextToDroppedColumn::class,

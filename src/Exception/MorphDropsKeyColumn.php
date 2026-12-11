@@ -19,8 +19,9 @@ use function implode;
 class MorphDropsKeyColumn extends RuntimeException
 {
     /**
-     * The morph drops a column of the primary key or of a foreign key of the table: SQLite cannot
-     * drop it with ALTER TABLE (#439)
+     * The morph drops a column of the primary key, of a UNIQUE constraint or of a foreign key of
+     * the table, or a column that a foreign key refers to: SQLite cannot drop it with ALTER TABLE
+     * (#439)
      *
      * @param string[] $columns
      */
@@ -31,7 +32,8 @@ class MorphDropsKeyColumn extends RuntimeException
         parent::__construct(
             "The morph of the table '{$table}' drops " . ($one ? 'the column ' : 'the columns ')
             . "'" . implode("', '", $columns) . "'"
-            . ($one ? ', which is' : ', which are') . ' in the primary key or in a foreign key of the table. '
+            . ($one ? ', which is' : ', which are') . ' in the primary key, in a UNIQUE constraint or in a '
+            . 'foreign key of the table, or which a foreign key refers to. '
             . 'SQLite cannot drop ' . ($one ? 'this column' : 'these columns') . ' with ALTER TABLE. '
             . 'Drop the table and create it again.'
         );

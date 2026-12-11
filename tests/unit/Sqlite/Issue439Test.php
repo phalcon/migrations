@@ -18,19 +18,35 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Issue439Trait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function strpos;
 
 /**
  * SQLite cannot drop a column that an index has: the package drops the indexes of the column
  * first, and the morph adds again the indexes of the file. SQLite cannot drop a column of the
- * primary key or of a foreign key of the table: the morph stops before it changes the table.
+ * primary key, of a UNIQUE constraint or of a foreign key, also of a foreign key of another table:
+ * the morph stops before it changes the table.
  *
  * @see https://github.com/phalcon/migrations/issues/439
  */
 final class Issue439Test extends AbstractSqliteTestCase
 {
     use Issue439Trait;
+
+    /**
+     * An object of the schema that stops the drop of the column code
+     */
+    public static function failedDropProvider(): array
+    {
+        return [
+            'an index with an expression' => ['CREATE INDEX issue_439_users_expr ON issue_439_users (abs(code))'],
+            'a partial index'             => [
+                'CREATE INDEX issue_439_users_part ON issue_439_users (note) WHERE code > 0',
+            ],
+            'a view'                      => ['CREATE VIEW issue_439_users_view AS SELECT code FROM issue_439_users'],
+        ];
+    }
 
     public function testDropOfAColumnOfAForeignKeyStopsBeforeAChange(): void
     {
@@ -72,6 +88,31 @@ final class Issue439Test extends AbstractSqliteTestCase
         $this->assertInstanceOf(MorphDropsKeyColumn::class, $error);
         $this->assertStringContainsString("drops the column 'code'", $error->getMessage());
         $this->assertSame(['id', 'code'], $this->columnNames('issue_439_users'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The column extra comes after note: the morph does not pair it with code as a rename (#340).
+     * With no transaction, the add of extra stays if the morph does not stop first.
+     */
+    public function testDropOfAColumnOfAUniqueConstraintStopsBeforeAChange(): void
+    {
+        $this->writeTable('1.0.0', 'issue_439_other', ['id']);
+        $this->writeTable('1.1.0', 'issue_439_users', ['id', 'note', 'extra']);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        Migration::getAdapter()->execute(
+            'CREATE TABLE issue_439_users (id INTEGER NOT NULL PRIMARY KEY, code INTEGER UNIQUE, note INTEGER)'
+        );
+
+        [, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertSame(['id', 'code', 'note'], $this->columnNames('issue_439_users'));
+        $this->assertInstanceOf(MorphDropsKeyColumn::class, $error);
+        $this->assertStringContainsString("drops the column 'code'", $error->getMessage());
         $this->assertSame(['1.0.0'], $this->logged());
     }
 
@@ -123,6 +164,39 @@ final class Issue439Test extends AbstractSqliteTestCase
     }
 
     /**
+     * SQLite drops the column that a foreign key of another table refers to, and that foreign key
+     * then fails on each insert. The morph stops before it changes the table.
+     */
+    public function testDropOfAColumnThatAnotherTableRefersToStopsBeforeAChange(): void
+    {
+        $this->writeTable('1.0.0', 'issue_439_a_users', ['id', 'code'], [], [], ['code']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_439_b_orders',
+            ['id', 'user_code'],
+            ['user_code' => ['issue_439_a_users', 'code']]
+        );
+        $this->writeTable('1.1.0', 'issue_439_a_users', ['id']);
+        $this->writeTable(
+            '1.1.0',
+            'issue_439_b_orders',
+            ['id', 'user_code'],
+            ['user_code' => ['issue_439_a_users', 'code']]
+        );
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(MorphDropsKeyColumn::class, $error);
+        $this->assertStringContainsString(
+            "'issue_439_a_users' drops the column 'code'",
+            $error->getMessage()
+        );
+        $this->assertSame(['id', 'code'], $this->columnNames('issue_439_a_users'));
+        $this->assertSame(['issue_439_a_users_code'], $this->indexNames('issue_439_a_users'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
      * The column extra comes after note: the morph does not pair it with user_id as a rename
      * (#340). With no transaction, the add of extra stays if the morph does not stop first.
      */
@@ -157,6 +231,67 @@ final class Issue439Test extends AbstractSqliteTestCase
         $this->assertInstanceOf(MorphDropsKeyColumn::class, $error);
         $this->assertStringContainsString("drops the column 'id'", $error->getMessage());
         $this->assertSame(['id', 'code'], $this->columnNames('issue_439_users'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The message names each dropped column of a key: the second column of the primary key, the
+     * columns of a UNIQUE constraint, and the columns that a foreign key of another table refers
+     * to (they have a unique index, which is not a key)
+     */
+    public function testDropOfTheColumnsOfEveryKeyNamesEachColumn(): void
+    {
+        $this->writeTable('1.0.0', 'issue_439_other', ['id']);
+        $this->writeTable('1.1.0', 'issue_439_a_users', ['id']);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        $adapter = Migration::getAdapter();
+        $adapter->execute(
+            'CREATE TABLE issue_439_a_users (id INTEGER NOT NULL, code INTEGER NOT NULL, a INTEGER, '
+            . 'b INTEGER, x INTEGER, y INTEGER, PRIMARY KEY (id, code), UNIQUE (a, b))'
+        );
+        $adapter->execute('CREATE UNIQUE INDEX issue_439_a_users_xy ON issue_439_a_users (x, y)');
+        $adapter->execute(
+            'CREATE TABLE issue_439_b_orders (id INTEGER NOT NULL PRIMARY KEY, user_x INTEGER, '
+            . 'user_y INTEGER, FOREIGN KEY (user_x, user_y) REFERENCES issue_439_a_users (x, y))'
+        );
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(MorphDropsKeyColumn::class, $error);
+        $this->assertStringContainsString(
+            "drops the columns 'code', 'a', 'b', 'x', 'y', which are",
+            $error->getMessage()
+        );
+        $this->assertSame(['id', 'code', 'a', 'b', 'x', 'y'], $this->columnNames('issue_439_a_users'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * With no transaction, a drop that fails after the index drops gives back the indexes of the
+     * column: the table stays as it was
+     */
+    #[DataProvider('failedDropProvider')]
+    public function testFailedDropGivesBackTheIndexesOfTheColumn(string $sql): void
+    {
+        $this->writeTable('1.0.0', 'issue_439_users', ['id', 'code', 'note'], [], [], ['code']);
+        $this->writeTable('1.1.0', 'issue_439_users', ['id', 'note']);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0', 'skip-transaction' => true]);
+
+        $this->assertNull($error);
+
+        Migration::getAdapter()->execute($sql);
+
+        [, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertInstanceOf(FailedToDropColumn::class, $error);
+        $this->assertStringContainsString('after drop column', $error->getMessage());
+        $this->assertSame(['id', 'code', 'note'], $this->columnNames('issue_439_users'));
+        $this->assertContains('issue_439_users_code', $this->indexNames('issue_439_users'));
         $this->assertSame(['1.0.0'], $this->logged());
     }
 
@@ -204,5 +339,10 @@ final class Issue439Test extends AbstractSqliteTestCase
         $this->assertNotFalse($column);
         $this->assertLessThan($column, $drop);
         $this->assertStringNotContainsString('DROP INDEX IF EXISTS "issue_439_users_note"', $output);
+
+        // The profiler of the verbose run prints each query
+        Migration::getAdapter()->getConnection()->setProfiler(null);
+
+        $this->assertSame(['issue_439_users_note'], $this->indexNames('issue_439_users'));
     }
 }

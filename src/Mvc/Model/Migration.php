@@ -18,6 +18,7 @@ use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
+use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
@@ -1193,9 +1194,9 @@ class Migration
 
                 $this->checkDroppedColumns($tableName, $tableSchema, $droppedColumns, $addedColumns);
                 $this->checkRenamedColumns($tableName, $tableSchema, $fields, $pairs, $droppedColumns);
-                // SQLite has the primary key and the foreign keys in the CREATE TABLE (#439)
-                if (!$dialect->changesForeignKeys()) {
-                    $this->checkDroppedKeyColumns($tableName, $tableSchema, $localFields, $droppedColumns);
+                // SQLite cannot drop a column of a key with ALTER TABLE (#439)
+                if (self::$adapter instanceof Sqlite) {
+                    $this->checkDroppedKeyColumns(self::$adapter, $tableName, $tableSchema, $droppedColumns);
                 }
 
                 foreach ($fields as $name => $fieldDefinition) {
@@ -1384,30 +1385,18 @@ class Migration
     }
 
     /**
-     * Stop before a change of the table when the morph drops a column of the primary key or of a
-     * foreign key of the table: SQLite cannot drop it with ALTER TABLE (#439)
+     * Stop before a change of the table when the morph drops a column of a key, or a column that
+     * a foreign key refers to: SQLite cannot drop it with ALTER TABLE (#439)
      *
-     * @param FieldDefinition[] $localFields The columns of the table, by name
-     * @param string[]          $dropped
+     * @param string[] $dropped
      */
-    private function checkDroppedKeyColumns(string $tableName, string $schema, array $localFields, array $dropped): void
+    private function checkDroppedKeyColumns(Sqlite $adapter, string $tableName, string $schema, array $dropped): void
     {
         if ($dropped === []) {
             return;
         }
 
-        $keyColumns = [];
-        foreach ($localFields as $field) {
-            if ($field->getColumn()->isPrimary()) {
-                $keyColumns[] = $field->getName();
-            }
-        }
-
-        foreach (self::$adapter->listReferences($schema, $tableName) as $reference) {
-            $keyColumns = [...$keyColumns, ...$reference->getColumns()];
-        }
-
-        $droppedKeyColumns = array_intersect($dropped, $keyColumns);
+        $droppedKeyColumns = array_intersect($dropped, $adapter->listKeyColumns($schema, $tableName));
         if ($droppedKeyColumns !== []) {
             throw new MorphDropsKeyColumn($tableName, $droppedKeyColumns);
         }

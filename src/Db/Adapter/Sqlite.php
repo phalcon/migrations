@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
+use Throwable;
 
 use function array_values;
 use function count;
@@ -67,21 +68,32 @@ class Sqlite extends AbstractAdapter
 
     /**
      * SQLite cannot drop a column that an index has: drop these indexes first. The morph adds
-     * again the indexes of the file. An index on an expression stays (#391, #439).
+     * again the indexes of the file. An index on an expression stays (#391, #439). The drops are
+     * in one transaction (a savepoint in the transaction of the version): when the drop of the
+     * column fails, the indexes come back (#439).
      */
     public function dropColumn(string $table, string $schema, string $column): void
     {
-        foreach ($this->listIndexes($schema, $table) as $index) {
-            if (
-                !$this->isPrimaryIndex($index)
-                && !$index->hasExpression()
-                && in_array($column, $index->getColumns(), true)
-            ) {
-                $this->dropIndex($table, $schema, $index->getName());
+        $this->begin();
+        try {
+            foreach ($this->listIndexes($schema, $table) as $index) {
+                if (
+                    !$this->isPrimaryIndex($index)
+                    && !$index->hasExpression()
+                    && in_array($column, $index->getColumns(), true)
+                ) {
+                    $this->dropIndex($table, $schema, $index->getName());
+                }
             }
+
+            parent::dropColumn($table, $schema, $column);
+        } catch (Throwable $error) {
+            $this->rollback();
+
+            throw $error;
         }
 
-        parent::dropColumn($table, $schema, $column);
+        $this->commit();
     }
 
     public function dropForeignKey(string $table, string $schema, string $name): void
@@ -247,6 +259,47 @@ class Sqlite extends AbstractAdapter
         }
 
         return $indexes;
+    }
+
+    /**
+     * The columns that SQLite cannot drop with ALTER TABLE: a column of the primary key, of a
+     * UNIQUE constraint or of a foreign key of the table, and a column that a foreign key refers
+     * to (#439)
+     *
+     * @return string[]
+     */
+    public function listKeyColumns(string $schema, string $table): array
+    {
+        $s       = $this->quoteName($schema ?: 'main');
+        $t       = $this->quoteName($table);
+        $columns = [];
+        foreach ($this->listColumns($schema, $table) as $column) {
+            if ($column->isPrimary()) {
+                $columns[] = $column->getName();
+            }
+        }
+
+        // listIndexes() does not give the index of a UNIQUE constraint of the CREATE TABLE
+        foreach ($this->connection->fetchAll("PRAGMA {$s}.index_list({$t})") as $index) {
+            if ($index['origin'] === 'u') {
+                $name    = $this->quoteName($index['name']);
+                $columns = [...$columns, ...$this->connection->fetchColumn("PRAGMA {$s}.index_info({$name})", [], 2)];
+            }
+        }
+
+        foreach ($this->listTables($schema) as $other) {
+            foreach ($this->listReferences($schema, $other) as $reference) {
+                if ($other === $table) {
+                    $columns = [...$columns, ...$reference->getColumns()];
+                }
+
+                if ($reference->getReferencedTable() === $table) {
+                    $columns = [...$columns, ...$reference->getReferencedColumns()];
+                }
+            }
+        }
+
+        return $columns;
     }
 
     public function listReferences(string $schema, string $table): array
