@@ -322,7 +322,7 @@ The children of `RuntimeException`:
 | `MigrationNotReturned`            | A migration file returns a value that is not a `Migration` object                                          |
 | `MigrationsDirNotFound`           | A migrations directory does not exist                                                                      |
 | `MorphDropsColumnsWithData`       | The morph drops a column with data and adds a column to the same table                                     |
-| `MorphDropsKeyColumn`             | On SQLite, the morph drops a column of the primary key or of a foreign key of the table                    |
+| `MorphDropsKeyColumn`             | On SQLite, the morph drops a column of a key of the table, or a column that a foreign key refers to        |
 | `MorphRenamesNextToDroppedColumn` | The morph renames a column by its place and drops a column with data next to it                            |
 | `SkipForeignChecksNeedsPrivilege` | PostgreSQL: `skip-foreign-checks` with no privilege on `session_replication_role`                          |
 | `TablePrefixNoMatch`              | The database has no table with the prefix of `tableName`, for example `inv*`                               |
