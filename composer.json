@@ -26,7 +26,7 @@
         "forum": "https://forum.phalcon.io"
     },
     "require": {
-        "php": ">=8.2",
+        "php": ">=8.2 <9.0",
         "phalcon/cli-options-parser": "^2.0",
         "nette/php-generator": "^4.0"
     },
@@ -84,7 +84,7 @@
       "infection/extension-installer": true
     },
     "platform": {
-      "php": "8.2.27"
+      "php": "8.2.99"
     }
   },
   "scripts": {
