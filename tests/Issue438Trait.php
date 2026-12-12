@@ -131,8 +131,8 @@ trait Issue438Trait
     }
 
     /**
-     * The version stops after its foreign key drops, with no version transaction: the next run
-     * finds no foreign key to drop and finishes the version
+     * The version stops after its foreign key drops, with no version transaction: the put-back
+     * gives back the foreign key (#318). The next run drops it again and finishes the version.
      */
     public function testNextRunFinishesAVersionThatStoppedAfterTheDrops(): void
     {
@@ -151,7 +151,7 @@ trait Issue438Trait
 
         $this->assertNotNull($error);
         $this->assertNotInstanceOf(FailedToDropIndex::class, $error);
-        $this->assertSame([], $this->referencedTables('issue_438_b_orders'));
+        $this->assertSame(['issue_438_a_users'], $this->referencedTables('issue_438_b_orders'));
         $this->assertSame(['1.0.0'], $this->logged());
 
         $this->writeTable('1.1.0', 'issue_438_c_items', ['id']);

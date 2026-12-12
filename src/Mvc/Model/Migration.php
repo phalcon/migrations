@@ -192,6 +192,15 @@ class Migration
     private static bool $truncate = false;
 
     /**
+     * The keys that the version of run() dropped, with their definitions (the table, the schema,
+     * the key), for the put-back after an error with no transaction (#318). With no list, the
+     * drops are not kept.
+     *
+     * @var array<int, array{0: string, 1: string, 2: Index|Reference}>|null
+     */
+    private static ?array $versionDroppedKeys = null;
+
+    /**
      * The foreign key adds of the version of run(), for the end of the version (#344). With no
      * list, the morph adds each foreign key at once.
      *
@@ -468,7 +477,8 @@ class Migration
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
      * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
      * partition runs after its partitioned table (#443). The foreign key drops of the version come
-     * first, before the tables (#438).
+     * first, before the tables (#438). If the version fails with no transaction, the keys that it
+     * dropped come back (#318).
      *
      * @internal
      *
@@ -483,7 +493,8 @@ class Migration
             self::$versionForeignKeys = [];
         }
 
-        self::$versionPartitions = [];
+        self::$versionDroppedKeys = [];
+        self::$versionPartitions  = [];
 
         try {
             $tableNames = self::partitionsAfterTheirTables($tableNames);
@@ -506,9 +517,11 @@ class Migration
             }
         } catch (Throwable $e) {
             self::dropUnattachedPartitions();
+            self::putBackDroppedKeys();
 
             throw $e;
         } finally {
+            self::$versionDroppedKeys = null;
             self::$versionForeignKeys = null;
             self::$versionPartitions  = null;
         }
@@ -527,6 +540,7 @@ class Migration
         self::$skipAI             = true;
         self::$skippedFolders     = [];
         self::$truncate           = false;
+        self::$versionDroppedKeys = null;
         self::$versionForeignKeys = null;
         self::$versionPartitions  = null;
     }
@@ -893,6 +907,35 @@ class Migration
     }
 
     /**
+     * Keeps a key that the version of run() dropped, for the put-back (#318)
+     */
+    private static function keepDroppedKey(string $tableName, string $schemaName, Index|Reference|null $key): void
+    {
+        if (self::$versionDroppedKeys === null || $key === null) {
+            return;
+        }
+
+        self::$versionDroppedKeys[] = [$tableName, $schemaName, $key];
+    }
+
+    /**
+     * The key with the name, or null. The adapters give the keys by name, but AdapterInterface
+     * does not promise it.
+     *
+     * @param array<Index|Reference> $keys
+     */
+    private static function keyNamed(array $keys, string $name): Index|Reference|null
+    {
+        foreach ($keys as $key) {
+            if ($key->getName() === $name) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The versions of a migration, with 0.0.0 for no version, or null for two equal versions
      *
      * @return array{ItemInterface, ItemInterface}|null
@@ -976,6 +1019,83 @@ class Migration
         }
 
         return $ordered;
+    }
+
+    /**
+     * The primary key in the indexes of listIndexes(), or null
+     *
+     * @param Index[] $indexes
+     */
+    private static function primaryIndexOf(array $indexes): ?Index
+    {
+        foreach ($indexes as $index) {
+            if ($index->getType() === Index::TYPE_PRIMARY) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Puts back each key that the failed version dropped and that the table does not have, when
+     * the version has no transaction (#318). In the version transaction, the rollback gives back
+     * the keys, and PostgreSQL refuses SQL in a transaction that has an error: the method sends no
+     * SQL. The primary keys come back first, then the indexes, then the foreign keys: a foreign
+     * key can need an index of its table or of the table that it refers to.
+     */
+    private static function putBackDroppedKeys(): void
+    {
+        if (self::$versionDroppedKeys === null || self::$adapter->getConnection()->getTransactionFloor() > 0) {
+            return;
+        }
+
+        $passes = [[], [], []];
+        foreach (self::$versionDroppedKeys as $item) {
+            $key  = $item[2];
+            $pass = match (true) {
+                $key instanceof Reference               => 2,
+                $key->getType() === Index::TYPE_PRIMARY => 0,
+                default                                 => 1,
+            };
+
+            $passes[$pass][] = $item;
+        }
+
+        foreach ($passes as $items) {
+            foreach ($items as [$tableName, $schemaName, $key]) {
+                self::putBackKey($tableName, $schemaName, $key);
+            }
+        }
+    }
+
+    /**
+     * Adds the dropped key again when the table does not have it now: a key that the version
+     * added again before the error keeps its new form. An index or a foreign key is found by its
+     * name, a primary key by its type.
+     */
+    private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
+    {
+        if ($key instanceof Reference) {
+            if (self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $key->getName()) === null) {
+                self::$adapter->addForeignKey($tableName, $schemaName, $key);
+            }
+
+            return;
+        }
+
+        $indexes = self::$adapter->listIndexes($schemaName, $tableName);
+        if ($key->getType() === Index::TYPE_PRIMARY) {
+            if (self::primaryIndexOf($indexes) === null) {
+                self::$adapter->addPrimaryKey($tableName, $schemaName, $key);
+            }
+
+            return;
+        }
+
+        if (self::keyNamed($indexes, $key->getName()) === null) {
+            self::$adapter->addIndex($tableName, $schemaName, $key);
+        }
     }
 
     /**
@@ -1501,8 +1621,17 @@ class Migration
         $this->queuePartition($tableName, $tableSchema, $definition['options'] ?? []);
     }
 
+    /**
+     * In a version of run(), the definition of the foreign key goes in the list of the dropped
+     * keys (#318)
+     */
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
     {
+        $reference = null;
+        if (self::$versionDroppedKeys !== null) {
+            $reference = self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $referenceName);
+        }
+
         try {
             self::$adapter->dropForeignKey($tableName, $schemaName, $referenceName);
         } catch (Throwable $e) {
@@ -1513,10 +1642,21 @@ class Migration
                 $e
             );
         }
+
+        self::keepDroppedKey($tableName, $schemaName, $reference);
     }
 
+    /**
+     * In a version of run(), the definition of the index goes in the list of the dropped keys
+     * (#318)
+     */
     private function dropIndex(string $tableName, string $schemaName, string $indexName): void
     {
+        $index = null;
+        if (self::$versionDroppedKeys !== null) {
+            $index = self::keyNamed(self::$adapter->listIndexes($schemaName, $tableName), $indexName);
+        }
+
         try {
             self::$adapter->dropIndex($tableName, $schemaName, $indexName);
         } catch (Throwable $e) {
@@ -1527,6 +1667,8 @@ class Migration
                 $e
             );
         }
+
+        self::keepDroppedKey($tableName, $schemaName, $index);
     }
 
     /**
@@ -1550,8 +1692,17 @@ class Migration
         }
     }
 
+    /**
+     * In a version of run(), the definition of the primary key goes in the list of the dropped
+     * keys (#318)
+     */
     private function dropPrimaryKey(string $tableName, string $schemaName): void
     {
+        $primaryKey = null;
+        if (self::$versionDroppedKeys !== null) {
+            $primaryKey = self::primaryIndexOf(self::$adapter->listIndexes($schemaName, $tableName));
+        }
+
         try {
             self::$adapter->dropPrimaryKey($tableName, $schemaName);
         } catch (Throwable $e) {
@@ -1561,6 +1712,8 @@ class Migration
                 $e
             );
         }
+
+        self::keepDroppedKey($tableName, $schemaName, $primaryKey);
     }
 
     /**
