@@ -3,28 +3,18 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@11.29.0",
+  "config": {
+    "port": "4322"
+  },
   "scripts": {
-    "dev": "node scripts/changelog.mjs && astro dev",
-    "build": "node scripts/changelog.mjs && astro build",
-    "preview": "astro preview",
-    "typecheck": "astro check",
-    "lint:docs": "nimbus-docs lint",
-    "lint:docs:fix": "nimbus-docs lint --fix",
-    "test": "node --test \"src/lib/*.test.mjs\" \"scripts/*.test.mjs\""
+    "dev": "docs-kit register && docs-kit changelog && docs-kit astro dev",
+    "build": "docs-kit register && docs-kit changelog && docs-kit astro build",
+    "typecheck": "docs-kit register && docs-kit astro check",
+    "test": "docs-kit register && docs-kit test",
+    "lint:docs": "docs-kit nimbus lint"
   },
   "dependencies": {
-    "@cloudflare/nimbus-docs": "0.20.0",
-    "@iconify-json/ph": "^1.2.0",
-    "astro": "~7.3.8",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^3.5.0"
-  },
-  "devDependencies": {
-    "@astrojs/check": "^0.9.8",
-    "@tailwindcss/vite": "^4.1.4",
-    "pagefind": "^1.5.2",
-    "tailwindcss": "^4.1.4",
-    "typescript": "^5.8.3"
+    "@phalcon/docs-kit": "https://github.com/phalcon/assets/releases/download/kit-v2.4.0/phalcon-docs-kit-2.4.0.tgz"
   }
 }
