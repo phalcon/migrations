@@ -13,8 +13,8 @@ importers:
   .:
     dependencies:
       '@phalcon/docs-kit':
-        specifier: https://github.com/phalcon/assets/releases/download/kit-v2.4.1/phalcon-docs-kit-2.4.1.tgz
-        version: https://github.com/phalcon/assets/releases/download/kit-v2.4.1/phalcon-docs-kit-2.4.1.tgz(@types/node@24.19.5)(jiti@2.7.0)(prettier@3.10.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
+        specifier: https://github.com/phalcon/assets/releases/download/kit-v2.4.2/phalcon-docs-kit-2.4.2.tgz
+        version: https://github.com/phalcon/assets/releases/download/kit-v2.4.2/phalcon-docs-kit-2.4.2.tgz(@types/node@24.19.5)(jiti@2.7.0)(prettier@3.10.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)
 
 packages:
 
@@ -569,9 +569,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@phalcon/docs-kit@https://github.com/phalcon/assets/releases/download/kit-v2.4.1/phalcon-docs-kit-2.4.1.tgz':
-    resolution: {integrity: sha512-/F1RGesYAht9gvAmFjwC9CzRi7HnQuRzm0AiclYqPIzfZfYpzx5JSbwZYqAUjfSKKJ0GEBweANa7t/lgUCgWmw==, tarball: https://github.com/phalcon/assets/releases/download/kit-v2.4.1/phalcon-docs-kit-2.4.1.tgz}
-    version: 2.4.1
+  '@phalcon/docs-kit@https://github.com/phalcon/assets/releases/download/kit-v2.4.2/phalcon-docs-kit-2.4.2.tgz':
+    resolution: {integrity: sha512-w9I5mDke4HTfJQ45cpiJlxf0TWcBUdRoPm1l9CIBR5rywQ9l/lzsPL2vGDe2G+CapRXfOksmA3d6O3WU29Tukg==, tarball: https://github.com/phalcon/assets/releases/download/kit-v2.4.2/phalcon-docs-kit-2.4.2.tgz}
+    version: 2.4.2
     hasBin: true
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
@@ -2675,7 +2675,7 @@ snapshots:
   '@pagefind/windows-x64@1.6.0':
     optional: true
 
-  '@phalcon/docs-kit@https://github.com/phalcon/assets/releases/download/kit-v2.4.1/phalcon-docs-kit-2.4.1.tgz(@types/node@24.19.5)(jiti@2.7.0)(prettier@3.10.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)':
+  '@phalcon/docs-kit@https://github.com/phalcon/assets/releases/download/kit-v2.4.2/phalcon-docs-kit-2.4.2.tgz(@types/node@24.19.5)(jiti@2.7.0)(prettier@3.10.2)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(yaml@2.9.1)':
     dependencies:
       '@astrojs/check': 0.9.12(prettier@3.10.2)(typescript@5.9.3)
       '@cloudflare/nimbus-docs': 0.20.2(@types/node@24.19.5)(astro@7.5.1(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(jiti@2.7.0)
