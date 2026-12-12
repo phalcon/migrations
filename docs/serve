@@ -1,20 +1,21 @@
 #!/bin/bash
 
-# Serve the documentation locally with live reload.
+# Serve the documentation locally with live reload. The same file in every site
+# on the docs kit (`docs-kit sync` writes it).
 #
-#   docs/serve            # from the repository root: http://localhost:4322
+#   docs/serve            # from the repository root: the port of package.json
 #   ./serve 4400          # from docs/: http://localhost:4400
 #   docs/serve --build    # build the image again first (after Dockerfile changes)
 #
-# The documentation and the blog use port 4321, so the default here is 4322.
-# Stop the server before you run a build (`pnpm build`): both use the
-# .astro/ cache.
+# The default port is "config.port" of package.json: each site has its own, so
+# that two sites can run at the same time. Stop the server before you run a
+# build (`pnpm build`): both use the .astro/ cache.
 
 set -e
 
 IMAGE="phalcon-docs"
-PORT="4322"
 BUILD="no"
+PORT=""
 
 usage() {
     echo "Usage: ${0} [--build] [port]" >&2
@@ -40,14 +41,28 @@ fi
 # repository root, so that nimbus can read the git history.
 cd "$(dirname "$0")"
 REPO="$(cd .. && pwd)"
+SITE="$(basename "$(pwd)")"
 
+if [[ -z "${PORT}" ]]; then
+    PORT="$(sed -nE 's/^[[:space:]]*"port":[[:space:]]*"([0-9]+)".*/\1/p' package.json | head -n 1)"
+fi
+if [[ -z "${PORT}" ]]; then
+    echo "package.json has no \"config\": { \"port\": \"...\" }" >&2
+    exit 1
+fi
+
+# The image comes from the kit when it is installed, else from phalcon/assets.
 if [[ "${BUILD}" == "yes" ]] || ! docker image inspect "${IMAGE}" > /dev/null 2>&1; then
-    docker build -t "${IMAGE}" resources/docker
+    if [[ -d node_modules/@phalcon/docs-kit/resources/docker ]]; then
+        docker build -t "${IMAGE}" node_modules/@phalcon/docs-kit/resources/docker
+    else
+        docker build -t "${IMAGE}" "https://github.com/phalcon/assets.git#master:docs-kit/resources/docker"
+    fi
 fi
 
 # The temp files of Node and pnpm stay in docs/.tmp (ignored by git).
 mkdir -p .tmp
-RUN=(docker run --rm -v "${REPO}":/repo -w /repo/docs -e TMPDIR=/repo/docs/.tmp)
+RUN=(docker run --rm -v "${REPO}":/repo -w "/repo/${SITE}" -e TMPDIR="/repo/${SITE}/.tmp")
 
 if [[ ! -d node_modules ]]; then
     "${RUN[@]}" "${IMAGE}" pnpm install --frozen-lockfile
@@ -57,5 +72,5 @@ fi
 # bind mount. Remove it so the next start does not see a "running" server.
 rm -f .astro/dev.json
 
-echo "Serving the migrations documentation at http://localhost:${PORT} (Ctrl+C to stop)"
+echo "Serving the documentation of $(basename "${REPO}") at http://localhost:${PORT} (Ctrl+C to stop)"
 "${RUN[@]}" -it -p "${PORT}:4321" "${IMAGE}"

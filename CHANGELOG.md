@@ -110,6 +110,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Changed the `verbose` key of `Migrations::generate()`: it shows the SQL that the package sends, and `generate` writes the files. It is not a dry run; use `dry` [#427](https://github.com/phalcon/migrations/issues/427)
 - Changed `createTable()` of the MySQL and PostgreSQL adapters: the foreign keys are `ALTER TABLE` statements after the `CREATE TABLE` [#344](https://github.com/phalcon/migrations/issues/344)
 - Changed the lowest PostgreSQL version to 11: `listReferences()` of the PostgreSQL adapter reads the column `conparentid` of `pg_constraint` [#437](https://github.com/phalcon/migrations/issues/437)
+- Changed the documentation site in `docs/` to the docs kit of phalcon/assets (`@phalcon/docs-kit`, kit-v2.4.0): the site keeps its pages, sidebars and values, and gets the components, the layouts, the scripts and the workflow from the kit. Each documentation page now shows the date of its last change [#449](https://github.com/phalcon/migrations/issues/449)
 
 ### Removed
 

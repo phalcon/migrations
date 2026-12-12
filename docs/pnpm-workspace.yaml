@@ -9,3 +9,20 @@ ignoredBuiltDependencies:
   # pnpm 10
   - esbuild
   - sharp
+# The docs kit owns the versions of these packages. Astro and nimbus-docs load
+# their own modules from the site root, and nimbus loads the icon sets from
+# there, so pnpm links them into node_modules/ of the site. clsx and
+# tailwind-merge are here for the type check of the kit files (src/lib/cn.ts).
+publicHoistPattern:
+  - astro
+  - "@cloudflare/nimbus-docs"
+  - "@iconify-json/*"
+  - clsx
+  - tailwind-merge
+overrides:
+  # nimbus-docs pins cross-spawn 7.0.6, which has known advisories. 7.1.1 has the fix.
+  # Remove when nimbus-docs allows cross-spawn 7.1.1 or later.
+  cross-spawn: ^7.1.1
+  # svgo 4.1.0 (Astro) allows only css-what ^7. 8.1.0 has the fix of three advisories.
+  # Remove when svgo allows css-what 8.1.0 or later.
+  css-what: ^8.1.0
