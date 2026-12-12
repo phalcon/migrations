@@ -67,8 +67,12 @@ When 6.0.0 is released:
 
 1. In `src/lib/site.mjs`, set `STABLE_VERSIONS` to `["6.0", "5.0"]` and remove
    `6.0` from `PRERELEASES`.
-2. If a new version starts on `master`, run
-   `pnpm exec docs-kit new-version 6.0 <next>` in `docs/`, and add the new
-   version to `PRERELEASES`.
+2. If a new version starts on `master`, add it to `PRERELEASES`, and copy
+   the pages and the sidebar of 6.0 with this command, from the root of the
+   repository (the Node commands run in the `phalcon-docs` image):
+
+   ```bash
+   docker run --rm -v "$PWD":/repo -w /repo/docs -e TMPDIR=/repo/docs/.tmp phalcon-docs pnpm exec docs-kit new-version 6.0 <next>
+   ```
 
 The first entry of `STABLE_VERSIONS` is where `/` and `/latest` lead.
