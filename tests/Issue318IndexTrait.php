@@ -93,7 +93,8 @@ trait Issue318IndexTrait
 
     /**
      * Runs 1.0.0, then the insert, then the next version with the options: the version fails with
-     * the error class, and the table has the keys of before the version
+     * the error class, and the table has the keys of before the version. The output has each
+     * info line of $cameBack.
      *
      * @param class-string<Throwable> $errorClass
      */
@@ -101,7 +102,8 @@ trait Issue318IndexTrait
         array $options,
         string $table,
         string $insert,
-        string $errorClass
+        string $errorClass,
+        string ...$cameBack
     ): void {
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
@@ -119,6 +121,9 @@ trait Issue318IndexTrait
         $this->assertSame($before, $this->keysOf($table));
         $this->assertSame(['1.0.0'], $this->logged());
         $this->assertStringNotContainsString('did not come back', $output);
+        foreach ($cameBack as $line) {
+            $this->assertStringContainsString($line, $output);
+        }
     }
 
     /**

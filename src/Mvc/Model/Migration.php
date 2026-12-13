@@ -1082,45 +1082,44 @@ class Migration
     /**
      * Adds the dropped key again when the table does not have it now: a key that the version
      * added again before the error keeps its new form. An index or a foreign key is found by its
-     * name, a primary key by its type. An error prints one error line and does not stop the
-     * put-back of the other keys: the caller gets the first error of the version.
+     * name, a primary key by its type. A key that comes back prints one info line. An error prints
+     * one error line and does not stop the put-back of the other keys: the caller gets the first
+     * error of the version.
      */
     private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
     {
+        $label = match (true) {
+            $key instanceof Reference               => "The foreign key '" . $key->getName() . "'",
+            $key->getType() === Index::TYPE_PRIMARY => 'The primary key',
+            default                                 => "The index '" . $key->getName() . "'",
+        } . " of the table '" . $tableName . "'";
+
         try {
             if ($key instanceof Reference) {
-                $references = self::$adapter->listReferences($schemaName, $tableName);
-                if (self::keyNamed($references, $key->getName()) === null) {
-                    self::$adapter->addForeignKey($tableName, $schemaName, $key);
+                if (self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $key->getName()) !== null) {
+                    return;
                 }
 
-                return;
-            }
-
-            $indexes = self::$adapter->listIndexes($schemaName, $tableName);
-            if ($key->getType() === Index::TYPE_PRIMARY) {
-                if (self::primaryIndexOf($indexes) === null) {
-                    self::$adapter->addPrimaryKey($tableName, $schemaName, $key);
+                self::$adapter->addForeignKey($tableName, $schemaName, $key);
+            } elseif ($key->getType() === Index::TYPE_PRIMARY) {
+                if (self::primaryIndexOf(self::$adapter->listIndexes($schemaName, $tableName)) !== null) {
+                    return;
                 }
 
-                return;
-            }
+                self::$adapter->addPrimaryKey($tableName, $schemaName, $key);
+            } else {
+                if (self::keyNamed(self::$adapter->listIndexes($schemaName, $tableName), $key->getName()) !== null) {
+                    return;
+                }
 
-            if (self::keyNamed($indexes, $key->getName()) === null) {
                 self::$adapter->addIndex($tableName, $schemaName, $key);
             }
-        } catch (Throwable $e) {
-            $table = " of the table '" . $tableName . "'";
 
+            print Color::info($label . ' came back');
+        } catch (Throwable $e) {
             // The line has the message of the database error and goes to the terminal, not to an HTML page
             /** @psalm-suppress TaintedInput */
-            print Color::error(
-                match (true) {
-                    $key instanceof Reference               => "The foreign key '" . $key->getName() . "'" . $table,
-                    $key->getType() === Index::TYPE_PRIMARY => 'The primary key' . $table,
-                    default                                 => "The index '" . $key->getName() . "'" . $table,
-                } . ' did not come back: ' . $e->getMessage()
-            );
+            print Color::error($label . ' did not come back: ' . $e->getMessage());
         }
     }
 

@@ -20,6 +20,9 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue318Trait;
 use Throwable;
 
+use function count;
+use function substr_count;
+
 /**
  * MySQL has no transaction for a version: a failed version puts back the keys that it dropped
  *
@@ -59,7 +62,8 @@ final class Issue318Test extends AbstractMysqlTestCase
             [
                 'index PRIMARY'           => 'PRIMARY KEY (code)',
                 'index issue_318_users_a' => 'UNIQUE (a)',
-            ]
+            ],
+            "The index 'issue_318_users_a' of the table 'issue_318_users' came back"
         );
     }
 
@@ -94,7 +98,8 @@ final class Issue318Test extends AbstractMysqlTestCase
                 'index PRIMARY'           => 'PRIMARY KEY (id)',
                 'index issue_318_users_a' => 'UNIQUE (b)',
                 'index issue_318_users_c' => 'UNIQUE (c)',
-            ]
+            ],
+            "The index 'issue_318_users_c' of the table 'issue_318_users' came back"
         );
     }
 
@@ -137,7 +142,9 @@ final class Issue318Test extends AbstractMysqlTestCase
                 'index PRIMARY'                       => 'PRIMARY KEY (id)',
                 'index fk_issue_318_b_child_p1'       => ' (p1)',
                 'index fk_issue_318_b_child_p2'       => ' (p2)',
-            ]
+            ],
+            "The index 'fk_issue_318_b_child_p2' of the table 'issue_318_b_child' came back",
+            "The foreign key 'fk_issue_318_b_child_p2' of the table 'issue_318_b_child' came back"
         );
     }
 
@@ -242,7 +249,8 @@ final class Issue318Test extends AbstractMysqlTestCase
 
     /**
      * Runs 1.0.0, then the insert, then 1.1.0: the version fails with the error class, with no
-     * error line of the put-back, and the table has the keys
+     * error line of the put-back, and the table has the keys. The output has the info line of
+     * each key that came back, and no other.
      *
      * @param class-string<Throwable> $errorClass
      * @param array<string, string>   $keys       As keysOf() gives them
@@ -251,7 +259,8 @@ final class Issue318Test extends AbstractMysqlTestCase
         string $table,
         string $insert,
         string $errorClass,
-        array $keys
+        array $keys,
+        string ...$cameBack
     ): void {
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
@@ -267,5 +276,9 @@ final class Issue318Test extends AbstractMysqlTestCase
         $this->assertSame($keys, $this->keysOf($table));
         $this->assertSame(['1.0.0'], $this->logged());
         $this->assertStringNotContainsString('did not come back', $output);
+        $this->assertSame(count($cameBack), substr_count($output, ' came back'));
+        foreach ($cameBack as $line) {
+            $this->assertStringContainsString($line, $output);
+        }
     }
 }

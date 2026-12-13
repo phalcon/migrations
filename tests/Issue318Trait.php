@@ -86,7 +86,9 @@ trait Issue318Trait
             ['skip-transaction' => true],
             'issue_318_b_child',
             'INSERT INTO issue_318_a_parent (id, code) VALUES (1, 7), (2, 7)',
-            FailedToAddPrimaryKey::class
+            FailedToAddPrimaryKey::class,
+            "The primary key of the table 'issue_318_a_parent' came back",
+            "The foreign key 'fk_issue_318_b_child_parent_id' of the table 'issue_318_b_child' came back"
         );
     }
 
