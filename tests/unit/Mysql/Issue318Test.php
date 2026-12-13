@@ -183,6 +183,34 @@ final class Issue318Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The version drops the unique index of the column a. Then up() begins a transaction, adds a
+     * row and fails with the transaction open. The put-back ends that transaction with a rollback
+     * first: an ALTER TABLE of MySQL commits an open transaction, and the row must not stay.
+     */
+    public function testOpenTransactionOfAFailedMethodEndsBeforeThePutBack(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_users', ['id', 'a'], [], [], ['a']);
+        $this->writeTable('1.1.0', 'issue_318_users', ['id', 'a'], [], [
+            'up' => "\$this->getConnection()->begin(); "
+                . "\$this->getConnection()->execute('INSERT INTO issue_318_users (id, a) VALUES (10, 10)'); "
+                . "throw new \\RuntimeException('stop');",
+        ]);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        $before = $this->keysOf('issue_318_users');
+
+        [, $error] = $this->runVersions();
+
+        $this->assertSame('stop', $error?->getMessage());
+        $this->assertSame([], $this->getPhalconDb()->fetchAll('SELECT id FROM issue_318_users'));
+        $this->assertSame($before, $this->keysOf('issue_318_users'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
      * The file of 1.1.0 has no primary key, so the version drops it. Then the up() of the table
      * adds a second row with the id 1 and fails: the primary key cannot come back.
      */

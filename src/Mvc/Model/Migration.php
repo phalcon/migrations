@@ -1043,11 +1043,21 @@ class Migration
      * the keys, and PostgreSQL refuses SQL in a transaction that has an error: the method sends no
      * SQL. The primary keys come back first, then the indexes, then the foreign keys: a foreign
      * key can need an index of its table or of the table that it refers to.
+     *
+     * A method that failed can leave its own transaction open. Its rollback comes first: an
+     * ALTER TABLE of MySQL commits an open transaction, and the rows of the failed method must not
+     * stay.
      */
     private static function putBackDroppedKeys(): void
     {
         if (self::$versionDroppedKeys === null || self::$adapter->getConnection()->getTransactionFloor() > 0) {
             return;
+        }
+
+        try {
+            self::$adapter->getConnection()->rollbackAll();
+        } catch (Throwable) {
+            // The first error is the error that the caller gets
         }
 
         $passes = [[], [], []];
