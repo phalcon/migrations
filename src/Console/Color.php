@@ -125,8 +125,6 @@ final class Color
 
     /**
      * Colorizes the string using provided colors.
-     *
-     * @psalm-taint-specialize
      */
     public static function colorize(string $string, ?int $fg = null, ?int $at = null, ?int $bg = null): string
     {
@@ -160,8 +158,6 @@ final class Color
 
     /**
      * Color style for error messages.
-     *
-     * @psalm-taint-specialize
      */
     public static function error(string $msg, string $prefix = 'Error: '): string
     {
