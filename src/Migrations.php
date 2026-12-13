@@ -23,6 +23,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
@@ -40,6 +41,7 @@ use Phalcon\Migrations\Exception\LogImportNoTables;
 use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
 use Phalcon\Migrations\Exception\LogTableNotEmpty;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
+use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
@@ -771,10 +773,11 @@ class Migrations
         self::resetState();
 
         $optionStack = new OptionStack($options);
-        $listTables  = new ListTablesIterator();
 
         $optionStack->offsetSetDefault('verbose', false);
+        $optionStack->offsetSetDefault('lock-wait', 0);
         $optionStack->offsetSetDefault('skip-foreign-checks', false);
+        $optionStack->offsetSetDefault('skip-lock', false);
         $optionStack->offsetSetDefault('skip-transaction', false);
         $optionStack->offsetSetDefault('truncate', false);
 
@@ -794,187 +797,17 @@ class Migrations
             throw new DatabaseAdapterNotSet();
         }
 
+        // A wrong value stops the run before the connection, also with skip-lock (#348)
+        $lockWait = RunLock::seconds($optionStack->offsetGet('lock-wait'));
+
         // One connection for the migration and the log (decision D4.4)
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
 
-        $completedVersions = self::getCompletedVersions($optionStack->getOptions());
-        self::checkFileLog($optionStack->getOptions(), $completedVersions);
-        $versionItems      = [];
-        $migrationsDirList = $optionStack->offsetGet('migrationsDir');
-        if (is_array($migrationsDirList)) {
-            foreach (self::uniqueDirs($migrationsDirList) as $migrationsDir) {
-                $migrationsDir = rtrim($migrationsDir, '\\/');
-                if (!file_exists($migrationsDir)) {
-                    throw new MigrationsDirNotFound();
-                }
-                foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
-                    $items->setPath($migrationsDir);
-                    $versionItems[] = $items;
-                }
-            }
-        } else {
-            $migrationsDir = rtrim($migrationsDirList, '\\/');
-            if (!file_exists($migrationsDir)) {
-                throw new MigrationsDirNotFound();
-            }
-
-            foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
-                $items->setPath($migrationsDir);
-                $versionItems[] = $items;
-            }
-        }
-
-        self::checkVersions($versionItems, $completedVersions);
-        self::checkStartVersion($versionItems);
-
-        $finalVersion = null;
-        if (isset($options['version']) && $optionStack->offsetGet('version') !== null) {
-            $finalVersion = VersionCollection::createItem($options['version']);
-        }
-
-        $optionStack->offsetSetOrDefault('tableName', $options['tableName'] ?? null, '@');
-
-        if (empty($versionItems)) {
-            $migrationsPath = is_array($migrationsDirList) ?
-                join(PHP_EOL, $migrationsDirList) :
-                $migrationsDirList;
-
-            echo Color::error('Migrations were not found at:' . $migrationsPath, 'Warning: ');
-            return;
-        }
-
-        // A logged version with no folder is not the start (decision D6.1)
-        $completedVersions = self::completedWithFolder($completedVersions, $versionItems);
-        $initialVersion    = self::startVersion($completedVersions, $versionItems);
-
-        // Set default final version
-        if ($finalVersion === null) {
-            $finalVersion = VersionCollection::maximum($versionItems);
-        }
-
-        if ($finalVersion === null) {
-            echo Color::info('No versions were found');
-            return;
-        }
-
-        ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
-            static fn (ItemInterface $item): string => $item->getPath(),
-            $versionItems
-        ))));
-        ModelMigration::setLoggedVersions($completedVersions);
-        ModelMigration::setTruncate((bool) $optionStack->offsetGet('truncate'));
-        self::connectionSetup($optionStack->getOptions());
-
-        /**
-         * Everything is up-to-date. Each logged version has a folder, and two
-         * folders are not one version (checkVersions()), so the same number is
-         * the same set
-         */
-        if (
-            VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
-            count($completedVersions) === count($versionItems)
-        ) {
-            print Color::info('Everything is up to date');
-            return;
-        }
-
-        if (VersionCollection::compare($finalVersion, $initialVersion) < 0) {
-            $direction = ModelMigration::DIRECTION_BACK;
-        } else {
-            $direction = ModelMigration::DIRECTION_FORWARD;
-        }
-
-        if (ModelMigration::DIRECTION_FORWARD === $direction) {
-            // A forward run starts below all the versions, so each version that is not in the log runs (#383)
-            $initialVersion = VersionCollection::createItem();
-        } else {
-            /**
-             * If we migrate downs, we should go from the last migration
-             * to revert some migrations which may have been missed.
-             */
-            $versionItemsTmp = VersionCollection::sortDesc(array_merge($versionItems, [$initialVersion]));
-            $initialVersion  = $versionItemsTmp[0];
-        }
-
-        // Run migration
-        $versionsBetween = VersionCollection::between($initialVersion, $finalVersion, $versionItems);
-        $prefix          = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
-
-        /** @var IncrementalItem $versionItem */
-        foreach ($versionsBetween as $versionItem) {
-            if ($initialVersion->getVersion() === $versionItem->getVersion()) {
-                $initialVersion->setPath($versionItem->getPath());
-            }
-
-            // If we are rolling back, we skip migrating when initialVersion is the same as current
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && $initialVersion->getVersion() === $versionItem->getVersion()
-            ) {
-                continue;
-            }
-
-            if (
-                ModelMigration::DIRECTION_FORWARD === $direction
-                && isset($completedVersions[(string) $versionItem])
-            ) {
-                print Color::info(self::VERSION . (string) $versionItem . ' was already applied');
-                continue;
-            }
-
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && !isset($completedVersions[(string) $initialVersion])
-            ) {
-                print Color::info(self::VERSION . (string) $initialVersion . ' was already rolled back');
-                $initialVersion = $versionItem;
-                continue;
-            }
-
-            // Directory depends on Forward or Back Migration
-            if (ModelMigration::DIRECTION_BACK === $direction) {
-                $migrationsDir     = $initialVersion->getPath();
-                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $initialVersion->getVersion();
-            } else {
-                $migrationsDir     = $versionItem->getPath();
-                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $versionItem->getVersion();
-            }
-
-            ModelMigration::setMigrationPath($migrationsDir);
-
-            if (!is_dir($directoryIterator)) {
-                continue;
-            }
-
-            $iterator = new DirectoryIterator($directoryIterator);
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && $initialVersion->getVersion() === $finalVersion->getVersion()
-            ) {
-                break;
-            }
-
-            $migrationStartTime = date(self::DATE_FORMAT);
-
-            $tableNames = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
-
-            self::applyVersion(
-                $optionStack,
-                $direction,
-                (string) (ModelMigration::DIRECTION_FORWARD === $direction ? $versionItem : $initialVersion),
-                $migrationStartTime,
-                static function () use ($tableNames, $initialVersion, $versionItem): void {
-                    ModelMigration::migrateVersion($tableNames, $initialVersion, $versionItem);
-                }
-            );
-
-            if (ModelMigration::DIRECTION_FORWARD === $direction) {
-                print Color::success(self::VERSION . (string) $versionItem . ' was successfully migrated');
-            } else {
-                print Color::success(self::VERSION . (string) $initialVersion . ' was successfully rolled back');
-            }
-
-            $initialVersion = $versionItem;
+        $lock = self::takeRunLock($optionStack, $lockWait);
+        try {
+            self::migrateVersions($optionStack, $options);
+        } finally {
+            $lock?->release();
         }
     }
 
@@ -1467,6 +1300,195 @@ class Migrations
     }
 
     /**
+     * The versions of run(), under the run lock: from the read of the log to the last version
+     *
+     * @throws Exception
+     */
+    private static function migrateVersions(OptionStack $optionStack, array $options): void
+    {
+        $listTables        = new ListTablesIterator();
+        $completedVersions = self::getCompletedVersions($optionStack->getOptions());
+        self::checkFileLog($optionStack->getOptions(), $completedVersions);
+        $versionItems      = [];
+        $migrationsDirList = $optionStack->offsetGet('migrationsDir');
+        if (is_array($migrationsDirList)) {
+            foreach (self::uniqueDirs($migrationsDirList) as $migrationsDir) {
+                $migrationsDir = rtrim($migrationsDir, '\\/');
+                if (!file_exists($migrationsDir)) {
+                    throw new MigrationsDirNotFound();
+                }
+                foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
+                    $items->setPath($migrationsDir);
+                    $versionItems[] = $items;
+                }
+            }
+        } else {
+            $migrationsDir = rtrim($migrationsDirList, '\\/');
+            if (!file_exists($migrationsDir)) {
+                throw new MigrationsDirNotFound();
+            }
+
+            foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
+                $items->setPath($migrationsDir);
+                $versionItems[] = $items;
+            }
+        }
+
+        self::checkVersions($versionItems, $completedVersions);
+        self::checkStartVersion($versionItems);
+
+        $finalVersion = null;
+        if (isset($options['version']) && $optionStack->offsetGet('version') !== null) {
+            $finalVersion = VersionCollection::createItem($options['version']);
+        }
+
+        $optionStack->offsetSetOrDefault('tableName', $options['tableName'] ?? null, '@');
+
+        if (empty($versionItems)) {
+            $migrationsPath = is_array($migrationsDirList) ?
+                join(PHP_EOL, $migrationsDirList) :
+                $migrationsDirList;
+
+            echo Color::error('Migrations were not found at:' . $migrationsPath, 'Warning: ');
+            return;
+        }
+
+        // A logged version with no folder is not the start (decision D6.1)
+        $completedVersions = self::completedWithFolder($completedVersions, $versionItems);
+        $initialVersion    = self::startVersion($completedVersions, $versionItems);
+
+        // Set default final version
+        if ($finalVersion === null) {
+            $finalVersion = VersionCollection::maximum($versionItems);
+        }
+
+        if ($finalVersion === null) {
+            echo Color::info('No versions were found');
+            return;
+        }
+
+        ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
+            static fn (ItemInterface $item): string => $item->getPath(),
+            $versionItems
+        ))));
+        ModelMigration::setLoggedVersions($completedVersions);
+        ModelMigration::setTruncate((bool) $optionStack->offsetGet('truncate'));
+        self::connectionSetup($optionStack->getOptions());
+
+        /**
+         * Everything is up-to-date. Each logged version has a folder, and two
+         * folders are not one version (checkVersions()), so the same number is
+         * the same set
+         */
+        if (
+            VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
+            count($completedVersions) === count($versionItems)
+        ) {
+            print Color::info('Everything is up to date');
+            return;
+        }
+
+        if (VersionCollection::compare($finalVersion, $initialVersion) < 0) {
+            $direction = ModelMigration::DIRECTION_BACK;
+        } else {
+            $direction = ModelMigration::DIRECTION_FORWARD;
+        }
+
+        if (ModelMigration::DIRECTION_FORWARD === $direction) {
+            // A forward run starts below all the versions, so each version that is not in the log runs (#383)
+            $initialVersion = VersionCollection::createItem();
+        } else {
+            /**
+             * If we migrate downs, we should go from the last migration
+             * to revert some migrations which may have been missed.
+             */
+            $versionItemsTmp = VersionCollection::sortDesc(array_merge($versionItems, [$initialVersion]));
+            $initialVersion  = $versionItemsTmp[0];
+        }
+
+        // Run migration
+        $versionsBetween = VersionCollection::between($initialVersion, $finalVersion, $versionItems);
+        $prefix          = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
+
+        /** @var IncrementalItem $versionItem */
+        foreach ($versionsBetween as $versionItem) {
+            if ($initialVersion->getVersion() === $versionItem->getVersion()) {
+                $initialVersion->setPath($versionItem->getPath());
+            }
+
+            // If we are rolling back, we skip migrating when initialVersion is the same as current
+            if (
+                ModelMigration::DIRECTION_BACK === $direction
+                && $initialVersion->getVersion() === $versionItem->getVersion()
+            ) {
+                continue;
+            }
+
+            if (
+                ModelMigration::DIRECTION_FORWARD === $direction
+                && isset($completedVersions[(string) $versionItem])
+            ) {
+                print Color::info(self::VERSION . (string) $versionItem . ' was already applied');
+                continue;
+            }
+
+            if (
+                ModelMigration::DIRECTION_BACK === $direction
+                && !isset($completedVersions[(string) $initialVersion])
+            ) {
+                print Color::info(self::VERSION . (string) $initialVersion . ' was already rolled back');
+                $initialVersion = $versionItem;
+                continue;
+            }
+
+            // Directory depends on Forward or Back Migration
+            if (ModelMigration::DIRECTION_BACK === $direction) {
+                $migrationsDir     = $initialVersion->getPath();
+                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $initialVersion->getVersion();
+            } else {
+                $migrationsDir     = $versionItem->getPath();
+                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $versionItem->getVersion();
+            }
+
+            ModelMigration::setMigrationPath($migrationsDir);
+
+            if (!is_dir($directoryIterator)) {
+                continue;
+            }
+
+            $iterator = new DirectoryIterator($directoryIterator);
+            if (
+                ModelMigration::DIRECTION_BACK === $direction
+                && $initialVersion->getVersion() === $finalVersion->getVersion()
+            ) {
+                break;
+            }
+
+            $migrationStartTime = date(self::DATE_FORMAT);
+
+            $tableNames = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
+
+            self::applyVersion(
+                $optionStack,
+                $direction,
+                (string) (ModelMigration::DIRECTION_FORWARD === $direction ? $versionItem : $initialVersion),
+                $migrationStartTime,
+                static function () use ($tableNames, $initialVersion, $versionItem): void {
+                    ModelMigration::migrateVersion($tableNames, $initialVersion, $versionItem);
+                }
+            );
+
+            if (ModelMigration::DIRECTION_FORWARD === $direction) {
+                print Color::success(self::VERSION . (string) $versionItem . ' was successfully migrated');
+            } else {
+                print Color::success(self::VERSION . (string) $initialVersion . ' was successfully rolled back');
+            }
+
+            $initialVersion = $versionItem;
+        }
+    }
+
+    /**
      * The part of a migration that changes, but not with the structure: the
      * AUTO_INCREMENT value (MySQL). A file in the old format (a named class)
      * is not the same as a new file, so the first generate after it writes
@@ -1530,6 +1552,31 @@ class Migrations
     private static function tableNames(string $tableName): array
     {
         return array_map('trim', explode(',', $tableName));
+    }
+
+    /**
+     * The run lock of #348: null with skip-lock
+     *
+     * @throws RunLockTaken
+     */
+    private static function takeRunLock(OptionStack $optionStack, int $lockWait): ?RunLock
+    {
+        if ($optionStack->offsetGet('skip-lock')) {
+            return null;
+        }
+
+        /** @var Config $config */
+        $config = $optionStack->offsetGet('config');
+        $lock   = new RunLock(
+            ModelMigration::getAdapter()->getConnection(),
+            $config,
+            self::getLogTable($optionStack->getOptions())
+        );
+        if (!$lock->acquire($lockWait)) {
+            throw new RunLockTaken((string) $config->dbname);
+        }
+
+        return $lock;
     }
 
     /**
