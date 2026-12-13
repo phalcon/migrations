@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
+use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\UnknownOption;
@@ -41,6 +42,7 @@ final class Config
     private const KEYS = [
         'descr',
         'export-data-from-tables',
+        'lock-wait',
         'log-in-db',
         'log-path',
         'log-table',
@@ -48,6 +50,7 @@ final class Config
         'namespace',
         'no-auto-increment',
         'skip-foreign-checks',
+        'skip-lock',
         'skip-ref-schema',
         'skip-transaction',
         'truncate',
@@ -72,6 +75,10 @@ final class Config
         public readonly array $exportDataFromTables = [],
         public readonly ?string $host = null,
         /**
+         * The seconds that run waits for the run lock of another run (#348)
+         */
+        public readonly int $lockWait = 0,
+        /**
          * The log is in the database: the default in 6.0 (#415)
          */
         public readonly bool $logInDb = true,
@@ -85,6 +92,7 @@ final class Config
         public readonly ?int $port = null,
         public readonly ?string $schema = null,
         public readonly bool $skipForeignChecks = false,
+        public readonly bool $skipLock = false,
         public readonly bool $skipRefSchema = false,
         public readonly bool $skipTransaction = false,
         public readonly bool $truncate = false,
@@ -123,6 +131,7 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
+            lockWait:             RunLock::seconds($app['lock-wait']       ?? 0),
             logInDb:              self::toBool($app['log-in-db']           ?? true),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
@@ -134,6 +143,7 @@ final class Config
             port:                 isset($db['port']) ? (int) $db['port'] : null,
             schema:               $db['schema']    ?? null,
             skipForeignChecks:    self::toBool($app['skip-foreign-checks'] ?? false),
+            skipLock:             self::toBool($app['skip-lock']           ?? false),
             skipRefSchema:        self::toBool($app['skip-ref-schema']     ?? false),
             skipTransaction:      self::toBool($app['skip-transaction']    ?? false),
             truncate:             self::toBool($app['truncate']            ?? false),

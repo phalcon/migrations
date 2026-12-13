@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use ArrayObject;
+use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -166,6 +167,7 @@ final class ConfigTest extends AbstractTestCase
                 'log-in-db'           => $text,
                 'no-auto-increment'   => $text,
                 'skip-foreign-checks' => $text,
+                'skip-lock'           => $text,
                 'skip-ref-schema'     => $text,
                 'skip-transaction'    => $text,
                 'truncate'            => $text,
@@ -177,9 +179,22 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame($expected, $config->migrationsTsBased);
         $this->assertSame($expected, $config->noAutoIncrement);
         $this->assertSame($expected, $config->skipForeignChecks);
+        $this->assertSame($expected, $config->skipLock);
         $this->assertSame($expected, $config->skipRefSchema);
         $this->assertSame($expected, $config->skipTransaction);
         $this->assertSame($expected, $config->truncate);
+    }
+
+    /**
+     * A text of digits (a quoted INI or YAML value, an environment variable)
+     *
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    public function testFromArrayReadsLockWaitText(): void
+    {
+        $config = Config::fromArray(['application' => ['lock-wait' => ' 5 ']]);
+
+        $this->assertSame(5, $config->lockWait);
     }
 
     /**
@@ -204,6 +219,7 @@ final class ConfigTest extends AbstractTestCase
             'application' => [
                 'descr'                   => 'test description',
                 'export-data-from-tables' => ['table1', 'table2'],
+                'lock-wait'               => 5,
                 'log-in-db'               => true,
                 'log-path'                => 'logs/migrations.log',
                 'log-table'               => 'app_migrations',
@@ -211,6 +227,7 @@ final class ConfigTest extends AbstractTestCase
                 'namespace'               => 'App\\Migrations',
                 'no-auto-increment'       => true,
                 'skip-foreign-checks'     => true,
+                'skip-lock'               => true,
                 'skip-ref-schema'         => true,
                 'skip-transaction'        => true,
                 'truncate'                => true,
@@ -220,6 +237,7 @@ final class ConfigTest extends AbstractTestCase
 
         $this->assertSame('test description', $config->descr);
         $this->assertSame(['table1', 'table2'], $config->exportDataFromTables);
+        $this->assertSame(5, $config->lockWait);
         $this->assertTrue($config->logInDb);
         $this->assertSame('logs/migrations.log', $config->logPath);
         $this->assertSame('app_migrations', $config->logTable);
@@ -228,6 +246,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertSame('App\\Migrations', $config->namespace);
         $this->assertTrue($config->noAutoIncrement);
         $this->assertTrue($config->skipForeignChecks);
+        $this->assertTrue($config->skipLock);
         $this->assertTrue($config->skipRefSchema);
         $this->assertTrue($config->skipTransaction);
         $this->assertTrue($config->truncate);
@@ -290,6 +309,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->descr);
         $this->assertSame([], $config->exportDataFromTables);
         $this->assertNull($config->host);
+        $this->assertSame(0, $config->lockWait);
         $this->assertTrue($config->logInDb);
         $this->assertNull($config->logPath);
         $this->assertNull($config->logTable);
@@ -301,6 +321,7 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->port);
         $this->assertNull($config->schema);
         $this->assertFalse($config->skipForeignChecks);
+        $this->assertFalse($config->skipLock);
         $this->assertFalse($config->skipRefSchema);
         $this->assertFalse($config->skipTransaction);
         $this->assertFalse($config->truncate);
@@ -317,6 +338,17 @@ final class ConfigTest extends AbstractTestCase
 
         // A space after a comma is not a part of the name (#334)
         $this->assertSame(['table1', 'table2', 'table3'], $config->exportDataFromTables);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    public function testFromArrayWithLockWaitThatIsNotValidThrows(): void
+    {
+        $this->expectException(LockWaitNotValid::class);
+        $this->expectExceptionMessage("not 'abc'");
+
+        Config::fromArray(['application' => ['lock-wait' => 'abc']]);
     }
 
     #[DataProvider('nearKeysProvider')]
