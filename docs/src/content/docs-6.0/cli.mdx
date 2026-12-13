@@ -63,9 +63,13 @@ A foreign key to a table of the same version does not need `--skip-foreign-check
 |------------|------------------------------------------------------------------------------------------------------------------------------|
 | MySQL      | `GET_LOCK()`                                                                                                                 |
 | PostgreSQL | A session advisory lock (`pg_try_advisory_lock()`)                                                                           |
-| SQLite     | `flock()` on the file `<database file>.lock`, next to the database file. The file stays after the run. A `:memory:` database takes no lock |
+| SQLite     | `flock()` on the file `<database file>.<log table>.lock`, next to the database file. The file stays after the run. A database in memory (`:memory:`, or a `file:` URI in memory) takes no lock |
 
-On MySQL and PostgreSQL, the name of the lock has the name of the database, the schema and the name of the log table. Thus two runs with a different log table do not stop each other. On SQLite, one lock file is for all the log tables.
+The name of the lock (MySQL, PostgreSQL) and the name of the lock file (SQLite) have the name of the log table. Thus two runs with a different log table do not stop each other.
+
+- MySQL and PostgreSQL: the name of the lock also has the name of the database and the schema. With no schema in the configuration, the name has the default schema: `public` on PostgreSQL, the database on MySQL.
+- MySQL: `GET_LOCK()` is for one server. Two runs on two servers of a cluster with more than one writer (for example Galera, or Group Replication in multi-primary mode) do not stop each other. Run the migrations on one server only.
+- SQLite: the lock file is next to the real database file, also for a symbolic link or a `file:` URI. A lock file that exists needs only read access, thus a lock file of another user does not stop `run`. A database in a folder that does not exist takes no lock: the connection gives its error.
 
 When another run holds the lock, `run` stops at once with this error. It does not change the database:
 
@@ -80,7 +84,7 @@ Another run holds the migrations lock of the database 'shop'. Wait for it to end
 
 The database or the operating system ends the lock when the run ends, also when the run stops with an error or the process stops. Thus a lock does not stay after a crash.
 
-With `--verbose`, the output shows the SQL of the lock on MySQL and PostgreSQL.
+With `--verbose`, the output shows the SQL of the first try of the lock on MySQL and PostgreSQL.
 
 ## Foreign key checks on PostgreSQL
 

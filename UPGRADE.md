@@ -226,12 +226,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   have the earlier versions, a rollback does not change the tables
   ([#315](https://github.com/phalcon/migrations/issues/315)).
 - `run` takes a lock on the database before it reads the log: MySQL `GET_LOCK()`, a PostgreSQL
-  advisory lock, or the file `<database file>.lock` next to a SQLite database (the file stays after
-  the run). A second `run` on one database now stops at once with `RunLockTaken`, and changes
-  nothing. Before, two runs applied the same versions at the same time. To wait for the other
-  run, use `--lock-wait=<seconds>` (or `lock-wait` in the configuration). To take no lock, for
-  example with a connection pool in transaction mode, use `--skip-lock` (or `skip-lock` in the
-  configuration) ([#348](https://github.com/phalcon/migrations/issues/348)).
+  advisory lock, or the file `<database file>.<log table>.lock` next to a SQLite database (the file
+  stays after the run). A second `run` on one database now stops at once with `RunLockTaken`, and
+  changes nothing. Before, two runs applied the same versions at the same time. To wait for the
+  other run, use `--lock-wait=<seconds>` (or `lock-wait` in the configuration). To take no lock,
+  for example with a connection pool in transaction mode, use `--skip-lock` (or `skip-lock` in the
+  configuration). In the PHP API, `skip-lock` accepts only `true` or `false`
+  ([#348](https://github.com/phalcon/migrations/issues/348)).
 - PostgreSQL and SQLite: a version that fails leaves no change. The package rolls back the changes
   of the tables of the version and its log row, and `run` stops with the error of the method.
   Before, the tables before the failure kept their changes. In a migration method, `begin()`,

@@ -51,8 +51,8 @@ The `config` value must be a `Phalcon\Migrations\Utils\Config` object. Use `Conf
 | `verbose`             | `bool`             | `true` - show the SQL that the package sends. See [The dry and verbose keys](#the-dry-and-verbose-keys)                                                            |
 | `skip-foreign-checks` | `bool`             | `true` - disable the foreign key checks during the run                                                                                                             |
 | `skip-transaction`    | `bool`             | `true` - run each version with no transaction (PostgreSQL and SQLite). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version)       |
-| `skip-lock`           | `bool`             | `true` - take no run lock. See [The run lock](/6.0/cli#the-run-lock)                                                                                                  |
-| `lock-wait`           | `int`              | Seconds to wait for the run lock of another run, 0 or more. A text of digits, for example `'5'`, is also correct. Default: `0`, stop at once                         |
+| `skip-lock`           | `bool`             | `true` - take no run lock. Only `true` or `false`: another value, for example the text `'false'`, throws `BoolOptionNotValid`. `null` is `false`. See [The run lock](/6.0/cli#the-run-lock) |
+| `lock-wait`           | `int`              | Seconds to wait for the run lock of another run, 0 or more. A text of digits, for example `'5'`, is also correct. `null` is `0`. Default: `0`, stop at once          |
 | `truncate`            | `bool`             | `true` - empty each table before `batchInsert()` imports its data                                                                                                  |
 
 ## Other actions in PHP
@@ -257,7 +257,7 @@ The children of `InvalidArgumentException`:
 
 | Class                           | Cause                                                                                                     |
 |---------------------------------|-----------------------------------------------------------------------------------------------------------|
-| `BoolOptionNotValid`            | `dry` or `verbose` of `generate()` is not `true` or `false`                                               |
+| `BoolOptionNotValid`            | `dry` or `verbose` of `generate()`, or `skip-lock` of `run()`, is not `true` or `false`                   |
 | `CleanNeedsForce`               | `clean` on the CLI has no `--force`                                                                       |
 | `ColumnNotValid`                | An item of the `columns` of a table definition is not a `Column` object                                   |
 | `ConfigFormatNotSupported`      | The configuration file has no extension, or an extension other than `php`, `ini`, `json`, `yaml` or `yml` |
