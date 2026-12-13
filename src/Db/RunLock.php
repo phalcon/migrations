@@ -84,6 +84,25 @@ final class RunLock
     }
 
     /**
+     * The seconds of the option lock-wait: an int of 0 or more, or a text of
+     * digits (the CLI, an INI file, an environment variable)
+     *
+     * @throws LockWaitNotValid
+     */
+    public static function seconds(mixed $value): int
+    {
+        if (is_int($value) && $value >= 0) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
+            return (int) trim($value);
+        }
+
+        throw new LockWaitNotValid(var_export($value, true));
+    }
+
+    /**
      * Takes the lock. With no lock, one more try each second, until the
      * seconds are over.
      *
@@ -125,32 +144,14 @@ final class RunLock
             } elseif ($this->driver === 'postgresql') {
                 $this->connection->fetchValue('SELECT pg_advisory_unlock(CAST(? AS BIGINT))', [$this->key()]);
             } elseif ($this->handle !== null) {
-                flock($this->handle, LOCK_UN);
-                fclose($this->handle);
+                $handle       = $this->handle;
                 $this->handle = null;
+                flock($handle, LOCK_UN);
+                fclose($handle);
             }
         } catch (Throwable) {
             // The lock ends with the connection
         }
-    }
-
-    /**
-     * The seconds of the option lock-wait: an int of 0 or more, or a text of
-     * digits (the CLI, an INI file, an environment variable)
-     *
-     * @throws LockWaitNotValid
-     */
-    public static function seconds(mixed $value): int
-    {
-        if (is_int($value) && $value >= 0) {
-            return $value;
-        }
-
-        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
-            return (int) trim($value);
-        }
-
-        throw new LockWaitNotValid(var_export($value, true));
     }
 
     /**
