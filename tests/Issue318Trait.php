@@ -55,6 +55,42 @@ trait Issue318Trait
     }
 
     /**
+     * The version changes the foreign key of issue_318_b_child to the column code, and the primary
+     * key of issue_318_a_parent to code, which has two equal values. The foreign key to id needs
+     * the primary key: the primary key comes back first.
+     */
+    public function testFailedPrimaryKeyChangeKeepsTheForeignKeyToIt(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_a_parent', ['id', 'code']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_318_b_child',
+            ['id', 'parent_id'],
+            ['parent_id' => ['issue_318_a_parent', 'id']]
+        );
+        $this->writeTable('1.1.0', 'issue_318_a_parent', ['id', 'code']);
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_318_a_parent',
+            "new Index('PRIMARY', ['id'], 'PRIMARY')",
+            "new Index('PRIMARY', ['code'], 'PRIMARY')"
+        );
+        $this->writeTable(
+            '1.1.0',
+            'issue_318_b_child',
+            ['id', 'parent_id'],
+            ['parent_id' => ['issue_318_a_parent', 'code']]
+        );
+
+        $this->assertFailedVersionKeepsTheKeys(
+            ['skip-transaction' => true],
+            'issue_318_b_child',
+            'INSERT INTO issue_318_a_parent (id, code) VALUES (1, 7), (2, 7)',
+            FailedToAddPrimaryKey::class
+        );
+    }
+
+    /**
      * The new primary key is on the column code, which has two equal values
      */
     #[DataProvider('modeProvider')]

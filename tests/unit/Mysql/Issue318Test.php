@@ -142,6 +142,77 @@ final class Issue318Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The version drops the column parent_id and the two foreign keys of issue_318_b_child, then
+     * the up() of issue_318_c_items fails. The foreign key of parent_id and its index cannot come
+     * back: their error lines do not stop the put-back of the foreign key of owner_id, and the
+     * caller gets the first error.
+     */
+    public function testKeyThatCannotComeBackPrintsAnErrorLine(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_a_parent', ['id']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_318_b_child',
+            ['id', 'parent_id', 'owner_id'],
+            ['parent_id' => ['issue_318_a_parent', 'id'], 'owner_id' => ['issue_318_a_parent', 'id']]
+        );
+        $this->writeTable('1.1.0', 'issue_318_a_parent', ['id']);
+        $this->writeTable('1.1.0', 'issue_318_b_child', ['id', 'owner_id']);
+        $this->writeTable('1.1.0', 'issue_318_c_items', ['id'], [], [
+            'up' => "\$this->getConnection()->execute('INSERT INTO issue_318_missing VALUES (1)');",
+        ]);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertStringContainsString('issue_318_missing', (string) $error?->getMessage());
+        $this->assertStringContainsString(
+            "The foreign key 'fk_issue_318_b_child_parent_id' of the table 'issue_318_b_child' did not come back:",
+            $output
+        );
+        $this->assertStringContainsString(
+            "The index 'fk_issue_318_b_child_parent_id' of the table 'issue_318_b_child' did not come back: "
+                . 'SQLSTATE[42000]',
+            $output
+        );
+        $this->assertSame(['issue_318_a_parent'], $this->referencedTables('issue_318_b_child'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The file of 1.1.0 has no primary key, so the version drops it. Then the up() of the table
+     * adds a second row with the id 1 and fails: the primary key cannot come back.
+     */
+    public function testPrimaryKeyThatCannotComeBackPrintsAnErrorLine(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_users', ['id']);
+        $this->writeTable('1.1.0', 'issue_318_users', ['id'], [], [
+            'up' => "\$this->getConnection()->execute('INSERT INTO issue_318_users (id) VALUES (1)'); "
+                . "\$this->getConnection()->execute('INSERT INTO issue_318_missing VALUES (1)');",
+        ]);
+        $this->replaceInFile('1.1.0', 'issue_318_users', "'primary' => true, ", '');
+        $this->replaceInFile('1.1.0', 'issue_318_users', "new Index('PRIMARY', ['id'], 'PRIMARY')", '');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        Migration::getAdapter()->execute('INSERT INTO issue_318_users (id) VALUES (1)');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertStringContainsString('issue_318_missing', (string) $error?->getMessage());
+        $this->assertStringContainsString(
+            "The primary key of the table 'issue_318_users' did not come back: SQLSTATE[23000]",
+            $output
+        );
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
      * Runs 1.0.0, then the insert, then 1.1.0: the version fails with the error class, with no
      * error line of the put-back, and the table has the keys
      *
