@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
+use Phalcon\Migrations\Exception\FailedToDropColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue318Trait;
@@ -149,6 +150,37 @@ final class Issue318Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The file of 1.1.0 drops the column parent_id and has no references: morphTable() drops the
+     * foreign key of the column before the column. The generated column g needs parent_id, so the
+     * drop of the column fails: the column stays, and its foreign key comes back.
+     */
+    public function testForeignKeyOfAColumnThatStaysComesBack(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_a_parent', ['id']);
+        $this->writeTable(
+            '1.0.0',
+            'issue_318_b_child',
+            ['id', 'parent_id'],
+            ['parent_id' => ['issue_318_a_parent', 'id']]
+        );
+        $this->writeTable('1.1.0', 'issue_318_a_parent', ['id']);
+        $this->writeTable('1.1.0', 'issue_318_b_child', ['id']);
+        $this->removeDefinitionKey('1.1.0', 'issue_318_b_child', 'references');
+
+        $this->assertFailedVersionGivesTheKeys(
+            'issue_318_b_child',
+            'ALTER TABLE issue_318_b_child ADD COLUMN g INT AS (parent_id + 1)',
+            FailedToDropColumn::class,
+            [
+                'foreign key fk_issue_318_b_child_parent_id' => '(parent_id) -> issue_318_a_parent (id)',
+                'index PRIMARY'                              => 'PRIMARY KEY (id)',
+                'index fk_issue_318_b_child_parent_id'       => ' (parent_id)',
+            ],
+            "The foreign key 'fk_issue_318_b_child_parent_id' of the table 'issue_318_b_child' came back"
+        );
+    }
+
+    /**
      * The version drops the column parent_id and the two foreign keys of issue_318_b_child, then
      * the up() of issue_318_c_items fails. The foreign key of parent_id and its index cannot come
      * back: their error lines do not stop the put-back of the foreign key of owner_id, and the
@@ -214,36 +246,6 @@ final class Issue318Test extends AbstractMysqlTestCase
         $this->assertSame('stop', $error?->getMessage());
         $this->assertSame([], $this->getPhalconDb()->fetchAll('SELECT id FROM issue_318_users'));
         $this->assertSame($before, $this->keysOf('issue_318_users'));
-        $this->assertSame(['1.0.0'], $this->logged());
-    }
-
-    /**
-     * The file of 1.1.0 has no primary key, so the version drops it. Then the up() of the table
-     * adds a second row with the id 1 and fails: the primary key cannot come back.
-     */
-    public function testPrimaryKeyThatCannotComeBackPrintsAnErrorLine(): void
-    {
-        $this->writeTable('1.0.0', 'issue_318_users', ['id']);
-        $this->writeTable('1.1.0', 'issue_318_users', ['id'], [], [
-            'up' => "\$this->getConnection()->execute('INSERT INTO issue_318_users (id) VALUES (1)'); "
-                . "\$this->getConnection()->execute('INSERT INTO issue_318_missing VALUES (1)');",
-        ]);
-        $this->replaceInFile('1.1.0', 'issue_318_users', "'primary' => true, ", '');
-        $this->replaceInFile('1.1.0', 'issue_318_users', "new Index('PRIMARY', ['id'], 'PRIMARY')", '');
-
-        [, $error] = $this->runVersions(['version' => '1.0.0']);
-
-        $this->assertNull($error);
-
-        Migration::getAdapter()->execute('INSERT INTO issue_318_users (id) VALUES (1)');
-
-        [$output, $error] = $this->runVersions();
-
-        $this->assertStringContainsString('issue_318_missing', (string) $error?->getMessage());
-        $this->assertStringContainsString(
-            "The primary key of the table 'issue_318_users' did not come back: SQLSTATE[23000]",
-            $output
-        );
         $this->assertSame(['1.0.0'], $this->logged());
     }
 

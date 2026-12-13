@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -113,6 +114,37 @@ trait Issue318Trait
             'INSERT INTO issue_318_users (id, code) VALUES (1, 7), (2, 7)',
             FailedToAddPrimaryKey::class
         );
+    }
+
+    /**
+     * The file of 1.1.0 has no primary key, so the version drops it. Then the up() of the table
+     * adds a second row with the id 1 and fails: the primary key cannot come back. The run has no
+     * transaction (--skip-transaction).
+     */
+    public function testPrimaryKeyThatCannotComeBackPrintsAnErrorLine(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_users', ['id']);
+        $this->writeTable('1.1.0', 'issue_318_users', ['id'], [], [
+            'up' => "\$this->getConnection()->execute('INSERT INTO issue_318_users (id) VALUES (1)'); "
+                . "\$this->getConnection()->execute('INSERT INTO issue_318_missing VALUES (1)');",
+        ]);
+        $this->replaceInFile('1.1.0', 'issue_318_users', "'primary' => true, ", '');
+        $this->replaceInFile('1.1.0', 'issue_318_users', "new Index('PRIMARY', ['id'], 'PRIMARY')", '');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        Migration::getAdapter()->execute('INSERT INTO issue_318_users (id) VALUES (1)');
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertStringContainsString('issue_318_missing', (string) $error?->getMessage());
+        $this->assertStringContainsString(
+            "The primary key of the table 'issue_318_users' did not come back: SQLSTATE[23",
+            $output
+        );
+        $this->assertSame(['1.0.0'], $this->logged());
     }
 
     /**

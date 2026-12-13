@@ -42,7 +42,8 @@ trait Issue318IndexTrait
      * The rollback to 1.0.0 changes the unique index back to the column b, which has two equal
      * values: the index on the column a comes back
      */
-    public function testFailedRollbackOfAnIndexChangeKeepsTheIndex(): void
+    #[DataProvider('modeProvider')]
+    public function testFailedRollbackOfAnIndexChangeKeepsTheIndex(array $options): void
     {
         $this->writeTable('1.0.0', 'issue_318_users', ['id', 'a', 'b'], [], [], ['a']);
         $this->replaceInFile(
@@ -60,7 +61,7 @@ trait Issue318IndexTrait
         Migration::getAdapter()->execute('INSERT INTO issue_318_users (id, a, b) VALUES (1, 1, 7), (2, 2, 7)');
         $before = $this->keysOf('issue_318_users');
 
-        [$output, $error] = $this->runVersions(['version' => '1.0.0', 'skip-transaction' => true]);
+        [$output, $error] = $this->runVersions(['version' => '1.0.0'] + $options);
 
         $this->assertInstanceOf(FailedToAddIndex::class, $error);
         $this->assertSame($before, $this->keysOf('issue_318_users'));
@@ -87,6 +88,32 @@ trait Issue318IndexTrait
             $options,
             'issue_318_users',
             'INSERT INTO issue_318_users (id, a, b) VALUES (1, 1, 7), (2, 2, 7)',
+            FailedToAddIndex::class
+        );
+    }
+
+    /**
+     * The morph() of 1.1.0 changes the unique index two times: to the column b, then to the column
+     * c, which has two equal values. The list has the two dropped forms: the first form comes back,
+     * and the second form finds the index name and does not come back.
+     */
+    #[DataProvider('modeProvider')]
+    public function testIndexDroppedTwoTimesComesBackWithItsFirstForm(array $options): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_users', ['id', 'a', 'b', 'c'], [], [], ['a']);
+        $this->writeTable('1.1.0', 'issue_318_users', ['id', 'a', 'b', 'c'], [], [], ['a']);
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_318_users',
+            "new Index('issue_318_users_a', ['a'], 'UNIQUE')",
+            "new Index('issue_318_users_a', \$columns, 'UNIQUE')"
+        );
+        $this->wrapMorphTable('1.1.0', 'issue_318_users', "foreach ([['b'], ['c']] as \$columns) { ", ' }');
+
+        $this->assertFailedVersionKeepsTheKeys(
+            $options,
+            'issue_318_users',
+            'INSERT INTO issue_318_users (id, a, b, c) VALUES (1, 1, 1, 7), (2, 2, 2, 7)',
             FailedToAddIndex::class
         );
     }
