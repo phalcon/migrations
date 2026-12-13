@@ -87,6 +87,35 @@ trait Issue348Trait
         $this->assertInstanceOf(RunLockTaken::class, $error);
     }
 
+    /**
+     * The version tries the lock on a new connection, and writes 0 when the
+     * lock is refused and 1 when it is free: the run holds the lock while a
+     * version runs
+     */
+    public function testLockIsHeldWhileAVersionRuns(): void
+    {
+        $this->writeTable(
+            '1.0.0',
+            'issue_348_items',
+            ['id'],
+            [],
+            [
+                'up' => '$config = \\' . static::class . '::getMigrationsConfig();'
+                    . ' $lock = new \\' . RunLock::class . '(\\' . Connection::class . '::fromConfig($config),'
+                    . " \$config, 'phalcon_migrations');"
+                    . ' $free = $lock->acquire(0);'
+                    . ' $lock->release();'
+                    . " \$this->getConnection()->execute('INSERT INTO issue_348_items (id) VALUES ('"
+                    . " . (\$free ? 1 : 0) . ')');",
+            ]
+        );
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertSame([0], $this->ids('issue_348_items'));
+    }
+
     public function testLongLockNameLocks(): void
     {
         $first  = $this->lock(str_repeat('a', 70));
