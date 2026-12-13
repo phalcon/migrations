@@ -43,6 +43,8 @@ description: "The arguments and the options of the command line."
 | `--skip-ref-schema`           | Leave out the schema of the referenced table in the foreign keys (Generating only)                                                                        |
 | `--skip-foreign-checks`       | Disable the foreign key checks during the run. MySQL: `SET FOREIGN_KEY_CHECKS`. PostgreSQL: `SET session_replication_role` (Running only)                 |
 | `--skip-transaction`          | Run each version with no transaction, PostgreSQL and SQLite (Running only). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version) |
+| `--skip-lock`                 | Take no run lock: a second run on the database does not stop (Running only). See [The run lock](#the-run-lock)                                            |
+| `--lock-wait=s`               | Seconds to wait for the run lock of another run. Default: 0, stop at once (Running only). See [The run lock](#the-run-lock)                               |
 | `--help`                      | Shows this help                                                                                                                                           |
 
 A boolean option takes `=false` to turn off a value of the configuration, for example `--log-in-db=false`. See [Application options](/6.0/configuration#application-options).
@@ -52,6 +54,37 @@ The command writes the banner `Phalcon Migrations` and the error messages to std
 With `--skip-foreign-checks`, the package turns off the foreign key checks before each version. After the version, it sets the value of before again, also after an error. On PostgreSQL and SQLite, the checks go off before the transaction of the version, and come back after its commit or rollback. Thus the checks of the connection are the same before and after the run. If the version fails, and the package cannot set the value of before again, `run` stops with the error of the version. The checks can then stay off on that connection.
 
 A foreign key to a table of the same version does not need `--skip-foreign-checks`: on MySQL and PostgreSQL, `run` adds the foreign keys of a version after all its tables. A `morph()` that turns off the checks itself, for example with `SET FOREIGN_KEY_CHECKS=0` before `morphTable()` and `SET FOREIGN_KEY_CHECKS=1` after it, does not cover the foreign keys of its table. Its `SET FOREIGN_KEY_CHECKS=1` also turns on the checks for the foreign keys of the version, also with `--skip-foreign-checks`. Remove these `SET` statements from `morph()`, and use `--skip-foreign-checks`.
+
+## The run lock
+
+`run` takes a lock on the database before it reads the log, and keeps the lock until it ends. Thus two runs on one database, for example two deploy jobs, do not apply the same versions at the same time. The lock is the same with the database log and with the file log. Only `run` takes the lock.
+
+| Database   | Lock                                                                                                                         |
+|------------|------------------------------------------------------------------------------------------------------------------------------|
+| MySQL      | `GET_LOCK()`                                                                                                                 |
+| PostgreSQL | A session advisory lock (`pg_try_advisory_lock()`)                                                                           |
+| SQLite     | `flock()` on the file `<database file>.<log table>.lock`, next to the database file. The file stays after the run. A database in memory (`:memory:`, or a `file:` URI in memory) takes no lock |
+
+The name of the lock (MySQL, PostgreSQL) and the name of the lock file (SQLite) have the name of the log table. Thus two runs with a different log table do not stop each other.
+
+- MySQL and PostgreSQL: the name of the lock also has the name of the database and the schema. With no schema in the configuration, the name has the default schema: `public` on PostgreSQL, the database on MySQL.
+- MySQL: `GET_LOCK()` is for one server. Two runs on two servers of a cluster with more than one writer (for example Galera, or Group Replication in multi-primary mode) do not stop each other. Run the migrations on one server only.
+- SQLite: the lock file is next to the real database file, also for a symbolic link or a `file:` URI. A lock file that exists needs only read access, thus a lock file of another user does not stop `run`. A database in a folder that does not exist takes no lock: the connection gives its error.
+
+When another run holds the lock, `run` stops at once with this error. It does not change the database:
+
+```
+Another run holds the migrations lock of the database 'shop'. Wait for it to end, or use --lock-wait or --skip-lock
+```
+
+- `--lock-wait=<seconds>`: `run` tries again each second, for that number of seconds. Then it stops with the same error. Default: `0`. A value that is not a whole number of 0 or more stops `run` with `LockWaitNotValid`.
+- `--skip-lock`: `run` takes no lock and does not look for one. It prints no message about the lock, and `--lock-wait` has no effect. Use it only when no other run can start at the same time, for example:
+  - a connection pool in transaction mode (for example PgBouncer), where a session lock does not stay with the run;
+  - a SQLite database in a folder where `run` cannot write the lock file. Without `--skip-lock`, `run` stops with `CannotWriteFile`.
+
+The database or the operating system ends the lock when the run ends, also when the run stops with an error or the process stops. Thus a lock does not stay after a crash.
+
+With `--verbose`, the output shows the SQL of the first try of the lock on MySQL and PostgreSQL.
 
 ## Foreign key checks on PostgreSQL
 

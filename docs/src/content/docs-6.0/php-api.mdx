@@ -51,6 +51,8 @@ The `config` value must be a `Phalcon\Migrations\Utils\Config` object. Use `Conf
 | `verbose`             | `bool`             | `true` - show the SQL that the package sends. See [The dry and verbose keys](#the-dry-and-verbose-keys)                                                            |
 | `skip-foreign-checks` | `bool`             | `true` - disable the foreign key checks during the run                                                                                                             |
 | `skip-transaction`    | `bool`             | `true` - run each version with no transaction (PostgreSQL and SQLite). See [The transaction of a version](/6.0/migration-methods#the-transaction-of-a-version)       |
+| `skip-lock`           | `bool`             | `true` - take no run lock. Only `true` or `false`: another value, for example the text `'false'`, throws `BoolOptionNotValid`. `null` is `false`. See [The run lock](/6.0/cli#the-run-lock) |
+| `lock-wait`           | `int`              | Seconds to wait for the run lock of another run, 0 or more. A text of digits, for example `'5'`, is also correct. `null` is `0`. Default: `0`, stop at once          |
 | `truncate`            | `bool`             | `true` - empty each table before `batchInsert()` imports its data                                                                                                  |
 
 ## Other actions in PHP
@@ -255,7 +257,7 @@ The children of `InvalidArgumentException`:
 
 | Class                           | Cause                                                                                                     |
 |---------------------------------|-----------------------------------------------------------------------------------------------------------|
-| `BoolOptionNotValid`            | `dry` or `verbose` of `generate()` is not `true` or `false`                                               |
+| `BoolOptionNotValid`            | `dry` or `verbose` of `generate()`, or `skip-lock` of `run()`, is not `true` or `false`                   |
 | `CleanNeedsForce`               | `clean` on the CLI has no `--force`                                                                       |
 | `ColumnNotValid`                | An item of the `columns` of a table definition is not a `Column` object                                   |
 | `ConfigFormatNotSupported`      | The configuration file has no extension, or an extension other than `php`, `ini`, `json`, `yaml` or `yml` |
@@ -267,6 +269,7 @@ The children of `InvalidArgumentException`:
 | `ExportDataNotValid`            | The `exportData` value (`--data`) is not `always` or `oncreate`                                           |
 | `IndexNotValid`                 | An item of the `indexes` of a table definition is not an `Index` object                                   |
 | `InvalidBooleanOption`          | The value of a boolean CLI option is not a boolean, for example `--force=maybe`                           |
+| `LockWaitNotValid`              | `lock-wait` (`--lock-wait`) is not a whole number of seconds, 0 or more                                   |
 | `MigrationsDirectoryNotDefined` | `generate` has no migrations directory                                                                    |
 | `MigrationsDirectoryRequired`   | `migrate-files` has no `--migrations`                                                                     |
 | `ParametersNotDefined`          | `listTablesForPrefix()` has no prefix, or no directory iterator                                           |
@@ -294,7 +297,7 @@ The children of `RuntimeException`:
 | Class                             | Cause                                                                                                      |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------|
 | `CannotWriteDirectory`            | The package cannot write to a directory                                                                    |
-| `CannotWriteFile`                 | The package cannot write the file log                                                                      |
+| `CannotWriteFile`                 | The package cannot write the file log, or the lock file of a SQLite database                               |
 | `ConfigFileNotValid`              | PHP cannot read the configuration file as its format, for example a PHP file that does not return an array |
 | `ConfigNotFound`                  | The configuration file does not exist                                                                      |
 | `Db\UnknownColumnTypeException`   | `generate` reads a column with a type that the package does not know                                       |
@@ -324,6 +327,7 @@ The children of `RuntimeException`:
 | `MorphDropsColumnsWithData`       | The morph drops a column with data and adds a column to the same table                                     |
 | `MorphDropsKeyColumn`             | On SQLite, the morph drops a column of a key of the table, or a column that a foreign key refers to        |
 | `MorphRenamesNextToDroppedColumn` | The morph renames a column by its place and drops a column with data next to it                            |
+| `RunLockTaken`                    | Another run holds the run lock of the database. See [The run lock](/6.0/cli#the-run-lock)                  |
 | `SkipForeignChecksNeedsPrivilege` | PostgreSQL: `skip-foreign-checks` with no privilege on `session_replication_role`                          |
 | `TablePrefixNoMatch`              | The database has no table with the prefix of `tableName`, for example `inv*`                               |
 | `TransactionEndedBySql`           | SQL ended the transaction of the version, for example a `COMMIT` that `execute()` sent                     |

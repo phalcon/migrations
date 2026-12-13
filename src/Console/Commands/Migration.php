@@ -151,6 +151,10 @@ class Migration implements CommandsInterface
                 'the migration, MySQL and PostgreSQL (Running only)',
             'skip-transaction'          => 'Run each version with no transaction, ' .
                 'PostgreSQL and SQLite (Running only)',
+            'skip-lock'                 => 'Take no run lock: a second run on the database ' .
+                'does not stop (Running only)',
+            'lock-wait=s'               => 'Seconds to wait for the run lock of another run. ' .
+                'Default: 0, stop at once (Running only)',
             'namespace=s'               => 'Namespace of the generated migration classes (Generating only)',
             'dry-run'                   => 'Preview changes without writing (migrate-files only)',
             'help'                      => 'Shows this help [optional]',
@@ -267,6 +271,8 @@ class Migration implements CommandsInterface
                     'verbose'             => $this->flag('verbose'),
                     'skip-foreign-checks' => $skipForeignChecks,
                     'skip-transaction'    => $skipTransaction,
+                    'skip-lock'           => $this->flag('skip-lock', $config->skipLock),
+                    'lock-wait'           => $this->parser->get('lock-wait') ?? $config->lockWait,
                     'truncate'            => $truncate,
                     'migrationsInDb'      => $migrationsInDb,
                     ...$logOptions,

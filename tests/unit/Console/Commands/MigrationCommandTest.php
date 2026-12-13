@@ -18,13 +18,16 @@ use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\CleanNeedsForce;
 use Phalcon\Migrations\Exception\ConfigFileNotValid;
 use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
+use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
+use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\UnknownAction;
 use Phalcon\Migrations\Exception\YamlExtensionNotLoaded;
 use Phalcon\Migrations\Migrations;
@@ -42,6 +45,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
 use function glob;
+use function hrtime;
 use function is_file;
 use function json_encode;
 use function mkdir;
@@ -106,6 +110,31 @@ final class MigrationCommandTest extends AbstractTestCase
             'on'        => [['--log-in-db=on'], true],
             '1'         => [['--log-in-db=1'], true],
             'no value'  => [['--log-in-db'], true],
+        ];
+    }
+
+    /**
+     * The application block, the flags, and the seconds of the wait (#348)
+     */
+    public static function lockWaitProvider(): array
+    {
+        return [
+            'the CLI'      => [[], ['--lock-wait=1'], 1],
+            'the config'   => [['lock-wait' => 1], [], 1],
+            'the CLI wins' => [['lock-wait' => 2], ['--lock-wait=0'], 0],
+        ];
+    }
+
+    /**
+     * The application block, the flags, and true when the run stops for the run lock (#348)
+     */
+    public static function skipLockProvider(): array
+    {
+        return [
+            'the CLI'      => [[], ['--skip-lock'], false],
+            'the config'   => [['skip-lock' => true], [], false],
+            'the CLI wins' => [['skip-lock' => true], ['--skip-lock=false'], true],
+            'neither'      => [[], [], true],
         ];
     }
 
@@ -263,11 +292,13 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertArrayHasKey('data-only', $params);
         $this->assertArrayHasKey('export-data-from-tables=s', $params);
         $this->assertArrayNotHasKey('exportDataFromTables=s', $params);
+        $this->assertArrayHasKey('lock-wait=s', $params);
         $this->assertArrayHasKey('log-path=s', $params);
         $this->assertArrayHasKey('log-table=s', $params);
         $this->assertArrayHasKey('migrations=s', $params);
         $this->assertArrayHasKey('namespace=s', $params);
         $this->assertArrayHasKey('skip-foreign-checks', $params);
+        $this->assertArrayHasKey('skip-lock', $params);
         $this->assertArrayHasKey('skip-ref-schema', $params);
         $this->assertArrayHasKey('skip-transaction', $params);
         $this->assertArrayHasKey('truncate', $params);
@@ -878,6 +909,24 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * The CLI option and the config key give the wait to run: it stops after the wait.
+     * The CLI wins, also with 0.
+     *
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    #[DataProvider('lockWaitProvider')]
+    public function testRunLockWaitOfCliAndConfig(array $application, array $flags, int $seconds): void
+    {
+        $start   = hrtime(true);
+        $error   = $this->runWithTheLockTaken($this->getOutputDir('cmd-actions/lock-wait'), $application, $flags);
+        $elapsed = (hrtime(true) - $start) / 1e9;
+
+        $this->assertInstanceOf(RunLockTaken::class, $error);
+        $this->assertGreaterThanOrEqual($seconds, $elapsed);
+        $this->assertLessThan($seconds + 1, $elapsed);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/82
      */
     public function testRunLogInDbOfCliWinsOverConfig(): void
@@ -916,6 +965,23 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $this->assertStringContainsString('Updated 1 file(s) out of 1 scanned.', $output);
         $this->assertSame("<?php\nuse Phalcon\\Migrations\\Db\\Column;\n", file_get_contents($file));
+    }
+
+    /**
+     * The CLI flag and the config key take no run lock; the CLI wins over the config
+     *
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    #[DataProvider('skipLockProvider')]
+    public function testRunSkipLockOfCliAndConfig(array $application, array $flags, bool $stops): void
+    {
+        $error = $this->runWithTheLockTaken($this->getOutputDir('cmd-actions/skip-lock'), $application, $flags);
+
+        if ($stops) {
+            $this->assertInstanceOf(RunLockTaken::class, $error);
+        } else {
+            $this->assertNull($error);
+        }
     }
 
     /**
@@ -1070,6 +1136,16 @@ final class MigrationCommandTest extends AbstractTestCase
         $output = ob_get_clean();
 
         $this->assertStringContainsString('Help', $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    public function testRunWithLockWaitThatIsNotValidThrows(): void
+    {
+        $error = $this->runWithTheLockTaken($this->getOutputDir('cmd-actions/lock-wait'), [], ['--lock-wait=abc']);
+
+        $this->assertInstanceOf(LockWaitNotValid::class, $error);
     }
 
     /**
@@ -1275,6 +1351,47 @@ final class MigrationCommandTest extends AbstractTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * Runs the command run on a folder with one version, while another
+     * connection holds the run lock of its SQLite database (#348)
+     *
+     * @return Throwable|null The error of the run
+     */
+    private function runWithTheLockTaken(string $dir, array $application, array $flags): ?Throwable
+    {
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        file_put_contents(
+            $dir . '/m/1.0.0/issue_348_c.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('issue_348_c', ['columns' => [new Column('id', ['notNull' => true,"
+            . " 'primary' => true, 'type' => Column::TYPE_INTEGER])]]);\n    }\n};\n"
+        );
+        $this->writeSqliteConfig($dir, $application);
+
+        $config = Config::fromArray(['database' => ['adapter' => 'sqlite', 'dbname' => $dir . '/db.sqlite']]);
+        $lock   = new RunLock(Connection::fromConfig($config), $config, 'phalcon_migrations');
+        $error  = null;
+        Migrations::resetStorage();
+        ob_start();
+        try {
+            $this->assertTrue($lock->acquire(0));
+            $this->makeCommand(array_merge(
+                ['run', '--directory=' . $dir, '--config=config.php', '--migrations=m'],
+                $flags
+            ))->run();
+        } catch (Throwable $exception) {
+            $error = $exception;
+        } finally {
+            ob_end_clean();
+            $lock->release();
+            Migrations::resetStorage();
+        }
+
+        return $error;
     }
 
     /**
