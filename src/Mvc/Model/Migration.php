@@ -166,6 +166,14 @@ class Migration
      */
     private static Config $databaseConfig;
 
+    /**
+     * The versions in the log at the start of run(), as keys: a rollback takes the earlier
+     * definition of a table only from their folders (#315). With no list, all the folders.
+     *
+     * @var array<array-key, int>|null
+     */
+    private static ?array $loggedVersions = null;
+
     private static string $migrationPath = '';
 
     /**
@@ -534,6 +542,7 @@ class Migration
     public static function reset(): void
     {
         self::$collected          = null;
+        self::$loggedVersions     = null;
         self::$migrationPath      = '';
         self::$migrationsDirs     = [];
         self::$namespace          = '';
@@ -576,6 +585,19 @@ class Migration
         }
 
         return $versions;
+    }
+
+    /**
+     * The versions in the log at the start of run(), as keys (the form of
+     * Migrations::getCompletedVersions())
+     *
+     * @internal For Migrations::run()
+     *
+     * @param array<array-key, int> $versions
+     */
+    public static function setLoggedVersions(array $versions): void
+    {
+        self::$loggedVersions = $versions;
     }
 
     public static function setMigrationPath(string $path): void
@@ -699,6 +721,8 @@ class Migration
     }
 
     /**
+     * With the list of run(), only the folders of the logged versions (#315)
+     *
      * @throws RuntimeException
      */
     private static function createPrevClassWithMorphMethod(
@@ -708,7 +732,10 @@ class Migration
         $prevVersions = [];
         foreach (self::$migrationsDirs !== [] ? self::$migrationsDirs : [self::$migrationPath] as $dir) {
             foreach (self::scanForVersions($dir) as $prevVersion) {
-                if (VersionCollection::compare($prevVersion, $toVersion) <= 0) {
+                if (
+                    VersionCollection::compare($prevVersion, $toVersion) <= 0
+                    && (self::$loggedVersions === null || isset(self::$loggedVersions[(string) $prevVersion]))
+                ) {
                     $prevVersion->setPath(rtrim($dir, '\\/'));
                     $prevVersions[] = $prevVersion;
                 }
