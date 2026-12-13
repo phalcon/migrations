@@ -13,8 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
-use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
+use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\UnknownOption;
 use Traversable;
@@ -27,12 +27,15 @@ use function array_merge;
 use function explode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
 use function iterator_to_array;
 use function levenshtein;
+use function preg_match;
 use function str_replace;
 use function strtolower;
 use function trim;
+use function var_export;
 
 final class Config
 {
@@ -131,7 +134,7 @@ final class Config
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
             host:                 $db['host']      ?? null,
-            lockWait:             RunLock::seconds($app['lock-wait']       ?? 0),
+            lockWait:             self::lockWaitSeconds($app['lock-wait']  ?? 0),
             logInDb:              self::toBool($app['log-in-db']           ?? true),
             logPath:              $app['log-path']                    ?? null,
             logTable:             $app['log-table']                   ?? null,
@@ -149,6 +152,25 @@ final class Config
             truncate:             self::toBool($app['truncate']            ?? false),
             username:             $db['username']  ?? null,
         );
+    }
+
+    /**
+     * The seconds of the option lock-wait (#348): an int of 0 or more, or a
+     * text of digits (the CLI, an INI file, an environment variable)
+     *
+     * @throws LockWaitNotValid
+     */
+    public static function lockWaitSeconds(mixed $value): int
+    {
+        if (is_int($value) && $value >= 0) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
+            return (int) trim($value);
+        }
+
+        throw new LockWaitNotValid(var_export($value, true));
     }
 
     /**

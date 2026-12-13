@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_combine;
 use function array_map;
+use function var_export;
 
 final class ConfigTest extends AbstractTestCase
 {
@@ -48,6 +49,41 @@ final class ConfigTest extends AbstractTestCase
             'y'            => ['y', true],
             'on'           => ['on', true],
             '1'            => ['1', true],
+        ];
+    }
+
+    /**
+     * The values of lock-wait that are not a whole number of seconds, 0 or more
+     *
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    public static function lockWaitNotValidProvider(): array
+    {
+        return [
+            'an empty text'   => [''],
+            'a negative text' => ['-1'],
+            'a decimal text'  => ['1.5'],
+            'a word'          => ['abc'],
+            'a negative int'  => [-1],
+            'a float'         => [1.5],
+            'a boolean'       => [true],
+            'null'            => [null],
+        ];
+    }
+
+    /**
+     * A value of lock-wait (the PHP API, the config, the CLI) and its seconds
+     *
+     * @see https://github.com/phalcon/migrations/issues/348
+     */
+    public static function lockWaitProvider(): array
+    {
+        return [
+            'zero'               => [0, 0],
+            'an int'             => [5, 5],
+            'a text'             => ['5', 5],
+            'a text with spaces' => [' 5 ', 5],
+            'a text of zero'     => ['0', 0],
         ];
     }
 
@@ -405,6 +441,21 @@ final class ConfigTest extends AbstractTestCase
         $this->expectExceptionMessage("The '{$old}' option was removed in 6.0. Use '{$new}'.");
 
         Config::fromArray(['application' => [$old => 'x']]);
+    }
+
+    #[DataProvider('lockWaitProvider')]
+    public function testLockWaitSecondsOfValue(mixed $value, int $expected): void
+    {
+        $this->assertSame($expected, Config::lockWaitSeconds($value));
+    }
+
+    #[DataProvider('lockWaitNotValidProvider')]
+    public function testLockWaitSecondsOfValueThatIsNotValidThrows(mixed $value): void
+    {
+        $this->expectException(LockWaitNotValid::class);
+        $this->expectExceptionMessage('not ' . var_export($value, true));
+
+        Config::lockWaitSeconds($value);
     }
 
     public function testToArrayExcludesNullValues(): void

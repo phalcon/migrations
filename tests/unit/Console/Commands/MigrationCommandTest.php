@@ -114,13 +114,14 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * The application block and the flags of a wait of 1 second (#348)
+     * The application block, the flags, and the seconds of the wait (#348)
      */
     public static function lockWaitProvider(): array
     {
         return [
-            'the CLI'    => [[], ['--lock-wait=1']],
-            'the config' => [['lock-wait' => 1], []],
+            'the CLI'      => [[], ['--lock-wait=1'], 1],
+            'the config'   => [['lock-wait' => 1], [], 1],
+            'the CLI wins' => [['lock-wait' => 2], ['--lock-wait=0'], 0],
         ];
     }
 
@@ -908,18 +909,21 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * The CLI option and the config key give the wait to run: it stops after the wait
+     * The CLI option and the config key give the wait to run: it stops after the wait.
+     * The CLI wins, also with 0.
      *
      * @see https://github.com/phalcon/migrations/issues/348
      */
     #[DataProvider('lockWaitProvider')]
-    public function testRunLockWaitOfCliAndConfig(array $application, array $flags): void
+    public function testRunLockWaitOfCliAndConfig(array $application, array $flags, int $seconds): void
     {
-        $start = hrtime(true);
-        $error = $this->runWithTheLockTaken($this->getOutputDir('cmd-actions/lock-wait'), $application, $flags);
+        $start   = hrtime(true);
+        $error   = $this->runWithTheLockTaken($this->getOutputDir('cmd-actions/lock-wait'), $application, $flags);
+        $elapsed = (hrtime(true) - $start) / 1e9;
 
         $this->assertInstanceOf(RunLockTaken::class, $error);
-        $this->assertGreaterThanOrEqual(1.0, (hrtime(true) - $start) / 1e9);
+        $this->assertGreaterThanOrEqual($seconds, $elapsed);
+        $this->assertLessThan($seconds + 1, $elapsed);
     }
 
     /**

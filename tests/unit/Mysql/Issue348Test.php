@@ -30,7 +30,7 @@ final class Issue348Test extends AbstractMysqlTestCase
 
     /**
      * A name of 64 characters, the limit of MySQL, is the name that an
-     * administrator sees: the database and the log table
+     * administrator sees: the database, the schema and the log table
      */
     public function testLockNameHasTheDatabaseAndTheLogTable(): void
     {
@@ -61,14 +61,6 @@ final class Issue348Test extends AbstractMysqlTestCase
     }
 
     /**
-     * Two runs with another log table each do not stop each other
-     */
-    public function testOtherLogTableIsAnotherLock(): void
-    {
-        $this->assertTrue($this->lockOfOtherLogTable());
-    }
-
-    /**
      * True when a session of the server holds the MySQL lock of the name
      */
     private function lockIsUsed(string $name): bool
@@ -78,10 +70,13 @@ final class Issue348Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The name of the lock of the test database and the log table
+     * The name of the lock of the test database and the log table. The config
+     * has no schema: the schema of MySQL is the database.
      */
     private function lockName(string $logTable): string
     {
-        return 'phalcon-migrations:' . static::getMigrationsConfig()->dbname . ':' . $logTable;
+        $dbname = static::getMigrationsConfig()->dbname;
+
+        return 'phalcon-migrations:' . $dbname . '.' . $dbname . ':' . $logTable;
     }
 }

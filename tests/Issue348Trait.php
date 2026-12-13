@@ -14,9 +14,12 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\RunLock;
+use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RunLockTaken;
+use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
@@ -24,9 +27,11 @@ use function fclose;
 use function fgets;
 use function hrtime;
 use function json_encode;
+use function preg_match_all;
 use function proc_close;
 use function proc_open;
 use function str_repeat;
+use function var_export;
 
 use const PHP_BINARY;
 
@@ -49,6 +54,18 @@ trait Issue348Trait
             'a word'                => [['lock-wait' => 'abc']],
             'a negative int'        => [['lock-wait' => -1]],
             'a word with skip-lock' => [['lock-wait' => 'abc', 'skip-lock' => true]],
+        ];
+    }
+
+    /**
+     * The values of skip-lock in the PHP API that are not true or false
+     */
+    public static function skipLockNotValidProvider(): array
+    {
+        return [
+            'a text of false' => ['false'],
+            'a word'          => ['no'],
+            'an int'          => [0],
         ];
     }
 
@@ -123,6 +140,44 @@ trait Issue348Trait
         try {
             $this->assertTrue($first->acquire(0));
             $this->assertFalse($second->acquire(0));
+        } finally {
+            $first->release();
+            $second->release();
+        }
+    }
+
+    /**
+     * A config with no schema has the lock of the default schema: public on
+     * PostgreSQL, the database on MySQL (SQLite has no schema)
+     */
+    public function testNoSchemaIsTheDefaultSchema(): void
+    {
+        $config   = static::getMigrationsConfig();
+        $database = $config->toArray();
+        unset($database['schema']);
+        $first              = $this->lock('phalcon_migrations', Config::fromArray(['database' => $database]));
+        $database['schema'] = DialectFactory::create((string) $config->adapter)
+            ->defaultSchema((string) $config->dbname);
+        $second             = $this->lock('phalcon_migrations', Config::fromArray(['database' => $database]));
+        try {
+            $this->assertTrue($first->acquire(0));
+            $this->assertFalse($second->acquire(0));
+        } finally {
+            $first->release();
+            $second->release();
+        }
+    }
+
+    /**
+     * Two runs with another log table each do not stop each other
+     */
+    public function testOtherLogTableIsAnotherLock(): void
+    {
+        $first  = $this->lock();
+        $second = $this->lock('issue_348_other_log');
+        try {
+            $this->assertTrue($first->acquire(0));
+            $this->assertTrue($second->acquire(0));
         } finally {
             $first->release();
             $second->release();
@@ -210,6 +265,18 @@ trait Issue348Trait
     }
 
     /**
+     * Null is no value, as in the config: lock-wait 0 and skip-lock false
+     */
+    public function testRunWithNullLockOptionsTakesTheLock(): void
+    {
+        $this->writeTable('1.0.0', 'issue_348_items', ['id']);
+
+        [, $error] = $this->runWithTheLockTaken(['lock-wait' => null, 'skip-lock' => null]);
+
+        $this->assertInstanceOf(RunLockTaken::class, $error);
+    }
+
+    /**
      * skip-lock takes no lock and prints nothing about a lock
      */
     public function testRunWithSkipLockRunsWithNoMessage(): void
@@ -221,6 +288,24 @@ trait Issue348Trait
         $this->assertNull($error, $output);
         $this->assertContains('issue_348_items', $this->tables());
         $this->assertStringNotContainsStringIgnoringCase('lock', $output);
+    }
+
+    /**
+     * A text such as 'false' is not false. The check is before the connection
+     * of the run: the test reads no table.
+     */
+    #[DataProvider('skipLockNotValidProvider')]
+    public function testRunWithSkipLockThatIsNotABooleanStops(mixed $value): void
+    {
+        $this->writeTable('1.0.0', 'issue_348_items', ['id']);
+
+        [, $error] = $this->runWithTheLockTaken(['skip-lock' => $value]);
+
+        $this->assertInstanceOf(BoolOptionNotValid::class, $error);
+        $this->assertSame(
+            'The option skip-lock accepts only true or false, not ' . var_export($value, true),
+            $error->getMessage()
+        );
     }
 
     public function testRunWithTheLockTakenStopsAndChangesNothing(): void
@@ -256,12 +341,29 @@ trait Issue348Trait
     }
 
     /**
-     * A lock on a new connection of the test database, as a second process
-     * takes it
+     * A wait of one second is two tries: the verbose output shows the SQL of
+     * the first try only (MySQL and PostgreSQL; the SQLite lock has no SQL)
      */
-    private function lock(string $logTable = 'phalcon_migrations'): RunLock
+    public function testVerboseRunWithLockWaitPrintsTheLockSqlOnce(): void
     {
-        $config = static::getMigrationsConfig();
+        $this->writeTable('1.0.0', 'issue_348_items', ['id']);
+
+        [$output, $error] = $this->runWithTheLockTaken(['lock-wait' => 1, 'verbose' => true]);
+
+        $this->assertInstanceOf(RunLockTaken::class, $error);
+        $this->assertSame(
+            static::getMigrationsConfig()->adapter === 'sqlite' ? 0 : 1,
+            preg_match_all('/GET_LOCK\(|pg_try_advisory_lock\(/', $output)
+        );
+    }
+
+    /**
+     * A lock on a new connection of the database, as a second process takes
+     * it. With no config, the test database.
+     */
+    private function lock(string $logTable = 'phalcon_migrations', ?Config $config = null): RunLock
+    {
+        $config ??= static::getMigrationsConfig();
 
         return new RunLock(Connection::fromConfig($config), $config, $logTable);
     }
@@ -276,24 +378,6 @@ trait Issue348Trait
             return $lock->acquire(0);
         } finally {
             $lock->release();
-        }
-    }
-
-    /**
-     * Two locks with another log table each: true when the second lock is
-     * given
-     */
-    private function lockOfOtherLogTable(): bool
-    {
-        $first  = $this->lock();
-        $second = $this->lock('issue_348_other_log');
-        try {
-            $this->assertTrue($first->acquire(0));
-
-            return $second->acquire(0);
-        } finally {
-            $first->release();
-            $second->release();
         }
     }
 

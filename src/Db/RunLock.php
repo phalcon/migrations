@@ -13,28 +13,32 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
-use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Utils\Config;
 use Throwable;
 
+use function array_pad;
 use function dirname;
+use function explode;
 use function fclose;
 use function file_exists;
 use function flock;
 use function fopen;
 use function hexdec;
-use function is_int;
-use function is_string;
+use function is_dir;
+use function is_readable;
 use function is_writable;
 use function md5;
-use function preg_match;
+use function parse_str;
+use function rawurldecode;
+use function realpath;
 use function sleep;
+use function str_starts_with;
 use function strlen;
+use function strpos;
 use function strtolower;
 use function substr;
-use function trim;
-use function var_export;
 
 use const LOCK_EX;
 use const LOCK_NB;
@@ -76,35 +80,19 @@ final class RunLock
     public function __construct(
         private readonly Connection $connection,
         private readonly Config $config,
-        string $logTable
+        private readonly string $logTable
     ) {
-        $schema       = (string) $config->schema;
         $this->driver = strtolower((string) $config->adapter);
-        $this->name   = self::PREFIX . $config->dbname . ($schema !== '' ? '.' . $schema : '') . ':' . $logTable;
-    }
-
-    /**
-     * The seconds of the option lock-wait: an int of 0 or more, or a text of
-     * digits (the CLI, an INI file, an environment variable)
-     *
-     * @throws LockWaitNotValid
-     */
-    public static function seconds(mixed $value): int
-    {
-        if (is_int($value) && $value >= 0) {
-            return $value;
-        }
-
-        if (is_string($value) && preg_match('/^\d+$/', trim($value)) === 1) {
-            return (int) trim($value);
-        }
-
-        throw new LockWaitNotValid(var_export($value, true));
+        // No schema is the default schema: one lock for the same tables
+        $schema     = (string) ($config->schema
+            ?? DialectFactory::create($this->driver)->defaultSchema((string) $config->dbname));
+        $this->name = self::PREFIX . $config->dbname . ($schema !== '' ? '.' . $schema : '') . ':' . $logTable;
     }
 
     /**
      * Takes the lock. With no lock, one more try each second, until the
-     * seconds are over.
+     * seconds are over. The verbose output shows the SQL of the first try
+     * only.
      *
      * @return bool True when this object holds the lock
      *
@@ -112,18 +100,24 @@ final class RunLock
      */
     public function acquire(int $waitSeconds): bool
     {
-        for ($try = 0;; $try++) {
-            if ($this->tryLock()) {
-                $this->held = true;
+        $profiler = $this->connection->getProfiler();
+        try {
+            for ($try = 0;; $try++) {
+                if ($this->tryLock()) {
+                    $this->held = true;
 
-                return true;
+                    return true;
+                }
+
+                if ($try >= $waitSeconds) {
+                    return false;
+                }
+
+                $this->connection->setProfiler(null);
+                sleep(1);
             }
-
-            if ($try >= $waitSeconds) {
-                return false;
-            }
-
-            sleep(1);
+        } finally {
+            $this->connection->setProfiler($profiler);
         }
     }
 
@@ -155,6 +149,35 @@ final class RunLock
     }
 
     /**
+     * The file of the SQLite database, with no symbolic link; null for a
+     * database in memory. A URI name (file:) gives the file of the URI.
+     */
+    private function databaseFile(): ?string
+    {
+        $dbname = (string) $this->config->dbname;
+        if (str_starts_with($dbname, 'file:')) {
+            [$path, $query] = array_pad(explode('?', explode('#', substr($dbname, 5))[0], 2), 2, '');
+            parse_str($query, $parameters);
+            if (($parameters['mode'] ?? '') === 'memory') {
+                return null;
+            }
+
+            // The authority ("//" and a host) is not a part of the path
+            if (str_starts_with($path, '//')) {
+                $path = substr($path, (int) strpos($path . '/', '/', 2));
+            }
+
+            $dbname = rawurldecode($path);
+        }
+
+        if ($dbname === '' || $dbname === ':memory:') {
+            return null;
+        }
+
+        return realpath($dbname) ?: $dbname;
+    }
+
+    /**
      * The key of the PostgreSQL lock: 60 bits of the hash of the name, always
      * a positive int
      */
@@ -164,24 +187,27 @@ final class RunLock
     }
 
     /**
-     * The lock file next to the SQLite database. A database in memory has no
-     * other process, thus no lock.
+     * The lock file of the log table next to the SQLite database. A database
+     * in memory has no other process, and a folder that does not exist has no
+     * database (the connection gives the error): no lock.
      *
      * @throws CannotWriteFile
      */
     private function lockFile(): bool
     {
-        $dbname = (string) $this->config->dbname;
-        if ($dbname === '' || $dbname === ':memory:') {
+        $database = $this->databaseFile();
+        if ($database === null || !is_dir(dirname($database))) {
             return true;
         }
 
-        $file = $dbname . '.lock';
-        if (!is_writable(file_exists($file) ? $file : dirname($file))) {
+        // A lock file of another user can have no write access: flock() needs only read access
+        $file   = $database . '.' . $this->logTable . '.lock';
+        $exists = file_exists($file);
+        if ($exists ? !is_readable($file) : !is_writable(dirname($file))) {
             throw new CannotWriteFile($file);
         }
 
-        $handle = fopen($file, 'c');
+        $handle = fopen($file, $exists ? 'r' : 'c');
         if ($handle === false) {
             throw new CannotWriteFile($file);
         }

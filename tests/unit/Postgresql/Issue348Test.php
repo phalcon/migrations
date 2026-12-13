@@ -22,12 +22,4 @@ use Phalcon\Migrations\Tests\Issue348Trait;
 final class Issue348Test extends AbstractPostgresqlTestCase
 {
     use Issue348Trait;
-
-    /**
-     * Two runs with another log table each do not stop each other
-     */
-    public function testOtherLogTableIsAnotherLock(): void
-    {
-        $this->assertTrue($this->lockOfOtherLogTable());
-    }
 }

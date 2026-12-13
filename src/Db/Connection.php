@@ -207,6 +207,11 @@ final class Connection
         return (string) $this->pdoCall(fn () => $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME));
     }
 
+    public function getProfiler(): ?Profiler
+    {
+        return $this->profiler;
+    }
+
     /**
      * The level that commit() and rollback() cannot end: above 0 in the version
      * transaction (#350)

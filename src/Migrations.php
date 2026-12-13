@@ -775,9 +775,7 @@ class Migrations
         $optionStack = new OptionStack($options);
 
         $optionStack->offsetSetDefault('verbose', false);
-        $optionStack->offsetSetDefault('lock-wait', 0);
         $optionStack->offsetSetDefault('skip-foreign-checks', false);
-        $optionStack->offsetSetDefault('skip-lock', false);
         $optionStack->offsetSetDefault('skip-transaction', false);
         $optionStack->offsetSetDefault('truncate', false);
 
@@ -797,13 +795,18 @@ class Migrations
             throw new DatabaseAdapterNotSet();
         }
 
-        // A wrong value stops the run before the connection, also with skip-lock (#348)
-        $lockWait = RunLock::seconds($optionStack->offsetGet('lock-wait'));
+        // A wrong value stops the run before the connection, also with skip-lock. Null is no value, as in the
+        // config. A text such as 'false' is not false (#348).
+        $lockWait = Config::lockWaitSeconds($options['lock-wait'] ?? 0);
+        $skipLock = $options['skip-lock'] ?? false;
+        if (!is_bool($skipLock)) {
+            throw new BoolOptionNotValid('skip-lock', var_export($skipLock, true));
+        }
 
         // One connection for the migration and the log (decision D4.4)
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
 
-        $lock = self::takeRunLock($optionStack, $lockWait);
+        $lock = $skipLock ? null : self::takeRunLock($optionStack, $lockWait);
         try {
             self::migrateVersions($optionStack, $options);
         } finally {
@@ -1555,16 +1558,12 @@ class Migrations
     }
 
     /**
-     * The run lock of #348: null with skip-lock
+     * The run lock of #348
      *
      * @throws RunLockTaken
      */
-    private static function takeRunLock(OptionStack $optionStack, int $lockWait): ?RunLock
+    private static function takeRunLock(OptionStack $optionStack, int $lockWait): RunLock
     {
-        if ($optionStack->offsetGet('skip-lock')) {
-            return null;
-        }
-
         /** @var Config $config */
         $config = $optionStack->offsetGet('config');
         $lock   = new RunLock(
