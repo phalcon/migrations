@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
+use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogicException;
 use Phalcon\Migrations\Exception\LogImportNoTables;
@@ -69,6 +70,7 @@ use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RemovedOption;
+use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
@@ -325,6 +327,12 @@ final class ExceptionTest extends AbstractTestCase
                 "The value 'maybe' of --force is not valid. Use --force, or --force=<value> with "
                 . 'true, false, yes, no, y, n, on, off, 1 or 0.',
             ],
+            'LockWaitNotValid' => [
+                LockWaitNotValid::class,
+                ["'abc'"],
+                InvalidArgumentException::class,
+                "The option lock-wait accepts only a whole number of seconds, 0 or more, not 'abc'",
+            ],
             'LogFolderIsFile' => [
                 LogFolderIsFile::class,
                 ['/srv/.phalcon'],
@@ -475,6 +483,13 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The 'exportDataFromTables' option was removed in 6.0. Use "
                 . "'export-data-from-tables'.",
+            ],
+            'RunLockTaken' => [
+                RunLockTaken::class,
+                ['shop'],
+                RuntimeException::class,
+                "Another run holds the migrations lock of the database 'shop'. Wait for it to end, "
+                . 'or use --lock-wait or --skip-lock',
             ],
             'SkipForeignChecksNeedsPrivilege' => [
                 SkipForeignChecksNeedsPrivilege::class,
