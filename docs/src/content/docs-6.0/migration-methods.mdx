@@ -112,7 +112,16 @@ With no transaction (MySQL, or `--skip-transaction`):
   The rollback of version 1.0.1 stopped with no transaction: the tables before the error are changed, and the version is still in the log. Correct the error and run again.
   ```
 
-* On MySQL and PostgreSQL, the first step of the version drops the foreign keys that the version drops or changes (see Running to up). If the version stops after this step, these foreign keys stay dropped, also when the stop comes from a check of a table before the package changes that table, for example a morph that drops a column with data. The next run of the version adds the foreign keys of the files again.
+* If the version stops, the package adds back each key that the version dropped and that the table does not have: the primary keys, then the indexes, then the foreign keys. Thus a failed change of a key keeps the old key. A key that the version changed before the error keeps its new form. On SQLite, only the indexes come back: the package does not drop a primary key or a foreign key there. On PostgreSQL, a primary key that comes back has the name `<table>_pkey`. For each key that comes back, `run` prints an info line. If a key cannot come back (for example, the version dropped its column), `run` prints an error line with the key and the table. Then `run` stops with the first error:
+
+  ```
+  The index 'orders_code' of the table 'orders' came back
+  The foreign key 'fk_orders_user_id' of the table 'orders' did not come back: <the database error>
+  ```
+
+  A key comes back as the package reads it from the database: its name, its columns and its type (`PRIMARY KEY`, `UNIQUE` or a plain index), and for a foreign key, the referenced table and columns and the `ON UPDATE` and `ON DELETE` rules. Other parts of a key do not come back, for example the `FULLTEXT` or `SPATIAL` type and a prefix length (MySQL), or the index method, a `WHERE` condition, `INCLUDE` columns, `DEFERRABLE` and `NOT VALID` (PostgreSQL).
+
+* On MySQL and PostgreSQL, the first step of the version drops the foreign keys that the version drops or changes (see Running to up). If the version stops after this step, also when the stop comes from a check of a table before the package changes that table (for example a morph that drops a column with data), the package adds these foreign keys back.
 * If `morphTable()` creates a table, and the create or `afterCreateTable()` fails, the package drops the new table. Thus the next run creates the table and loads its rows again.
 * If the version stops before the package attaches a new PostgreSQL partition, the package drops the new partition. Thus the next run creates the partition and attaches it again.
 

@@ -334,11 +334,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#438](https://github.com/phalcon/migrations/issues/438)).
 - With `--verbose`, the `DROP FOREIGN KEY` (MySQL) or `DROP CONSTRAINT` (PostgreSQL) statements of
   the version come first ([#438](https://github.com/phalcon/migrations/issues/438)).
-- MySQL, and PostgreSQL with `--skip-transaction`: a version that stops after its first step keeps
-  the foreign key drops of all its tables, also when the stop comes from a check of a table before
-  the package changes that table. Before, only the tables before the error had changes. The next
-  run of the version adds the foreign keys of the files again
-  ([#438](https://github.com/phalcon/migrations/issues/438)).
+- A version that fails with no transaction (MySQL, or `--skip-transaction`) adds back the keys
+  that it dropped and that the table does not have. On MySQL and PostgreSQL, these are the primary
+  keys, the indexes and the foreign keys, also the foreign keys of the first step of the version.
+  On SQLite, these are the indexes. Before, a failed change of a key left the table with no such
+  key. A key that comes back gives an info line, and a key that cannot come back gives an error
+  line ([#318](https://github.com/phalcon/migrations/issues/318)).
 - On SQLite, a version that drops a column of the primary key, of a `UNIQUE` constraint or of a
   foreign key of its table, or a column that a foreign key of another table refers to, stops with
   `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn`
