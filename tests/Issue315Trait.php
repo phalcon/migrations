@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Version\ItemCollection;
 
 use function ob_get_clean;
 use function ob_start;
@@ -29,6 +31,25 @@ use function rename;
 trait Issue315Trait
 {
     use VersionFilesTrait;
+
+    /**
+     * A direct call of Migration::migrate() after run() in the same process takes all the folders:
+     * setup() empties the list of run()
+     */
+    public function testDirectMigrateAfterARunTakesAllTheFolders(): void
+    {
+        $this->runItemVersions();
+
+        Migration::setup(static::getMigrationsConfig());
+        Migration::setMigrationPath($this->dir);
+        Migration::migrate(
+            'issue_315_items',
+            ItemCollection::createItem('1.0.2'),
+            ItemCollection::createItem('1.0.0')
+        );
+
+        $this->assertSame(['id'], $this->columnNames('issue_315_items'));
+    }
 
     /**
      * The list of the logged versions of run() stays out of export, also in the same process
