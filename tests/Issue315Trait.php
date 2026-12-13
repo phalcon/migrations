@@ -84,23 +84,27 @@ trait Issue315Trait
     {
         $second = $this->getOutputDir('issue-315-second');
         $dirs   = ['migrationsDir' => [$this->dir, $second]];
-        $this->writeTable('1.0.0', 'issue_315_items', ['id']);
-        rename($this->dir . '/1.0.0', $second . '/1.0.0');
-        $this->writeTable('1.0.2', 'issue_315_items', ['id', 'b', 'c']);
 
-        [, $error] = $this->runVersions($dirs);
+        try {
+            $this->writeTable('1.0.0', 'issue_315_items', ['id']);
+            rename($this->dir . '/1.0.0', $second . '/1.0.0');
+            $this->writeTable('1.0.2', 'issue_315_items', ['id', 'b', 'c']);
 
-        $this->assertNull($error);
+            [, $error] = $this->runVersions($dirs);
 
-        $this->writeTable('1.0.1', 'issue_315_items', ['id', 'b']);
+            $this->assertNull($error);
 
-        [, $error] = $this->runVersions(['version' => '1.0.0'] + $dirs);
+            $this->writeTable('1.0.1', 'issue_315_items', ['id', 'b']);
 
-        $this->assertNull($error);
-        $this->assertSame(['id'], $this->columnNames('issue_315_items'));
-        $this->assertSame(['1.0.0'], $this->logged());
+            [, $error] = $this->runVersions(['version' => '1.0.0'] + $dirs);
 
-        $this->removeDir($second);
+            $this->assertNull($error);
+            $this->assertSame(['id'], $this->columnNames('issue_315_items'));
+            $this->assertSame(['1.0.0'], $this->logged());
+        } finally {
+            // The folder goes also after a failed assertion
+            $this->removeDir($second);
+        }
     }
 
     public function testRollbackOverAVersionThatIsNotInTheLogGivesTheFilesOfTheTarget(): void

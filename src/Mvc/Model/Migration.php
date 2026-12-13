@@ -167,9 +167,9 @@ class Migration
     private static Config $databaseConfig;
 
     /**
-     * The versions in the log at the start of run(), as keys: a rollback takes the earlier
-     * definition of a table only from their folders (#315). With no list, all the folders.
-     * setup() and reset() empty it.
+     * The versions in the log at the start of run(), as keys: a rollback
+     * takes the earlier definition of a table only from their folders (#315).
+     * With no list, all the folders. setup() and reset() empty it.
      *
      * @var array<array-key, int>|null
      */
