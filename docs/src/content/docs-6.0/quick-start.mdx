@@ -112,7 +112,7 @@ To roll back, use `run` with `--version`. Set `--version` to a version that is e
 vendor/bin/phalcon-migrations run --version=1.0.1
 ```
 
-The package goes back one version at a time. For each table, it calls the `down()` and `afterDown()` methods of the version that it removes. Then it calls the `morph()` method of the previous version. See [Migration methods](/6.0/migration-methods).
+The package goes back one version at a time. For each table, it calls the `down()` and `afterDown()` methods of the version that it removes. Then it calls the `morph()` method of the previous version in the log. See [Migration methods](/6.0/migration-methods).
 
 ## List existing migrations
 

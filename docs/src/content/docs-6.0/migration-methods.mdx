@@ -31,7 +31,9 @@ For each table of the version that the package removes, it calls:
 
 1. `down()` of the version that it removes.
 2. `afterDown()`, only if the class has a `down()` method.
-3. `morph()` of the previous version. If the previous version has no file for the table, the package uses the newest earlier version that has one, in all the migrations directories.
+3. `morph()` of the newest version in the log before the version that it removes, that has a file for the table. The package looks in all the migrations directories.
+
+A version directory that is not in the log, for example a directory from another branch, gives no file to a rollback. With `--version` at a version that is not in the log, the tables get the files of the newest version in the log before it.
 
 After all the tables of the version, on PostgreSQL, the package attaches each new partition to its partitioned table. Then, on MySQL and PostgreSQL, it adds the foreign keys that the morphs of the previous version add. Then the package removes the version from the log.
 
@@ -129,7 +131,7 @@ With no transaction (MySQL, or `--skip-transaction`):
 
 The morph does not drop a table. Thus:
 
-* A rollback does not drop a table that the version created. The earlier versions have no file for the table, so no `morph()` runs for it.
+* A rollback does not drop a table that the version created. The earlier versions in the log have no file for the table, so no `morph()` runs for it.
 * `generate` does not write the drop of a table. When you drop a table in your development database, and no other table changed, `generate` shows `Nothing to generate: no table changed since the last version`.
 
 Write the drops in the migration methods. In the version that creates a table, drop the table in `down()`:
@@ -195,7 +197,7 @@ return new class extends Migration {
 };
 ```
 
-A rollback of version 1.0.2 calls the `morph()` of the newest earlier version that has a file for `invoice_notes`. That morph creates the table again. The rows that the table had are lost.
+A rollback of version 1.0.2 calls the `morph()` of the newest earlier version in the log that has a file for `invoice_notes`. That morph creates the table again. The rows that the table had are lost.
 
 ## Helper methods
 

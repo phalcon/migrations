@@ -861,6 +861,7 @@ class Migrations
             static fn (ItemInterface $item): string => $item->getPath(),
             $versionItems
         ))));
+        ModelMigration::setLoggedVersions($completedVersions);
         ModelMigration::setTruncate((bool) $optionStack->offsetGet('truncate'));
         self::connectionSetup($optionStack->getOptions());
 

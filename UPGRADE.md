@@ -218,6 +218,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   runs as a missed version (see the item before). If the higher versions already make the tables
   of the directory, remove the directory, and do not rename it
   ([#383](https://github.com/phalcon/migrations/issues/383)).
+- A rollback uses only the files of the versions in the log. Before, a rollback used the files of a
+  version directory that is not in the log, for example a directory from another branch that came
+  after the run, and the tables got the definition of a version that never ran. With `--version`
+  at a version that is not in the log, the tables now get the files of the newest version in the
+  log before it. The next `run` applies the versions that are not in the log. If the log does not
+  have the earlier versions, a rollback does not change the tables
+  ([#315](https://github.com/phalcon/migrations/issues/315)).
 - PostgreSQL and SQLite: a version that fails leaves no change. The package rolls back the changes
   of the tables of the version and its log row, and `run` stops with the error of the method.
   Before, the tables before the failure kept their changes. In a migration method, `begin()`,
