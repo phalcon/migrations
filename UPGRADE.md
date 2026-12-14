@@ -361,3 +361,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   after the adds and the changes of the columns of the table; with `--skip-transaction`, these
   changes stayed. To drop such a column, drop the table and create it again
   ([#439](https://github.com/phalcon/migrations/issues/439)).
+- `generate` with data (`--data`, or `export-data-from-tables`) reads all the tables in one read
+  transaction, so the data of all the tables is from one moment. On MySQL and PostgreSQL, a
+  change of the structure of an exported table (for example `ALTER TABLE`) waits until the export
+  ends. On SQLite (not in WAL mode), another connection that writes to the database waits until
+  the export ends ([#345](https://github.com/phalcon/migrations/issues/345)).
+- `Generate::createDumpFiles()`, `Generate::getNumericColumns()` and the protected properties
+  `Generate::$numericColumns` and `Generate::$numericColumnTypes` are removed: `generate` writes
+  the data files. `Generate::exportQuery()` is public
+  ([#345](https://github.com/phalcon/migrations/issues/345)).

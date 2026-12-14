@@ -95,6 +95,19 @@ interface DialectInterface
     public function quoteIdentifier(string $name): string;
 
     /**
+     * Runs $callback in one read transaction and gives its result: all the
+     * reads of the callback are from one moment. After an error, a rollback
+     * ends the transaction (#345).
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function readSnapshot(AdapterInterface $adapter, callable $callback): mixed;
+
+    /**
      * The Column::TYPE_* constant for the name of a type that the database
      * gives
      */

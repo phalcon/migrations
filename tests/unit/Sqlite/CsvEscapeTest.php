@@ -16,7 +16,6 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 use ErrorException;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -120,34 +119,6 @@ final class CsvEscapeTest extends AbstractTestCase
         $this->assertSame(['draft', 'published', 'archived'], $column->getOptions());
     }
 
-    public function testCreateDumpFilesWritesDatFileWithoutDeprecation(): void
-    {
-        $this->insertSampleRows();
-
-        $dir = $this->getOutputDir('csv-escape-dump');
-        mkdir($dir . '/1.0.0', 0755);
-
-        $generate = new Generate('sqlite');
-        $generate->createDumpFiles(
-            self::TABLE,
-            $dir . '/',
-            Migration::getAdapter(),
-            new IncrementalItem('1.0.0'),
-            'always'
-        );
-
-        $file = $dir . '/1.0.0/' . self::TABLE . '.dat';
-        $this->assertFileExists($file);
-        $expected = <<<'DAT'
-            1,Alice
-            2,"Bob, Jr."
-            3,"Say \"hi\""
-            4,"C:\\path"
-
-            DAT;
-        $this->assertSame($expected, file_get_contents($file));
-    }
-
     /**
      * The text NULL is written as \NULL, a SQL NULL as NULL
      *
@@ -165,17 +136,11 @@ final class CsvEscapeTest extends AbstractTestCase
         $dir = $this->getOutputDir('csv-escape-text-null');
         mkdir($dir . '/1.0.0', 0755);
 
-        (new Generate('sqlite'))->createDumpFiles(
-            self::TABLE,
-            $dir . '/',
-            Migration::getAdapter(),
-            new IncrementalItem('1.0.0'),
-            'always'
-        );
+        Migration::setMigrationPath($dir . '/');
+        Migration::generate(new IncrementalItem('1.0.0'), self::TABLE, 'always');
         $this->assertSame("1,\"\\NULL\"\n2,NULL\n", file_get_contents($dir . '/1.0.0/' . self::TABLE . '.dat'));
 
         Migration::getAdapter()->execute('DELETE FROM ' . self::TABLE);
-        Migration::setMigrationPath($dir . '/');
         $fake = new MigrationFake();
         $fake->setVersion('1.0.0');
         $fake->batchInsert(self::TABLE, ['id', 'name']);
@@ -190,22 +155,38 @@ final class CsvEscapeTest extends AbstractTestCase
         $dir = $this->getOutputDir('csv-escape-round-trip');
         mkdir($dir . '/1.0.0', 0755);
 
-        (new Generate('sqlite'))->createDumpFiles(
-            self::TABLE,
-            $dir . '/',
-            Migration::getAdapter(),
-            new IncrementalItem('1.0.0'),
-            'always'
-        );
+        Migration::setMigrationPath($dir . '/');
+        Migration::generate(new IncrementalItem('1.0.0'), self::TABLE, 'always');
 
         Migration::getAdapter()->execute('DELETE FROM ' . self::TABLE);
 
-        Migration::setMigrationPath($dir . '/');
         $fake = new MigrationFake();
         $fake->setVersion('1.0.0');
         $fake->batchInsert(self::TABLE, ['id', 'name']);
 
         $this->assertSame($expected, $this->fetchRows());
+    }
+
+    public function testGenerateWritesDatFileWithoutDeprecation(): void
+    {
+        $this->insertSampleRows();
+
+        $dir = $this->getOutputDir('csv-escape-dump');
+        mkdir($dir . '/1.0.0', 0755);
+
+        Migration::setMigrationPath($dir . '/');
+        Migration::generate(new IncrementalItem('1.0.0'), self::TABLE, 'always');
+
+        $file = $dir . '/1.0.0/' . self::TABLE . '.dat';
+        $this->assertFileExists($file);
+        $expected = <<<'DAT'
+            1,Alice
+            2,"Bob, Jr."
+            3,"Say \"hi\""
+            4,"C:\\path"
+
+            DAT;
+        $this->assertSame($expected, file_get_contents($file));
     }
 
     private function fetchRows(): array

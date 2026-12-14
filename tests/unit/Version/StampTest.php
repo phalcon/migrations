@@ -35,6 +35,10 @@ final class StampTest extends AbstractTestCase
             '1.2.3'            => [new IncrementalItem('1.2.3'), 123],
             // The code of the letter z is 122
             '1.z.0'            => [new IncrementalItem('1.z.0'), 1320],
+            // A part of more than one character gives the code of its first character
+            '1.zz.0'           => [new IncrementalItem('1.zz.0'), 1320],
+            // An empty part gives 0
+            '1..0'             => [new IncrementalItem('1..0'), 100],
             // Two versions with the same stamp
             '1.0.10'           => [new IncrementalItem('1.0.10'), 110],
             '1.1.0'            => [new IncrementalItem('1.1.0'), 110],

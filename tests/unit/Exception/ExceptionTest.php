@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
+use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\CleanNeedsForce;
@@ -75,6 +76,7 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
+use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
@@ -119,6 +121,12 @@ final class ExceptionTest extends AbstractTestCase
                 ['dry', "'no'"],
                 InvalidArgumentException::class,
                 "The option dry accepts only true or false, not 'no'",
+            ],
+            'CannotReadFile' => [
+                CannotReadFile::class,
+                ['/srv/migrations/1.0.0/users.dat', 'No such file or directory'],
+                RuntimeException::class,
+                "Unable to read '/srv/migrations/1.0.0/users.dat' file. No such file or directory",
             ],
             'CannotWriteDirectory' => [
                 CannotWriteDirectory::class,
@@ -510,6 +518,13 @@ final class ExceptionTest extends AbstractTestCase
                 [],
                 RuntimeException::class,
                 "Specified table prefix doesn't match with any table name",
+            ],
+            'TransactionAlreadyOpen' => [
+                TransactionAlreadyOpen::class,
+                [],
+                LogicException::class,
+                'A transaction is open on the connection. The read transaction of the data export '
+                . 'starts only on a connection with no open transaction.',
             ],
             'TransactionEndedBySql' => [
                 TransactionEndedBySql::class,

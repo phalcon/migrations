@@ -124,6 +124,12 @@ abstract class AbstractDialect implements DialectInterface
     protected const REFERENCES_HAVE_SCHEMA = true;
 
     /**
+     * @var list<string> The SQL that starts the read transaction of readSnapshot(): with no SQL,
+     *                   PDO starts it (#345)
+     */
+    protected const SNAPSHOT_SQL = [];
+
+    /**
      * @var list<string> The normal types whose size the database does not store
      */
     protected const STORED_NO_SIZE = [];
@@ -227,6 +233,38 @@ abstract class AbstractDialect implements DialectInterface
     public function quoteIdentifier(string $name): string
     {
         return static::QUOTE . str_replace(static::QUOTE, static::QUOTE . static::QUOTE, $name) . static::QUOTE;
+    }
+
+    /**
+     * When the callback throws, an error of the rollback is ignored: the caller gets the first
+     * error (#345)
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function readSnapshot(AdapterInterface $adapter, callable $callback): mixed
+    {
+        $connection = $adapter->getConnection();
+        $connection->beginWith(static::SNAPSHOT_SQL);
+        try {
+            $result = $callback();
+        } catch (Throwable $exception) {
+            try {
+                // The level goes to 0 also when the rollback fails
+                $connection->rollbackAll();
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
+        }
+
+        $connection->commit();
+
+        return $result;
     }
 
     public function readType(string $databaseType): string
