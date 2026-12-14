@@ -23,6 +23,11 @@ final class Issue345Test extends AbstractMysqlTestCase
 {
     use Issue345Trait;
 
+    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
+    {
+        $this->assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback();
+    }
+
     /**
      * The snapshot is REPEATABLE READ also when the session level is READ COMMITTED
      */

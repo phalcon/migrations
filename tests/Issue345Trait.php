@@ -71,31 +71,6 @@ trait Issue345Trait
         $this->assertFalse($adapter->getConnection()->inTransaction());
     }
 
-    /**
-     * The database can end the transaction by itself: the rollback then fails, and the caller
-     * gets the error of the callback
-     */
-    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
-    {
-        $adapter = $this->snapshotAdapter();
-        $error   = new RuntimeException('stop');
-        $caught  = null;
-
-        try {
-            $this->dialect()->readSnapshot($adapter, static function () use ($adapter, $error): never {
-                $adapter->execute('COMMIT');
-
-                throw $error;
-            });
-        } catch (Throwable $exception) {
-            $caught = $exception;
-        }
-
-        $this->assertSame($error, $caught);
-        $this->assertSame(0, $adapter->getConnection()->getTransactionLevel());
-        $this->assertFalse($adapter->getConnection()->inTransaction());
-    }
-
     #[DataProvider('tableNameProvider')]
     public function testGenerateWithDataStartsOneSnapshot(string $tableName): void
     {
@@ -145,6 +120,31 @@ trait Issue345Trait
     public function testSnapshotGivesTheResultOfTheCallback(): void
     {
         $this->assertSame('done', $this->dialect()->readSnapshot($this->snapshotAdapter(), fn (): string => 'done'));
+    }
+
+    /**
+     * The database can end the transaction by itself: the rollback then fails, and the caller
+     * gets the error of the callback
+     */
+    private function assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback(): void
+    {
+        $adapter = $this->snapshotAdapter();
+        $error   = new RuntimeException('stop');
+        $caught  = null;
+
+        try {
+            $this->dialect()->readSnapshot($adapter, static function () use ($adapter, $error): never {
+                $adapter->execute('COMMIT');
+
+                throw $error;
+            });
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($error, $caught);
+        $this->assertSame(0, $adapter->getConnection()->getTransactionLevel());
+        $this->assertFalse($adapter->getConnection()->inTransaction());
     }
 
     /**
