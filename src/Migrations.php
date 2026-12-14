@@ -41,6 +41,7 @@ use Phalcon\Migrations\Exception\LogImportNoTables;
 use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
 use Phalcon\Migrations\Exception\LogTableNotEmpty;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -1345,7 +1346,12 @@ class Migrations
         }
 
         $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
-        $plan   = new RunPlan($versionItems, $completedVersions, $finalVersion, []);
+        $plan   = new RunPlan(
+            $versionItems,
+            $completedVersions,
+            $finalVersion,
+            self::planTables($optionStack, $versionItems, $prefix, $listTables)
+        );
 
         // A logged version with no folder is not the start (decision D6.1)
         foreach ($plan->unknownVersions() as $version) {
@@ -1353,6 +1359,11 @@ class Migrations
                 self::VERSION . $version . ' is in the log, but it has no folder: run does not start from it',
                 'Warning: '
             );
+        }
+
+        // A missed version would take back the tables of higher logged versions (#346)
+        if ($plan->sharedTables() !== []) {
+            throw new MissedVersionSharesTables($plan->sharedTables(), (string) $plan->start());
         }
 
         ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
@@ -1385,6 +1396,34 @@ class Migrations
     private static function normalizeMigration(string $migration): string
     {
         return (string) preg_replace("/'AUTO_INCREMENT' => '[0-9]*'/", "'AUTO_INCREMENT' => ''", $migration);
+    }
+
+    /**
+     * The tables of each version folder for the plan: the tables that the run takes for the
+     * version, when the folder has a file for the table
+     *
+     * @param list<ItemInterface> $versionItems
+     *
+     * @return array<string, list<string>>
+     */
+    private static function planTables(
+        OptionStack $optionStack,
+        array $versionItems,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): array {
+        $tables = [];
+        foreach ($versionItems as $versionItem) {
+            $folder = $versionItem->getPath() . DIRECTORY_SEPARATOR . $versionItem->getVersion();
+            $names  = self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables);
+
+            $tables[(string) $versionItem] = array_values(array_filter(
+                $names,
+                static fn (string $name): bool => is_file($folder . DIRECTORY_SEPARATOR . $name . '.php')
+            ));
+        }
+
+        return $tables;
     }
 
     /**

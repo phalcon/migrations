@@ -18,6 +18,7 @@ use Faker\Factory as FakerFactory;
 use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -45,15 +46,25 @@ final class MigrationsTest extends AbstractMysqlTestCase
         parent::tearDown();
     }
 
-    public static function specificMigrationsDataProvider(): array
+    /**
+     * A logged version above versions that are not in the log. All the versions have the table
+     * issue66 (#346).
+     */
+    public static function missedMigrationsDataProvider(): array
     {
         return [
-            [['0.0.1']],
             [['0.0.2', '0.0.3']],
             [['0.0.2', '0.0.3', '0.0.4']],
             [['0.0.1', '0.0.3', '0.0.4']],
             [['0.0.1', '0.0.4']],
             [['0.0.4']],
+        ];
+    }
+
+    public static function specificMigrationsDataProvider(): array
+    {
+        return [
+            [['0.0.1']],
         ];
     }
 
@@ -401,6 +412,27 @@ final class MigrationsTest extends AbstractMysqlTestCase
         $this->assertNumRecords(4, 'phalcon_migrations');
     }
 
+    /**
+     * A version that is not in the log would take the table of a higher logged version back: the
+     * run stops before any change (#346)
+     */
+    #[DataProvider('missedMigrationsDataProvider')]
+    public function testRunWithMissedVersionsThatShareATableStops(array $versions): void
+    {
+        $this->insertCompletedMigrations($versions);
+
+        $error = null;
+        try {
+            $this->runIssue66Migrations();
+        } catch (MissedVersionSharesTables $exception) {
+            $error = $exception;
+        }
+
+        $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+        $this->assertNumRecords(count($versions), 'phalcon_migrations');
+        $this->assertFalse($this->getPhalconDb()->tableExists('issue66'));
+    }
+
     public function testRunWithSkipForeignChecksAddsRowWithNoParent(): void
     {
         $db = $this->getPhalconDb();
@@ -603,13 +635,11 @@ final class MigrationsTest extends AbstractMysqlTestCase
 
     private function runIssue66Migrations(): void
     {
-        ob_start();
-        Migrations::run([
+        $this->runQuiet([
             'migrationsDir'  => $this->getDataDir('issues/66'),
             'config'         => static::getMigrationsConfig(),
             'migrationsInDb' => true,
         ]);
-        ob_end_clean();
     }
 
     private function runQuiet(array $options): void
