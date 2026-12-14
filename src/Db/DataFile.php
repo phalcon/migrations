@@ -24,6 +24,7 @@ use function file_exists;
 use function fopen;
 use function fputcsv;
 use function in_array;
+use function is_array;
 use function is_bool;
 use function is_string;
 use function is_writable;
@@ -56,11 +57,6 @@ final class DataFile
     {
     }
 
-    public function exists(): bool
-    {
-        return file_exists($this->path);
-    }
-
     /**
      * The names of the numeric columns, as keys
      *
@@ -88,6 +84,11 @@ final class DataFile
         return $dir . $version . '/' . $table . '.dat';
     }
 
+    public function exists(): bool
+    {
+        return file_exists($this->path);
+    }
+
     /**
      * One list of fields for each line. A field is null for SQL NULL. An empty
      * field at a position of $booleanFields is '0': an older file wrote a
@@ -101,10 +102,10 @@ final class DataFile
     {
         $handle = fopen($this->path, 'r');
         try {
-            while (($line = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
+            while (is_array($line = fgetcsv($handle, null, ',', '"', '\\'))) {
                 $fields = [];
                 foreach ($line as $position => $field) {
-                    $fields[] = self::readField($field, isset($booleanFields[$position]));
+                    $fields[] = $this->readField($field, isset($booleanFields[$position]));
                 }
 
                 yield $fields;
@@ -135,7 +136,7 @@ final class DataFile
             foreach ($rows as $row) {
                 $fields = [];
                 foreach ($row as $column => $value) {
-                    $fields[] = self::writeField($value, isset($numericColumns[$column]));
+                    $fields[] = $this->writeField($value, isset($numericColumns[$column]));
                 }
 
                 fputcsv($handle, $fields, ',', '"', '\\');
@@ -145,7 +146,7 @@ final class DataFile
         }
     }
 
-    private static function readField(?string $field, bool $boolean): ?string
+    private function readField(?string $field, bool $boolean): ?string
     {
         if ($field === null || $field === 'NULL') {
             return null;
@@ -158,7 +159,7 @@ final class DataFile
         return stripslashes($field);
     }
 
-    private static function writeField(mixed $value, bool $numeric): mixed
+    private function writeField(mixed $value, bool $numeric): mixed
     {
         if ($numeric) {
             return $value === '' || $value === null ? 'NULL' : $value;
