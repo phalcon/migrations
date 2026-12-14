@@ -128,6 +128,28 @@ final class Connection
     }
 
     /**
+     * Starts the transaction with the SQL of the caller: the read transaction of the data
+     * export (#345). With no SQL, PDO starts it. Then the level is 1, so that commit() and
+     * rollback() end it. The caller makes sure that no transaction is open.
+     *
+     * @internal
+     *
+     * @param list<string> $statements
+     */
+    public function beginWith(array $statements): void
+    {
+        if ($statements === []) {
+            $this->pdoCall(fn () => $this->pdo()->beginTransaction());
+        }
+
+        foreach ($statements as $sql) {
+            $this->execute($sql);
+        }
+
+        $this->transactionLevel = 1;
+    }
+
+    /**
      * At level 1 (or 0) the commit of the transaction, at a higher level the release of the
      * newest savepoint (#350)
      */

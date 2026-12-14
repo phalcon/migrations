@@ -434,15 +434,7 @@ class Migrations
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
 
-        if ($optionStack->offsetGet('tableName') === '@') {
-            $migrations = ModelMigration::generateAll(
-                $versionItem,
-                $exportData,
-                $exportTables,
-                $optionStack->offsetGet('skip-ref-schema'),
-                [self::getLogTable($options)]
-            );
-        } else {
+        if ($optionStack->offsetGet('tableName') !== '@') {
             $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
             if (!empty($prefix)) {
                 $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix));
@@ -457,6 +449,24 @@ class Migrations
                 print Color::info('No one table is created. You should create tables first.') . PHP_EOL;
                 return;
             }
+        }
+
+        $generateTables = static function () use (
+            $optionStack,
+            $versionItem,
+            $exportData,
+            $exportTables,
+            $options
+        ): array {
+            if ($optionStack->offsetGet('tableName') === '@') {
+                return ModelMigration::generateAll(
+                    $versionItem,
+                    $exportData,
+                    $exportTables,
+                    $optionStack->offsetGet('skip-ref-schema'),
+                    [self::getLogTable($options)]
+                );
+            }
 
             $migrations = [];
             foreach (self::tableNames($optionStack->offsetGet('tableName')) as $table) {
@@ -468,7 +478,15 @@ class Migrations
                     $optionStack->offsetGet('skip-ref-schema')
                 );
             }
-        }
+
+            return $migrations;
+        };
+
+        // The data of all the tables is from one moment (#345)
+        $migrations = $compare
+            ? $generateTables()
+            : DialectFactory::create((string) $optionStack->offsetGet('config')->adapter)
+                ->readSnapshot(ModelMigration::getAdapter(), $generateTables);
 
         $dirs = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
         if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {

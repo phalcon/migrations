@@ -143,6 +143,13 @@ final class PostgresqlDialect extends AbstractDialect
     ];
 
     /**
+     * The snapshot of REPEATABLE READ starts at the first read (#345)
+     */
+    protected const SNAPSHOT_SQL = [
+        'START TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY',
+    ];
+
+    /**
      * The time types keep their size: the database stores the precision (#339)
      */
     protected const STORED_NO_SIZE = [
