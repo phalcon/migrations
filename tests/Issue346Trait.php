@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 
 use function array_column;
@@ -124,6 +125,22 @@ trait Issue346Trait
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * A dry run leaves no log storage: a read of the log after it makes the log, as with no dry run
+     */
+    public function testLogReadAfterADryRunOnANewDatabase(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+        [, $error] = $this->runVersions(['dry' => true]);
+        $this->assertNull($error);
+
+        $this->assertSame([], Migrations::getCompletedVersions([
+            'config'         => static::getMigrationsConfig(),
+            'migrationsDir'  => [$this->dir],
+            'migrationsInDb' => true,
+        ]));
     }
 
     public function testMissedVersionThatSharesATableStopsBeforeAnyChange(): void

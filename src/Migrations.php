@@ -835,6 +835,10 @@ class Migrations
             self::migrateVersions($optionStack, $options);
         } finally {
             $lock?->release();
+            // A dry run makes no log. Thus, its log storage does not stay (#346)
+            if ($dry) {
+                self::resetStorage();
+            }
         }
     }
 
