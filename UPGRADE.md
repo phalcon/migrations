@@ -205,13 +205,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - `run` applies a missed version that is lower than all the versions in the log, for example a
   version from another branch. Before, `run` added the version to the log, but its morph did not
-  run. The morph of the missed version runs after the morphs of the higher versions. If the missed
-  version has a table that a higher version changed, its morph changes the table back to the
-  definition of the missed version, and can drop columns and their data. Before you run, make sure
-  that the files of the missed version have only the tables that it changes. A version that an
-  earlier `run` logged in this way stays in the log. To apply it, remove it from the log (the row
-  of the log table, or the line of the log file), then run again
-  ([#383](https://github.com/phalcon/migrations/issues/383)).
+  run. The morph of the missed version would run after the morphs of the higher versions, and
+  would change a table back to the definition of the missed version. So when the missed version
+  has a table that a higher version in the log also has, `run` stops before any change, with
+  `MissedVersionSharesTables`. Remove from the missed version the files of the tables that it does
+  not change, or generate the version again above the highest version in the log. A missed version
+  with only its own tables runs. A version that an earlier `run` logged in this way stays in the
+  log. To apply it, remove it from the log (the row of the log table, or the line of the log file),
+  then run again ([#383](https://github.com/phalcon/migrations/issues/383),
+  [#346](https://github.com/phalcon/migrations/issues/346)).
 - A version directory that is the same version as `0.0.0`, for example `0.0.0.0`, stops `run` with
   an error. Before, `run` added the version to the log, but its morph did not run. If `0.0.0` is
   in the log, remove it from the log. Then rename the directory to a higher version: its morph
@@ -225,6 +227,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   log before it. The next `run` applies the versions that are not in the log. If the log does not
   have the earlier versions, a rollback does not change the tables
   ([#315](https://github.com/phalcon/migrations/issues/315)).
+- `run --dry` shows the plan and changes nothing. In 5.0, it stopped with an error
+  ([#346](https://github.com/phalcon/migrations/issues/346)).
 - `run` takes a lock on the database before it reads the log: MySQL `GET_LOCK()`, a PostgreSQL
   advisory lock, or the file `<database file>.<log table>.lock` next to a SQLite database (the file
   stays after the run). A second `run` on one database now stops at once with `RunLockTaken`, and
