@@ -1,0 +1,14 @@
+1,NULL,NULL,NULL
+2,NULL,1.5,
+3,7,0,"\NULL"
+4,0,-2.25,"it\'s \"quoted\""
+5,1,3,"back\\slash"
+6,2,4,"line
+break"
+7,3,5,"a,b c"
+8,4,6,ünïcödé
+9,5,7,"tab	and
+crlf"
+10,6,8,"\\NULL"
+11,7,9,"ends\\"
+12,8,10,"x\\\"y"
