@@ -23,11 +23,13 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 
 use function array_column;
 use function array_map;
+use function file_put_contents;
+use function mkdir;
 
 /**
  * The plan of a run: a missed version (not in the log, lower than a logged version) that has a
- * table of a higher logged version stops the run before any change. Its morph would take the
- * table back to its own definition. A dry run prints the plan and changes nothing.
+ * morph() for a table of a higher logged version stops the run before any change. Its morph
+ * would take the table back to its own definition. A dry run prints the plan and changes nothing.
  *
  * @see https://github.com/phalcon/migrations/issues/346
  */
@@ -157,6 +159,21 @@ trait Issue346Trait
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
     }
 
+    /**
+     * PHP finds a method with no attention to the case of its name: Morph() is a morph
+     */
+    public function testMissedVersionWithAMorphOfOtherCaseThatSharesATableStops(): void
+    {
+        $this->runTwoVersions();
+        $this->writeTable('1.0.5', 'issue_346_t', ['id']);
+        $this->replaceInFile('1.0.5', 'issue_346_t', 'function morph()', 'function Morph()');
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
     public function testMissedVersionWithItsOwnTablesRuns(): void
     {
         $this->runTwoVersions();
@@ -168,6 +185,27 @@ trait Issue346Trait
         $this->assertContains('issue_346_u', $this->tables());
         $this->assertSame(['1.0.0', '1.0.5', '1.1.0'], $this->logged());
         $this->assertSame(['id', 'x'], $this->columnNames('issue_346_t'));
+    }
+
+    /**
+     * A file with no morph() cannot take a table back: the missed version runs (#66)
+     */
+    public function testMissedVersionWithNoMorphThatSharesATableRuns(): void
+    {
+        $this->runTwoVersions();
+        mkdir($this->dir . '/1.0.5');
+        file_put_contents(
+            $this->dir . '/1.0.5/issue_346_t.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function up(): void\n    {\n    }\n};\n"
+        );
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['1.0.0', '1.0.5', '1.1.0'], $this->logged());
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_346_t'));
+        $this->assertSame([5], $this->xValues());
     }
 
     /**

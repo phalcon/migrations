@@ -74,7 +74,7 @@ final class RunPlan
     /**
      * @param list<ItemInterface>         $versions The version folders, with their paths (not empty)
      * @param array<array-key, mixed>     $logged   The versions of the log, as keys
-     * @param array<string, list<string>> $tables   The tables of each version folder, by version
+     * @param array<string, list<string>> $tables   The tables with a morph() of each version folder, by version
      */
     public function __construct(array $versions, array $logged, ?ItemInterface $target, array $tables)
     {

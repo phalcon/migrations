@@ -1248,6 +1248,17 @@ class Migrations
     }
 
     /**
+     * The file of the table has a morph() method. Only a morph() takes a table to the definition
+     * of its version (#346). PHP finds a method with no attention to the case of its name. This is
+     * a check of the text: a morph() in a comment also counts, and then the run stops.
+     */
+    private static function hasMorphMethod(string $fileName): bool
+    {
+        return is_file($fileName)
+            && preg_match('/function\s+morph\s*\(/i', (string) file_get_contents($fileName)) === 1;
+    }
+
+    /**
      * The database of the log has a table that is not the log table and not
      * an internal table of the database (SQLite: sqlite_sequence)
      */
@@ -1436,7 +1447,7 @@ class Migrations
 
     /**
      * The tables of each version folder for the plan: the tables that the run takes for the
-     * version, when the folder has a file for the table
+     * version, when the folder has a file for the table with a morph() method
      *
      * @param list<ItemInterface> $versionItems
      *
@@ -1455,7 +1466,7 @@ class Migrations
 
             $tables[(string) $versionItem] = array_values(array_filter(
                 $names,
-                static fn (string $name): bool => is_file($folder . DIRECTORY_SEPARATOR . $name . '.php')
+                static fn (string $name): bool => self::hasMorphMethod($folder . DIRECTORY_SEPARATOR . $name . '.php')
             ));
         }
 
