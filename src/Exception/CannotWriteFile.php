@@ -15,8 +15,11 @@ namespace Phalcon\Migrations\Exception;
 
 class CannotWriteFile extends RuntimeException
 {
-    public function __construct(string $path)
+    /**
+     * The reason can be the error of the system (#345)
+     */
+    public function __construct(string $path, string $reason = 'Permission denied')
     {
-        parent::__construct("Unable to write '{$path}' file. Permission denied");
+        parent::__construct("Unable to write '{$path}' file. {$reason}");
     }
 }

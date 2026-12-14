@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
+use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\CleanNeedsForce;
@@ -120,6 +121,12 @@ final class ExceptionTest extends AbstractTestCase
                 ['dry', "'no'"],
                 InvalidArgumentException::class,
                 "The option dry accepts only true or false, not 'no'",
+            ],
+            'CannotReadFile' => [
+                CannotReadFile::class,
+                ['/srv/migrations/1.0.0/users.dat', 'No such file or directory'],
+                RuntimeException::class,
+                "Unable to read '/srv/migrations/1.0.0/users.dat' file. No such file or directory",
             ],
             'CannotWriteDirectory' => [
                 CannotWriteDirectory::class,

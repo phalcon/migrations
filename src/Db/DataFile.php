@@ -14,10 +14,10 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use Generator;
+use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 
 use function addslashes;
-use function dirname;
 use function fclose;
 use function fgetcsv;
 use function file_exists;
@@ -27,8 +27,11 @@ use function in_array;
 use function is_array;
 use function is_bool;
 use function is_string;
-use function is_writable;
+use function restore_error_handler;
+use function set_error_handler;
 use function stripslashes;
+use function strrpos;
+use function substr;
 
 /**
  * The data file (.dat) of one table and one version: CSV, one line for each
@@ -97,10 +100,12 @@ final class DataFile
      * @param array<int, true> $booleanFields
      *
      * @return Generator<int, list<?string>>
+     *
+     * @throws CannotReadFile
      */
     public function read(array $booleanFields = []): Generator
     {
-        $handle = fopen($this->path, 'r');
+        $handle = $this->open('r');
         try {
             while (is_array($line = fgetcsv($handle, null, ',', '"', '\\'))) {
                 $fields = [];
@@ -125,13 +130,7 @@ final class DataFile
      */
     public function write(iterable $rows, array $numericColumns): void
     {
-        $handle = is_writable(file_exists($this->path) ? $this->path : dirname($this->path))
-            ? fopen($this->path, 'w')
-            : false;
-        if ($handle === false) {
-            throw new CannotWriteFile($this->path);
-        }
-
+        $handle = $this->open('w');
         try {
             foreach ($rows as $row) {
                 $fields = [];
@@ -144,6 +143,37 @@ final class DataFile
         } finally {
             fclose($handle);
         }
+    }
+
+    /**
+     * Opens the file for read ('r') or write ('w'). fopen() decides, with no PHP warning: an
+     * error gives an exception with the reason of the system.
+     *
+     * @return resource
+     *
+     * @throws CannotReadFile
+     * @throws CannotWriteFile
+     */
+    private function open(string $mode): mixed
+    {
+        $reason = '';
+        set_error_handler(static function (int $level, string $message) use (&$reason): bool {
+            // The message is "fopen(<path>): Failed to open stream: <reason>"
+            $reason = substr($message, (int) strrpos($message, ': ') + 2);
+
+            return true;
+        });
+        try {
+            $handle = fopen($this->path, $mode);
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($handle === false) {
+            throw $mode === 'r' ? new CannotReadFile($this->path, $reason) : new CannotWriteFile($this->path, $reason);
+        }
+
+        return $handle;
     }
 
     private function readField(?string $field, bool $boolean): ?string

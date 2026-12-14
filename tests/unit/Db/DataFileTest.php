@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\DataFile;
+use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
@@ -84,6 +85,19 @@ final class DataFileTest extends AbstractTestCase
         unset($lines);
 
         $this->assertSame($open, count(get_resources('stream')));
+    }
+
+    /**
+     * The error of the system is in the message, with no PHP warning
+     */
+    public function testReadOfAFileThatDoesNotExistThrows(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/missing.dat';
+
+        $this->expectException(CannotReadFile::class);
+        $this->expectExceptionMessage("Unable to read '" . $path . "' file. No such file or directory");
+
+        iterator_to_array((new DataFile($path))->read());
     }
 
     /**
@@ -168,12 +182,26 @@ final class DataFileTest extends AbstractTestCase
         $this->assertSame("1,1\n2,0\n", file_get_contents($path));
     }
 
+    /**
+     * fopen() decides, not a check before it: the error of the system is in the message, with no
+     * PHP warning
+     */
+    public function testWriteToADirectoryThrows(): void
+    {
+        $path = $this->getOutputDir('data-file');
+
+        $this->expectException(CannotWriteFile::class);
+        $this->expectExceptionMessage("Unable to write '" . $path . "' file. Is a directory");
+
+        (new DataFile($path))->write([], []);
+    }
+
     public function testWriteToAFolderThatDoesNotExistThrows(): void
     {
         $path = $this->getOutputDir('data-file') . '/missing/users.dat';
 
         $this->expectException(CannotWriteFile::class);
-        $this->expectExceptionMessage("Unable to write '" . $path . "' file. Permission denied");
+        $this->expectExceptionMessage("Unable to write '" . $path . "' file. No such file or directory");
 
         (new DataFile($path))->write([], []);
     }
