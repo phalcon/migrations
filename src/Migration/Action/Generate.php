@@ -18,7 +18,6 @@ use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpFile;
 use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
-use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
@@ -27,20 +26,12 @@ use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Mvc\Model\Migration;
-use Phalcon\Migrations\Version\ItemInterface;
 
 use function addcslashes;
-use function addslashes;
 use function array_map;
 use function array_merge;
 use function array_unique;
-use function fclose;
-use function fopen;
-use function fputcsv;
 use function implode;
-use function in_array;
-use function is_bool;
-use function is_string;
 use function join;
 use function method_exists;
 use function sprintf;
@@ -55,22 +46,6 @@ class Generate
      * The return tag of the methods of a generated migration
      */
     private const RETURN_VOID = '@return void';
-
-    /**
-     * Numeric columns
-     *
-     * Used during exporting of data from table
-     */
-    protected array $numericColumns = [];
-
-    protected array $numericColumnTypes = [
-        Column::TYPE_BIGINTEGER,
-        Column::TYPE_DECIMAL,
-        Column::TYPE_INTEGER,
-        Column::TYPE_MEDIUMINTEGER,
-        Column::TYPE_SMALLINTEGER,
-        Column::TYPE_TINYINTEGER,
-    ];
 
     protected ?string $primaryColumnName = null;
 
@@ -266,53 +241,6 @@ class Generate
         }
     }
 
-    public function createDumpFiles(
-        string $table,
-        string $migrationPath,
-        Connection|AdapterInterface $connection,
-        ItemInterface $version,
-        $exportData = null,
-        bool $shouldExportDataFromTable = false
-    ): self {
-        $conn = $connection instanceof AdapterInterface
-            ? $connection->getConnection()
-            : $connection;
-
-        $numericColumns = $this->getNumericColumns();
-        if ($exportData === 'always' || $exportData === 'oncreate' || $shouldExportDataFromTable) {
-            $fileHandler = fopen($migrationPath . $version->getVersion() . '/' . $table . '.dat', 'w');
-            foreach ($conn->iterate($this->exportQuery($conn, $table)) as $row) {
-                $data = [];
-                foreach ($row as $key => $value) {
-                    if (isset($numericColumns[$key])) {
-                        if ($value === '' || $value === null) {
-                            $data[] = 'NULL';
-                        } else {
-                            $data[] = $value;
-                        }
-                    } elseif (is_string($value)) {
-                        // The text NULL is \NULL: the field NULL is a SQL NULL
-                        $data[] = $value === 'NULL' ? '\\NULL' : addslashes($value);
-                    } elseif (is_bool($value)) {
-                        // A PostgreSQL boolean: 1 or 0, not an empty field for false
-                        $data[] = (int) $value;
-                    } else {
-                        $data[] = $value ?? 'NULL';
-                    }
-
-                    unset($value);
-                }
-
-                fputcsv($fileHandler, $data, ',', '"', '\\');
-                unset($row, $data);
-            }
-
-            fclose($fileHandler);
-        }
-
-        return $this;
-    }
-
     public function createEntity(bool $recreate = false, string $namespace = ''): self
     {
         if (null === $this->class || $recreate) {
@@ -330,6 +258,44 @@ class Generate
         }
 
         return $this;
+    }
+
+    /**
+     * The query of the data export: in the order of the primary key, when the
+     * table has one, so that two exports of the same data give the same file
+     */
+    public function exportQuery(Connection $connection, string $table): string
+    {
+        $primary = [];
+        foreach ($this->indexes as $index) {
+            if (
+                $index->getType() === Index::TYPE_PRIMARY
+                || $index->getType() === Index::TYPE_PRIMARY_ALT
+                || $index->getName() === 'PRIMARY'
+            ) {
+                $primary = $index->getColumns();
+                break;
+            }
+        }
+
+        // SQLite has no index for a primary key of one column
+        if ($primary === []) {
+            foreach ($this->columns as $column) {
+                if ($column->isPrimary()) {
+                    $primary[] = $column->getName();
+                }
+            }
+        }
+
+        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
+        if ($primary !== []) {
+            $sql .= ' ORDER BY ' . implode(', ', array_map(
+                static fn (string $column): string => $connection->quoteIdentifier($column),
+                $primary
+            ));
+        }
+
+        return $sql;
     }
 
     public function getAdapter(): string
@@ -371,10 +337,6 @@ class Generate
             $columnType = $column->getType();
             if (!isset($supportedColumnTypes[$columnType])) {
                 throw new UnknownColumnTypeException($column);
-            }
-
-            if (in_array($columnType, $this->numericColumnTypes, true)) {
-                $this->numericColumns[$column->getName()] = true;
             }
 
             $definition = [
@@ -474,11 +436,6 @@ class Generate
         }
     }
 
-    public function getNumericColumns(): array
-    {
-        return $this->numericColumns;
-    }
-
     public function getOptions(bool $skipAI): array
     {
         $options = [];
@@ -562,44 +519,6 @@ class Generate
     protected function getColumnSize(Column $column): null|int|string
     {
         return $column->getSize();
-    }
-
-    /**
-     * The query of the data export: in the order of the primary key, when the
-     * table has one, so that two exports of the same data give the same file
-     */
-    private function exportQuery(Connection $connection, string $table): string
-    {
-        $primary = [];
-        foreach ($this->indexes as $index) {
-            if (
-                $index->getType() === Index::TYPE_PRIMARY
-                || $index->getType() === Index::TYPE_PRIMARY_ALT
-                || $index->getName() === 'PRIMARY'
-            ) {
-                $primary = $index->getColumns();
-                break;
-            }
-        }
-
-        // SQLite has no index for a primary key of one column
-        if ($primary === []) {
-            foreach ($this->columns as $column) {
-                if ($column->isPrimary()) {
-                    $primary[] = $column->getName();
-                }
-            }
-        }
-
-        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
-        if ($primary !== []) {
-            $sql .= ' ORDER BY ' . implode(', ', array_map(
-                static fn (string $column): string => $connection->quoteIdentifier($column),
-                $primary
-            ));
-        }
-
-        return $sql;
     }
 
     /**

@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
-use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -21,7 +20,6 @@ use Phalcon\Migrations\Version\IncrementalItem;
 
 use function file_get_contents;
 use function file_put_contents;
-use function iterator_to_array;
 use function mkdir;
 
 /**
@@ -51,9 +49,8 @@ final class Issue327Test extends AbstractPostgresqlTestCase
         $dir = $this->getOutputDir('issue-327');
         mkdir($dir . '/1.0.0');
 
-        $generate = new Generate('postgresql', $db->listColumns($this->getDefaultSchema(), 'pg_327'));
-        iterator_to_array($generate->getColumns());
-        $generate->createDumpFiles('pg_327', $dir . '/', $db, new IncrementalItem('1.0.0'), 'always');
+        Migration::setMigrationPath($dir . '/');
+        Migration::generate(new IncrementalItem('1.0.0'), 'pg_327', 'always');
         $this->assertSame("1,1,NULL,NULL,5,7\n2,0,NULL,NULL,6,8\n", file_get_contents($dir . '/1.0.0/pg_327.dat'));
 
         $db->execute('DELETE FROM "pg_327"');

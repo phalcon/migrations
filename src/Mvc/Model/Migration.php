@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
@@ -72,11 +73,8 @@ use function array_keys;
 use function array_map;
 use function class_exists;
 use function count;
-use function fclose;
-use function fgetcsv;
 use function file_exists;
 use function file_get_contents;
-use function fopen;
 use function implode;
 use function in_array;
 use function is_object;
@@ -85,7 +83,6 @@ use function preg_match;
 use function realpath;
 use function rtrim;
 use function sprintf;
-use function stripslashes;
 use function strtolower;
 use function trim;
 
@@ -302,15 +299,16 @@ class Migration
                        ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
                        ->addUp($table, $exportData, $shouldExportDataFromTable)
                        ->addDown($table, $exportData, $shouldExportDataFromTable)
-                       ->addAfterCreateTable($table, $exportData)
-                       ->createDumpFiles(
-                           $table,
-                           self::$migrationPath,
-                           self::$adapter,
-                           $version,
-                           $exportData,
-                           $shouldExportDataFromTable
-                       );
+                       ->addAfterCreateTable($table, $exportData);
+
+        if ($exportData === 'always' || $exportData === 'oncreate' || $shouldExportDataFromTable) {
+            // The numeric columns come from the columns of the table (#345)
+            $connection = self::$adapter->getConnection();
+            (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
+                $connection->iterate($generateAction->exportQuery($connection, $table)),
+                DataFile::numericColumns($columns)
+            );
+        }
 
         return $generateAction->getCode();
     }
@@ -1188,8 +1186,7 @@ class Migration
 
     public function batchDelete(string $tableName): void
     {
-        $migrationData = self::$migrationPath . $this->version . '/' . $tableName . '.dat';
-        if (!file_exists($migrationData)) {
+        if (!(new DataFile(DataFile::path(self::$migrationPath, (string) $this->version, $tableName)))->exists()) {
             return;
         }
 
@@ -1201,40 +1198,27 @@ class Migration
 
     public function batchInsert(string $tableName, array $fields, int $size = 1024): void
     {
-        $migrationData = self::$migrationPath . $this->version . '/' . $tableName . '.dat';
-        if (!file_exists($migrationData)) {
+        $dataFile = new DataFile(DataFile::path(self::$migrationPath, (string) $this->version, $tableName));
+        if (!$dataFile->exists()) {
             return;
         }
 
         $connection = self::$adapter;
         $connection->begin();
 
-        $str          = '';
-        $pointer      = 1;
-        $booleans     = $this->booleanFields($tableName, $fields);
-        $batchHandler = fopen($migrationData, 'r');
+        $str      = '';
+        $pointer  = 1;
+        $booleans = $this->booleanFields($tableName, $fields);
         try {
             // DELETE, not TRUNCATE: on MySQL, TRUNCATE ends the transaction
             if (self::$truncate) {
                 $connection->execute('DELETE FROM ' . $connection->getConnection()->quoteIdentifier($tableName));
             }
 
-            while (($line = fgetcsv($batchHandler, null, ',', '"', '\\')) !== false) {
+            foreach ($dataFile->read($booleans) as $line) {
                 $values = array_map(
-                    static function ($value, $position) use ($connection, $booleans) {
-                        if ($value === null || $value === 'NULL') {
-                            return 'NULL';
-                        }
-
-                        // An older file wrote a boolean false as an empty field
-                        if ($value === '' && isset($booleans[$position])) {
-                            return $connection->quote('0');
-                        }
-
-                        return $connection->quote(stripslashes($value));
-                    },
-                    $line,
-                    array_keys($line)
+                    static fn (?string $value): string => $value === null ? 'NULL' : $connection->quote($value),
+                    $line
                 );
 
                 $str .= sprintf('(%s),', implode(',', $values));
@@ -1260,8 +1244,6 @@ class Migration
             }
 
             throw $e;
-        } finally {
-            fclose($batchHandler);
         }
 
         $connection->commit();
