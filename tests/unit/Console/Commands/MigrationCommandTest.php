@@ -23,7 +23,6 @@ use Phalcon\Migrations\Exception\CleanNeedsForce;
 use Phalcon\Migrations\Exception\ConfigFileNotValid;
 use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigNotFound;
-use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
@@ -1096,24 +1095,22 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/252
+     * run --dry prints the plan and makes no table, also no log table
+     *
+     * @see https://github.com/phalcon/migrations/issues/346
      */
-    public function testRunWithDryThrows(): void
+    public function testRunWithDryPrintsThePlan(): void
     {
         $dir = $this->getOutputDir('cmd-run-dry');
-        $this->writePhpConfig($dir . '/config.php');
+        $this->writeMigrationFile($dir . '/m', '1.0.0', 'cmd_dry_a', ['id'], false);
+        $this->writeSqliteConfig($dir, []);
 
-        $command = $this->makeCommand(['run', '--directory=' . $dir, '--config=config.php', '--dry']);
+        $output = $this->runAction(
+            ['run', '--directory=' . $dir, '--config=config.php', '--migrations=m', '--log-in-db', '--dry']
+        );
 
-        $this->expectException(DryOnlyForGenerate::class);
-        $this->expectExceptionMessage('The --dry option is for generate only');
-
-        ob_start();
-        try {
-            $command->run();
-        } finally {
-            ob_end_clean();
-        }
+        $this->assertStringContainsString('Version 1.0.0 will be migrated', $output);
+        $this->assertSame([], $this->sqliteDb($dir)->listTables(''));
     }
 
     public function testRunWithHActionPrintsHelp(): void

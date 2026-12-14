@@ -13,6 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests;
 
+use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\RunLock;
+use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Mvc\Model\Migration;
 
@@ -22,13 +26,105 @@ use function array_map;
 /**
  * The plan of a run: a missed version (not in the log, lower than a logged version) that has a
  * table of a higher logged version stops the run before any change. Its morph would take the
- * table back to its own definition.
+ * table back to its own definition. A dry run prints the plan and changes nothing.
  *
  * @see https://github.com/phalcon/migrations/issues/346
  */
 trait Issue346Trait
 {
     use VersionFilesTrait;
+
+    public function testDryOptionThatIsNotABooleanStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+
+        [, $error] = $this->runVersions(['dry' => 'yes']);
+
+        $this->assertInstanceOf(BoolOptionNotValid::class, $error);
+        $this->assertSame("The option dry accepts only true or false, not 'yes'", $error->getMessage());
+    }
+
+    /**
+     * A dry run gives the same error as a run, and changes nothing
+     */
+    public function testDryRunOfAMissedVersionThatSharesATableStops(): void
+    {
+        $this->runTwoVersions();
+        $this->writeTable('1.0.5', 'issue_346_t', ['id']);
+
+        [, $error] = $this->runVersions(['dry' => true]);
+
+        $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+        $this->assertSame($this->sharedTableMessage(), $error->getMessage());
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_346_t'));
+        $this->assertSame([5], $this->xValues());
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    public function testDryRunOfARollbackPrintsThePlanAndChangesNothing(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+        $this->writeTable('1.0.1', 'issue_346_t', ['id', 'x']);
+        [, $error] = $this->runVersions();
+        $this->assertNull($error);
+
+        [$output, $error] = $this->runVersions(['dry' => true, 'version' => '1.0.0']);
+
+        $this->assertNull($error);
+        $this->assertSame(Color::info('Version 1.0.1 will be rolled back') . $this->dryLine(), $output);
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_346_t'));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
+    public function testDryRunOnANewDatabaseMakesNoLogTable(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+
+        [$output, $error] = $this->runVersions(['dry' => true]);
+
+        $this->assertNull($error);
+        $this->assertSame(Color::info('Version 1.0.0 will be migrated') . $this->dryLine(), $output);
+        $this->assertSame([], $this->tables());
+    }
+
+    public function testDryRunPrintsThePlanAndChangesNothing(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+        [, $error] = $this->runVersions();
+        $this->assertNull($error);
+        $this->writeTable('1.0.1', 'issue_346_t', ['id', 'x']);
+
+        [$output, $error] = $this->runVersions(['dry' => true]);
+
+        $this->assertNull($error);
+        $this->assertSame(
+            Color::info('Version 1.0.0 was already applied') . Color::info('Version 1.0.1 will be migrated')
+            . $this->dryLine(),
+            $output
+        );
+        $this->assertSame(['id'], $this->columnNames('issue_346_t'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * A dry run takes no run lock: it prints the plan while another run holds the lock
+     */
+    public function testDryRunWithTheLockTakenPrintsThePlan(): void
+    {
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+        $config = static::getMigrationsConfig();
+        $lock   = new RunLock(Connection::fromConfig($config), $config, 'phalcon_migrations');
+        try {
+            $this->assertTrue($lock->acquire(0));
+
+            [$output, $error] = $this->runVersions(['dry' => true]);
+
+            $this->assertNull($error);
+            $this->assertSame(Color::info('Version 1.0.0 will be migrated') . $this->dryLine(), $output);
+        } finally {
+            $lock->release();
+        }
+    }
 
     public function testMissedVersionThatSharesATableStopsBeforeAnyChange(): void
     {
@@ -55,6 +151,14 @@ trait Issue346Trait
         $this->assertContains('issue_346_u', $this->tables());
         $this->assertSame(['1.0.0', '1.0.5', '1.1.0'], $this->logged());
         $this->assertSame(['id', 'x'], $this->columnNames('issue_346_t'));
+    }
+
+    /**
+     * The last line of a dry run
+     */
+    private function dryLine(): string
+    {
+        return Color::info('Dry run: no change to the database or the log');
     }
 
     /**

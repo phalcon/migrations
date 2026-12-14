@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Issue346Trait;
@@ -25,6 +26,22 @@ use function mkdir;
 final class Issue346Test extends AbstractSqliteTestCase
 {
     use Issue346Trait;
+
+    /**
+     * A dry run with the file log makes no log folder and no log file
+     */
+    public function testDryRunWithTheFileLogMakesNoLogFile(): void
+    {
+        $project = $this->dir . '/project';
+        mkdir($project, 0755, true);
+        $this->writeTable('1.0.0', 'issue_346_t', ['id']);
+
+        [$output, $error] = $this->runVersions(['dry' => true, 'migrationsInDb' => false, 'directory' => $project]);
+
+        $this->assertNull($error);
+        $this->assertSame(Color::info('Version 1.0.0 will be migrated') . $this->dryLine(), $output);
+        $this->assertDirectoryDoesNotExist($project . '/.phalcon');
+    }
 
     /**
      * The missed version is in a second migrations folder: the plan sees the versions of all the

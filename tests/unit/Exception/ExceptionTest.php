@@ -33,7 +33,6 @@ use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
-use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -211,12 +210,6 @@ final class ExceptionTest extends AbstractTestCase
                 ['/srv/migrations'],
                 RuntimeException::class,
                 'Directory not found: /srv/migrations',
-            ],
-            'DryOnlyForGenerate' => [
-                DryOnlyForGenerate::class,
-                [],
-                InvalidArgumentException::class,
-                'The --dry option is for generate only.',
             ],
             'EqualVersions in two folders' => [
                 EqualVersions::class,

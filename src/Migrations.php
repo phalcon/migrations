@@ -821,10 +821,16 @@ class Migrations
             throw new BoolOptionNotValid('skip-lock', var_export($skipLock, true));
         }
 
+        $dry = $options['dry'] ?? false;
+        if (!is_bool($dry)) {
+            throw new BoolOptionNotValid('dry', var_export($dry, true));
+        }
+
         // One connection for the migration and the log (decision D4.4)
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
 
-        $lock = $skipLock ? null : self::takeRunLock($optionStack, $lockWait);
+        // A dry run changes nothing, so it takes no lock (#346)
+        $lock = $skipLock || $dry ? null : self::takeRunLock($optionStack, $lockWait);
         try {
             self::migrateVersions($optionStack, $options);
         } finally {
@@ -1102,12 +1108,13 @@ class Migrations
     }
 
     /**
-     * Initialize migrations log storage
+     * Initialize migrations log storage. With no create (a dry run), it makes no log table, no
+     * log folder and no log file.
      *
      * @throws InvalidArgumentException
      * @throws RuntimeException
      */
-    private static function connectionSetup(array $options): void
+    private static function connectionSetup(array $options, bool $create = true): void
     {
         if (self::$storage) {
             return;
@@ -1128,7 +1135,7 @@ class Migrations
                 ?? AdapterFactory::create(Connection::fromConfig($config));
 
             $logTable = self::getLogTable($options);
-            if (!self::$storage->tableExists($logTable)) {
+            if ($create && !self::$storage->tableExists($logTable)) {
                 self::createLogTable($logTable);
             }
         } else {
@@ -1136,7 +1143,7 @@ class Migrations
             $file    = self::logFilePath($options);
             $path    = dirname($file);
 
-            if (!is_dir($path) && !is_writable(dirname($path))) {
+            if ($create && !is_dir($path) && !is_writable(dirname($path))) {
                 throw new CannotWriteDirectory($path);
             }
 
@@ -1145,7 +1152,7 @@ class Migrations
                 throw new LogFolderIsFile($path);
             }
 
-            if (!is_dir($path)) {
+            if ($create && !is_dir($path)) {
                 if (!mkdir($path) && !is_dir($path)) {
                     throw new DirectoryNotCreated($path);
                 }
@@ -1154,7 +1161,7 @@ class Migrations
 
             self::$storage = $file;
 
-            if (!file_exists(self::$storage)) {
+            if ($create && !file_exists(self::$storage)) {
                 if (!is_writable($path)) {
                     throw new CannotWriteFile((string) self::$storage);
                 }
@@ -1162,6 +1169,25 @@ class Migrations
                 touch(self::$storage);
             }
         }
+    }
+
+    /**
+     * The versions in the log, as keys, for a dry run: the setup makes nothing, and a log table or
+     * a log file that does not exist is an empty log
+     */
+    private static function dryCompletedVersions(array $options): array
+    {
+        self::connectionSetup($options, false);
+
+        if (self::usesDatabaseLog($options)) {
+            /** @var AdapterInterface $storage */
+            $storage = self::$storage;
+            $exists  = $storage->tableExists(self::getLogTable($options));
+        } else {
+            $exists = is_file((string) self::$storage);
+        }
+
+        return $exists ? self::getCompletedVersions($options) : [];
     }
 
     /**
@@ -1320,8 +1346,11 @@ class Migrations
      */
     private static function migrateVersions(OptionStack $optionStack, array $options): void
     {
+        $dry               = (bool) ($options['dry'] ?? false);
         $listTables        = new ListTablesIterator();
-        $completedVersions = self::getCompletedVersions($optionStack->getOptions());
+        $completedVersions = $dry
+            ? self::dryCompletedVersions($optionStack->getOptions())
+            : self::getCompletedVersions($optionStack->getOptions());
         self::checkFileLog($optionStack->getOptions(), $completedVersions);
         $migrationsDirList = $optionStack->offsetGet('migrationsDir');
         $versionItems      = self::scanVersions($migrationsDirList);
@@ -1384,6 +1413,11 @@ class Migrations
             return;
         }
 
+        if ($dry) {
+            self::printPlan($plan);
+            return;
+        }
+
         self::runSteps($optionStack, $plan, $prefix, $listTables);
     }
 
@@ -1424,6 +1458,25 @@ class Migrations
         }
 
         return $tables;
+    }
+
+    /**
+     * The steps of a dry run, with no change: the lines of a run, and "will be" for each version
+     * that a run would change
+     */
+    private static function printPlan(RunPlan $plan): void
+    {
+        $lines = [
+            RunPlan::APPLIED     => ' was already applied',
+            RunPlan::APPLY       => ' will be migrated',
+            RunPlan::ROLLBACK    => ' will be rolled back',
+            RunPlan::ROLLED_BACK => ' was already rolled back',
+        ];
+        foreach ($plan->steps() as $step) {
+            print Color::info(self::VERSION . (string) $step['version'] . $lines[$step['action']]);
+        }
+
+        print Color::info('Dry run: no change to the database or the log');
     }
 
     /**
