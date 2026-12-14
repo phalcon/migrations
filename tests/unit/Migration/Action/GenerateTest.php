@@ -533,6 +533,27 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * The ORDER BY has the columns of the primary index, not of an index before it, in quotes
+     *
+     * @see https://github.com/phalcon/migrations/issues/345
+     */
+    public function testExportQueryQuotesTheColumnsOfThePrimaryIndex(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
+        ]));
+        $generate   = new Generate('sqlite', [], [
+            new Index('idx_n', ['n'], ''),
+            new Index('pk_order', ['code', 'n'], Index::TYPE_PRIMARY),
+        ]);
+
+        $this->assertSame(
+            'SELECT * FROM "dump_order" ORDER BY "code", "n"',
+            $generate->exportQuery($connection, 'dump_order')
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/225
      */
     public function testGeneratedCodeEscapesValues(): void
