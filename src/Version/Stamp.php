@@ -29,8 +29,8 @@ final class Stamp
 {
     /**
      * An incremental version: X * 100 + Y * 10 + Z (a part that is not a
-     * number gives its character code). Another version: the number before
-     * the first "_".
+     * number gives the code of its first character, an empty part gives 0).
+     * Another version: the number before the first "_".
      */
     public static function of(ItemInterface $version): int
     {
@@ -41,7 +41,7 @@ final class Stamp
         $stamp = 0;
         $power = 2;
         foreach (explode('.', $version->getVersion()) as $part) {
-            $value  = is_numeric($part) ? (int) $part : ord($part);
+            $value  = is_numeric($part) ? (int) $part : ord($part[0] ?? "\0");
             $stamp += $value * (int) pow(10, $power);
             $power--;
         }
