@@ -114,6 +114,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Changed `createTable()` of the MySQL and PostgreSQL adapters: the foreign keys are `ALTER TABLE` statements after the `CREATE TABLE` [#344](https://github.com/phalcon/migrations/issues/344)
 - Changed the lowest PostgreSQL version to 11: `listReferences()` of the PostgreSQL adapter reads the column `conparentid` of `pg_constraint` [#437](https://github.com/phalcon/migrations/issues/437)
 - Changed the documentation site in `docs/` to the docs kit of phalcon/assets (`@phalcon/docs-kit`, kit-v2.4.0): the site keeps its pages, sidebars and values, and gets the components, the layouts, the scripts and the workflow from the kit. Each documentation page now shows the date of its last change [#449](https://github.com/phalcon/migrations/issues/449)
+- Changed the data files (`.dat`) of `generate` and `batchInsert()`: one internal class, `Phalcon\Migrations\Db\DataFile`, writes and reads the format and gives the path, with no change of the format. `generate` with data reads all the tables in one read transaction (MySQL `REPEATABLE READ` with a consistent snapshot, PostgreSQL `REPEATABLE READ`, SQLite `BEGIN`), so the data of all the tables is from one moment. On SQLite, another connection that writes waits until the export ends [#345](https://github.com/phalcon/migrations/issues/345)
 
 ### Removed
 
@@ -122,6 +123,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Removed the static methods of the exceptions of the package, for example `RuntimeException::cannotWriteFile()` and `UnknownColumnTypeException::forColumn()`. Use `throw new` with the class of the error [#420](https://github.com/phalcon/migrations/issues/420)
 - Removed `Phalcon\Migrations\Console\Commands\CommandsException` (the errors of the CLI have their own classes) and `Phalcon\Migrations\Script\ScriptException` (nothing threw it) [#420](https://github.com/phalcon/migrations/issues/420)
 - Removed the `$sql` parameter of `Observer\Profiler::end()`, which was not used: `end(float $startTime, float $endTime)` [#425](https://github.com/phalcon/migrations/issues/425)
+- Removed `Generate::createDumpFiles()`, `Generate::getNumericColumns()` and the protected properties `Generate::$numericColumns` and `Generate::$numericColumnTypes`: `generate` writes the data files. `Generate::exportQuery()` is public [#345](https://github.com/phalcon/migrations/issues/345)
 
 ## [5.0.0](https://github.com/phalcon/migrations/releases/tag/v5.0.0) (2026-11-30)
 
