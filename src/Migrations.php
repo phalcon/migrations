@@ -41,6 +41,7 @@ use Phalcon\Migrations\Exception\LogImportNoTables;
 use Phalcon\Migrations\Exception\LogTableEmptyNextToFileLog;
 use Phalcon\Migrations\Exception\LogTableNotEmpty;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -55,17 +56,16 @@ use Phalcon\Migrations\Utils\Helper;
 use Phalcon\Migrations\Version\IncrementalItem;
 use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use Phalcon\Migrations\Version\ItemInterface;
+use Phalcon\Migrations\Version\RunPlan;
 use Phalcon\Migrations\Version\Stamp;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
 use Throwable;
 
 use function array_column;
-use function array_diff_key;
 use function array_filter;
 use function array_flip;
 use function array_intersect;
-use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -821,14 +821,24 @@ class Migrations
             throw new BoolOptionNotValid('skip-lock', var_export($skipLock, true));
         }
 
+        $dry = $options['dry'] ?? false;
+        if (!is_bool($dry)) {
+            throw new BoolOptionNotValid('dry', var_export($dry, true));
+        }
+
         // One connection for the migration and the log (decision D4.4)
         ModelMigration::setup($optionStack->offsetGet('config'), $optionStack->offsetGet('verbose'));
 
-        $lock = $skipLock ? null : self::takeRunLock($optionStack, $lockWait);
+        // A dry run changes nothing, so it takes no lock (#346)
+        $lock = $skipLock || $dry ? null : self::takeRunLock($optionStack, $lockWait);
         try {
             self::migrateVersions($optionStack, $options);
         } finally {
             $lock?->release();
+            // A dry run makes no log. Thus, its log storage does not stay (#346)
+            if ($dry) {
+                self::resetStorage();
+            }
         }
     }
 
@@ -1011,6 +1021,57 @@ class Migrations
     }
 
     /**
+     * Two versions with the same stamp: stop when they are the same version, or when they have the
+     * same old class names
+     *
+     * @param array $completedVersions The versions in the log, as keys
+     *
+     * @throws RuntimeException
+     */
+    private static function checkVersionPair(
+        ItemInterface $first,
+        ItemInterface $second,
+        array $completedVersions
+    ): void {
+        if (VersionCollection::compare($first, $second) === 0) {
+            throw new EqualVersions(
+                $first->getVersion(),
+                $first->getPath(),
+                $second->getVersion(),
+                $second->getPath()
+            );
+        }
+
+        if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
+            // When only one of the two is in the log, the old order hid the other one
+            $firstLogged  = isset($completedVersions[$first->getVersion()]);
+            $secondLogged = isset($completedVersions[$second->getVersion()]);
+            $hidden       = match (true) {
+                $firstLogged && !$secondLogged => $second,
+                !$firstLogged && $secondLogged => $first,
+                default                        => null,
+            };
+
+            // Two old files (a named class) have the same class name. A hidden
+            // old version would run now, and its morph() can take the tables back.
+            if (
+                !(self::hasClassFile($first) && self::hasClassFile($second))
+                && !($hidden !== null && self::hasClassFile($hidden))
+            ) {
+                return;
+            }
+
+            throw new VersionClassNamesCollide(
+                $first->getVersion(),
+                $first->getPath(),
+                $second->getVersion(),
+                $second->getPath(),
+                $hidden?->getVersion() ?? ''
+            );
+        }
+    }
+
+    /**
      * Stop before any change when two versions are the same version, or when
      * two versions have the same old class names (for example 1.0.10 and
      * 1.1.0, which have the same stamp)
@@ -1042,79 +1103,20 @@ class Migrations
             $count = count($group);
             for ($index = 0; $index < $count; $index++) {
                 for ($other = $index + 1; $other < $count; $other++) {
-                    $first  = $group[$index];
-                    $second = $group[$other];
-                    if (VersionCollection::compare($first, $second) === 0) {
-                        throw new EqualVersions(
-                            $first->getVersion(),
-                            $first->getPath(),
-                            $second->getVersion(),
-                            $second->getPath()
-                        );
-                    }
-
-                    if ($first instanceof IncrementalItem && $second instanceof IncrementalItem) {
-                        // When only one of the two is in the log, the old order hid the other one
-                        $firstLogged  = isset($completedVersions[$first->getVersion()]);
-                        $secondLogged = isset($completedVersions[$second->getVersion()]);
-                        $hidden       = match (true) {
-                            $firstLogged && !$secondLogged => $second,
-                            !$firstLogged && $secondLogged => $first,
-                            default                        => null,
-                        };
-
-                        // Two old files (a named class) have the same class name. A hidden
-                        // old version would run now, and its morph() can take the tables back.
-                        if (
-                            !(self::hasClassFile($first) && self::hasClassFile($second))
-                            && !($hidden !== null && self::hasClassFile($hidden))
-                        ) {
-                            continue;
-                        }
-
-                        throw new VersionClassNamesCollide(
-                            $first->getVersion(),
-                            $first->getPath(),
-                            $second->getVersion(),
-                            $second->getPath(),
-                            $hidden?->getVersion() ?? ''
-                        );
-                    }
+                    self::checkVersionPair($group[$index], $group[$other], $completedVersions);
                 }
             }
         }
     }
 
     /**
-     * The logged versions that have a folder. A logged version with no folder
-     * (for example a version of another branch) gives a warning (decision D6.1)
-     *
-     * @param ItemInterface[] $versionItems
-     */
-    private static function completedWithFolder(array $completedVersions, array $versionItems): array
-    {
-        $folders = [];
-        foreach ($versionItems as $versionItem) {
-            $folders[(string) $versionItem] = true;
-        }
-
-        foreach (array_keys(array_diff_key($completedVersions, $folders)) as $version) {
-            print Color::error(
-                self::VERSION . $version . ' is in the log, but it has no folder: run does not start from it',
-                'Warning: '
-            );
-        }
-
-        return array_intersect_key($completedVersions, $folders);
-    }
-
-    /**
-     * Initialize migrations log storage
+     * Initialize migrations log storage. With no create (a dry run), it makes no log table, no
+     * log folder and no log file.
      *
      * @throws InvalidArgumentException
      * @throws RuntimeException
      */
-    private static function connectionSetup(array $options): void
+    private static function connectionSetup(array $options, bool $create = true): void
     {
         if (self::$storage) {
             return;
@@ -1135,7 +1137,7 @@ class Migrations
                 ?? AdapterFactory::create(Connection::fromConfig($config));
 
             $logTable = self::getLogTable($options);
-            if (!self::$storage->tableExists($logTable)) {
+            if ($create && !self::$storage->tableExists($logTable)) {
                 self::createLogTable($logTable);
             }
         } else {
@@ -1143,7 +1145,7 @@ class Migrations
             $file    = self::logFilePath($options);
             $path    = dirname($file);
 
-            if (!is_dir($path) && !is_writable(dirname($path))) {
+            if ($create && !is_dir($path) && !is_writable(dirname($path))) {
                 throw new CannotWriteDirectory($path);
             }
 
@@ -1152,7 +1154,7 @@ class Migrations
                 throw new LogFolderIsFile($path);
             }
 
-            if (!is_dir($path)) {
+            if ($create && !is_dir($path)) {
                 if (!mkdir($path) && !is_dir($path)) {
                     throw new DirectoryNotCreated($path);
                 }
@@ -1161,7 +1163,7 @@ class Migrations
 
             self::$storage = $file;
 
-            if (!file_exists(self::$storage)) {
+            if ($create && !file_exists(self::$storage)) {
                 if (!is_writable($path)) {
                     throw new CannotWriteFile((string) self::$storage);
                 }
@@ -1169,6 +1171,25 @@ class Migrations
                 touch(self::$storage);
             }
         }
+    }
+
+    /**
+     * The versions in the log, as keys, for a dry run: the setup makes nothing, and a log table or
+     * a log file that does not exist is an empty log
+     */
+    private static function dryCompletedVersions(array $options): array
+    {
+        self::connectionSetup($options, false);
+
+        if (self::usesDatabaseLog($options)) {
+            /** @var AdapterInterface $storage */
+            $storage = self::$storage;
+            $exists  = $storage->tableExists(self::getLogTable($options));
+        } else {
+            $exists = is_file((string) self::$storage);
+        }
+
+        return $exists ? self::getCompletedVersions($options) : [];
     }
 
     /**
@@ -1224,6 +1245,17 @@ class Migrations
         }
 
         return false;
+    }
+
+    /**
+     * The file of the table has a morph() method. Only a morph() takes a table to the definition
+     * of its version (#346). PHP finds a method with no attention to the case of its name. This is
+     * a check of the text: a morph() in a comment also counts, and then the run stops.
+     */
+    private static function hasMorphMethod(string $fileName): bool
+    {
+        return is_file($fileName)
+            && preg_match('/function\s+morph\s*\(/i', (string) file_get_contents($fileName)) === 1;
     }
 
     /**
@@ -1327,33 +1359,14 @@ class Migrations
      */
     private static function migrateVersions(OptionStack $optionStack, array $options): void
     {
+        $dry               = (bool) ($options['dry'] ?? false);
         $listTables        = new ListTablesIterator();
-        $completedVersions = self::getCompletedVersions($optionStack->getOptions());
+        $completedVersions = $dry
+            ? self::dryCompletedVersions($optionStack->getOptions())
+            : self::getCompletedVersions($optionStack->getOptions());
         self::checkFileLog($optionStack->getOptions(), $completedVersions);
-        $versionItems      = [];
         $migrationsDirList = $optionStack->offsetGet('migrationsDir');
-        if (is_array($migrationsDirList)) {
-            foreach (self::uniqueDirs($migrationsDirList) as $migrationsDir) {
-                $migrationsDir = rtrim($migrationsDir, '\\/');
-                if (!file_exists($migrationsDir)) {
-                    throw new MigrationsDirNotFound();
-                }
-                foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
-                    $items->setPath($migrationsDir);
-                    $versionItems[] = $items;
-                }
-            }
-        } else {
-            $migrationsDir = rtrim($migrationsDirList, '\\/');
-            if (!file_exists($migrationsDir)) {
-                throw new MigrationsDirNotFound();
-            }
-
-            foreach (ModelMigration::scanForVersions($migrationsDir) as $items) {
-                $items->setPath($migrationsDir);
-                $versionItems[] = $items;
-            }
-        }
+        $versionItems      = self::scanVersions($migrationsDirList);
 
         self::checkVersions($versionItems, $completedVersions);
         self::checkStartVersion($versionItems);
@@ -1374,25 +1387,32 @@ class Migrations
             return;
         }
 
-        // A logged version with no folder is not the start (decision D6.1)
-        $completedVersions = self::completedWithFolder($completedVersions, $versionItems);
-        $initialVersion    = self::startVersion($completedVersions, $versionItems);
+        $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
+        $plan   = new RunPlan(
+            $versionItems,
+            $completedVersions,
+            $finalVersion,
+            self::planTables($optionStack, $versionItems, $prefix, $listTables)
+        );
 
-        // Set default final version
-        if ($finalVersion === null) {
-            $finalVersion = VersionCollection::maximum($versionItems);
+        // A logged version with no folder is not the start (decision D6.1)
+        foreach ($plan->unknownVersions() as $version) {
+            print Color::error(
+                self::VERSION . $version . ' is in the log, but it has no folder: run does not start from it',
+                'Warning: '
+            );
         }
 
-        if ($finalVersion === null) {
-            echo Color::info('No versions were found');
-            return;
+        // A missed version would take back the tables of higher logged versions (#346)
+        if ($plan->sharedTables() !== []) {
+            throw new MissedVersionSharesTables($plan->sharedTables(), (string) $plan->start());
         }
 
         ModelMigration::setMigrationsDirs(array_values(array_unique(array_map(
             static fn (ItemInterface $item): string => $item->getPath(),
             $versionItems
         ))));
-        ModelMigration::setLoggedVersions($completedVersions);
+        ModelMigration::setLoggedVersions($plan->loggedVersions());
         ModelMigration::setTruncate((bool) $optionStack->offsetGet('truncate'));
         self::connectionSetup($optionStack->getOptions());
 
@@ -1401,112 +1421,17 @@ class Migrations
          * folders are not one version (checkVersions()), so the same number is
          * the same set
          */
-        if (
-            VersionCollection::compare($initialVersion, $finalVersion) === 0 &&
-            count($completedVersions) === count($versionItems)
-        ) {
+        if ($plan->isUpToDate()) {
             print Color::info('Everything is up to date');
             return;
         }
 
-        if (VersionCollection::compare($finalVersion, $initialVersion) < 0) {
-            $direction = ModelMigration::DIRECTION_BACK;
-        } else {
-            $direction = ModelMigration::DIRECTION_FORWARD;
+        if ($dry) {
+            self::printPlan($plan);
+            return;
         }
 
-        if (ModelMigration::DIRECTION_FORWARD === $direction) {
-            // A forward run starts below all the versions, so each version that is not in the log runs (#383)
-            $initialVersion = VersionCollection::createItem();
-        } else {
-            /**
-             * If we migrate downs, we should go from the last migration
-             * to revert some migrations which may have been missed.
-             */
-            $versionItemsTmp = VersionCollection::sortDesc(array_merge($versionItems, [$initialVersion]));
-            $initialVersion  = $versionItemsTmp[0];
-        }
-
-        // Run migration
-        $versionsBetween = VersionCollection::between($initialVersion, $finalVersion, $versionItems);
-        $prefix          = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
-
-        /** @var IncrementalItem $versionItem */
-        foreach ($versionsBetween as $versionItem) {
-            if ($initialVersion->getVersion() === $versionItem->getVersion()) {
-                $initialVersion->setPath($versionItem->getPath());
-            }
-
-            // If we are rolling back, we skip migrating when initialVersion is the same as current
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && $initialVersion->getVersion() === $versionItem->getVersion()
-            ) {
-                continue;
-            }
-
-            if (
-                ModelMigration::DIRECTION_FORWARD === $direction
-                && isset($completedVersions[(string) $versionItem])
-            ) {
-                print Color::info(self::VERSION . (string) $versionItem . ' was already applied');
-                continue;
-            }
-
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && !isset($completedVersions[(string) $initialVersion])
-            ) {
-                print Color::info(self::VERSION . (string) $initialVersion . ' was already rolled back');
-                $initialVersion = $versionItem;
-                continue;
-            }
-
-            // Directory depends on Forward or Back Migration
-            if (ModelMigration::DIRECTION_BACK === $direction) {
-                $migrationsDir     = $initialVersion->getPath();
-                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $initialVersion->getVersion();
-            } else {
-                $migrationsDir     = $versionItem->getPath();
-                $directoryIterator = $migrationsDir . DIRECTORY_SEPARATOR . $versionItem->getVersion();
-            }
-
-            ModelMigration::setMigrationPath($migrationsDir);
-
-            if (!is_dir($directoryIterator)) {
-                continue;
-            }
-
-            $iterator = new DirectoryIterator($directoryIterator);
-            if (
-                ModelMigration::DIRECTION_BACK === $direction
-                && $initialVersion->getVersion() === $finalVersion->getVersion()
-            ) {
-                break;
-            }
-
-            $migrationStartTime = date(self::DATE_FORMAT);
-
-            $tableNames = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
-
-            self::applyVersion(
-                $optionStack,
-                $direction,
-                (string) (ModelMigration::DIRECTION_FORWARD === $direction ? $versionItem : $initialVersion),
-                $migrationStartTime,
-                static function () use ($tableNames, $initialVersion, $versionItem): void {
-                    ModelMigration::migrateVersion($tableNames, $initialVersion, $versionItem);
-                }
-            );
-
-            if (ModelMigration::DIRECTION_FORWARD === $direction) {
-                print Color::success(self::VERSION . (string) $versionItem . ' was successfully migrated');
-            } else {
-                print Color::success(self::VERSION . (string) $initialVersion . ' was successfully rolled back');
-            }
-
-            $initialVersion = $versionItem;
-        }
+        self::runSteps($optionStack, $plan, $prefix, $listTables);
     }
 
     /**
@@ -1518,6 +1443,53 @@ class Migrations
     private static function normalizeMigration(string $migration): string
     {
         return (string) preg_replace("/'AUTO_INCREMENT' => '[0-9]*'/", "'AUTO_INCREMENT' => ''", $migration);
+    }
+
+    /**
+     * The tables of each version folder for the plan: the tables that the run takes for the
+     * version, when the folder has a file for the table with a morph() method
+     *
+     * @param list<ItemInterface> $versionItems
+     *
+     * @return array<string, list<string>>
+     */
+    private static function planTables(
+        OptionStack $optionStack,
+        array $versionItems,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): array {
+        $tables = [];
+        foreach ($versionItems as $versionItem) {
+            $folder = $versionItem->getPath() . DIRECTORY_SEPARATOR . $versionItem->getVersion();
+            $names  = self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables);
+
+            $tables[(string) $versionItem] = array_values(array_filter(
+                $names,
+                static fn (string $name): bool => self::hasMorphMethod($folder . DIRECTORY_SEPARATOR . $name . '.php')
+            ));
+        }
+
+        return $tables;
+    }
+
+    /**
+     * The steps of a dry run, with no change: the lines of a run, and "will be" for each version
+     * that a run would change
+     */
+    private static function printPlan(RunPlan $plan): void
+    {
+        $lines = [
+            RunPlan::APPLIED     => ' was already applied',
+            RunPlan::APPLY       => ' will be migrated',
+            RunPlan::ROLLBACK    => ' will be rolled back',
+            RunPlan::ROLLED_BACK => ' was already rolled back',
+        ];
+        foreach ($plan->steps() as $step) {
+            print Color::info(self::VERSION . (string) $step['version'] . $lines[$step['action']]);
+        }
+
+        print Color::info('Dry run: no change to the database or the log');
     }
 
     /**
@@ -1549,21 +1521,79 @@ class Migrations
     }
 
     /**
-     * The start of run: the highest logged version that has a folder
-     * (decision D6.1)
+     * The steps of the plan, in their order. A version that the run does not change gives one
+     * line. Each other version runs the tables of its folder, then goes in the log or out of it.
      *
-     * @param ItemInterface[] $versionItems
+     * @throws Throwable
      */
-    private static function startVersion(
-        array $completedVersions,
-        array $versionItems
-    ): IncrementalItem|TimestampedItem {
-        $logged = array_filter(
-            $versionItems,
-            static fn (ItemInterface $versionItem): bool => isset($completedVersions[(string) $versionItem])
-        );
+    private static function runSteps(
+        OptionStack $optionStack,
+        RunPlan $plan,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): void {
+        $direction = $plan->isRollback() ? ModelMigration::DIRECTION_BACK : ModelMigration::DIRECTION_FORWARD;
+        $done      = $plan->isRollback() ? ' was successfully rolled back' : ' was successfully migrated';
+        foreach ($plan->steps() as $step) {
+            $version = $step['version'];
+            if (RunPlan::APPLIED === $step['action']) {
+                print Color::info(self::VERSION . (string) $version . ' was already applied');
+                continue;
+            }
 
-        return VersionCollection::createItem((string) VersionCollection::maximum($logged));
+            if (RunPlan::ROLLED_BACK === $step['action']) {
+                print Color::info(self::VERSION . (string) $version . ' was already rolled back');
+                continue;
+            }
+
+            $migrationsDir = $version->getPath();
+            ModelMigration::setMigrationPath($migrationsDir);
+
+            $iterator           = new DirectoryIterator($migrationsDir . DIRECTORY_SEPARATOR . $version->getVersion());
+            $migrationStartTime = date(self::DATE_FORMAT);
+            $tableNames         = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
+            $from               = $step['from'];
+            $to                 = $step['to'];
+
+            self::applyVersion(
+                $optionStack,
+                $direction,
+                (string) $version,
+                $migrationStartTime,
+                static function () use ($tableNames, $from, $to): void {
+                    ModelMigration::migrateVersion($tableNames, $from, $to);
+                }
+            );
+
+            print Color::success(self::VERSION . (string) $version . $done);
+        }
+    }
+
+    /**
+     * The version folders of the migrations folders (a list or one folder), each one with the
+     * path of its migrations folder
+     *
+     * @return list<ItemInterface>
+     *
+     * @throws MigrationsDirNotFound
+     */
+    private static function scanVersions(mixed $migrationsDirList): array
+    {
+        $versionItems = [];
+        $dirs         = is_array($migrationsDirList) ? $migrationsDirList : [$migrationsDirList];
+        foreach (self::uniqueDirs($dirs) as $migrationsDir) {
+            $migrationsDir = rtrim($migrationsDir, '\\/');
+            if (!file_exists($migrationsDir)) {
+                throw new MigrationsDirNotFound();
+            }
+
+            foreach (ModelMigration::scanForVersions($migrationsDir) as $item) {
+                $item->setPath($migrationsDir);
+                $versionItems[] = $item;
+            }
+        }
+
+        return $versionItems;
     }
 
     /**

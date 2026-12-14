@@ -20,7 +20,6 @@ use Phalcon\Migrations\Exception\CleanNeedsForce;
 use Phalcon\Migrations\Exception\ConfigFileNotValid;
 use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigNotFound;
-use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RuntimeException;
@@ -141,7 +140,7 @@ class Migration implements CommandsInterface
             'log-table=s'               => 'Name of the migrations log table ' .
                 '(database log only). Default: phalcon_migrations',
             'dry'                       => 'Attempt requested operation without ' .
-                'making changes to system (Generating only)',
+                'making changes to system (Generating and running only)',
             'verbose'                   => 'Output of debugging information ' .
                 'during operation (Generating and running only)',
             'no-auto-increment'         => 'Disable auto increment (Generating only)',
@@ -256,12 +255,9 @@ class Migration implements CommandsInterface
                 ]);
                 break;
             case 'run':
-                if ($this->flag('dry')) {
-                    throw new DryOnlyForGenerate();
-                }
-
                 Migrations::run([
                     'directory'           => $path,
+                    'dry'                 => $this->flag('dry'),
                     'tableName'           => $tableName,
                     'migrationsDir'       => $migrationsDir,
                     'force'               => $this->flag('force'),

@@ -8,7 +8,7 @@ The package records each version that it applies. It uses the log to find the ve
 `run` applies each version that is not in the log, also a version that is lower than the versions in the log, for example a version from another branch.
 
 :::warning[WARNING]
-The morph of such a version runs after the morphs of the higher versions in the log. If the version has a table that a higher version changed, its morph changes the table back to the definition of the version, and can drop columns and their data. Before you run, make sure that the files of the version have only the tables that it changes.
+The morph of such a version would run after the morphs of the higher versions in the log, and would change a table back to the definition of the version. It can drop columns and their data. So when the file of a table of the version has a `morph()`, and the file of that table of a higher version in the log also has a `morph()`, `run` stops before any change, with `MissedVersionSharesTables`. The error gives the version, its tables and the higher versions. Remove from the version the files of the tables that it does not change, or generate the version again above the highest version in the log. A version with only its own tables, or with no `morph()` for these tables (for example only `up()`), runs. To see the plan before a run, use `run --dry`.
 :::
 
 * **File**. Set `log-in-db` to `false`, or use `--log-in-db=false`. The log is the `.phalcon/migration-version` file in the project directory. To use a different file, set `log-path` or `--log-path`. If the directory of the file does not exist, the package creates it.

@@ -33,7 +33,6 @@ use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
-use Phalcon\Migrations\Exception\DryOnlyForGenerate;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -64,6 +63,7 @@ use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MigrationsDirectoryNotDefined;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use Phalcon\Migrations\Exception\MigrationsDirNotFound;
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
@@ -210,12 +210,6 @@ final class ExceptionTest extends AbstractTestCase
                 ['/srv/migrations'],
                 RuntimeException::class,
                 'Directory not found: /srv/migrations',
-            ],
-            'DryOnlyForGenerate' => [
-                DryOnlyForGenerate::class,
-                [],
-                InvalidArgumentException::class,
-                'The --dry option is for generate only.',
             ],
             'EqualVersions in two folders' => [
                 EqualVersions::class,
@@ -421,6 +415,27 @@ final class ExceptionTest extends AbstractTestCase
                 [],
                 InvalidArgumentException::class,
                 'Migrations directory is required. Use --migrations=<path>',
+            ],
+            'MissedVersionSharesTables with one version' => [
+                MissedVersionSharesTables::class,
+                [['1.0.5' => ['issue_346_t' => '1.1.0']], '1.1.0'],
+                RuntimeException::class,
+                'Version 1.0.5 is not in the log, and it is lower than logged versions that have the same '
+                . 'tables: issue_346_t (1.1.0). Its morph would take these tables back to the definition of '
+                . '1.0.5. Remove from 1.0.5 the files of the tables that it does not change, or make the '
+                . 'version again above 1.1.0.',
+            ],
+            'MissedVersionSharesTables with two versions' => [
+                MissedVersionSharesTables::class,
+                [['1.0.3' => ['a' => '1.1.0'], '1.0.4' => ['b' => '1.2.0', 'c' => '1.1.0']], '1.2.0'],
+                RuntimeException::class,
+                'Version 1.0.3 is not in the log, and it is lower than logged versions that have the same '
+                . 'tables: a (1.1.0). Its morph would take these tables back to the definition of 1.0.3. '
+                . 'Remove from 1.0.3 the files of the tables that it does not change, or make the version '
+                . 'again above 1.2.0. Version 1.0.4 is not in the log, and it is lower than logged versions '
+                . 'that have the same tables: b (1.2.0), c (1.1.0). Its morph would take these tables back '
+                . 'to the definition of 1.0.4. Remove from 1.0.4 the files of the tables that it does not '
+                . 'change, or make the version again above 1.2.0.',
             ],
             'MorphDropsColumnsWithData with one column' => [
                 MorphDropsColumnsWithData::class,
