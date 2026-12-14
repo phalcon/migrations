@@ -326,7 +326,7 @@ The children of `RuntimeException`:
 | `MigrationClassNotFound`          | A migration file does not declare its class                                                                |
 | `MigrationNotReturned`            | A migration file returns a value that is not a `Migration` object                                          |
 | `MigrationsDirNotFound`           | A migrations directory does not exist                                                                      |
-| `MissedVersionSharesTables`       | `run`: a version that is not in the log has a table of a higher version in the log. See [Migrations Log](/6.0/log) |
+| `MissedVersionSharesTables`       | `run`: a version that is not in the log has a `morph()` for a table that a higher version in the log also has a `morph()` for. See [Migrations Log](/6.0/log) |
 | `MorphDropsColumnsWithData`       | The morph drops a column with data and adds a column to the same table                                     |
 | `MorphDropsKeyColumn`             | On SQLite, the morph drops a column of a key of the table, or a column that a foreign key refers to        |
 | `MorphRenamesNextToDroppedColumn` | The morph renames a column by its place and drops a column with data next to it                            |

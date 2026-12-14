@@ -206,11 +206,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - `run` applies a missed version that is lower than all the versions in the log, for example a
   version from another branch. Before, `run` added the version to the log, but its morph did not
   run. The morph of the missed version would run after the morphs of the higher versions, and
-  would change a table back to the definition of the missed version. So when the missed version
-  has a table that a higher version in the log also has, `run` stops before any change, with
-  `MissedVersionSharesTables`. Remove from the missed version the files of the tables that it does
-  not change, or generate the version again above the highest version in the log. A missed version
-  with only its own tables runs. A version that an earlier `run` logged in this way stays in the
+  would change a table back to the definition of the missed version. So when the file of a table
+  of the missed version has a `morph()`, and the file of that table of a higher version in the log
+  also has a `morph()`, `run` stops before any change, with `MissedVersionSharesTables`. Remove
+  from the missed version the files of the tables that it does not change, or generate the version
+  again above the highest version in the log. A missed version with only its own tables, or with
+  no `morph()` for these tables (for example only `up()`), runs. A version that an earlier `run`
+  logged in this way stays in the
   log. To apply it, remove it from the log (the row of the log table, or the line of the log file),
   then run again ([#383](https://github.com/phalcon/migrations/issues/383),
   [#346](https://github.com/phalcon/migrations/issues/346)).
