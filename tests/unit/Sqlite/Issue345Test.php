@@ -17,7 +17,6 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Issue345Trait;
 use Phalcon\Migrations\Version\IncrementalItem;
-use PHPUnit\Framework\Attributes\RequiresPhp;
 
 use function mkdir;
 
@@ -27,16 +26,6 @@ use function mkdir;
 final class Issue345Test extends AbstractSqliteTestCase
 {
     use Issue345Trait;
-
-    /**
-     * From PHP 8.4, PDO reads the state of SQLite: after the COMMIT of the callback, the
-     * transaction is not open (PHP 8.2 and 8.3 keep the flag of PDO)
-     */
-    #[RequiresPhp('>= 8.4')]
-    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
-    {
-        $this->assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback();
-    }
 
     /**
      * With no data export, generate writes no data file

@@ -23,11 +23,6 @@ final class Issue345Test extends AbstractPostgresqlTestCase
 {
     use Issue345Trait;
 
-    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
-    {
-        $this->assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback();
-    }
-
     public function testSnapshotHidesARowThatAnotherConnectionCommits(): void
     {
         $this->assertSnapshotHidesARowOfAnotherConnection($this->snapshotAdapter());

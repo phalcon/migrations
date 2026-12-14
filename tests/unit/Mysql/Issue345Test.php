@@ -23,20 +23,27 @@ final class Issue345Test extends AbstractMysqlTestCase
 {
     use Issue345Trait;
 
-    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
-    {
-        $this->assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback();
-    }
-
     /**
-     * The snapshot is REPEATABLE READ also when the session level is READ COMMITTED
+     * The snapshot is REPEATABLE READ also when the default of the server is READ COMMITTED
      */
     public function testSnapshotHidesARowAlsoWithReadCommitted(): void
     {
-        $adapter = $this->snapshotAdapter();
-        $adapter->execute('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
+        $server   = $this->getPhalconDb();
+        $previous = (string) $server->fetchOne('SELECT @@GLOBAL.transaction_isolation AS level')['level'];
+        $server->execute('SET GLOBAL TRANSACTION ISOLATION LEVEL READ COMMITTED');
 
-        $this->assertSnapshotHidesARowOfAnotherConnection($adapter);
+        try {
+            // A new connection gets the default of the server
+            $adapter = $this->snapshotAdapter();
+            $this->assertSame(
+                'READ-COMMITTED',
+                $adapter->fetchOne('SELECT @@SESSION.transaction_isolation AS level')['level']
+            );
+
+            $this->assertSnapshotHidesARowOfAnotherConnection($adapter);
+        } finally {
+            $server->execute("SET GLOBAL transaction_isolation = '" . $previous . "'");
+        }
     }
 
     public function testSnapshotHidesARowThatAnotherConnectionCommits(): void

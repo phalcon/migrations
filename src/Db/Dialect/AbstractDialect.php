@@ -253,7 +253,8 @@ abstract class AbstractDialect implements DialectInterface
             $result = $callback();
         } catch (Throwable $exception) {
             try {
-                $connection->rollback();
+                // The level goes to 0 also when the rollback fails
+                $connection->rollbackAll();
             } catch (Throwable) {
                 // The first error is the error that the caller gets
             }

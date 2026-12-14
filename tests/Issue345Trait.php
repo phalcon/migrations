@@ -16,14 +16,20 @@ namespace Phalcon\Migrations\Tests;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Throwable;
 
-use function ob_get_clean;
+use function array_column;
+use function array_filter;
+use function array_unique;
+use function array_values;
+use function ob_end_clean;
 use function ob_start;
+use function preg_match;
 use function preg_match_all;
 
 /**
@@ -71,6 +77,31 @@ trait Issue345Trait
         $this->assertFalse($adapter->getConnection()->inTransaction());
     }
 
+    /**
+     * The database can end the transaction by itself: the rollback then fails. The caller gets
+     * the error of the callback, and the level goes to 0. (After the COMMIT of the callback,
+     * inTransaction() is the reading of PDO: on SQLite before PHP 8.4, PDO keeps its flag.)
+     */
+    public function testErrorOfTheRollbackDoesNotReplaceTheErrorOfTheCallback(): void
+    {
+        $adapter = $this->snapshotAdapter();
+        $error   = new RuntimeException('stop');
+        $caught  = null;
+
+        try {
+            $this->dialect()->readSnapshot($adapter, static function () use ($adapter, $error): never {
+                $adapter->execute('COMMIT');
+
+                throw $error;
+            });
+        } catch (Throwable $exception) {
+            $caught = $exception;
+        }
+
+        $this->assertSame($error, $caught);
+        $this->assertSame(0, $adapter->getConnection()->getTransactionLevel());
+    }
+
     #[DataProvider('tableNameProvider')]
     public function testGenerateWithDataStartsOneSnapshot(string $tableName): void
     {
@@ -80,13 +111,22 @@ trait Issue345Trait
         }
         $dir = $this->getOutputDir('issue-345-snapshot');
 
-        $output = $this->generate($dir, ['exportData' => 'always', 'verbose' => true, 'tableName' => $tableName]);
+        [$output, $levels] = $this->generate(
+            $dir,
+            ['exportData' => 'always', 'verbose' => true, 'tableName' => $tableName]
+        );
+        $exports = array_filter(
+            $levels,
+            static fn (array $level): bool => preg_match('/^SELECT \* FROM .issue_345_[ab]. ORDER BY /', $level[0]) === 1
+        );
 
-        // SQLite: PDO sends BEGIN, with no output
+        // The SQL of the snapshot runs once. SQLite: PDO sends BEGIN, with no output
         $this->assertSame(
             static::getMigrationsConfig()->adapter === 'sqlite' ? 0 : 1,
             preg_match_all('/START TRANSACTION/', $output)
         );
+        // The export of each table is in the snapshot
+        $this->assertSame([1, 1], array_column($exports, 1));
         $this->assertFileExists($dir . '/1.0.0/issue_345_a.dat');
         $this->assertFileExists($dir . '/1.0.0/issue_345_b.dat');
     }
@@ -97,10 +137,11 @@ trait Issue345Trait
         $this->getPhalconDb()->execute('CREATE TABLE issue_345_a (id INTEGER NOT NULL PRIMARY KEY)');
         $dir = $this->getOutputDir('issue-345-no-snapshot');
 
-        $output = $this->generate($dir, $options);
+        [$output, $levels] = $this->generate($dir, $options);
 
-        // The output has the SQL of the run
-        $this->assertNotSame('', $output);
+        // The output has the SQL of the run, and no SQL runs in a transaction
+        $this->assertNotSame([], $levels);
+        $this->assertSame([0], array_values(array_unique(array_column($levels, 1))));
         $this->assertSame(0, preg_match_all('/START TRANSACTION/', $output));
     }
 
@@ -123,28 +164,27 @@ trait Issue345Trait
     }
 
     /**
-     * The database can end the transaction by itself: the rollback then fails, and the caller
-     * gets the error of the callback
+     * The snapshot does not start in an open transaction: on MySQL, START TRANSACTION would
+     * commit it
      */
-    private function assertRollbackErrorDoesNotReplaceTheErrorOfTheCallback(): void
+    public function testSnapshotInAnOpenTransactionThrows(): void
     {
-        $adapter = $this->snapshotAdapter();
-        $error   = new RuntimeException('stop');
-        $caught  = null;
+        $adapter    = $this->snapshotAdapter();
+        $connection = $adapter->getConnection();
+        $connection->begin();
+        $caught = null;
 
         try {
-            $this->dialect()->readSnapshot($adapter, static function () use ($adapter, $error): never {
-                $adapter->execute('COMMIT');
-
-                throw $error;
-            });
+            $this->dialect()->readSnapshot($adapter, static fn (): bool => true);
         } catch (Throwable $exception) {
             $caught = $exception;
         }
 
-        $this->assertSame($error, $caught);
-        $this->assertSame(0, $adapter->getConnection()->getTransactionLevel());
-        $this->assertFalse($adapter->getConnection()->inTransaction());
+        $this->assertInstanceOf(TransactionAlreadyOpen::class, $caught);
+        $this->assertSame(1, $connection->getTransactionLevel());
+        $this->assertTrue($connection->inTransaction());
+
+        $connection->rollback();
     }
 
     /**
@@ -173,12 +213,25 @@ trait Issue345Trait
     }
 
     /**
-     * Generates the tables of $options (all the tables when not given) in the version 1.0.0,
-     * and returns the output
+     * Generates the tables of $options (all the tables when not given) in the version 1.0.0.
+     * Gives the output, and each printed text with the transaction level of the connection of
+     * the migrations: the profiler prints each SQL before it runs, and with a chunk size of 1
+     * the output callback runs at each print.
+     *
+     * @return array{string, list<array{string, int}>}
      */
-    private function generate(string $dir, array $options): string
+    private function generate(string $dir, array $options): array
     {
-        ob_start();
+        $output = '';
+        $levels = [];
+        ob_start(static function (string $chunk) use (&$output, &$levels): string {
+            if ($chunk !== '') {
+                $output  .= $chunk;
+                $levels[] = [$chunk, Migration::getAdapter()->getConnection()->getTransactionLevel()];
+            }
+
+            return '';
+        }, 1);
         try {
             Migrations::generate($options + [
                 'config'        => static::getMigrationsConfig(),
@@ -187,10 +240,10 @@ trait Issue345Trait
                 'version'       => '1.0.0',
             ]);
         } finally {
-            $output = (string) ob_get_clean();
+            ob_end_clean();
         }
 
-        return $output;
+        return [$output, $levels];
     }
 
     /**

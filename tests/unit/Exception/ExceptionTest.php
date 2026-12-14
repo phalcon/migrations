@@ -75,6 +75,7 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
+use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
@@ -510,6 +511,13 @@ final class ExceptionTest extends AbstractTestCase
                 [],
                 RuntimeException::class,
                 "Specified table prefix doesn't match with any table name",
+            ],
+            'TransactionAlreadyOpen' => [
+                TransactionAlreadyOpen::class,
+                [],
+                LogicException::class,
+                'A transaction is open on the connection. The read transaction of the data export '
+                . 'starts only on a connection with no open transaction.',
             ],
             'TransactionEndedBySql' => [
                 TransactionEndedBySql::class,

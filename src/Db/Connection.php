@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
@@ -130,14 +131,20 @@ final class Connection
     /**
      * Starts the transaction with the SQL of the caller: the read transaction of the data
      * export (#345). With no SQL, PDO starts it. Then the level is 1, so that commit() and
-     * rollback() end it. The caller makes sure that no transaction is open.
+     * rollback() end it.
      *
      * @internal
      *
      * @param list<string> $statements
+     *
+     * @throws TransactionAlreadyOpen when a transaction is open
      */
     public function beginWith(array $statements): void
     {
+        if ($this->inTransaction()) {
+            throw new TransactionAlreadyOpen();
+        }
+
         if ($statements === []) {
             $this->pdoCall(fn () => $this->pdo()->beginTransaction());
         }
