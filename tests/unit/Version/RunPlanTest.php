@@ -155,6 +155,21 @@ final class RunPlanTest extends AbstractTestCase
         $this->assertSame(['1.0.5' => ['t' => '1.2.0']], $plan->sharedTables());
     }
 
+    /**
+     * The order of the files in a folder changes with the file system. The message must not.
+     */
+    public function testSharedTablesAreInTheOrderOfTheirNames(): void
+    {
+        $plan = $this->plan(
+            ['1.0.0', '1.0.5', '1.1.0'],
+            ['1.0.0', '1.1.0'],
+            null,
+            ['1.0.5' => ['t_b', 't_a'], '1.1.0' => ['t_b', 't_a']]
+        );
+
+        $this->assertSame(['1.0.5' => ['t_a' => '1.1.0', 't_b' => '1.1.0']], $plan->sharedTables());
+    }
+
     public function testTimestampedMissedVersionWithASharedTable(): void
     {
         ItemCollection::setType(ItemCollection::TYPE_TIMESTAMPED);
