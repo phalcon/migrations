@@ -269,7 +269,7 @@ With `always`, each version that has data inserts its rows. A later version then
 
 A version can also run again after a failure. On PostgreSQL and SQLite, a version that fails leaves no change, so it runs again from the start (see [The transaction of a version](#the-transaction-of-a-version)). On MySQL, and with `--skip-transaction`, the tables before the failure keep their changes. `batchInsert()` only inserts, so the table then gets the rows two times, or the insert fails on the primary key. With `--truncate`, a version that runs again gives the same rows.
 
-`generate` reads the data of each table in a separate query, with no transaction. If the database changes during the export, the data of two tables can be from different times, and the foreign keys between them can be wrong. Export the data from a database that does not change during the export.
+`generate` reads the data of all the tables in one read transaction. Thus the data of all the tables is from one moment, also when the database changes during the export. On MySQL and PostgreSQL, the transaction is `REPEATABLE READ` and `READ ONLY`, and a long export keeps the old versions of the changed rows until it ends. On SQLite (not in WAL mode), another connection that writes to the database waits until the export ends.
 
 The `.dat` file is a CSV file. These values have a special form:
 
