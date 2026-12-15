@@ -79,6 +79,20 @@ trait Issue347Trait
         $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
     }
 
+    /**
+     * dropTable() is public: code outside a migration file can call it
+     */
+    public function testDropTableOfAMigrationObjectDropsTheTable(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->runVersions();
+
+        (new class extends Migration {
+        })->dropTable('issue_347_a');
+
+        $this->assertNotContains('issue_347_a', $this->tables());
+    }
+
     public function testDryGenerateAfterADropPrintsTheLineAndWritesNoFile(): void
     {
         $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
@@ -131,7 +145,7 @@ trait Issue347Trait
         [$output, $error] = $this->generateVersion('1.1.0');
 
         $this->assertNull($error, $output);
-        $this->assertStringContainsString(Color::info('Version 1.1.0 drops the table issue_347_b'), $output);
+        $this->assertStringStartsWith(Color::info('Version 1.1.0 drops the table issue_347_b') . PHP_EOL, $output);
         $this->assertFileExists($this->dir . '/1.1.0/issue_347_a.php');
         $this->assertDropFile('1.1.0', 'issue_347_b');
 
@@ -367,6 +381,30 @@ trait Issue347Trait
         $this->assertNotContains('issue_347_b', $this->tables());
     }
 
+    /**
+     * issue_347_b refers to issue_347_a, so it drops first; the message names the tables in the
+     * order of their names
+     */
+    public function testRollbackOfTwoCreatedTablesWithAForeignKeyAndRowsNamesThemInTheOrderOfTheirNames(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id, a_id) VALUES (1, 1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame(
+            "The rollback of the version '1.1.0' drops the tables 'issue_347_a', 'issue_347_b', which have "
+            . 'data. To roll back, delete their rows or drop the tables, then run again.',
+            $error->getMessage()
+        );
+    }
+
     public function testRollbackOfTwoCreatedTablesWithAForeignKeyDropsBoth(): void
     {
         $this->writeTable('1.0.0', 'issue_347_c', ['id']);
@@ -378,6 +416,25 @@ trait Issue347Trait
         [$output, $error] = $this->runVersions(['version' => '1.0.0']);
 
         $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_a', $this->tables());
+        $this->assertNotContains('issue_347_b', $this->tables());
+    }
+
+    /**
+     * With no foreign key between them, the drops of a step run in the order of their names
+     */
+    public function testRollbackOfTwoCreatedTablesWithNoForeignKeyDropsThemInTheOrderOfTheirNames(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id'], [], ['down' => "echo 'down of issue_347_a';"]);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id'], [], ['down' => "echo 'down of issue_347_b';"]);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertMatchesRegularExpression('/down of issue_347_a.*down of issue_347_b/s', $output);
         $this->assertNotContains('issue_347_a', $this->tables());
         $this->assertNotContains('issue_347_b', $this->tables());
     }
@@ -420,6 +477,30 @@ trait Issue347Trait
         $this->assertContains('issue_347_b', $this->tables());
         $this->assertSame([1], $this->ids('issue_347_c'));
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * The earlier file defines the table, and its text has "dropTable" (in down()): the rollback
+     * to it is not a drop, and the table keeps its rows
+     */
+    public function testRollbackToADefinitionWithDropTableInItsTextKeepsTheRows(): void
+    {
+        $this->writeTable(
+            '1.0.0',
+            'issue_347_a',
+            ['id'],
+            [],
+            ['down' => "\$this->getConnection()->dropTable('issue_347_a');"]
+        );
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame([1], $this->ids('issue_347_a'));
+        $this->assertSame(['1.0.0'], $this->logged());
     }
 
     /**

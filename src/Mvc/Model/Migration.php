@@ -271,10 +271,10 @@ class Migration
         ItemInterface $toVersion
     ): void {
         $schema = (string) self::resolveDbSchema(self::$databaseConfig);
-        $tables = array_values(array_filter(
+        $tables = array_filter(
             self::stepDrops($tableNames, $fromVersion, $toVersion),
             static fn (string $tableName): bool => self::tableHasRows($tableName, $schema)
-        ));
+        );
         if ($tables === []) {
             return;
         }
