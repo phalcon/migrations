@@ -546,7 +546,7 @@ class Migration
                 self::dropVersionForeignKeys($tableNames, $fromVersion, $toVersion);
             }
 
-            $drops = self::stepDrops($tableNames, $fromVersion, $toVersion);
+            $drops = self::dropOrder(self::stepDrops($tableNames, $fromVersion, $toVersion));
             foreach ([...$drops, ...array_diff($tableNames, $drops)] as $tableName) {
                 self::migrate($tableName, $fromVersion, $toVersion);
             }
@@ -829,8 +829,9 @@ class Migration
      *
      * @return string[]
      */
-    private static function dropOrder(array $tables, string $schema): array
+    private static function dropOrder(array $tables): array
     {
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
         sort($tables);
         $refersTo = [];
         foreach ($tables as $table) {
@@ -1339,7 +1340,7 @@ class Migration
     }
 
     /**
-     * The tables that the step of run() drops and that exist, in the order of dropOrder() (#347)
+     * The tables that the step of run() drops and that exist, in the order of the table names (#347)
      *
      * @param string[] $tableNames
      *
@@ -1357,13 +1358,14 @@ class Migration
         [$fromVersion, $toVersion] = $versions;
 
         $schema = (string) self::resolveDbSchema(self::$databaseConfig);
-        $drops  = array_filter(
-            $tableNames,
-            static fn (string $tableName): bool => self::dropsTable($tableName, $fromVersion, $toVersion)
-                && self::$adapter->tableExists($tableName, $schema)
-        );
 
-        return self::dropOrder($drops, $schema);
+        return array_values(
+            array_filter(
+                $tableNames,
+                static fn (string $tableName): bool => self::dropsTable($tableName, $fromVersion, $toVersion)
+                    && self::$adapter->tableExists($tableName, $schema)
+            )
+        );
     }
 
     /**
