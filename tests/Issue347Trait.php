@@ -1,0 +1,171 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests;
+
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
+use Throwable;
+
+use function file_put_contents;
+use function is_dir;
+use function mkdir;
+use function ob_get_clean;
+use function ob_start;
+
+/**
+ * Table drops: a drop file (a table file whose morph() calls $this->dropTable()) drops its table,
+ * generate writes the drops, and a rollback drops an empty table that the version created.
+ *
+ * @see https://github.com/phalcon/migrations/issues/347
+ */
+trait Issue347Trait
+{
+    use VersionFilesTrait;
+
+    /**
+     * The collect mode of export sends no SQL: the table stays
+     */
+    public function testExportAfterADropHasNoTableAndChangesNothing(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->runVersions();
+        $this->writeDrop('1.1.0', 'issue_347_b');
+
+        $sql = $this->exportSql();
+
+        $this->assertStringContainsString('issue_347_a', $sql);
+        $this->assertStringNotContainsString('issue_347_b', $sql);
+        $this->assertContains('issue_347_b', $this->tables());
+    }
+
+    /**
+     * A guard: the #346 stop reads the text of the files, so it passes before the change
+     */
+    public function testMissedDropOfATableOfAHigherLoggedVersionStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id', 'x']);
+        $this->runVersions();
+        $this->writeDrop('1.0.5', 'issue_347_a');
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_347_a'));
+    }
+
+    public function testRollbackOfADropCreatesTheTableAgainWithNoRows(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'x']);
+        $this->writeDrop('1.1.0', 'issue_347_b');
+        $this->runVersions(['version' => '1.0.0']);
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id, x) VALUES (1, 1)');
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_347_b'));
+        $this->assertSame([], $this->ids('issue_347_b'));
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    public function testRunOfADropFileDropsTheTable(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertContains('issue_347_a', $this->tables());
+        $this->assertNotContains('issue_347_b', $this->tables());
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    public function testRunOfADropFileOfATableThatDoesNotExistRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * The SQL of export, from the versions of the folder
+     */
+    private function exportSql(): string
+    {
+        ob_start();
+        try {
+            Migrations::export([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => [$this->dir],
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
+    }
+
+    /**
+     * Generates the version from the database into the folder
+     *
+     * @return array{0: string, 1: Throwable|null} The output and the error of the generate
+     */
+    private function generateVersion(string $version, array $options = []): array
+    {
+        $error = null;
+        ob_start();
+        try {
+            Migrations::generate($options + [
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => [$this->dir],
+                'tableName'     => '@',
+                'version'       => $version,
+            ]);
+        } catch (Throwable $exception) {
+            $error = $exception;
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return [$output, $error];
+    }
+
+    /**
+     * Writes the drop file of the table: its morph() drops the table
+     */
+    private function writeDrop(string $version, string $table): void
+    {
+        $folder = $this->dir . '/' . $version;
+        if (!is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+
+        file_put_contents(
+            $folder . '/' . $table . '.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function morph(): void\n    {\n"
+            . "        \$this->dropTable('" . $table . "');\n    }\n};\n"
+        );
+    }
+}

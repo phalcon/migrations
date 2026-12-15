@@ -117,11 +117,30 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringContainsString('batchDelete', $code);
     }
 
+    public function testAddDropMorphDropsTheTable(): void
+    {
+        $class = new Generate('mysql');
+        $class->createEntity();
+
+        $code = $class->addDropMorph('test_table')->getCode();
+
+        $this->assertStringContainsString("public const TABLE_NAME = 'test_table';", $code);
+        $this->assertStringContainsString(
+            "public function morph(): void\n    {\n        \$this->dropTable(self::TABLE_NAME);\n    }",
+            $code
+        );
+        $this->assertStringNotContainsString('morphTable', $code);
+        $this->assertStringNotContainsString('function up', $code);
+        $this->assertStringNotContainsString('function down', $code);
+        token_get_all($code, TOKEN_PARSE);
+    }
+
     public function testAddMethodsThrowWhenEntityNotCreated(): void
     {
         $calls = [
             'addAfterCreateTable' => fn (Generate $class) => $class->addAfterCreateTable('test_table', 'oncreate'),
             'addDown'             => fn (Generate $class) => $class->addDown('test_table'),
+            'addDropMorph'        => fn (Generate $class) => $class->addDropMorph('test_table'),
             'addMorph'            => fn (Generate $class) => $class->addMorph(new Snippet(), 'test_table'),
             'addUp'               => fn (Generate $class) => $class->addUp('test_table'),
             'checkEntityExists'   => fn (Generate $class) => $class->checkEntityExists(),

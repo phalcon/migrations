@@ -149,6 +149,22 @@ class Generate
     }
 
     /**
+     * The morph() of a drop file: it drops the table (#347)
+     */
+    public function addDropMorph(string $table): self
+    {
+        $this->checkEntityExists();
+
+        $this->class?->addMethod('morph')
+            ->addComment("Drop the table\n")
+            ->addComment(self::RETURN_VOID)
+            ->setReturnType('void')
+            ->setBody("\$this->dropTable({$this->getTableNameConstant($table)});");
+
+        return $this;
+    }
+
+    /**
      * @throws UnknownColumnTypeException
      */
     public function addMorph(Snippet $snippet, string $table, bool $skipRefSchema = false, bool $skipAI = true): self

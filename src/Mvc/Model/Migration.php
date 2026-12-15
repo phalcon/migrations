@@ -348,6 +348,17 @@ class Migration
         return $classDefinition;
     }
 
+    /**
+     * The text of the drop file of the table: its morph() drops the table (#347)
+     */
+    public static function generateDrop(string $table): string
+    {
+        return (new GenerateAction(strtolower((string) self::$databaseConfig->adapter)))
+            ->createEntity(false, self::$namespace)
+            ->addDropMorph($table)
+            ->getCode();
+    }
+
     public static function getAdapter(): AdapterInterface
     {
         return self::$adapter;
@@ -1247,6 +1258,21 @@ class Migration
         }
 
         $connection->commit();
+    }
+
+    /**
+     * Drops the table when it exists (#347). In the collect mode, it keeps that the file drops the
+     * table, and sends no SQL.
+     */
+    public function dropTable(string $tableName): void
+    {
+        if (self::$collected !== null) {
+            self::$collected[$tableName] = null;
+
+            return;
+        }
+
+        self::$adapter->dropTable($tableName, (string) self::resolveDbSchema(self::$databaseConfig));
     }
 
     public function getConnection(): AdapterInterface
