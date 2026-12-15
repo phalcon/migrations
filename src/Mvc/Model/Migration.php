@@ -1269,7 +1269,8 @@ class Migration
      * added again before the error keeps its new form. An index or a foreign key is found by its
      * name, a primary key by its type. A key that comes back prints one info line. An error prints
      * one error line and does not stop the put-back of the other keys: the caller gets the first
-     * error of the version.
+     * error of the version. A foreign key to a table that does not exist (the version dropped it)
+     * does not come back, with one info line (#347).
      */
     private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
     {
@@ -1282,6 +1283,16 @@ class Migration
         try {
             if ($key instanceof Reference) {
                 if (self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $key->getName()) !== null) {
+                    return;
+                }
+
+                $referenced = $key->getReferencedTable();
+                if (!self::$adapter->tableExists($referenced, $key->getReferencedSchema() ?: $schemaName)) {
+                    print Color::info(
+                        $label . " does not come back: the table '" . $referenced
+                        . "' that it refers to does not exist"
+                    );
+
                     return;
                 }
 

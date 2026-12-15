@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
@@ -404,6 +405,33 @@ trait Issue347Trait
     }
 
     /**
+     * With no transaction, a version drops the key of issue_347_orders to issue_347_old and drops
+     * issue_347_old, then fails: the key does not come back, with an info line (MySQL, PostgreSQL)
+     */
+    public function testPutBackOfAKeyToADroppedTablePrintsAnInfoLine(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_old', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_orders', ['id', 'old_id'], ['old_id' => ['issue_347_old', 'id']]);
+        $this->runVersions();
+        $this->writeDrop('1.1.0', 'issue_347_old');
+        $this->writeTable('1.1.0', 'issue_347_orders', ['id', 'old_id']);
+        $this->writeTable('1.1.0', 'issue_347_z', ['id'], [], ['up' => "throw new \\RuntimeException('No up');"]);
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertSame('No up', $error?->getMessage());
+        $this->assertNotContains('issue_347_old', $this->tables());
+        $this->assertStringNotContainsString('did not come back', $output);
+        $line = "The foreign key 'fk_issue_347_orders_old_id' of the table 'issue_347_orders' does not "
+            . "come back: the table 'issue_347_old' that it refers to does not exist";
+        if ($this->changesForeignKeys()) {
+            $this->assertStringContainsString($line, $output);
+        } else {
+            $this->assertStringNotContainsString($line, $output);
+        }
+    }
+
+    /**
      * The rollback stops before it changes the version; after a delete of the rows, it runs
      */
     public function testRollbackOfACreatedTableWithRowsStops(): void
@@ -488,6 +516,34 @@ trait Issue347Trait
         $this->assertContains('issue_347_a', $this->tables());
         if ($this->changesForeignKeys()) {
             $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
+        }
+    }
+
+    /**
+     * A known limit: the rollback of the drop creates issue_347_a again with no rows, so the key
+     * of issue_347_b cannot come back while issue_347_b has rows that refer to it. MySQL and
+     * PostgreSQL stop the rollback; SQLite does not change the keys of a table that exists.
+     */
+    public function testRollbackOfADropThatRowsOfAnotherTableReferToStopsOnTheForeignKey(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->writeDrop('1.1.0', 'issue_347_a');
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'a_id']);
+        $this->runVersions(['version' => '1.0.0']);
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id, a_id) VALUES (1, 1)');
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        if ($this->changesForeignKeys()) {
+            $this->assertInstanceOf(FailedToAddForeignKey::class, $error, $output);
+            $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+        } else {
+            $this->assertNull($error, $output);
+            $this->assertSame(['1.0.0'], $this->logged());
         }
     }
 
