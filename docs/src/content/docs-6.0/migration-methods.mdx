@@ -9,7 +9,9 @@ The package calls the methods for each table, not one time for the run. In each 
 
 **Running to up**
 
-On MySQL and PostgreSQL, before the tables of the version, the package calls `morph()` of each table to read its definition. In this call, `morphTable()` does not change the database. Then the package drops the foreign keys that the version drops or changes. Thus the methods below run after these drops, and a version can drop an index or a column and the foreign key that needs it, in any order of the table names. Code in `morph()` other than `morphTable()` runs two times, and the first time is before a table of the version changes: SQL there that needs a change of the version, for example a new column, fails and stops the version. Put that code in `up()` or `afterUp()`. An error in the first call of `morph()` stops the version before it changes a table.
+Before the tables of the version, the package calls `morph()` of each table to read its definition. In this call, `morphTable()` and `dropTable()` do not change the database. With these definitions, the package finds the tables that the version drops. Then, on MySQL and PostgreSQL, the package drops the foreign keys that the version drops or changes. Thus the methods below run after these drops, and a version can drop an index or a column and the foreign key that needs it, in any order of the table names. Code in `morph()` other than `morphTable()` and `dropTable()` runs two times, and the first time is before a table of the version changes: SQL there that needs a change of the version, for example a new column, fails and stops the version. Put that code in `up()` or `afterUp()`. An error in the first call of `morph()` stops the version before it changes a table.
+
+On all the databases, the tables that the version drops come first, before the other tables of the version. See [Drop a table](#drop-a-table).
 
 For each table of the version, the package calls:
 
@@ -25,13 +27,17 @@ SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or `after
 
 **Running to down**
 
-On MySQL and PostgreSQL, before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, and drops the foreign keys that the rollback drops or changes, as when running to up. Thus `down()` and `afterDown()` run after these drops.
+Before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, as when running to up. Then, on MySQL and PostgreSQL, it drops the foreign keys that the rollback drops or changes. Thus `down()` and `afterDown()` run after these drops.
+
+Before this read, the package reads the rows of each table that the rollback drops. To find these tables, it also calls the `morph()` of step 3. This call is before the transaction of the version: on PostgreSQL and SQLite, a change that the other code of `morph()` makes in this call stays when the rollback then fails. When a table has rows, the rollback stops before it changes the version. See [Drop a table](#drop-a-table).
 
 For each table of the version that the package removes, it calls:
 
 1. `down()` of the version that it removes.
 2. `afterDown()`, only if the class has a `down()` method.
-3. `morph()` of the newest version in the log before the version that it removes, that has a file for the table. The package looks in all the migrations directories.
+3. `morph()` of the newest version in the log before the version that it removes, that has a file for the table. The package looks in all the migrations directories. When no such file has a `morph()`, and the `morph()` of the version that it removes defines the table, the package drops the table.
+
+The tables that the rollback drops come first. To find them, the package uses the definitions of step 3, and calls the `morph()` of the version that it removes for each table with no earlier file with a `morph()`. In these calls, `morphTable()` and `dropTable()` do not change the database, but the other code of `morph()` runs. Thus in a rollback, code in the `morph()` of step 3 other than `morphTable()` and `dropTable()` runs three times: for the rows check, for the read of the definitions, and in step 3.
 
 A version directory that is not in the log, for example a directory from another branch, gives no file to a rollback. With `--version` at a version that is not in the log, the tables get the files of the newest version in the log before it.
 
@@ -114,10 +120,11 @@ With no transaction (MySQL, or `--skip-transaction`):
   The rollback of version 1.0.1 stopped with no transaction: the tables before the error are changed, and the version is still in the log. Correct the error and run again.
   ```
 
-* If the version stops, the package adds back each key that the version dropped and that the table does not have: the primary keys, then the indexes, then the foreign keys. Thus a failed change of a key keeps the old key. A key that the version changed before the error keeps its new form. On SQLite, only the indexes come back: the package does not drop a primary key or a foreign key there. On PostgreSQL, a primary key that comes back has the name `<table>_pkey`. For each key that comes back, `run` prints an info line. If a key cannot come back (for example, the version dropped its column), `run` prints an error line with the key and the table. Then `run` stops with the first error:
+* If the version stops, the package adds back each key that the version dropped and that the table does not have: the primary keys, then the indexes, then the foreign keys. Thus a failed change of a key keeps the old key. A key that the version changed before the error keeps its new form. On SQLite, only the indexes come back: the package does not drop a primary key or a foreign key there. On PostgreSQL, a primary key that comes back has the name `<table>_pkey`. For each key that comes back, `run` prints an info line. A foreign key to a table that the version dropped does not come back, and `run` prints an info line with the key, the table and the dropped table. If a key cannot come back for another cause (for example, the version dropped its column), `run` prints an error line with the key and the table. Then `run` stops with the first error:
 
   ```
   The index 'orders_code' of the table 'orders' came back
+  The foreign key 'fk_orders_old_id' of the table 'orders' does not come back: the table 'old_orders' that it refers to does not exist
   The foreign key 'fk_orders_user_id' of the table 'orders' did not come back: <the database error>
   ```
 
@@ -129,55 +136,7 @@ With no transaction (MySQL, or `--skip-transaction`):
 
 ## Drop a table
 
-The morph does not drop a table. Thus:
-
-* A rollback does not drop a table that the version created. The earlier versions in the log have no file for the table, so no `morph()` runs for it.
-* `generate` does not write the drop of a table. When you drop a table in your development database, and no other table changed, `generate` shows `Nothing to generate: no table changed since the last version`.
-
-Write the drops in the migration methods. In the version that creates a table, drop the table in `down()`:
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Index;
-use Phalcon\Migrations\Mvc\Model\Migration;
-
-// Version 1.0.1, file audit_log.php: the version creates the table audit_log
-return new class extends Migration {
-    public const TABLE_NAME = 'audit_log';
-
-    public function morph(): void
-    {
-        $this->morphTable(self::TABLE_NAME, [
-            'columns' => [
-                new Column('id', [
-                    'type'          => Column::TYPE_INTEGER,
-                    'unsigned'      => true,
-                    'autoIncrement' => true,
-                    'primary'       => true,
-                ]),
-                new Column('action', [
-                    'type' => Column::TYPE_VARCHAR,
-                    'size' => 64,
-                ]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], 'PRIMARY KEY'),
-            ],
-        ]);
-    }
-
-    public function down(): void
-    {
-        $this->getConnection()->dropTable(self::TABLE_NAME);
-    }
-};
-```
-
-To drop a table in a new version, add a file for the table to the version, and drop the table in `up()`:
+To drop a table in a version, add a file for the table to the version, and call `dropTable()` in `morph()`. `generate` writes this file (see below):
 
 ```php
 <?php
@@ -190,14 +149,70 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 return new class extends Migration {
     public const TABLE_NAME = 'invoice_notes';
 
-    public function up(): void
+    public function morph(): void
     {
-        $this->getConnection()->dropTable(self::TABLE_NAME);
+        $this->dropTable(self::TABLE_NAME);
     }
 };
 ```
 
-A rollback of version 1.0.2 calls the `morph()` of the newest earlier version in the log that has a file for `invoice_notes`. That morph creates the table again. The rows that the table had are lost.
+`dropTable()` drops the table when it exists. When the table does not exist, it does nothing. The schema comes from the configuration, as for `morphTable()`.
+
+Use `dropTable()` only for the table of the file, as in the example. The package does not find a `dropTable()` of another table as a drop: that drop does not come first in the version, and a rollback to that file does not read the rows of that table first.
+
+**Generate**
+
+A table of the migrations is a table that its newest file with a `morph()` defines, in all the version directories of all the migrations directories. For each table of the migrations that the database does not have, `generate` writes a drop file in the new version, and prints a line:
+
+```
+Version 1.0.2 drops the table invoice_notes
+```
+
+* The newest file of a dropped table is its drop file. Thus the next `generate` writes no drop for the table.
+* `--table` with a list of tables: `generate` writes a drop for each table of the list that the database does not have.
+* `--table` with a prefix, for example `--table=inv*`: `generate` writes a drop only for the tables with the prefix. When the database has no table with the prefix, `generate` stops with `TablePrefixNoMatch`. To drop all the tables of a prefix, give a list of the tables.
+* `generate` does not write a drop for the log table. With no `--table`, when the database has no table other than the log table, `generate` writes no drop, and shows `Nothing to generate. You should create tables first.`
+* `generate --dry` prints the lines and writes no file.
+* A dropped table has no data file.
+
+Run `run` before `generate`. When the database does not have the tables of a version that did not run, for example a new version of a colleague, `generate` writes a drop for each of these tables. Read the printed lines before you keep the new version.
+
+**The order in a version**
+
+The tables that a version drops come first: after the foreign key drops (MySQL and PostgreSQL), and before the other tables of the version. Thus a version can drop a table and create a table that uses one of its names again, for example the name of an index (PostgreSQL and SQLite) or of a foreign key (MySQL). When a dropped table has a foreign key to another dropped table, the package drops it first.
+
+**Rollback**
+
+* A rollback of a drop: the `morph()` of the newest earlier file in the log creates the table again, with no rows. When that file loads its data on create (`afterCreateTable()`, from `--data=oncreate`), it loads its data file again.
+* A rollback of a version that created a table: when no earlier file in the log has a `morph()` for the table, the rollback drops the table. When the newest earlier file is a drop file, its `morph()` drops the table.
+* A file with no `morph()`, for example a file with only `up()` and `down()`, does not drop its table in a rollback.
+
+A rollback drops only an empty table. Before it changes a version, a rollback reads the rows of each table that it drops in that version. When a table has rows, the rollback stops with `RollbackDropsTablesWithData`, and does not change the version:
+
+```
+The rollback of the version '1.0.1' drops the table 'audit_log', which has data. To roll back, delete its rows or drop the table, then run again.
+```
+
+The version stays in the log. In a rollback over more versions, the versions that the rollback removed before it stay removed. `run --dry` also reads the rows, and stops in the same way. To roll back, delete the rows of the table, or drop the table, then run again.
+
+To find the tables that a rollback drops, `run --dry` calls `morph()` of the files, as a rollback does. In this call, `morphTable()` and `dropTable()` do not change the database, but the other code of `morph()` runs, also in a dry run.
+
+The rows that the version loaded from its data file (`generate --data`) are rows too. The package reads the rows before `down()`, thus the `batchDelete()` of a generated `down()` does not delete them first.
+
+When you apply a version, its drop files drop their tables also when the tables have rows.
+
+**Drops in `up()` or `down()`**
+
+A drop with `$this->getConnection()->dropTable()` in `up()` or `down()` still works. When a version created a table, its rollback reads the rows of the table before `down()`. Thus a `down()` that drops such a table with rows stops the rollback. Delete the rows first.
+
+A drop in `up()` does not change the files: the older files with a `morph()` still define the table. Thus the next `generate` writes a drop file for the table, and that drop does nothing. A rollback to the version of that `up()` creates the table again from the older definition. Use `dropTable()` in `morph()`.
+
+**Known limits**
+
+* The package does not find a rename of a table. A rename in your development database gives a drop file for the old name and a file for the new name. `run` drops the old table with its rows, and creates the new table with no rows.
+* MySQL and PostgreSQL: when a table outside the version has a foreign key to a table that the version drops, the database refuses the drop, and the version stops. Add the file of that table to the version, with no such foreign key: the version drops its foreign keys first.
+* MySQL and PostgreSQL: a cycle of foreign keys between the tables that a version drops stops the version with the error of the database.
+* MySQL and PostgreSQL: the rollback of a drop creates the table again with no rows. When rows of another table refer to the dropped table, the foreign key of that table cannot come back, and the rollback stops with `FailedToAddForeignKey`. The version stays in the log. On MySQL, the changes before the error stay (see [Run with no transaction](#run-with-no-transaction)). Delete or change these rows before the rollback.
 
 ## Helper methods
 
@@ -208,6 +223,7 @@ The `Phalcon\Migrations\Mvc\Model\Migration` class has these methods, which you 
 | `morphTable(string $tableName, array $definition): void`                | Creates the table, or changes the table to match the `columns`, `indexes`, `references` and `options` in the definition                                                             |
 | `batchInsert(string $tableName, array $fields, int $size = 1024): void` | Inserts the rows of the `<table>.dat` file of the version, in one transaction (a savepoint in the transaction of the version). It inserts `$size` rows in each query. With `--truncate`, it first deletes all the rows of the table. If a query fails, it rolls back its changes and throws the error of that query, also when the database ended the transaction by itself |
 | `batchDelete(string $tableName): void`                                  | Deletes all the rows of the table, if the `<table>.dat` file of the version exists                                                                                                  |
+| `dropTable(string $tableName): void`                                    | Drops the table, when it exists. Call it in `morph()`. See [Drop a table](#drop-a-table)                                                                                            |
 | `getConnection(): AdapterInterface`                                     | Returns the database adapter (`Phalcon\Migrations\Db\Adapter\AdapterInterface`)                                                                                                     |
 
 ## Custom SQL

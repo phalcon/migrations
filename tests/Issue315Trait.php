@@ -157,10 +157,10 @@ trait Issue315Trait
     }
 
     /**
-     * The only earlier file of issue_315_notes is in the folder that is not in the log: no morph()
-     * runs for the table, as for a table with no earlier file
+     * The only earlier file of issue_315_notes is in the folder that is not in the log: as for a
+     * table with no earlier file, the rollback drops the table that 1.0.2 created (#347)
      */
-    public function testTableWithEarlierFilesOnlyInAFolderThatIsNotInTheLogKeepsItsColumns(): void
+    public function testTableWithEarlierFilesOnlyInAFolderThatIsNotInTheLogIsDropped(): void
     {
         $this->writeTable('1.0.0', 'issue_315_items', ['id']);
         $this->writeTable('1.0.2', 'issue_315_items', ['id', 'b']);
@@ -175,7 +175,7 @@ trait Issue315Trait
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
         $this->assertNull($error);
-        $this->assertSame(['id', 'n'], $this->columnNames('issue_315_notes'));
+        $this->assertNotContains('issue_315_notes', $this->tables());
         $this->assertSame(['id'], $this->columnNames('issue_315_items'));
         $this->assertSame(['1.0.0'], $this->logged());
     }

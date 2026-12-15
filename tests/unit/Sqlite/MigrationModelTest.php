@@ -327,15 +327,15 @@ final class MigrationModelTest extends AbstractTestCase
         }
     }
 
-    public function testRollbackOverFirstVersionOfTable(): void
+    public function testRollbackOverFirstVersionOfTableDropsIt(): void
     {
         $this->writeMigrationFile($this->dir, '1.0.0', 'mm_first', ['id'], false);
         Migration::migrate('mm_first', new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
 
-        // No earlier version of the table has a morph
+        // No earlier version of the table has a morph: 1.0.0 created the table (#347)
         Migration::migrate('mm_first', new IncrementalItem('1.0.0'), new IncrementalItem('0.0.0'));
 
-        $this->assertTrue(Migration::getAdapter()->tableExists('mm_first'));
+        $this->assertFalse(Migration::getAdapter()->tableExists('mm_first'));
     }
 
     public function testSetupWithVerboseAttachesTheProfiler(): void

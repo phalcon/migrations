@@ -51,6 +51,7 @@ use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
+use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
@@ -67,10 +68,13 @@ use PhpToken;
 use ReflectionClass;
 use Throwable;
 
+use function array_diff;
 use function array_filter;
 use function array_intersect;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function class_exists;
 use function count;
 use function file_exists;
@@ -82,6 +86,7 @@ use function method_exists;
 use function preg_match;
 use function realpath;
 use function rtrim;
+use function sort;
 use function sprintf;
 use function strtolower;
 use function trim;
@@ -193,6 +198,14 @@ class Migration
     private static array $skippedFolders = [];
 
     /**
+     * The collect result of the morph() of each table in a version step of run(), by table name
+     * (#347). With no step, null.
+     *
+     * @var array<string, array|null>|null
+     */
+    private static ?array $stepCollected = null;
+
+    /**
      * Empty each table before batchInsert() loads its data
      */
     private static bool $truncate = false;
@@ -247,6 +260,35 @@ class Migration
         self::$databaseConfig = $config;
         self::$loggedVersions = null;
         self::$migrationsDirs = [];
+    }
+
+    /**
+     * A rollback step drops only an empty table (#347): when a table that the step drops has rows,
+     * the step stops before it changes the database
+     *
+     * @internal
+     *
+     * @param string[] $tableNames
+     *
+     * @throws RuntimeException
+     */
+    public static function checkRollbackDrops(
+        array $tableNames,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): void {
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $tables = array_filter(
+            self::stepDrops($tableNames, $fromVersion, $toVersion),
+            static fn (string $tableName): bool => self::tableHasRows($tableName, $schema)
+        );
+        if ($tables === []) {
+            return;
+        }
+
+        sort($tables);
+
+        throw new RollbackDropsTablesWithData((string) $fromVersion, $tables);
     }
 
     /**
@@ -348,6 +390,17 @@ class Migration
         return $classDefinition;
     }
 
+    /**
+     * The text of the drop file of the table: its morph() drops the table (#347)
+     */
+    public static function generateDrop(string $table): string
+    {
+        return (new GenerateAction(strtolower((string) self::$databaseConfig->adapter)))
+            ->createEntity(false, self::$namespace)
+            ->addDropMorph($table)
+            ->getCode();
+    }
+
     public static function getAdapter(): AdapterInterface
     {
         return self::$adapter;
@@ -424,6 +477,12 @@ class Migration
             ->isSameTableName($adapter ?? self::getAdapterFor($config), $first, $second);
     }
 
+    /**
+     * Migrates the table between the versions. A rollback reads the rows of the table first, as
+     * run does (#347): it stops when it drops the table and the table has rows.
+     *
+     * @throws RuntimeException
+     */
     public static function migrate(
         string $tableName,
         ?ItemInterface $fromVersion = null,
@@ -431,52 +490,11 @@ class Migration
         bool $skipForeignChecks = false
     ): void {
         $versions = self::migrationVersions($fromVersion, $toVersion);
-        if ($versions === null) {
-            return;
+        if ($versions !== null && VersionCollection::compare($versions[0], $versions[1]) > 0) {
+            self::checkRollbackDrops([$tableName], $versions[0], $versions[1]);
         }
 
-        [$fromVersion, $toVersion] = $versions;
-
-        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
-            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-
-                if ($toMigration !== null) {
-                    if (method_exists($toMigration, 'morph')) {
-                        $toMigration->morph();
-                    }
-
-                    if (method_exists($toMigration, 'up')) {
-                        $toMigration->up();
-                        if (method_exists($toMigration, 'afterUp')) {
-                            $toMigration->afterUp();
-                        }
-                    }
-                }
-            } else {
-                $fromMigration = self::createClass($fromVersion, $tableName);
-                if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
-                    $fromMigration->down();
-                    if (method_exists($fromMigration, 'afterDown')) {
-                        $fromMigration->afterDown();
-                    }
-                }
-
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-                if ($toMigration !== null && method_exists($toMigration, 'morph')) {
-                    $toMigration->morph();
-                }
-            }
-        };
-
-        if (!$skipForeignChecks) {
-            $work();
-
-            return;
-        }
-
-        // The checks get back the value of before, also after an error
-        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+        self::migrateTable($tableName, $fromVersion, $toVersion, $skipForeignChecks);
     }
 
     /**
@@ -485,8 +503,9 @@ class Migration
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
      * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
      * partition runs after its partitioned table (#443). The foreign key drops of the version come
-     * first, before the tables (#438). If the version fails with no transaction, the keys that it
-     * dropped come back (#318).
+     * first, before the tables (#438). The tables that the version drops come first, after the
+     * foreign key drops (#347). If the version fails with no transaction, the keys that it dropped
+     * come back (#318). The step reads the definition of each table one time (#347).
      *
      * @internal
      *
@@ -501,6 +520,7 @@ class Migration
             self::$versionForeignKeys = [];
         }
 
+        self::$stepCollected      = [];
         self::$versionDroppedKeys = [];
         self::$versionPartitions  = [];
 
@@ -510,8 +530,9 @@ class Migration
                 self::dropVersionForeignKeys($tableNames, $fromVersion, $toVersion);
             }
 
-            foreach ($tableNames as $tableName) {
-                self::migrate($tableName, $fromVersion, $toVersion);
+            $drops = self::dropOrder(self::stepDrops($tableNames, $fromVersion, $toVersion));
+            foreach ([...$drops, ...array_diff($tableNames, $drops)] as $tableName) {
+                self::migrateTable($tableName, $fromVersion, $toVersion);
             }
 
             // An attached partition leaves the list
@@ -529,6 +550,7 @@ class Migration
 
             throw $e;
         } finally {
+            self::$stepCollected      = null;
             self::$versionDroppedKeys = null;
             self::$versionForeignKeys = null;
             self::$versionPartitions  = null;
@@ -548,6 +570,7 @@ class Migration
         self::$namespace          = '';
         self::$skipAI             = true;
         self::$skippedFolders     = [];
+        self::$stepCollected      = null;
         self::$truncate           = false;
         self::$versionDroppedKeys = null;
         self::$versionForeignKeys = null;
@@ -630,10 +653,20 @@ class Migration
     }
 
     /**
-     * Runs the morph() of the migration in the collect mode: the definition that morphTable() keeps
-     * for the table, also with no columns key, or null. The database does not change (#438).
+     * The definition that morphTable() of the morph() keeps for the table, also with no columns
+     * key, or null (#438)
      */
     private static function collectDefinition(Migration $migration, string $tableName): ?array
+    {
+        return self::collectMorph($migration)[$tableName] ?? null;
+    }
+
+    /**
+     * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
+     * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
+     * not change (#438).
+     */
+    private static function collectMorph(Migration $migration): ?array
     {
         if (!method_exists($migration, 'morph')) {
             return null;
@@ -643,15 +676,20 @@ class Migration
         try {
             $migration->morph();
 
-            return self::collectedDefinition($tableName);
+            return self::$collected;
         } finally {
             self::$collected = null;
         }
     }
 
-    private static function collectedDefinition(string $tableName): ?array
+    /**
+     * The morph() of the migration drops the table (#347)
+     */
+    private static function collectsDrop(Migration $migration, string $tableName): bool
     {
-        return self::$collected[$tableName] ?? null;
+        $collected = self::stepCollect($tableName, $migration) ?? [];
+
+        return array_key_exists($tableName, $collected) && $collected[$tableName] === null;
     }
 
     /**
@@ -754,6 +792,76 @@ class Migration
     }
 
     /**
+     * The morph() of the migration defines the table: the collect mode gives its columns (#347)
+     */
+    private static function definesTable(Migration $migration, string $tableName): bool
+    {
+        return isset(self::collectDefinition($migration, $tableName)['columns']);
+    }
+
+    /**
+     * The order of the drops of a step (#347): each time, the first table in the order of the
+     * names that no other remaining table refers to. Thus a table that refers to another dropped
+     * table drops first. With a cycle of foreign keys, the first name of the cycle goes first.
+     *
+     * @param string[] $tables
+     *
+     * @return string[]
+     */
+    private static function dropOrder(array $tables): array
+    {
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        sort($tables);
+        $refersTo = [];
+        foreach ($tables as $table) {
+            $refersTo[$table] = array_map(
+                static fn (Reference $reference): string => $reference->getReferencedTable(),
+                self::$adapter->listReferences($schema, $table)
+            );
+        }
+
+        $ordered = [];
+        while ($tables !== []) {
+            $next = $tables[0];
+            foreach ($tables as $table) {
+                $referrers = array_filter(
+                    $tables,
+                    static fn (string $other): bool => $other !== $table && in_array($table, $refersTo[$other], true)
+                );
+                if ($referrers === []) {
+                    $next = $table;
+                    break;
+                }
+            }
+
+            $ordered[] = $next;
+            $tables    = array_values(array_diff($tables, [$next]));
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * The step drops the table (#347): the migration of the step drops it, or a rollback has no
+     * earlier file with a morph() for a table that the rolled-back version created
+     *
+     * @throws RuntimeException
+     */
+    private static function dropsTable(string $tableName, ItemInterface $fromVersion, ItemInterface $toVersion): bool
+    {
+        $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
+        if ($migration !== null) {
+            return self::collectsDrop($migration, $tableName);
+        }
+
+        $fromMigration = VersionCollection::compare($fromVersion, $toVersion) > 0
+            ? self::createClass($fromVersion, $tableName)
+            : null;
+
+        return $fromMigration !== null && self::definesTable($fromMigration, $tableName);
+    }
+
+    /**
      * With no transaction, a new partition that is not attached goes, as a new table whose create
      * fails (#350). The next run creates and attaches it again (#443). In a transaction, the
      * rollback removes it.
@@ -798,7 +906,7 @@ class Migration
                 continue;
             }
 
-            $definition = self::collectDefinition($migration, $tableName);
+            $definition = self::stepCollect($tableName, $migration)[$tableName] ?? null;
             if ($definition === null || !self::$adapter->tableExists($tableName, $schema)) {
                 continue;
             }
@@ -963,6 +1071,56 @@ class Migration
     }
 
     /**
+     * Migrates the table between the versions, with no rows check: the step of run() reads the
+     * rows of its tables before (#347)
+     *
+     * @throws RuntimeException
+     */
+    private static function migrateTable(
+        string $tableName,
+        ?ItemInterface $fromVersion,
+        ?ItemInterface $toVersion,
+        bool $skipForeignChecks = false
+    ): void {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
+            return;
+        }
+
+        [$fromVersion, $toVersion] = $versions;
+
+        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
+            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+
+                if ($toMigration !== null) {
+                    if (method_exists($toMigration, 'morph')) {
+                        $toMigration->morph();
+                    }
+
+                    if (method_exists($toMigration, 'up')) {
+                        $toMigration->up();
+                        if (method_exists($toMigration, 'afterUp')) {
+                            $toMigration->afterUp();
+                        }
+                    }
+                }
+            } else {
+                self::rollbackTable($tableName, $fromVersion, $toVersion);
+            }
+        };
+
+        if (!$skipForeignChecks) {
+            $work();
+
+            return;
+        }
+
+        // The checks get back the value of before, also after an error
+        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+    }
+
+    /**
      * The versions of a migration, with 0.0.0 for no version, or null for two equal versions
      *
      * @return array{ItemInterface, ItemInterface}|null
@@ -1111,7 +1269,8 @@ class Migration
      * added again before the error keeps its new form. An index or a foreign key is found by its
      * name, a primary key by its type. A key that comes back prints one info line. An error prints
      * one error line and does not stop the put-back of the other keys: the caller gets the first
-     * error of the version.
+     * error of the version. A foreign key to a table that does not exist (the version dropped it)
+     * does not come back, with one info line (#347).
      */
     private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
     {
@@ -1124,6 +1283,16 @@ class Migration
         try {
             if ($key instanceof Reference) {
                 if (self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $key->getName()) !== null) {
+                    return;
+                }
+
+                $referenced = $key->getReferencedTable();
+                if (!self::$adapter->tableExists($referenced, $key->getReferencedSchema() ?: $schemaName)) {
+                    print Color::info(
+                        $label . " does not come back: the table '" . $referenced
+                        . "' that it refers to does not exist"
+                    );
+
                     return;
                 }
 
@@ -1182,6 +1351,94 @@ class Migration
             'onUpdate'          => $reference->getOnUpdate(),
             'onDelete'          => $reference->getOnDelete(),
         ]);
+    }
+
+    /**
+     * The rollback of the table in migrate(): down() and afterDown() of the file of the rolled-back
+     * version, then the morph() of the newest earlier file of the table in the log. When no
+     * earlier file in the log has a morph() for the table, a rollback drops a table that the
+     * rolled-back version created (#347).
+     *
+     * @throws RuntimeException
+     */
+    private static function rollbackTable(string $tableName, ItemInterface $fromVersion, ItemInterface $toVersion): void
+    {
+        $fromMigration = self::createClass($fromVersion, $tableName);
+        if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
+            $fromMigration->down();
+            if (method_exists($fromMigration, 'afterDown')) {
+                $fromMigration->afterDown();
+            }
+        }
+
+        $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+        if ($toMigration !== null && method_exists($toMigration, 'morph')) {
+            $toMigration->morph();
+        } elseif ($fromMigration !== null && self::definesTable($fromMigration, $tableName)) {
+            $fromMigration->dropTable($tableName);
+        }
+    }
+
+    /**
+     * The collect result of the morph() of the migration of the table (#347). In a version step,
+     * the foreign key step and the drop check share one result for each table. The store keeps
+     * the result by the table name only: each caller in a step gives the migration of
+     * morphMigration() for the versions of the step.
+     */
+    private static function stepCollect(string $tableName, Migration $migration): ?array
+    {
+        if (self::$stepCollected === null) {
+            return self::collectMorph($migration);
+        }
+
+        if (!array_key_exists($tableName, self::$stepCollected)) {
+            self::$stepCollected[$tableName] = self::collectMorph($migration);
+        }
+
+        return self::$stepCollected[$tableName];
+    }
+
+    /**
+     * The tables that the step of run() drops and that exist, in the order of the list (#347)
+     *
+     * @param string[] $tableNames
+     *
+     * @return string[]
+     *
+     * @throws RuntimeException
+     */
+    private static function stepDrops(array $tableNames, ?ItemInterface $fromVersion, ?ItemInterface $toVersion): array
+    {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
+            return [];
+        }
+
+        [$fromVersion, $toVersion] = $versions;
+
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+
+        return array_values(
+            array_filter(
+                $tableNames,
+                static fn (string $tableName): bool => self::dropsTable($tableName, $fromVersion, $toVersion)
+                    && self::$adapter->tableExists($tableName, $schema)
+            )
+        );
+    }
+
+    /**
+     * The table has a row (#347), with the query of columnHasData()
+     */
+    private static function tableHasRows(string $tableName, string $schema): bool
+    {
+        $connection = self::$adapter->getConnection();
+        $table      = $connection->quoteIdentifier($tableName);
+        if ($schema !== '') {
+            $table = $connection->quoteIdentifier($schema) . '.' . $table;
+        }
+
+        return self::$adapter->fetchOne('SELECT 1 FROM ' . $table . ' LIMIT 1') !== [];
     }
 
     public function batchDelete(string $tableName): void
@@ -1247,6 +1504,21 @@ class Migration
         }
 
         $connection->commit();
+    }
+
+    /**
+     * Drops the table when it exists (#347). In the collect mode, it keeps that the file drops the
+     * table, and sends no SQL.
+     */
+    public function dropTable(string $tableName): void
+    {
+        if (self::$collected !== null) {
+            self::$collected[$tableName] = null;
+
+            return;
+        }
+
+        self::$adapter->dropTable($tableName, (string) self::resolveDbSchema(self::$databaseConfig));
     }
 
     public function getConnection(): AdapterInterface

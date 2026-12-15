@@ -71,6 +71,7 @@ use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RemovedOption;
+use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
@@ -506,6 +507,20 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The 'exportDataFromTables' option was removed in 6.0. Use "
                 . "'export-data-from-tables'.",
+            ],
+            'RollbackDropsTablesWithData with one table' => [
+                RollbackDropsTablesWithData::class,
+                ['1.1.0', ['issue_347_b']],
+                RuntimeException::class,
+                "The rollback of the version '1.1.0' drops the table 'issue_347_b', which has data. "
+                . 'To roll back, delete its rows or drop the table, then run again.',
+            ],
+            'RollbackDropsTablesWithData with two tables' => [
+                RollbackDropsTablesWithData::class,
+                ['1.1.0', ['issue_347_b', 'issue_347_c']],
+                RuntimeException::class,
+                "The rollback of the version '1.1.0' drops the tables 'issue_347_b', 'issue_347_c', which "
+                . 'have data. To roll back, delete their rows or drop the tables, then run again.',
             ],
             'RunLockTaken' => [
                 RunLockTaken::class,

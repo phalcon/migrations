@@ -7,7 +7,7 @@ description: "The arguments and the options of the command line."
 
 | Argument        | Description                                                                                                              |
 |-----------------|--------------------------------------------------------------------------------------------------------------------------|
-| `generate`      | Generate a Migration                                                                                                     |
+| `generate`      | Generate a Migration. For each table of the migrations that the database does not have, it writes a drop file and prints the line `Version <version> drops the table <table>`. See [Drop a table](/6.0/migration-methods#drop-a-table) |
 | `run`           | Run a Migration                                                                                                          |
 | `list`          | List all available migrations                                                                                            |
 | `clean`         | Drop the tables, or delete their data. See [Clean the database](/6.0/other-actions#clean-the-database)                                     |
@@ -36,7 +36,7 @@ description: "The arguments and the options of the command line."
 | `--log-path=s`                | Path of the log file. With the database log, `run` reads it when the log table is empty. Default: `.phalcon/migration-version`                            |
 | `--log-table=s`               | Name of the log table (database log only). Default: `phalcon_migrations`                                                                                  |
 | `--namespace=s`               | Namespace of the generated migration classes (Generating only)                                                                                            |
-| `--dry`                       | Attempt requested operation without making changes to system (Generating and running only). `generate --dry` writes no files. `run --dry` prints the plan: the versions that `run` would apply or roll back, and the versions that it skips. It changes nothing |
+| `--dry`                       | Attempt requested operation without making changes to system (Generating and running only). `generate --dry` writes no files. `run --dry` prints the plan: the versions that `run` would apply or roll back, and the versions that it skips. It changes nothing. With a rollback, it reads the rows of the tables that the rollback drops, and runs the code of `morph()` to find these tables (see [Drop a table](/6.0/migration-methods#drop-a-table)) |
 | `--dry-run`                   | Show the files to change, but do not change them (`migrate-files` only)                                                                                   |
 | `--verbose`                   | Output of debugging information during operation (Generating and running only)                                                                            |
 | `--no-auto-increment`         | Leave out the `AUTO_INCREMENT` value of the table (Generating only)                                                                                       |

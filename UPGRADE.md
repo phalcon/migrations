@@ -123,6 +123,29 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `attachPartition(string $table, string $schema, string $parent, string $bound): void` and
     `listPartitions(string $schema): array`. PHP does not load the class without them
     ([#443](https://github.com/phalcon/migrations/issues/443)).
+24. If a migration class of your code has its own `dropTable()` method, rename it. `Migration` now
+    has the public method `dropTable(string $tableName): void`. PHP does not load a class whose
+    `dropTable()` has another signature, and a method with the same signature replaces the drop of
+    the package ([#347](https://github.com/phalcon/migrations/issues/347)).
+25. Update the package on each system that runs your migrations before you add a drop file of
+    `generate`. Version 5.0 cannot run a drop file: its `Migration` has no `dropTable()` method
+    ([#347](https://github.com/phalcon/migrations/issues/347)).
+26. Examine the rollbacks of the versions that create a table, for example a version with a
+    `down()` that drops the table, or with a data file (`generate --data`). The rollback of such a
+    version now reads the rows of the table before `down()`, and stops with
+    `RollbackDropsTablesWithData` when the table has rows, also the rows that the version loaded.
+    A rollback with a direct call of `Migration::migrate()` also reads the rows of its table first:
+    it calls the `morph()` of the earlier file of the table one more time (two times in all).
+    Delete the rows before the rollback ([#347](https://github.com/phalcon/migrations/issues/347)).
+27. Examine the `morph()` methods with code other than `morphTable()` and `dropTable()`. On
+    SQLite, `run` now calls `morph()` of each table two times in a version, as on MySQL and
+    PostgreSQL, and the first time is before a table of the version changes. SQL there that needs
+    a change of the version, for example a new column, now fails and stops the version. SQL there
+    that does not fail runs two times: for example, an `INSERT` adds its rows two times. In a
+    rollback, on all the databases, the `morph()` of the earlier file of each table runs three
+    times: for the rows check (on PostgreSQL and SQLite, before the transaction of the version),
+    for the read of the definitions, and for the change. Put that code in `up()` or `afterUp()`
+    ([#347](https://github.com/phalcon/migrations/issues/347)).
 
 ### Changes you can see
 
@@ -227,8 +250,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   after the run, and the tables got the definition of a version that never ran. With `--version`
   at a version that is not in the log, the tables now get the files of the newest version in the
   log before it. The next `run` applies the versions that are not in the log. If the log does not
-  have the earlier versions, a rollback does not change the tables
-  ([#315](https://github.com/phalcon/migrations/issues/315)).
+  have the earlier versions, a rollback drops the tables that the version created, when they are
+  empty ([#315](https://github.com/phalcon/migrations/issues/315),
+  [#347](https://github.com/phalcon/migrations/issues/347)).
 - `run --dry` shows the plan and changes nothing. In 5.0, it stopped with an error
   ([#346](https://github.com/phalcon/migrations/issues/346)).
 - `run` takes a lock on the database before it reads the log: MySQL `GET_LOCK()`, a PostgreSQL
@@ -360,7 +384,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   keys, the indexes and the foreign keys, also the foreign keys of the first step of the version.
   On SQLite, these are the indexes. Before, a failed change of a key left the table with no such
   key. A key that comes back gives an info line, and a key that cannot come back gives an error
-  line ([#318](https://github.com/phalcon/migrations/issues/318)).
+  line ([#318](https://github.com/phalcon/migrations/issues/318)). A foreign key to a table that
+  the version dropped does not come back, and gives an info line
+  ([#347](https://github.com/phalcon/migrations/issues/347)).
 - On SQLite, a version that drops a column of the primary key, of a `UNIQUE` constraint or of a
   foreign key of its table, or a column that a foreign key of another table refers to, stops with
   `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn`
@@ -376,3 +402,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `Generate::$numericColumns` and `Generate::$numericColumnTypes` are removed: `generate` writes
   the data files. `Generate::exportQuery()` is public
   ([#345](https://github.com/phalcon/migrations/issues/345)).
+- A rollback of a version that created a table drops the table when it is empty. When a table that
+  a rollback drops has rows, the rollback stops before it changes the version, with
+  `RollbackDropsTablesWithData`. Before, the table stayed
+  ([#347](https://github.com/phalcon/migrations/issues/347)).
+- `generate` writes a drop file for each table of the migrations that the database does not have,
+  and prints `Version <version> drops the table <table>` for each. Before, `generate` wrote no
+  drop, and showed `Nothing to generate: no table changed since the last version` when no other
+  table changed. `run` drops the tables of a version before its other tables
+  ([#347](https://github.com/phalcon/migrations/issues/347)).

@@ -104,6 +104,7 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
+use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function strlen;
@@ -331,22 +332,10 @@ class Migrations
         $adapter = ModelMigration::getAdapter();
 
         // The tables of all the folders: one definition for each table, the newest
-        $tables = [];
-        foreach ($versions as $version) {
-            if (VersionCollection::compare($version, $finalVersion) > 0) {
-                continue;
-            }
-
-            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
-            foreach (new DirectoryIterator($folder) as $file) {
-                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
-                    $tables[$file->getBasename('.php')] = true;
-                }
-            }
-        }
-
-        $tables = array_keys($tables);
-        sort($tables);
+        $tables = self::tablesOf(array_filter(
+            $versions,
+            static fn (ItemInterface $version): bool => VersionCollection::compare($version, $finalVersion) <= 0
+        ));
 
         $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
@@ -434,6 +423,9 @@ class Migrations
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
 
+        // The scope as given: a prefix becomes the list of its tables in the database
+        $scope  = (string) $optionStack->offsetGet('tableName');
+        $prefix = '';
         if ($optionStack->offsetGet('tableName') !== '@') {
             $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
             if (!empty($prefix)) {
@@ -451,12 +443,16 @@ class Migrations
             }
         }
 
+        $dirs    = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
+        $dropped = self::droppedTables($dirs, $scope, $prefix, $options);
+
         $generateTables = static function () use (
             $optionStack,
             $versionItem,
             $exportData,
             $exportTables,
-            $options
+            $options,
+            $dropped
         ): array {
             if ($optionStack->offsetGet('tableName') === '@') {
                 return ModelMigration::generateAll(
@@ -468,8 +464,15 @@ class Migrations
                 );
             }
 
+            // A listed table that the database does not have gets only its drop file (#347). The
+            // names compare as the database compares them.
+            $listed = array_filter(
+                self::tableNames($optionStack->offsetGet('tableName')),
+                static fn (string $table): bool => !self::isAnyTable($options['config'], $table, $dropped)
+            );
+
             $migrations = [];
-            foreach (self::tableNames($optionStack->offsetGet('tableName')) as $table) {
+            foreach ($listed as $table) {
                 $migrations[$table] = ModelMigration::generate(
                     $versionItem,
                     $table,
@@ -487,8 +490,8 @@ class Migrations
             ? $generateTables()
             : DialectFactory::create((string) $optionStack->offsetGet('config')->adapter)
                 ->readSnapshot(ModelMigration::getAdapter(), $generateTables);
+        $migrations += self::dropMigrations($dropped, $versionItem);
 
-        $dirs = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
         if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {
             if (self::isConsole()) {
                 print Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL;
@@ -999,6 +1002,29 @@ class Migrations
     }
 
     /**
+     * The rows check of each rollback step of the plan, against the database as it is (#347): a
+     * dry run stops as a run stops
+     *
+     * @throws RuntimeException
+     */
+    private static function checkRollbackSteps(
+        OptionStack $optionStack,
+        RunPlan $plan,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): void {
+        foreach ($plan->steps() as $step) {
+            if (RunPlan::ROLLBACK === $step['action']) {
+                ModelMigration::checkRollbackDrops(
+                    self::stepTableNames($optionStack, $step['version'], $prefix, $listTables),
+                    $step['from'],
+                    $step['to']
+                );
+            }
+        }
+    }
+
+    /**
      * Stop before a version runs when a version folder is the same version as
      * the start of a run: run cannot apply it (#383)
      *
@@ -1174,6 +1200,77 @@ class Migrations
     }
 
     /**
+     * The drop files of the tables (#347), with one line for each table in the console
+     *
+     * @param string[] $tables
+     *
+     * @return array<string, string> The text of the drop file, by table
+     */
+    private static function dropMigrations(array $tables, ItemInterface $version): array
+    {
+        $migrations = [];
+        foreach ($tables as $table) {
+            $migrations[$table] = ModelMigration::generateDrop($table);
+            if (self::isConsole()) {
+                print Color::info(self::VERSION . $version->getVersion() . ' drops the table ' . $table) . PHP_EOL;
+            }
+        }
+
+        return $migrations;
+    }
+
+    /**
+     * The tables of the migrations in the scope of generate that the database does not have
+     * (#347), in the order of their names. A table of the migrations is a table file of the
+     * version folders whose newest file with a morph() defines the table at the highest version.
+     * The scope is all the tables ("@"), the tables of the prefix, or the tables of the list. The
+     * log table never gets a drop. For all the tables, with no table in the database other than
+     * the log table, there is no drop: a database with no table is not a drop of all the tables.
+     * A list writes the drop of each listed table (a prefix with no table stops before this).
+     *
+     * @param string[] $dirs
+     *
+     * @return string[]
+     *
+     * @throws RuntimeException
+     */
+    private static function droppedTables(array $dirs, string $scope, string $prefix, array $options): array
+    {
+        $config   = $options['config'];
+        $logTable = self::getLogTable($options);
+
+        $inDatabase = ModelMigration::getAdapter()->listTables(ModelMigration::getSchema() ?? '');
+        $existing   = array_values(array_filter($dirs, 'is_dir'));
+        $versions   = self::scanVersions($existing);
+        $highest    = VersionCollection::maximum($versions);
+        $others     = array_filter(
+            $inDatabase,
+            static fn (string $table): bool => !self::isAnyTable($config, $table, [$logTable])
+        );
+        if ($highest === null || ($scope === '@' && $others === [])) {
+            return [];
+        }
+
+        ModelMigration::setMigrationsDirs($existing);
+        $listed  = self::tableNames($scope);
+        $dropped = [];
+        foreach (self::tablesOf($versions) as $table) {
+            $inScope = $scope === '@'
+                || ($prefix !== '' && str_starts_with($table, $prefix))
+                || ($prefix === '' && self::isAnyTable($config, $table, $listed));
+            if (
+                $inScope
+                && !self::isAnyTable($config, $table, [...$inDatabase, $logTable])
+                && ModelMigration::getTableDefinition($highest, $table) !== null
+            ) {
+                $dropped[] = $table;
+            }
+        }
+
+        return $dropped;
+    }
+
+    /**
      * The versions in the log, as keys, for a dry run: the setup makes nothing, and a log table or
      * a log file that does not exist is an empty log
      */
@@ -1275,6 +1372,19 @@ class Migrations
         }
 
         return false;
+    }
+
+    /**
+     * The table is one of the names, as the database compares the names of the tables (#347)
+     *
+     * @param string[] $names
+     */
+    private static function isAnyTable(Config $config, string $table, array $names): bool
+    {
+        return array_filter(
+            $names,
+            static fn (string $name): bool => ModelMigration::isSameTable($config, $table, $name)
+        ) !== [];
     }
 
     /**
@@ -1427,6 +1537,7 @@ class Migrations
         }
 
         if ($dry) {
+            self::checkRollbackSteps($optionStack, $plan, $prefix, $listTables);
             self::printPlan($plan);
             return;
         }
@@ -1546,14 +1657,16 @@ class Migrations
                 continue;
             }
 
-            $migrationsDir = $version->getPath();
-            ModelMigration::setMigrationPath($migrationsDir);
+            $tableNames = self::stepTableNames($optionStack, $version, $prefix, $listTables);
+            $from       = $step['from'];
+            $to         = $step['to'];
 
-            $iterator           = new DirectoryIterator($migrationsDir . DIRECTORY_SEPARATOR . $version->getVersion());
+            // Outside the transaction of the version: the rows check changes nothing (#347)
+            if (RunPlan::ROLLBACK === $step['action']) {
+                ModelMigration::checkRollbackDrops($tableNames, $from, $to);
+            }
+
             $migrationStartTime = date(self::DATE_FORMAT);
-            $tableNames         = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
-            $from               = $step['from'];
-            $to                 = $step['to'];
 
             self::applyVersion(
                 $optionStack,
@@ -1597,12 +1710,61 @@ class Migrations
     }
 
     /**
+     * The tables of the version of a step, from its folder: the version folder is also the
+     * migration path of the model
+     *
+     * @return string[]
+     */
+    private static function stepTableNames(
+        OptionStack $optionStack,
+        ItemInterface $version,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): array {
+        ModelMigration::setMigrationPath($version->getPath());
+
+        return self::versionTableNames(
+            $optionStack,
+            new DirectoryIterator($version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()),
+            $prefix,
+            $listTables
+        );
+    }
+
+    /**
      * The names of a list of table names: a space after a comma is not a part
      * of a name
      */
     private static function tableNames(string $tableName): array
     {
         return array_map('trim', explode(',', $tableName));
+    }
+
+    /**
+     * The names of the table files of the version folders, one time each, in the order of the
+     * names
+     *
+     * @param ItemInterface[] $versions Each one with the path of its migrations folder
+     *
+     * @return string[]
+     */
+    private static function tablesOf(array $versions): array
+    {
+        $tables = [];
+        foreach ($versions as $version) {
+            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+            foreach (new DirectoryIterator($folder) as $file) {
+                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
+                    $tables[$file->getBasename('.php')] = true;
+                }
+            }
+        }
+
+        // A key of only digits becomes an integer: the names stay strings
+        $tables = array_map('strval', array_keys($tables));
+        sort($tables);
+
+        return $tables;
     }
 
     /**
