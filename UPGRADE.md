@@ -134,7 +134,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `down()` that drops the table, or with a data file (`generate --data`). The rollback of such a
     version now reads the rows of the table before `down()`, and stops with
     `RollbackDropsTablesWithData` when the table has rows, also the rows that the version loaded.
+    A rollback with a direct call of `Migration::migrate()` also reads the rows of its table first.
     Delete the rows before the rollback ([#347](https://github.com/phalcon/migrations/issues/347)).
+27. SQLite: examine the `morph()` methods with code other than `morphTable()`. `run` now calls
+    `morph()` of each table two times, as on MySQL and PostgreSQL, and the first time is before a
+    table of the version changes. SQL there that needs a change of the version, for example a new
+    column, now fails and stops the version: put that code in `up()` or `afterUp()`
+    ([#347](https://github.com/phalcon/migrations/issues/347)).
 
 ### Changes you can see
 
@@ -373,7 +379,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   keys, the indexes and the foreign keys, also the foreign keys of the first step of the version.
   On SQLite, these are the indexes. Before, a failed change of a key left the table with no such
   key. A key that comes back gives an info line, and a key that cannot come back gives an error
-  line ([#318](https://github.com/phalcon/migrations/issues/318)).
+  line ([#318](https://github.com/phalcon/migrations/issues/318)). A foreign key to a table that
+  the version dropped does not come back, and gives an info line
+  ([#347](https://github.com/phalcon/migrations/issues/347)).
 - On SQLite, a version that drops a column of the primary key, of a `UNIQUE` constraint or of a
   foreign key of its table, or a column that a foreign key of another table refers to, stops with
   `MorphDropsKeyColumn` before it changes the table. Before, it stopped with `FailedToDropColumn`

@@ -9,7 +9,7 @@ The package calls the methods for each table, not one time for the run. In each 
 
 **Running to up**
 
-On MySQL and PostgreSQL, before the tables of the version, the package calls `morph()` of each table to read its definition. In this call, `morphTable()` does not change the database. Then the package drops the foreign keys that the version drops or changes. Thus the methods below run after these drops, and a version can drop an index or a column and the foreign key that needs it, in any order of the table names. Code in `morph()` other than `morphTable()` runs two times, and the first time is before a table of the version changes: SQL there that needs a change of the version, for example a new column, fails and stops the version. Put that code in `up()` or `afterUp()`. An error in the first call of `morph()` stops the version before it changes a table.
+Before the tables of the version, the package calls `morph()` of each table to read its definition. In this call, `morphTable()` and `dropTable()` do not change the database. With these definitions, the package finds the tables that the version drops. Then, on MySQL and PostgreSQL, the package drops the foreign keys that the version drops or changes. Thus the methods below run after these drops, and a version can drop an index or a column and the foreign key that needs it, in any order of the table names. Code in `morph()` other than `morphTable()` and `dropTable()` runs two times, and the first time is before a table of the version changes: SQL there that needs a change of the version, for example a new column, fails and stops the version. Put that code in `up()` or `afterUp()`. An error in the first call of `morph()` stops the version before it changes a table.
 
 On all the databases, the tables that the version drops come first, before the other tables of the version. See [Drop a table](#drop-a-table).
 
@@ -27,9 +27,9 @@ SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or `after
 
 **Running to down**
 
-On MySQL and PostgreSQL, before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, and drops the foreign keys that the rollback drops or changes, as when running to up. Thus `down()` and `afterDown()` run after these drops.
+Before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, as when running to up. Then, on MySQL and PostgreSQL, it drops the foreign keys that the rollback drops or changes. Thus `down()` and `afterDown()` run after these drops.
 
-Before these drops, the package reads the rows of each table that the rollback drops. When a table has rows, the rollback stops before it changes the version. See [Drop a table](#drop-a-table).
+Before this read, the package reads the rows of each table that the rollback drops. To find these tables, it also calls the `morph()` of step 3. When a table has rows, the rollback stops before it changes the version. See [Drop a table](#drop-a-table).
 
 For each table of the version that the package removes, it calls:
 
@@ -37,7 +37,7 @@ For each table of the version that the package removes, it calls:
 2. `afterDown()`, only if the class has a `down()` method.
 3. `morph()` of the newest version in the log before the version that it removes, that has a file for the table. The package looks in all the migrations directories. When no such file has a `morph()`, and the `morph()` of the version that it removes defines the table, the package drops the table.
 
-The tables that the rollback drops come first. To find them, the package calls the `morph()` of the version that it removes, for each table with no earlier file with a `morph()`. In this call, `morphTable()` does not change the database, but the other code of `morph()` runs.
+The tables that the rollback drops come first. To find them, the package uses the definitions of step 3, and calls the `morph()` of the version that it removes for each table with no earlier file with a `morph()`. In these calls, `morphTable()` and `dropTable()` do not change the database, but the other code of `morph()` runs. Thus in a rollback, code in the `morph()` of step 3 other than `morphTable()` and `dropTable()` runs three times: for the rows check, for the read of the definitions, and in step 3.
 
 A version directory that is not in the log, for example a directory from another branch, gives no file to a rollback. With `--version` at a version that is not in the log, the tables get the files of the newest version in the log before it.
 
@@ -120,10 +120,11 @@ With no transaction (MySQL, or `--skip-transaction`):
   The rollback of version 1.0.1 stopped with no transaction: the tables before the error are changed, and the version is still in the log. Correct the error and run again.
   ```
 
-* If the version stops, the package adds back each key that the version dropped and that the table does not have: the primary keys, then the indexes, then the foreign keys. Thus a failed change of a key keeps the old key. A key that the version changed before the error keeps its new form. On SQLite, only the indexes come back: the package does not drop a primary key or a foreign key there. On PostgreSQL, a primary key that comes back has the name `<table>_pkey`. For each key that comes back, `run` prints an info line. If a key cannot come back (for example, the version dropped its column), `run` prints an error line with the key and the table. Then `run` stops with the first error:
+* If the version stops, the package adds back each key that the version dropped and that the table does not have: the primary keys, then the indexes, then the foreign keys. Thus a failed change of a key keeps the old key. A key that the version changed before the error keeps its new form. On SQLite, only the indexes come back: the package does not drop a primary key or a foreign key there. On PostgreSQL, a primary key that comes back has the name `<table>_pkey`. For each key that comes back, `run` prints an info line. A foreign key to a table that the version dropped does not come back, and `run` prints an info line with the key, the table and the dropped table. If a key cannot come back for another cause (for example, the version dropped its column), `run` prints an error line with the key and the table. Then `run` stops with the first error:
 
   ```
   The index 'orders_code' of the table 'orders' came back
+  The foreign key 'fk_orders_old_id' of the table 'orders' does not come back: the table 'old_orders' that it refers to does not exist
   The foreign key 'fk_orders_user_id' of the table 'orders' did not come back: <the database error>
   ```
 
@@ -211,8 +212,7 @@ A drop in `up()` does not change the files: the older files with a `morph()` sti
 * The package does not find a rename of a table. A rename in your development database gives a drop file for the old name and a file for the new name. `run` drops the old table with its rows, and creates the new table with no rows.
 * MySQL and PostgreSQL: when a table outside the version has a foreign key to a table that the version drops, the database refuses the drop, and the version stops. Add the file of that table to the version, with no such foreign key: the version drops its foreign keys first.
 * MySQL and PostgreSQL: a cycle of foreign keys between the tables that a version drops stops the version with the error of the database.
-* The package finds a drop in a file whose text has `dropTable`. A `morph()` that drops its table through other code, for example a method of your own with another name, drops the table in the order of the other tables. A rollback to such a file does not read the rows of the table first.
-* In a file whose text has `dropTable`, the package calls `morph()` one more time to find the drop. Code in `morph()` other than `morphTable()` and `dropTable()` runs one more time.
+* MySQL and PostgreSQL: the rollback of a drop creates the table again with no rows. When rows of another table refer to the dropped table, the foreign key of that table cannot come back, and the rollback stops with `FailedToAddForeignKey`. The version stays in the log. On MySQL, the changes before the error stay (see [Run with no transaction](#run-with-no-transaction)). Delete or change these rows before the rollback.
 
 ## Helper methods
 
