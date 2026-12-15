@@ -58,6 +58,25 @@ trait Issue347Trait
     }
 
     /**
+     * Each version step reads its own files: the step of 1.2.0 finds the drop file of 1.2.0, not
+     * the definition of 1.1.0, and runs the drop first
+     */
+    public function testDropInTheSecondVersionOfARunRunsFirst(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'x'], [], [], ['x']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'x'], [], [], ['x']);
+        $this->writeDrop('1.2.0', 'issue_347_b');
+        $this->writeTable('1.2.0', 'issue_347_a', ['id', 'x'], [], [], ['x']);
+        $this->replaceInFile('1.2.0', 'issue_347_a', "'issue_347_a_x'", "'issue_347_b_x'");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_b', $this->tables());
+        $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
+    }
+
+    /**
      * The usual output of generate for a drop with a foreign key: in 1.1.0, issue_347_b keeps its
      * rows and has no key to issue_347_a, and issue_347_a drops. On SQLite, the morph does not drop
      * a foreign key (a known limit), and the database does not check it.
@@ -117,6 +136,24 @@ trait Issue347Trait
         })->dropTable('issue_347_a');
 
         $this->assertNotContains('issue_347_a', $this->tables());
+    }
+
+    /**
+     * The package finds a drop by the morph() of the file, not by its text: a drop with no
+     * dropTable text in the file runs first
+     */
+    public function testDropWithNoDropTableTextRunsFirst(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_old', ['id', 'x'], [], [], ['x']);
+        $this->writeDrop('1.1.0', 'issue_347_old', "\$this->{'drop' . 'Table'}('issue_347_old');");
+        $this->writeTable('1.1.0', 'issue_347_a', ['id', 'x'], [], [], ['x']);
+        $this->replaceInFile('1.1.0', 'issue_347_a', "'issue_347_a_x'", "'issue_347_old_x'");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_old', $this->tables());
+        $this->assertContains('issue_347_old_x', $this->indexNames('issue_347_a'));
     }
 
     public function testDryGenerateAfterADropPrintsTheLineAndWritesNoFile(): void
@@ -316,6 +353,21 @@ trait Issue347Trait
 
         $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
         $this->assertSame(['id', 'x'], $this->columnNames('issue_347_a'));
+    }
+
+    /**
+     * The morph() of a drop file runs two times in its version on all the databases: the read of
+     * the definitions, then the drop
+     */
+    public function testMorphOfADropFileRunsTwoTimesInAVersion(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b', "echo 'morph of issue_347_b'; \$this->dropTable('issue_347_b');");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertSame(2, substr_count($output, 'morph of issue_347_b'));
     }
 
     /**
@@ -586,6 +638,23 @@ trait Issue347Trait
     }
 
     /**
+     * A rollback runs the morph() of the earlier file three times on all the databases: the rows
+     * check, the read of the definitions of the step, then the change
+     */
+    public function testRollbackRunsTheMorphOfTheEarlierFileThreeTimes(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->wrapMorphTable('1.0.0', 'issue_347_a', "echo 'morph of issue_347_a'; ", '');
+        $this->writeTable('1.1.0', 'issue_347_a', ['id', 'x']);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame(3, substr_count($output, 'morph of issue_347_a'));
+    }
+
+    /**
      * The step stops before it drops the empty table
      */
     public function testRollbackThatDropsTwoTablesStopsBeforeAnyDrop(): void
@@ -647,6 +716,26 @@ trait Issue347Trait
         $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
     }
 
+    /**
+     * The package finds a drop by the morph() of the file, not by its text: the rollback to a drop
+     * with no dropTable text in the file reads the rows first
+     */
+    public function testRollbackToADropWithNoDropTableTextOfATableWithRowsStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b', "\$this->{'drop' . 'Table'}('issue_347_b');");
+        $this->writeTable('1.2.0', 'issue_347_b', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.1.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.2.0', 'issue_347_b'), $error->getMessage());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
+    }
+
     public function testRunOfADropFileDropsTheTable(): void
     {
         $this->writeTable('1.0.0', 'issue_347_a', ['id']);
@@ -675,7 +764,7 @@ trait Issue347Trait
     /**
      * A listed table with no file in the version: a forward step does not run the morph() of an
      * earlier file of the table, and keeps the table. The morph() of 1.0.0 runs only in the step
-     * of 1.0.0: the read of the definitions (MySQL, PostgreSQL), then the morph.
+     * of 1.0.0: the read of the definitions, then the morph.
      */
     public function testRunWithAListOfATableWithNoFileInTheVersionRunsNoEarlierMorph(): void
     {
@@ -688,7 +777,7 @@ trait Issue347Trait
 
         $this->assertNull($error, $output);
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
-        $this->assertSame($this->changesForeignKeys() ? 2 : 1, substr_count($output, 'morph of issue_347_b'));
+        $this->assertSame(2, substr_count($output, 'morph of issue_347_b'));
         $this->assertContains('issue_347_b', $this->tables());
     }
 
@@ -783,9 +872,10 @@ trait Issue347Trait
     }
 
     /**
-     * Writes the drop file of the table: its morph() drops the table
+     * Writes the drop file of the table: its morph() drops the table, with the call, or else with
+     * dropTable()
      */
-    private function writeDrop(string $version, string $table): void
+    private function writeDrop(string $version, string $table, ?string $call = null): void
     {
         $folder = $this->dir . '/' . $version;
         if (!is_dir($folder)) {
@@ -796,7 +886,7 @@ trait Issue347Trait
             $folder . '/' . $table . '.php',
             "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
             . "return new class extends Migration {\n    public function morph(): void\n    {\n"
-            . "        \$this->dropTable('" . $table . "');\n    }\n};\n"
+            . '        ' . ($call ?? "\$this->dropTable('" . $table . "');") . "\n    }\n};\n"
         );
     }
 }

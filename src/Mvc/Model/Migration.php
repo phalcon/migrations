@@ -88,7 +88,6 @@ use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
-use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -197,6 +196,14 @@ class Migration
      * The folders that scanForVersions() skipped with a notice in this action
      */
     private static array $skippedFolders = [];
+
+    /**
+     * The collect result of the morph() of each table in a version step of run(), by table name
+     * (#347). With no step, null.
+     *
+     * @var array<string, array|null>|null
+     */
+    private static ?array $stepCollected = null;
 
     /**
      * Empty each table before batchInsert() loads its data
@@ -522,7 +529,7 @@ class Migration
      * partition runs after its partitioned table (#443). The foreign key drops of the version come
      * first, before the tables (#438). The tables that the version drops come first, after the
      * foreign key drops (#347). If the version fails with no transaction, the keys that it dropped
-     * come back (#318).
+     * come back (#318). The step reads the definition of each table one time (#347).
      *
      * @internal
      *
@@ -537,6 +544,7 @@ class Migration
             self::$versionForeignKeys = [];
         }
 
+        self::$stepCollected      = [];
         self::$versionDroppedKeys = [];
         self::$versionPartitions  = [];
 
@@ -566,6 +574,7 @@ class Migration
 
             throw $e;
         } finally {
+            self::$stepCollected      = null;
             self::$versionDroppedKeys = null;
             self::$versionForeignKeys = null;
             self::$versionPartitions  = null;
@@ -585,6 +594,7 @@ class Migration
         self::$namespace          = '';
         self::$skipAI             = true;
         self::$skippedFolders     = [];
+        self::$stepCollected      = null;
         self::$truncate           = false;
         self::$versionDroppedKeys = null;
         self::$versionForeignKeys = null;
@@ -697,18 +707,11 @@ class Migration
     }
 
     /**
-     * The morph() of the migration drops the table (#347). The morph() of a file with no text
-     * "dropTable" does not run one more time: the code in it other than morphTable() runs as many
-     * times as before (#438).
+     * The morph() of the migration drops the table (#347)
      */
     private static function collectsDrop(Migration $migration, string $tableName): bool
     {
-        $file = (string) (new ReflectionClass($migration))->getFileName();
-        if (!str_contains((string) file_get_contents($file), 'dropTable')) {
-            return false;
-        }
-
-        $collected = self::collectMorph($migration) ?? [];
+        $collected = self::stepCollect($tableName, $migration) ?? [];
 
         return array_key_exists($tableName, $collected) && $collected[$tableName] === null;
     }
@@ -927,7 +930,7 @@ class Migration
                 continue;
             }
 
-            $definition = self::collectDefinition($migration, $tableName);
+            $definition = self::stepCollect($tableName, $migration)[$tableName] ?? null;
             if ($definition === null || !self::$adapter->tableExists($tableName, $schema)) {
                 continue;
             }
@@ -1337,6 +1340,23 @@ class Migration
         } elseif ($fromMigration !== null && self::definesTable($fromMigration, $tableName)) {
             $fromMigration->dropTable($tableName);
         }
+    }
+
+    /**
+     * The collect result of the morph() of the migration of the table (#347). In a version step,
+     * the foreign key step and the drop check share one result for each table.
+     */
+    private static function stepCollect(string $tableName, Migration $migration): ?array
+    {
+        if (self::$stepCollected === null) {
+            return self::collectMorph($migration);
+        }
+
+        if (!array_key_exists($tableName, self::$stepCollected)) {
+            self::$stepCollected[$tableName] = self::collectMorph($migration);
+        }
+
+        return self::$stepCollected[$tableName];
     }
 
     /**
