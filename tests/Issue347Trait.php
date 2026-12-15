@@ -35,6 +35,45 @@ trait Issue347Trait
     use VersionFilesTrait;
 
     /**
+     * PostgreSQL and SQLite keep one name space for the indexes of a schema: the drop runs first
+     */
+    public function testDropAndCreateWithTheSameIndexNameRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_old', ['id', 'x'], [], [], ['x']);
+        $this->writeDrop('1.1.0', 'issue_347_old');
+        $this->writeTable('1.1.0', 'issue_347_a', ['id', 'x'], [], [], ['x']);
+        $this->replaceInFile('1.1.0', 'issue_347_a', "'issue_347_a_x'", "'issue_347_old_x'");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_old', $this->tables());
+        $this->assertContains('issue_347_old_x', $this->indexNames('issue_347_a'));
+    }
+
+    /**
+     * The table that refers to the other table drops first
+     */
+    public function testDropOfTwoTablesWithAForeignKeyBetweenThemRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->writeDrop('1.1.0', 'issue_347_a');
+        $this->writeDrop('1.1.0', 'issue_347_b');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_a', $this->tables());
+        $this->assertNotContains('issue_347_b', $this->tables());
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
+    }
+
+    /**
      * The collect mode of export sends no SQL: the table stays
      */
     public function testExportAfterADropHasNoTableAndChangesNothing(): void

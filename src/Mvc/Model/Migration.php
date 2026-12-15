@@ -67,10 +67,13 @@ use PhpToken;
 use ReflectionClass;
 use Throwable;
 
+use function array_diff;
 use function array_filter;
 use function array_intersect;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function class_exists;
 use function count;
 use function file_exists;
@@ -82,7 +85,9 @@ use function method_exists;
 use function preg_match;
 use function realpath;
 use function rtrim;
+use function sort;
 use function sprintf;
+use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -496,8 +501,9 @@ class Migration
      * a table of the version with a later name. SQLite keeps the foreign keys in the CREATE TABLE.
      * Before the foreign keys, the new partitions are attached to their partitioned tables, and a
      * partition runs after its partitioned table (#443). The foreign key drops of the version come
-     * first, before the tables (#438). If the version fails with no transaction, the keys that it
-     * dropped come back (#318).
+     * first, before the tables (#438). The tables that the version drops come first, after the
+     * foreign key drops (#347). If the version fails with no transaction, the keys that it dropped
+     * come back (#318).
      *
      * @internal
      *
@@ -521,7 +527,8 @@ class Migration
                 self::dropVersionForeignKeys($tableNames, $fromVersion, $toVersion);
             }
 
-            foreach ($tableNames as $tableName) {
+            $drops = self::stepDrops($tableNames, $fromVersion, $toVersion);
+            foreach ([...$drops, ...array_diff($tableNames, $drops)] as $tableName) {
                 self::migrate($tableName, $fromVersion, $toVersion);
             }
 
@@ -641,10 +648,20 @@ class Migration
     }
 
     /**
-     * Runs the morph() of the migration in the collect mode: the definition that morphTable() keeps
-     * for the table, also with no columns key, or null. The database does not change (#438).
+     * The definition that morphTable() of the morph() keeps for the table, also with no columns
+     * key, or null (#438)
      */
     private static function collectDefinition(Migration $migration, string $tableName): ?array
+    {
+        return self::collectMorph($migration)[$tableName] ?? null;
+    }
+
+    /**
+     * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
+     * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
+     * not change (#438).
+     */
+    private static function collectMorph(Migration $migration): ?array
     {
         if (!method_exists($migration, 'morph')) {
             return null;
@@ -654,15 +671,27 @@ class Migration
         try {
             $migration->morph();
 
-            return self::collectedDefinition($tableName);
+            return self::$collected;
         } finally {
             self::$collected = null;
         }
     }
 
-    private static function collectedDefinition(string $tableName): ?array
+    /**
+     * The morph() of the migration drops the table (#347). The morph() of a file with no text
+     * "dropTable" does not run one more time: the code in it other than morphTable() runs as many
+     * times as before (#438).
+     */
+    private static function collectsDrop(Migration $migration, string $tableName): bool
     {
-        return self::$collected[$tableName] ?? null;
+        $file = (string) (new ReflectionClass($migration))->getFileName();
+        if (!str_contains((string) file_get_contents($file), 'dropTable')) {
+            return false;
+        }
+
+        $collected = self::collectMorph($migration) ?? [];
+
+        return array_key_exists($tableName, $collected) && $collected[$tableName] === null;
     }
 
     /**
@@ -762,6 +791,59 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * The order of the drops of a step (#347): each time, the first table in the order of the
+     * names that no other remaining table refers to. Thus a table that refers to another dropped
+     * table drops first. With a cycle of foreign keys, the first name of the cycle goes first.
+     *
+     * @param string[] $tables
+     *
+     * @return string[]
+     */
+    private static function dropOrder(array $tables, string $schema): array
+    {
+        sort($tables);
+        $refersTo = [];
+        foreach ($tables as $table) {
+            $refersTo[$table] = array_map(
+                static fn (Reference $reference): string => $reference->getReferencedTable(),
+                self::$adapter->listReferences($schema, $table)
+            );
+        }
+
+        $ordered = [];
+        while ($tables !== []) {
+            $next = $tables[0];
+            foreach ($tables as $table) {
+                $referrers = array_filter(
+                    $tables,
+                    static fn (string $other): bool => $other !== $table && in_array($table, $refersTo[$other], true)
+                );
+                if ($referrers === []) {
+                    $next = $table;
+                    break;
+                }
+            }
+
+            $ordered[] = $next;
+            $tables    = array_values(array_diff($tables, [$next]));
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * The migration of the step drops the table (#347)
+     *
+     * @throws RuntimeException
+     */
+    private static function dropsTable(string $tableName, ItemInterface $fromVersion, ItemInterface $toVersion): bool
+    {
+        $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
+
+        return $migration !== null && self::collectsDrop($migration, $tableName);
     }
 
     /**
@@ -1193,6 +1275,34 @@ class Migration
             'onUpdate'          => $reference->getOnUpdate(),
             'onDelete'          => $reference->getOnDelete(),
         ]);
+    }
+
+    /**
+     * The tables that the step of run() drops and that exist, in the order of dropOrder() (#347)
+     *
+     * @param string[] $tableNames
+     *
+     * @return string[]
+     *
+     * @throws RuntimeException
+     */
+    private static function stepDrops(array $tableNames, ?ItemInterface $fromVersion, ?ItemInterface $toVersion): array
+    {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
+            return [];
+        }
+
+        [$fromVersion, $toVersion] = $versions;
+
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $drops  = array_filter(
+            $tableNames,
+            static fn (string $tableName): bool => self::dropsTable($tableName, $fromVersion, $toVersion)
+                && self::$adapter->tableExists($tableName, $schema)
+        );
+
+        return self::dropOrder($drops, $schema);
     }
 
     public function batchDelete(string $tableName): void
