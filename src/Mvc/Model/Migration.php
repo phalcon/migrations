@@ -51,6 +51,7 @@ use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
+use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
@@ -252,6 +253,32 @@ class Migration
         self::$databaseConfig = $config;
         self::$loggedVersions = null;
         self::$migrationsDirs = [];
+    }
+
+    /**
+     * A rollback step drops only an empty table (#347): when a table that the step drops has rows,
+     * the step stops before it changes the database
+     *
+     * @internal
+     *
+     * @param string[] $tableNames
+     *
+     * @throws RuntimeException
+     */
+    public static function checkRollbackDrops(array $tableNames, ItemInterface $fromVersion, ItemInterface $toVersion): void
+    {
+        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $tables = array_values(array_filter(
+            self::stepDrops($tableNames, $fromVersion, $toVersion),
+            static fn (string $tableName): bool => self::tableHasRows($tableName, $schema)
+        ));
+        if ($tables === []) {
+            return;
+        }
+
+        sort($tables);
+
+        throw new RollbackDropsTablesWithData((string) $fromVersion, $tables);
     }
 
     /**
@@ -1334,6 +1361,20 @@ class Migration
         );
 
         return self::dropOrder($drops, $schema);
+    }
+
+    /**
+     * The table has a row (#347), with the query of columnHasData()
+     */
+    private static function tableHasRows(string $tableName, string $schema): bool
+    {
+        $connection = self::$adapter->getConnection();
+        $table      = $connection->quoteIdentifier($tableName);
+        if ($schema !== '') {
+            $table = $connection->quoteIdentifier($schema) . '.' . $table;
+        }
+
+        return self::$adapter->fetchOne('SELECT 1 FROM ' . $table . ' LIMIT 1') !== [];
     }
 
     public function batchDelete(string $tableName): void

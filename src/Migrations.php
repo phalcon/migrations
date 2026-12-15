@@ -999,6 +999,29 @@ class Migrations
     }
 
     /**
+     * The rows check of each rollback step of the plan, against the database as it is (#347): a
+     * dry run stops as a run stops
+     *
+     * @throws RuntimeException
+     */
+    private static function checkRollbackSteps(
+        OptionStack $optionStack,
+        RunPlan $plan,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): void {
+        foreach ($plan->steps() as $step) {
+            if (RunPlan::ROLLBACK === $step['action']) {
+                ModelMigration::checkRollbackDrops(
+                    self::stepTableNames($optionStack, $step['version'], $prefix, $listTables),
+                    $step['from'],
+                    $step['to']
+                );
+            }
+        }
+    }
+
+    /**
      * Stop before a version runs when a version folder is the same version as
      * the start of a run: run cannot apply it (#383)
      *
@@ -1427,6 +1450,7 @@ class Migrations
         }
 
         if ($dry) {
+            self::checkRollbackSteps($optionStack, $plan, $prefix, $listTables);
             self::printPlan($plan);
             return;
         }
@@ -1546,14 +1570,16 @@ class Migrations
                 continue;
             }
 
-            $migrationsDir = $version->getPath();
-            ModelMigration::setMigrationPath($migrationsDir);
+            $tableNames = self::stepTableNames($optionStack, $version, $prefix, $listTables);
+            $from       = $step['from'];
+            $to         = $step['to'];
 
-            $iterator           = new DirectoryIterator($migrationsDir . DIRECTORY_SEPARATOR . $version->getVersion());
+            // Outside the transaction of the version: the rows check changes nothing (#347)
+            if (RunPlan::ROLLBACK === $step['action']) {
+                ModelMigration::checkRollbackDrops($tableNames, $from, $to);
+            }
+
             $migrationStartTime = date(self::DATE_FORMAT);
-            $tableNames         = self::versionTableNames($optionStack, $iterator, $prefix, $listTables);
-            $from               = $step['from'];
-            $to                 = $step['to'];
 
             self::applyVersion(
                 $optionStack,
@@ -1594,6 +1620,28 @@ class Migrations
         }
 
         return $versionItems;
+    }
+
+    /**
+     * The tables of the version of a step, from its folder: the version folder is also the
+     * migration path of the model
+     *
+     * @return string[]
+     */
+    private static function stepTableNames(
+        OptionStack $optionStack,
+        ItemInterface $version,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): array {
+        ModelMigration::setMigrationPath($version->getPath());
+
+        return self::versionTableNames(
+            $optionStack,
+            new DirectoryIterator($version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()),
+            $prefix,
+            $listTables
+        );
     }
 
     /**

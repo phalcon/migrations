@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
+use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Throwable;
@@ -74,6 +75,23 @@ trait Issue347Trait
     }
 
     /**
+     * A dry run reads the rows too, and changes nothing
+     */
+    public function testDryRollbackOfACreatedTableWithRowsStops(): void
+    {
+        $this->writeCreatedTable();
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['dry' => true, 'version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.1.0', 'issue_347_b'), $error->getMessage());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
      * The collect mode of export sends no SQL: the table stays
      */
     public function testExportAfterADropHasNoTableAndChangesNothing(): void
@@ -104,6 +122,33 @@ trait Issue347Trait
 
         $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
         $this->assertSame(['id', 'x'], $this->columnNames('issue_347_a'));
+    }
+
+    /**
+     * The rollback stops before it changes the version; after a delete of the rows, it runs
+     */
+    public function testRollbackOfACreatedTableWithRowsStops(): void
+    {
+        $this->writeCreatedTable();
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame(
+            "The rollback of the version '1.1.0' drops the table 'issue_347_b', which has data. "
+            . 'To roll back, delete its rows or drop the table, then run again.',
+            $error->getMessage()
+        );
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+
+        Migration::getAdapter()->execute('DELETE FROM issue_347_b');
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_b', $this->tables());
     }
 
     public function testRollbackOfADropCreatesTheTableAgainWithNoRows(): void
@@ -178,6 +223,23 @@ trait Issue347Trait
     }
 
     /**
+     * The rows check comes before down(): a down() of the old docs does not drop the rows
+     */
+    public function testRollbackOfAVersionWhoseDownDropsATableWithRowsStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id'], [], ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame([1], $this->ids('issue_347_b'));
+    }
+
+    /**
      * A guard: a down() of the old docs drops the table first, and the rollback drop finds no table
      */
     public function testRollbackOfAVersionWhoseDownDropsTheTableRuns(): void
@@ -206,6 +268,65 @@ trait Issue347Trait
         $this->assertNull($error, $output);
         $this->assertNotContains('issue_347_a', $this->tables());
         $this->assertNotContains('issue_347_b', $this->tables());
+    }
+
+    /**
+     * The step of 1.2.0 runs; the step of 1.1.0 stops, and the log keeps 1.1.0
+     */
+    public function testRollbackOverTwoVersionsStopsAtTheStepWithRows(): void
+    {
+        $this->writeCreatedTable();
+        $this->writeTable('1.2.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.2.0', 'issue_347_b', ['id']);
+        $this->writeTable('1.2.0', 'issue_347_c', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.1.0', 'issue_347_b'), $error->getMessage());
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+        $this->assertNotContains('issue_347_c', $this->tables());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+    }
+
+    /**
+     * The step stops before it drops the empty table
+     */
+    public function testRollbackThatDropsTwoTablesStopsBeforeAnyDrop(): void
+    {
+        $this->writeCreatedTable();
+        $this->writeTable('1.1.0', 'issue_347_c', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_c (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.1.0', 'issue_347_c'), $error->getMessage());
+        $this->assertContains('issue_347_b', $this->tables());
+        $this->assertSame([1], $this->ids('issue_347_c'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * The newest earlier file of the table is a drop file: the rows check covers its drop too
+     */
+    public function testRollbackToADropFileOfATableWithRowsStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b');
+        $this->writeTable('1.2.0', 'issue_347_b', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.1.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.2.0', 'issue_347_b'), $error->getMessage());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
     }
 
     public function testRunOfADropFileDropsTheTable(): void
@@ -274,6 +395,25 @@ trait Issue347Trait
         }
 
         return [$output, $error];
+    }
+
+    /**
+     * The message of a rollback that drops one table with rows
+     */
+    private function rowsMessage(string $version, string $table): string
+    {
+        return "The rollback of the version '" . $version . "' drops the table '" . $table
+            . "', which has data. To roll back, delete its rows or drop the table, then run again.";
+    }
+
+    /**
+     * 1.0.0 has issue_347_a; 1.1.0 has issue_347_a and creates issue_347_b
+     */
+    private function writeCreatedTable(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id']);
     }
 
     /**
