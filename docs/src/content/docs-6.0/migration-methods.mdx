@@ -157,6 +157,8 @@ return new class extends Migration {
 
 `dropTable()` drops the table when it exists. When the table does not exist, it does nothing. The schema comes from the configuration, as for `morphTable()`.
 
+Use `dropTable()` only for the table of the file, as in the example. The package does not find a `dropTable()` of another table as a drop: that drop does not come first in the version, and a rollback to that file does not read the rows of that table first.
+
 **Generate**
 
 A table of the migrations is a table that its newest file with a `morph()` defines, in all the version directories of all the migrations directories. For each table of the migrations that the database does not have, `generate` writes a drop file in the new version, and prints a line:
@@ -171,6 +173,8 @@ Version 1.0.2 drops the table invoice_notes
 * `generate` does not write a drop for the log table. With no `--table`, when the database has no table other than the log table, `generate` writes no drop, and shows `Nothing to generate. You should create tables first.`
 * `generate --dry` prints the lines and writes no file.
 * A dropped table has no data file.
+
+Run `run` before `generate`. When the database does not have the tables of a version that did not run, for example a new version of a colleague, `generate` writes a drop for each of these tables. Read the printed lines before you keep the new version.
 
 **The order in a version**
 
@@ -189,6 +193,8 @@ The rollback of the version '1.0.1' drops the table 'audit_log', which has data.
 ```
 
 The version stays in the log. In a rollback over more versions, the versions that the rollback removed before it stay removed. `run --dry` also reads the rows, and stops in the same way. To roll back, delete the rows of the table, or drop the table, then run again.
+
+To find the tables that a rollback drops, `run --dry` calls `morph()` of the files, as a rollback does. In this call, `morphTable()` and `dropTable()` do not change the database, but the other code of `morph()` runs, also in a dry run.
 
 The rows that the version loaded from its data file (`generate --data`) are rows too. The package reads the rows before `down()`, thus the `batchDelete()` of a generated `down()` does not delete them first.
 
