@@ -111,6 +111,8 @@ return new class extends Migration {
 };
 ```
 
+For a table of the migrations that the database does not have, `generate` writes a drop file: a file with only a `morph()`, which calls `$this->dropTable(self::TABLE_NAME)`. See [Drop a table](/6.0/migration-methods#drop-a-table).
+
 To put the generated classes in a namespace, use the `--namespace` option or the `namespace` key, for example `--namespace=App\Migrations`. The file then has a `namespace App\Migrations;` line. Files with a namespace and files with no namespace run together.
 
 A migration file must not declare functions or named classes. The package can load a file more than one time in a run. A file that declares a named class is an old file (see below).

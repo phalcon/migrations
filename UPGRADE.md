@@ -123,6 +123,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `attachPartition(string $table, string $schema, string $parent, string $bound): void` and
     `listPartitions(string $schema): array`. PHP does not load the class without them
     ([#443](https://github.com/phalcon/migrations/issues/443)).
+24. If a migration class of your code has its own `dropTable()` method, rename it. `Migration` now
+    has the public method `dropTable(string $tableName): void`. PHP does not load a class whose
+    `dropTable()` has another signature, and a method with the same signature replaces the drop of
+    the package ([#347](https://github.com/phalcon/migrations/issues/347)).
+25. Update the package on each system that runs your migrations before you add a drop file of
+    `generate`. Version 5.0 cannot run a drop file: its `Migration` has no `dropTable()` method
+    ([#347](https://github.com/phalcon/migrations/issues/347)).
+26. Examine the `down()` methods that drop a table that their version created. The rollback of such
+    a version now reads the rows of the table before `down()`, and stops with
+    `RollbackDropsTablesWithData` when the table has rows. Delete the rows before the rollback
+    ([#347](https://github.com/phalcon/migrations/issues/347)).
 
 ### Changes you can see
 
@@ -227,8 +238,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   after the run, and the tables got the definition of a version that never ran. With `--version`
   at a version that is not in the log, the tables now get the files of the newest version in the
   log before it. The next `run` applies the versions that are not in the log. If the log does not
-  have the earlier versions, a rollback does not change the tables
-  ([#315](https://github.com/phalcon/migrations/issues/315)).
+  have the earlier versions, a rollback drops the tables that the version created, when they are
+  empty ([#315](https://github.com/phalcon/migrations/issues/315),
+  [#347](https://github.com/phalcon/migrations/issues/347)).
 - `run --dry` shows the plan and changes nothing. In 5.0, it stopped with an error
   ([#346](https://github.com/phalcon/migrations/issues/346)).
 - `run` takes a lock on the database before it reads the log: MySQL `GET_LOCK()`, a PostgreSQL
@@ -376,3 +388,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `Generate::$numericColumns` and `Generate::$numericColumnTypes` are removed: `generate` writes
   the data files. `Generate::exportQuery()` is public
   ([#345](https://github.com/phalcon/migrations/issues/345)).
+- A rollback of a version that created a table drops the table when it is empty. When a table that
+  a rollback drops has rows, the rollback stops before it changes the version, with
+  `RollbackDropsTablesWithData`. Before, the table stayed
+  ([#347](https://github.com/phalcon/migrations/issues/347)).
+- `generate` writes a drop file for each table of the migrations that the database does not have,
+  and prints `Version <version> drops the table <table>` for each. Before, `generate` wrote no
+  drop, and showed `Nothing to generate: no table changed since the last version` when no other
+  table changed. `run` drops the tables of a version before its other tables
+  ([#347](https://github.com/phalcon/migrations/issues/347)).
