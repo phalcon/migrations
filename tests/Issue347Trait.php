@@ -28,6 +28,7 @@ use function is_dir;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
+use function substr_count;
 
 /**
  * Table drops: a drop file (a table file whose morph() calls $this->dropTable()) drops its table,
@@ -463,6 +464,26 @@ trait Issue347Trait
 
         $this->assertNull($error, $output);
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * A listed table with no file in the version: a forward step does not run the morph() of an
+     * earlier file of the table, and keeps the table. The morph() of 1.0.0 runs only in the step
+     * of 1.0.0: the read of the definitions (MySQL, PostgreSQL), then the morph.
+     */
+    public function testRunWithAListOfATableWithNoFileInTheVersionRunsNoEarlierMorph(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->wrapMorphTable('1.0.0', 'issue_347_b', "echo 'morph of issue_347_b'; ", '');
+        $this->writeTable('1.1.0', 'issue_347_a', ['id', 'x']);
+
+        [$output, $error] = $this->runVersions(['tableName' => 'issue_347_a,issue_347_b']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+        $this->assertSame($this->changesForeignKeys() ? 2 : 1, substr_count($output, 'morph of issue_347_b'));
+        $this->assertContains('issue_347_b', $this->tables());
     }
 
     /**
