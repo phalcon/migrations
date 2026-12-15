@@ -1381,7 +1381,9 @@ class Migration
 
     /**
      * The collect result of the morph() of the migration of the table (#347). In a version step,
-     * the foreign key step and the drop check share one result for each table.
+     * the foreign key step and the drop check share one result for each table. The store keeps
+     * the result by the table name only: each caller in a step gives the migration of
+     * morphMigration() for the versions of the step.
      */
     private static function stepCollect(string $tableName, Migration $migration): ?array
     {
@@ -1397,7 +1399,7 @@ class Migration
     }
 
     /**
-     * The tables that the step of run() drops and that exist, in the order of the table names (#347)
+     * The tables that the step of run() drops and that exist, in the order of the list (#347)
      *
      * @param string[] $tableNames
      *

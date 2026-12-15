@@ -92,14 +92,15 @@ trait Issue347Trait
     }
 
     /**
-     * Each version step reads its own files: the step of 1.2.0 finds the drop file of 1.2.0, not
-     * the definition of 1.1.0, and runs the drop first
+     * Each version step reads its own files: the step of 1.2.0 reads the drop file of 1.2.0, not
+     * the definition of 1.1.0, and runs the drop first. The read and the drop run the morph() of
+     * the drop file two times, also on MySQL, where the index names are for each table.
      */
     public function testDropInTheSecondVersionOfARunRunsFirst(): void
     {
         $this->writeTable('1.0.0', 'issue_347_b', ['id', 'x'], [], [], ['x']);
         $this->writeTable('1.1.0', 'issue_347_b', ['id', 'x'], [], [], ['x']);
-        $this->writeDrop('1.2.0', 'issue_347_b');
+        $this->writeDrop('1.2.0', 'issue_347_b', "echo 'morph of issue_347_b'; \$this->dropTable('issue_347_b');");
         $this->writeTable('1.2.0', 'issue_347_a', ['id', 'x'], [], [], ['x']);
         $this->replaceInFile('1.2.0', 'issue_347_a', "'issue_347_a_x'", "'issue_347_b_x'");
 
@@ -108,6 +109,7 @@ trait Issue347Trait
         $this->assertNull($error, $output);
         $this->assertNotContains('issue_347_b', $this->tables());
         $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
+        $this->assertSame(2, substr_count($output, 'morph of issue_347_b'));
     }
 
     /**
