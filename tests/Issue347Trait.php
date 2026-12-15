@@ -19,6 +19,7 @@ use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
+use Phalcon\Migrations\Version\ItemCollection;
 use Throwable;
 
 use function file_get_contents;
@@ -39,6 +40,38 @@ use function substr_count;
 trait Issue347Trait
 {
     use VersionFilesTrait;
+
+    /**
+     * A direct migrate() rollback reads the rows of a table that it drops first, as run does
+     */
+    public function testDirectMigrateRollbackOfACreatedTableWithRowsStops(): void
+    {
+        $this->writeCreatedTable();
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+
+        $error = $this->rollBackDirectly('issue_347_b');
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.1.0', 'issue_347_b'), $error->getMessage());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+    }
+
+    /**
+     * The rows check of a direct migrate() rollback stops only a drop: a table that the earlier
+     * file defines keeps its rows
+     */
+    public function testDirectMigrateRollbackOfAKeptTableWithRowsRuns(): void
+    {
+        $this->writeCreatedTable();
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+
+        $error = $this->rollBackDirectly('issue_347_a');
+
+        $this->assertNull($error);
+        $this->assertSame([1], $this->ids('issue_347_a'));
+    }
 
     /**
      * PostgreSQL and SQLite keep one name space for the indexes of a schema: the drop runs first
@@ -832,6 +865,22 @@ trait Issue347Trait
         }
 
         return [$output, $error];
+    }
+
+    /**
+     * Rolls back the table from 1.1.0 to 1.0.0 with a direct call of Migration::migrate()
+     */
+    private function rollBackDirectly(string $table): ?Throwable
+    {
+        Migration::setup(static::getMigrationsConfig());
+        Migration::setMigrationPath($this->dir);
+        try {
+            Migration::migrate($table, ItemCollection::createItem('1.1.0'), ItemCollection::createItem('1.0.0'));
+        } catch (Throwable $error) {
+            return $error;
+        }
+
+        return null;
     }
 
     /**

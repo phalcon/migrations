@@ -477,6 +477,12 @@ class Migration
             ->isSameTableName($adapter ?? self::getAdapterFor($config), $first, $second);
     }
 
+    /**
+     * Migrates the table between the versions. A rollback reads the rows of the table first, as
+     * run does (#347): it stops when it drops the table and the table has rows.
+     *
+     * @throws RuntimeException
+     */
     public static function migrate(
         string $tableName,
         ?ItemInterface $fromVersion = null,
@@ -484,41 +490,11 @@ class Migration
         bool $skipForeignChecks = false
     ): void {
         $versions = self::migrationVersions($fromVersion, $toVersion);
-        if ($versions === null) {
-            return;
+        if ($versions !== null && VersionCollection::compare($versions[0], $versions[1]) > 0) {
+            self::checkRollbackDrops([$tableName], $versions[0], $versions[1]);
         }
 
-        [$fromVersion, $toVersion] = $versions;
-
-        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
-            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-
-                if ($toMigration !== null) {
-                    if (method_exists($toMigration, 'morph')) {
-                        $toMigration->morph();
-                    }
-
-                    if (method_exists($toMigration, 'up')) {
-                        $toMigration->up();
-                        if (method_exists($toMigration, 'afterUp')) {
-                            $toMigration->afterUp();
-                        }
-                    }
-                }
-            } else {
-                self::rollbackTable($tableName, $fromVersion, $toVersion);
-            }
-        };
-
-        if (!$skipForeignChecks) {
-            $work();
-
-            return;
-        }
-
-        // The checks get back the value of before, also after an error
-        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+        self::migrateTable($tableName, $fromVersion, $toVersion, $skipForeignChecks);
     }
 
     /**
@@ -556,7 +532,7 @@ class Migration
 
             $drops = self::dropOrder(self::stepDrops($tableNames, $fromVersion, $toVersion));
             foreach ([...$drops, ...array_diff($tableNames, $drops)] as $tableName) {
-                self::migrate($tableName, $fromVersion, $toVersion);
+                self::migrateTable($tableName, $fromVersion, $toVersion);
             }
 
             // An attached partition leaves the list
@@ -1092,6 +1068,56 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * Migrates the table between the versions, with no rows check: the step of run() reads the
+     * rows of its tables before (#347)
+     *
+     * @throws RuntimeException
+     */
+    private static function migrateTable(
+        string $tableName,
+        ?ItemInterface $fromVersion,
+        ?ItemInterface $toVersion,
+        bool $skipForeignChecks = false
+    ): void {
+        $versions = self::migrationVersions($fromVersion, $toVersion);
+        if ($versions === null) {
+            return;
+        }
+
+        [$fromVersion, $toVersion] = $versions;
+
+        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
+            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
+                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+
+                if ($toMigration !== null) {
+                    if (method_exists($toMigration, 'morph')) {
+                        $toMigration->morph();
+                    }
+
+                    if (method_exists($toMigration, 'up')) {
+                        $toMigration->up();
+                        if (method_exists($toMigration, 'afterUp')) {
+                            $toMigration->afterUp();
+                        }
+                    }
+                }
+            } else {
+                self::rollbackTable($tableName, $fromVersion, $toVersion);
+            }
+        };
+
+        if (!$skipForeignChecks) {
+            $work();
+
+            return;
+        }
+
+        // The checks get back the value of before, also after an error
+        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
     }
 
     /**
