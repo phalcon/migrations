@@ -36,7 +36,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 23. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not extend `AbstractAdapter`, add the methods `attachPartition(string $table, string $schema, string $parent, string $bound): void` and `listPartitions(string $schema): array`. PHP does not load the class without them.
 24. If a migration class of your code has its own `dropTable()` method, rename it. `Migration` now has the public method `dropTable(string $tableName): void`. PHP does not load a class whose `dropTable()` has another signature, and a method with the same signature replaces the drop of the package.
 25. Update the package on each system that runs your migrations before you add a drop file of `generate`. Version 5.0 cannot run a drop file: its `Migration` has no `dropTable()` method.
-26. Examine the `down()` methods that drop a table that their version created. The rollback of such a version now reads the rows of the table before `down()`, and stops with `RollbackDropsTablesWithData` when the table has rows. Delete the rows before the rollback. See [Drop a table](/6.0/migration-methods#drop-a-table).
+26. Examine the rollbacks of the versions that create a table, for example a version with a `down()` that drops the table, or with a data file (`generate --data`). The rollback of such a version now reads the rows of the table before `down()`, and stops with `RollbackDropsTablesWithData` when the table has rows, also the rows that the version loaded. Delete the rows before the rollback. See [Drop a table](/6.0/migration-methods#drop-a-table).
 
 ### Changes you can see
 

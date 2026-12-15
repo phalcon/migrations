@@ -130,10 +130,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 25. Update the package on each system that runs your migrations before you add a drop file of
     `generate`. Version 5.0 cannot run a drop file: its `Migration` has no `dropTable()` method
     ([#347](https://github.com/phalcon/migrations/issues/347)).
-26. Examine the `down()` methods that drop a table that their version created. The rollback of such
-    a version now reads the rows of the table before `down()`, and stops with
-    `RollbackDropsTablesWithData` when the table has rows. Delete the rows before the rollback
-    ([#347](https://github.com/phalcon/migrations/issues/347)).
+26. Examine the rollbacks of the versions that create a table, for example a version with a
+    `down()` that drops the table, or with a data file (`generate --data`). The rollback of such a
+    version now reads the rows of the table before `down()`, and stops with
+    `RollbackDropsTablesWithData` when the table has rows, also the rows that the version loaded.
+    Delete the rows before the rollback ([#347](https://github.com/phalcon/migrations/issues/347)).
 
 ### Changes you can see
 

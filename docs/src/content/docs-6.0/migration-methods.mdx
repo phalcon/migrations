@@ -168,7 +168,7 @@ Version 1.0.2 drops the table invoice_notes
 * The newest file of a dropped table is its drop file. Thus the next `generate` writes no drop for the table.
 * `--table` with a list of tables: `generate` writes a drop for each table of the list that the database does not have.
 * `--table` with a prefix, for example `--table=inv*`: `generate` writes a drop only for the tables with the prefix. When the database has no table with the prefix, `generate` stops with `TablePrefixNoMatch`. To drop all the tables of a prefix, give a list of the tables.
-* `generate` does not write a drop for the log table. When the database has no table other than the log table, `generate` writes no drop. With no `--table`, it shows `Nothing to generate. You should create tables first.`
+* `generate` does not write a drop for the log table. With no `--table`, when the database has no table other than the log table, `generate` writes no drop, and shows `Nothing to generate. You should create tables first.`
 * `generate --dry` prints the lines and writes no file.
 * A dropped table has no data file.
 
@@ -189,6 +189,8 @@ The rollback of the version '1.0.1' drops the table 'audit_log', which has data.
 ```
 
 The version stays in the log. In a rollback over more versions, the versions that the rollback removed before it stay removed. `run --dry` also reads the rows, and stops in the same way. To roll back, delete the rows of the table, or drop the table, then run again.
+
+The rows that the version loaded from its data file (`generate --data`) are rows too. The package reads the rows before `down()`, thus the `batchDelete()` of a generated `down()` does not delete them first.
 
 When you apply a version, its drop files drop their tables also when the tables have rows.
 
