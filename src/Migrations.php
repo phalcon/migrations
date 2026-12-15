@@ -1219,8 +1219,9 @@ class Migrations
      * (#347), in the order of their names. A table of the migrations is a table file of the
      * version folders whose newest file with a morph() defines the table at the highest version.
      * The scope is all the tables ("@"), the tables of the prefix, or the tables of the list. The
-     * log table never gets a drop. With no table in the database other than the log table, there
-     * is no drop: a database with no table is not a drop of all the tables.
+     * log table never gets a drop. For all the tables, with no table in the database other than
+     * the log table, there is no drop: a database with no table is not a drop of all the tables.
+     * A list writes the drop of each listed table (a prefix with no table stops before this).
      *
      * @param string[] $dirs
      *
@@ -1242,7 +1243,7 @@ class Migrations
         $versions   = self::scanVersions($existing);
         $highest    = VersionCollection::maximum($versions);
         $others     = array_filter($inDatabase, static fn (string $table): bool => !$isAny($table, [$logTable]));
-        if ($highest === null || $others === []) {
+        if ($highest === null || ($scope === '@' && $others === [])) {
             return [];
         }
 

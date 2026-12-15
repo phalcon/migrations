@@ -58,6 +58,32 @@ trait Issue347Trait
     }
 
     /**
+     * The usual output of generate for a drop with a foreign key: in 1.1.0, issue_347_b keeps its
+     * rows and has no key to issue_347_a, and issue_347_a drops. On SQLite, the morph does not drop
+     * a foreign key (a known limit), and the database does not check it.
+     */
+    public function testDropOfATableThatAnotherTableOfTheVersionReferredToRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id, a_id) VALUES (1, 1)');
+        $this->writeDrop('1.1.0', 'issue_347_a');
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'a_id']);
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+        $this->assertNotContains('issue_347_a', $this->tables());
+        $this->assertSame([1], $this->ids('issue_347_b'));
+        if ($this->changesForeignKeys()) {
+            $this->assertSame([], $this->referencedTables('issue_347_b'));
+        }
+    }
+
+    /**
      * The table that refers to the other table drops first
      */
     public function testDropOfTwoTablesWithAForeignKeyBetweenThemRuns(): void
@@ -197,6 +223,20 @@ trait Issue347Trait
         $this->assertDropFile('1.1.0', 'issue_347_b');
     }
 
+    /**
+     * A list writes the drop of a listed table also when the database has no other table
+     */
+    public function testGenerateWithAListOnADatabaseWithNoOtherTableWritesTheDrop(): void
+    {
+        $this->runAndDropTables(['issue_347_a'], ['issue_347_a']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_a']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame([$this->dir . '/1.1.0/issue_347_a.php'], glob($this->dir . '/1.1.0/*'));
+        $this->assertDropFile('1.1.0', 'issue_347_a');
+    }
+
     public function testGenerateWithAListWritesTheDropOfAListedTable(): void
     {
         $this->runAndDropTables(['issue_347_a', 'issue_347_b', 'issue_347_c'], ['issue_347_b', 'issue_347_c']);
@@ -277,6 +317,29 @@ trait Issue347Trait
         $this->assertNotContains('issue_347_b', $this->tables());
     }
 
+    /**
+     * The rows that the version loaded from its data file count: the rows check comes before
+     * down() and its batchDelete() (owner, "b": a rollback drops only an empty table)
+     */
+    public function testRollbackOfACreatedTableWithTheRowsOfItsDataFileStops(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_c', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('CREATE TABLE issue_347_a (id INTEGER NOT NULL PRIMARY KEY)');
+        Migration::getAdapter()->execute('INSERT INTO issue_347_a (id) VALUES (1)');
+        $this->generateVersion('1.1.0', ['exportData' => 'always']);
+        Migration::getAdapter()->dropTable('issue_347_a', (string) Migration::getSchema());
+        $this->runVersions();
+        $this->assertSame([1], $this->ids('issue_347_a'));
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame($this->rowsMessage('1.1.0', 'issue_347_a'), $error->getMessage());
+        $this->assertSame([1], $this->ids('issue_347_a'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
     public function testRollbackOfADropCreatesTheTableAgainWithNoRows(): void
     {
         $this->writeTable('1.0.0', 'issue_347_b', ['id', 'x']);
@@ -291,6 +354,28 @@ trait Issue347Trait
         $this->assertSame(['id', 'x'], $this->columnNames('issue_347_b'));
         $this->assertSame([], $this->ids('issue_347_b'));
         $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The rollback of the drop creates issue_347_a again, and adds the key of issue_347_b to it
+     * again (MySQL, PostgreSQL)
+     */
+    public function testRollbackOfADropThatAnotherTableReferredToAddsTheKeyBack(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.0.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->writeDrop('1.1.0', 'issue_347_a');
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'a_id']);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['1.0.0'], $this->logged());
+        $this->assertContains('issue_347_a', $this->tables());
+        if ($this->changesForeignKeys()) {
+            $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
+        }
     }
 
     /**
