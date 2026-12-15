@@ -122,6 +122,92 @@ trait Issue347Trait
         $this->assertSame(['1.0.0'], $this->logged());
     }
 
+    /**
+     * A guard: a file with no morph() does not define its table, so the rollback keeps it (#66)
+     */
+    public function testRollbackOfAFileWithNoMorphKeepsTheTable(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        mkdir($this->dir . '/1.1.0');
+        file_put_contents(
+            $this->dir . '/1.1.0/issue_347_b.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function up(): void\n    {\n"
+            . "        \$this->getConnection()->execute('CREATE TABLE issue_347_b (id INTEGER PRIMARY KEY)');\n"
+            . "    }\n};\n"
+        );
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertContains('issue_347_b', $this->tables());
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * A guard: the newest earlier file of the table is a drop file, and its morph() drops the table
+     */
+    public function testRollbackOfARecreatedTableDropsIt(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_b', ['id']);
+        $this->writeDrop('1.1.0', 'issue_347_b');
+        $this->writeTable('1.2.0', 'issue_347_b', ['id']);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.1.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_b', $this->tables());
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    public function testRollbackOfAVersionThatCreatedATableDropsIt(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id']);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertContains('issue_347_a', $this->tables());
+        $this->assertNotContains('issue_347_b', $this->tables());
+        $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * A guard: a down() of the old docs drops the table first, and the rollback drop finds no table
+     */
+    public function testRollbackOfAVersionWhoseDownDropsTheTableRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id'], [], ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_b', $this->tables());
+    }
+
+    public function testRollbackOfTwoCreatedTablesWithAForeignKeyDropsBoth(): void
+    {
+        $this->writeTable('1.0.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_c', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_a', ['id']);
+        $this->writeTable('1.1.0', 'issue_347_b', ['id', 'a_id'], ['a_id' => ['issue_347_a', 'id']]);
+        $this->runVersions();
+
+        [$output, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error, $output);
+        $this->assertNotContains('issue_347_a', $this->tables());
+        $this->assertNotContains('issue_347_b', $this->tables());
+    }
+
     public function testRunOfADropFileDropsTheTable(): void
     {
         $this->writeTable('1.0.0', 'issue_347_a', ['id']);

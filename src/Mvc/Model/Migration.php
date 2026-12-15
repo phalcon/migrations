@@ -470,18 +470,7 @@ class Migration
                     }
                 }
             } else {
-                $fromMigration = self::createClass($fromVersion, $tableName);
-                if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
-                    $fromMigration->down();
-                    if (method_exists($fromMigration, 'afterDown')) {
-                        $fromMigration->afterDown();
-                    }
-                }
-
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-                if ($toMigration !== null && method_exists($toMigration, 'morph')) {
-                    $toMigration->morph();
-                }
+                self::rollbackTable($tableName, $fromVersion, $toVersion);
             }
         };
 
@@ -794,6 +783,14 @@ class Migration
     }
 
     /**
+     * The morph() of the migration defines the table: the collect mode gives its columns (#347)
+     */
+    private static function definesTable(Migration $migration, string $tableName): bool
+    {
+        return isset(self::collectDefinition($migration, $tableName)['columns']);
+    }
+
+    /**
      * The order of the drops of a step (#347): each time, the first table in the order of the
      * names that no other remaining table refers to. Thus a table that refers to another dropped
      * table drops first. With a cycle of foreign keys, the first name of the cycle goes first.
@@ -835,15 +832,23 @@ class Migration
     }
 
     /**
-     * The migration of the step drops the table (#347)
+     * The step drops the table (#347): the migration of the step drops it, or a rollback has no
+     * earlier file with a morph() for a table that the rolled-back version created
      *
      * @throws RuntimeException
      */
     private static function dropsTable(string $tableName, ItemInterface $fromVersion, ItemInterface $toVersion): bool
     {
         $migration = self::morphMigration($tableName, $fromVersion, $toVersion);
+        if ($migration !== null) {
+            return self::collectsDrop($migration, $tableName);
+        }
 
-        return $migration !== null && self::collectsDrop($migration, $tableName);
+        $fromMigration = VersionCollection::compare($fromVersion, $toVersion) > 0
+            ? self::createClass($fromVersion, $tableName)
+            : null;
+
+        return $fromMigration !== null && self::definesTable($fromMigration, $tableName);
     }
 
     /**
@@ -1275,6 +1280,32 @@ class Migration
             'onUpdate'          => $reference->getOnUpdate(),
             'onDelete'          => $reference->getOnDelete(),
         ]);
+    }
+
+    /**
+     * The rollback of the table in migrate(): down() and afterDown() of the file of the rolled-back
+     * version, then the morph() of the newest earlier file of the table in the log. When no
+     * earlier file in the log has a morph() for the table, a rollback drops a table that the
+     * rolled-back version created (#347).
+     *
+     * @throws RuntimeException
+     */
+    private static function rollbackTable(string $tableName, ItemInterface $fromVersion, ItemInterface $toVersion): void
+    {
+        $fromMigration = self::createClass($fromVersion, $tableName);
+        if ($fromMigration !== null && method_exists($fromMigration, 'down')) {
+            $fromMigration->down();
+            if (method_exists($fromMigration, 'afterDown')) {
+                $fromMigration->afterDown();
+            }
+        }
+
+        $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+        if ($toMigration !== null && method_exists($toMigration, 'morph')) {
+            $toMigration->morph();
+        } elseif ($fromMigration !== null && self::definesTable($fromMigration, $tableName)) {
+            $fromMigration->dropTable($tableName);
+        }
     }
 
     /**

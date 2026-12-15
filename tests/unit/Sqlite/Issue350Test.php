@@ -195,6 +195,8 @@ final class Issue350Test extends AbstractSqliteTestCase
     public function testSkipTransactionWithAFailedRollbackPrintsTheMessage(): void
     {
         $this->writeTable('1.0.0', 'issue_350_a');
+        // 1.0.0 also has issue_350_b: a rollback drops a table that 1.0.1 created first (#347)
+        $this->writeTable('1.0.0', 'issue_350_b');
         $this->writeTable('1.0.1', 'issue_350_a', [], ['id', 'qty']);
         $this->writeFailingTable('1.0.1', 'down');
         $this->assertNull($this->runVersions()[1]);
