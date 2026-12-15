@@ -825,6 +825,28 @@ trait Issue347Trait
         $this->assertSame(['1.0.0', '1.1.0', '1.2.0'], $this->logged());
     }
 
+    /**
+     * The rows message names the tables in the order of their names, also with a list in another
+     * order
+     */
+    public function testRollbackWithAListInAnotherOrderNamesTheTablesInTheOrderOfTheirNames(): void
+    {
+        $this->writeCreatedTable();
+        $this->writeTable('1.1.0', 'issue_347_c', ['id']);
+        $this->runVersions();
+        Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
+        Migration::getAdapter()->execute('INSERT INTO issue_347_c (id) VALUES (1)');
+
+        [, $error] = $this->runVersions(['version' => '1.0.0', 'tableName' => 'issue_347_c,issue_347_b']);
+
+        $this->assertInstanceOf(RollbackDropsTablesWithData::class, $error);
+        $this->assertSame(
+            "The rollback of the version '1.1.0' drops the tables 'issue_347_b', 'issue_347_c', which have "
+            . 'data. To roll back, delete their rows or drop the tables, then run again.',
+            $error->getMessage()
+        );
+    }
+
     public function testRunOfADropFileDropsTheTable(): void
     {
         $this->writeTable('1.0.0', 'issue_347_a', ['id']);
