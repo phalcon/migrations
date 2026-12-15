@@ -29,7 +29,7 @@ SQL in `morph()` after `morphTable()`, in `afterCreateTable()`, `up()` or `after
 
 Before the tables of the version, the package calls the `morph()` of step 3 below for each table to read its definition, as when running to up. Then, on MySQL and PostgreSQL, it drops the foreign keys that the rollback drops or changes. Thus `down()` and `afterDown()` run after these drops.
 
-Before this read, the package reads the rows of each table that the rollback drops. To find these tables, it also calls the `morph()` of step 3. When a table has rows, the rollback stops before it changes the version. See [Drop a table](#drop-a-table).
+Before this read, the package reads the rows of each table that the rollback drops. To find these tables, it also calls the `morph()` of step 3. This call is before the transaction of the version: on PostgreSQL and SQLite, a change that the other code of `morph()` makes in this call stays when the rollback then fails. When a table has rows, the rollback stops before it changes the version. See [Drop a table](#drop-a-table).
 
 For each table of the version that the package removes, it calls:
 

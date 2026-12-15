@@ -134,12 +134,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `down()` that drops the table, or with a data file (`generate --data`). The rollback of such a
     version now reads the rows of the table before `down()`, and stops with
     `RollbackDropsTablesWithData` when the table has rows, also the rows that the version loaded.
-    A rollback with a direct call of `Migration::migrate()` also reads the rows of its table first.
+    A rollback with a direct call of `Migration::migrate()` also reads the rows of its table first:
+    it calls the `morph()` of the earlier file of the table one more time (two times in all).
     Delete the rows before the rollback ([#347](https://github.com/phalcon/migrations/issues/347)).
-27. SQLite: examine the `morph()` methods with code other than `morphTable()`. `run` now calls
-    `morph()` of each table two times, as on MySQL and PostgreSQL, and the first time is before a
-    table of the version changes. SQL there that needs a change of the version, for example a new
-    column, now fails and stops the version: put that code in `up()` or `afterUp()`
+27. Examine the `morph()` methods with code other than `morphTable()` and `dropTable()`. On
+    SQLite, `run` now calls `morph()` of each table two times in a version, as on MySQL and
+    PostgreSQL, and the first time is before a table of the version changes. SQL there that needs
+    a change of the version, for example a new column, now fails and stops the version. SQL there
+    that does not fail runs two times: for example, an `INSERT` adds its rows two times. In a
+    rollback, on all the databases, the `morph()` of the earlier file of each table runs three
+    times: for the rows check (on PostgreSQL and SQLite, before the transaction of the version),
+    for the read of the definitions, and for the change. Put that code in `up()` or `afterUp()`
     ([#347](https://github.com/phalcon/migrations/issues/347)).
 
 ### Changes you can see
