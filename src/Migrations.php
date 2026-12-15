@@ -63,7 +63,6 @@ use SplFileInfo;
 use Throwable;
 
 use function array_column;
-use function array_diff;
 use function array_filter;
 use function array_flip;
 use function array_intersect;
@@ -465,9 +464,15 @@ class Migrations
                 );
             }
 
-            // A listed table that the database does not have gets only its drop file (#347)
+            // A listed table that the database does not have gets only its drop file (#347). The
+            // names compare as the database compares them.
+            $listed = array_filter(
+                self::tableNames($optionStack->offsetGet('tableName')),
+                static fn (string $table): bool => !self::isAnyTable($options['config'], $table, $dropped)
+            );
+
             $migrations = [];
-            foreach (array_diff(self::tableNames($optionStack->offsetGet('tableName')), $dropped) as $table) {
+            foreach ($listed as $table) {
                 $migrations[$table] = ModelMigration::generate(
                     $versionItem,
                     $table,
@@ -1233,16 +1238,15 @@ class Migrations
     {
         $config   = $options['config'];
         $logTable = self::getLogTable($options);
-        $isAny    = static fn (string $table, array $names): bool => array_filter(
-            $names,
-            static fn (string $name): bool => ModelMigration::isSameTable($config, $table, $name)
-        ) !== [];
 
         $inDatabase = ModelMigration::getAdapter()->listTables(ModelMigration::getSchema() ?? '');
         $existing   = array_values(array_filter($dirs, 'is_dir'));
         $versions   = self::scanVersions($existing);
         $highest    = VersionCollection::maximum($versions);
-        $others     = array_filter($inDatabase, static fn (string $table): bool => !$isAny($table, [$logTable]));
+        $others     = array_filter(
+            $inDatabase,
+            static fn (string $table): bool => !self::isAnyTable($config, $table, [$logTable])
+        );
         if ($highest === null || ($scope === '@' && $others === [])) {
             return [];
         }
@@ -1253,10 +1257,10 @@ class Migrations
         foreach (self::tablesOf($versions) as $table) {
             $inScope = $scope === '@'
                 || ($prefix !== '' && str_starts_with($table, $prefix))
-                || ($prefix === '' && $isAny($table, $listed));
+                || ($prefix === '' && self::isAnyTable($config, $table, $listed));
             if (
                 $inScope
-                && !$isAny($table, [...$inDatabase, $logTable])
+                && !self::isAnyTable($config, $table, [...$inDatabase, $logTable])
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
                 $dropped[] = $table;
@@ -1368,6 +1372,19 @@ class Migrations
         }
 
         return false;
+    }
+
+    /**
+     * The table is one of the names, as the database compares the names of the tables (#347)
+     *
+     * @param string[] $names
+     */
+    private static function isAnyTable(Config $config, string $table, array $names): bool
+    {
+        return array_filter(
+            $names,
+            static fn (string $name): bool => ModelMigration::isSameTable($config, $table, $name)
+        ) !== [];
     }
 
     /**
@@ -1743,7 +1760,8 @@ class Migrations
             }
         }
 
-        $tables = array_keys($tables);
+        // A key of only digits becomes an integer: the names stay strings
+        $tables = array_map('strval', array_keys($tables));
         sort($tables);
 
         return $tables;

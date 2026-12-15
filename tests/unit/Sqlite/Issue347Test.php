@@ -34,6 +34,21 @@ final class Issue347Test extends AbstractSqliteTestCase
     use Issue347Trait;
 
     /**
+     * SQLite compares the names of the tables with no case: a listed name in another case than
+     * the file of the table gets only the drop file, not a file of a table that does not exist
+     */
+    public function testGenerateWithAListedNameInAnotherCaseWritesOnlyTheDrop(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'ISSUE_347_B']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame([$this->dir . '/1.1.0/issue_347_b.php'], glob($this->dir . '/1.1.0/*'));
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+    }
+
+    /**
      * The drop file has the namespace of the option, and it runs
      */
     public function testGenerateWithANamespaceWritesADropFileThatRuns(): void

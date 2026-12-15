@@ -164,6 +164,19 @@ trait Issue347Trait
         $this->assertContains('issue_347_b', $this->tables());
     }
 
+    /**
+     * The name of a table file of only digits stays a string
+     */
+    public function testExportWithATableFileOfOnlyDigitsWritesItsTable(): void
+    {
+        $this->writeTable('1.0.0', '2024', ['id']);
+
+        $sql = $this->exportSql();
+
+        $this->assertStringContainsString('CREATE TABLE', $sql);
+        $this->assertStringContainsString('2024', $sql);
+    }
+
     public function testGenerateAfterADropWritesTheDropFile(): void
     {
         $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
@@ -272,6 +285,21 @@ trait Issue347Trait
         $this->assertFileExists($this->dir . '/1.1.0/issue_347_a.php');
         $this->assertDropFile('1.1.0', 'issue_347_b');
         $this->assertFileDoesNotExist($this->dir . '/1.1.0/other_347_c.php');
+    }
+
+    /**
+     * The name of a table file of only digits stays a string: the table that the database does
+     * not have gets its drop file
+     */
+    public function testGenerateWithATableFileOfOnlyDigitsWritesItsDrop(): void
+    {
+        $this->runAndDropTables(['issue_347_a'], []);
+        $this->writeTable('1.0.0', '2024', ['id']);
+
+        [$output, $error] = $this->generateVersion('1.1.0');
+
+        $this->assertNull($error, $output);
+        $this->assertDropFile('1.1.0', '2024');
     }
 
     /**
@@ -440,7 +468,13 @@ trait Issue347Trait
     {
         $this->writeTable('1.0.0', 'issue_347_a', ['id']);
         $this->writeTable('1.1.0', 'issue_347_a', ['id']);
-        $this->writeTable('1.1.0', 'issue_347_b', ['id'], [], ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]);
+        $this->writeTable(
+            '1.1.0',
+            'issue_347_b',
+            ['id'],
+            [],
+            ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]
+        );
         $this->runVersions();
         Migration::getAdapter()->execute('INSERT INTO issue_347_b (id) VALUES (1)');
 
@@ -457,7 +491,13 @@ trait Issue347Trait
     {
         $this->writeTable('1.0.0', 'issue_347_a', ['id']);
         $this->writeTable('1.1.0', 'issue_347_a', ['id']);
-        $this->writeTable('1.1.0', 'issue_347_b', ['id'], [], ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]);
+        $this->writeTable(
+            '1.1.0',
+            'issue_347_b',
+            ['id'],
+            [],
+            ['down' => "\$this->getConnection()->dropTable('issue_347_b');"]
+        );
         $this->runVersions();
 
         [$output, $error] = $this->runVersions(['version' => '1.0.0']);
