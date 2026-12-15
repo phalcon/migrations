@@ -265,8 +265,11 @@ class Migration
      *
      * @throws RuntimeException
      */
-    public static function checkRollbackDrops(array $tableNames, ItemInterface $fromVersion, ItemInterface $toVersion): void
-    {
+    public static function checkRollbackDrops(
+        array $tableNames,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): void {
         $schema = (string) self::resolveDbSchema(self::$databaseConfig);
         $tables = array_values(array_filter(
             self::stepDrops($tableNames, $fromVersion, $toVersion),

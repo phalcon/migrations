@@ -338,7 +338,7 @@ class Migrations
             static fn (ItemInterface $version): bool => VersionCollection::compare($version, $finalVersion) <= 0
         ));
 
-        $sql =['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
+        $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
             if ($filter !== null && !in_array($table, $filter, true)) {
                 continue;
