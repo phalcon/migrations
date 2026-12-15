@@ -63,6 +63,7 @@ use SplFileInfo;
 use Throwable;
 
 use function array_column;
+use function array_diff;
 use function array_filter;
 use function array_flip;
 use function array_intersect;
@@ -104,6 +105,7 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
+use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function strlen;
@@ -331,24 +333,12 @@ class Migrations
         $adapter = ModelMigration::getAdapter();
 
         // The tables of all the folders: one definition for each table, the newest
-        $tables = [];
-        foreach ($versions as $version) {
-            if (VersionCollection::compare($version, $finalVersion) > 0) {
-                continue;
-            }
+        $tables = self::tablesOf(array_filter(
+            $versions,
+            static fn (ItemInterface $version): bool => VersionCollection::compare($version, $finalVersion) <= 0
+        ));
 
-            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
-            foreach (new DirectoryIterator($folder) as $file) {
-                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
-                    $tables[$file->getBasename('.php')] = true;
-                }
-            }
-        }
-
-        $tables = array_keys($tables);
-        sort($tables);
-
-        $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
+        $sql =['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
             if ($filter !== null && !in_array($table, $filter, true)) {
                 continue;
@@ -434,6 +424,9 @@ class Migrations
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
 
+        // The scope as given: a prefix becomes the list of its tables in the database
+        $scope  = (string) $optionStack->offsetGet('tableName');
+        $prefix = '';
         if ($optionStack->offsetGet('tableName') !== '@') {
             $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
             if (!empty($prefix)) {
@@ -451,12 +444,16 @@ class Migrations
             }
         }
 
+        $dirs    = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
+        $dropped = self::droppedTables($dirs, $scope, $prefix, $options);
+
         $generateTables = static function () use (
             $optionStack,
             $versionItem,
             $exportData,
             $exportTables,
-            $options
+            $options,
+            $dropped
         ): array {
             if ($optionStack->offsetGet('tableName') === '@') {
                 return ModelMigration::generateAll(
@@ -468,8 +465,9 @@ class Migrations
                 );
             }
 
+            // A listed table that the database does not have gets only its drop file (#347)
             $migrations = [];
-            foreach (self::tableNames($optionStack->offsetGet('tableName')) as $table) {
+            foreach (array_diff(self::tableNames($optionStack->offsetGet('tableName')), $dropped) as $table) {
                 $migrations[$table] = ModelMigration::generate(
                     $versionItem,
                     $table,
@@ -487,8 +485,8 @@ class Migrations
             ? $generateTables()
             : DialectFactory::create((string) $optionStack->offsetGet('config')->adapter)
                 ->readSnapshot(ModelMigration::getAdapter(), $generateTables);
+        $migrations += self::dropMigrations($dropped, $versionItem);
 
-        $dirs = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
         if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {
             if (self::isConsole()) {
                 print Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL;
@@ -1197,6 +1195,77 @@ class Migrations
     }
 
     /**
+     * The drop files of the tables (#347), with one line for each table in the console
+     *
+     * @param string[] $tables
+     *
+     * @return array<string, string> The text of the drop file, by table
+     */
+    private static function dropMigrations(array $tables, ItemInterface $version): array
+    {
+        $migrations = [];
+        foreach ($tables as $table) {
+            $migrations[$table] = ModelMigration::generateDrop($table);
+            if (self::isConsole()) {
+                print Color::info(self::VERSION . $version->getVersion() . ' drops the table ' . $table) . PHP_EOL;
+            }
+        }
+
+        return $migrations;
+    }
+
+    /**
+     * The tables of the migrations in the scope of generate that the database does not have
+     * (#347), in the order of their names. A table of the migrations is a table file of the
+     * version folders whose newest file with a morph() defines the table at the highest version.
+     * The scope is all the tables ("@"), the tables of the prefix, or the tables of the list. The
+     * log table never gets a drop. With no table in the database other than the log table, there
+     * is no drop: a database with no table is not a drop of all the tables.
+     *
+     * @param string[] $dirs
+     *
+     * @return string[]
+     *
+     * @throws RuntimeException
+     */
+    private static function droppedTables(array $dirs, string $scope, string $prefix, array $options): array
+    {
+        $config   = $options['config'];
+        $logTable = self::getLogTable($options);
+        $isAny    = static fn (string $table, array $names): bool => array_filter(
+            $names,
+            static fn (string $name): bool => ModelMigration::isSameTable($config, $table, $name)
+        ) !== [];
+
+        $inDatabase = ModelMigration::getAdapter()->listTables(ModelMigration::getSchema() ?? '');
+        $existing   = array_values(array_filter($dirs, 'is_dir'));
+        $versions   = self::scanVersions($existing);
+        $highest    = VersionCollection::maximum($versions);
+        $others     = array_filter($inDatabase, static fn (string $table): bool => !$isAny($table, [$logTable]));
+        if ($highest === null || $others === []) {
+            return [];
+        }
+
+        ModelMigration::setMigrationsDirs($existing);
+        $listed  = self::tableNames($scope);
+        $dropped = [];
+        foreach (self::tablesOf($versions) as $table) {
+            $inScope = $scope === '@'
+                || ($prefix !== '' && str_starts_with($table, $prefix))
+                || ($prefix === '' && $isAny($table, $listed));
+            if (
+                $inScope
+                && !$isAny($table, [...$inDatabase, $logTable])
+                && ModelMigration::getTableDefinition($highest, $table) !== null
+            ) {
+                $dropped[] = $table;
+            }
+        }
+
+        return $dropped;
+    }
+
+    /**
      * The versions in the log, as keys, for a dry run: the setup makes nothing, and a log table or
      * a log file that does not exist is an empty log
      */
@@ -1651,6 +1720,32 @@ class Migrations
     private static function tableNames(string $tableName): array
     {
         return array_map('trim', explode(',', $tableName));
+    }
+
+    /**
+     * The names of the table files of the version folders, one time each, in the order of the
+     * names
+     *
+     * @param ItemInterface[] $versions Each one with the path of its migrations folder
+     *
+     * @return string[]
+     */
+    private static function tablesOf(array $versions): array
+    {
+        $tables = [];
+        foreach ($versions as $version) {
+            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+            foreach (new DirectoryIterator($folder) as $file) {
+                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
+                    $tables[$file->getBasename('.php')] = true;
+                }
+            }
+        }
+
+        $tables = array_keys($tables);
+        sort($tables);
+
+        return $tables;
     }
 
     /**

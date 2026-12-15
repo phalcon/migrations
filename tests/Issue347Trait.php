@@ -13,13 +13,17 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests;
 
+use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Throwable;
 
+use function file_get_contents;
 use function file_put_contents;
+use function glob;
 use function is_dir;
 use function mkdir;
 use function ob_get_clean;
@@ -74,6 +78,17 @@ trait Issue347Trait
         $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
     }
 
+    public function testDryGenerateAfterADropPrintsTheLineAndWritesNoFile(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['dry' => true]);
+
+        $this->assertNull($error, $output);
+        $this->assertStringContainsString(Color::info('Version 1.1.0 drops the table issue_347_b'), $output);
+        $this->assertDirectoryDoesNotExist($this->dir . '/1.1.0');
+    }
+
     /**
      * A dry run reads the rows too, and changes nothing
      */
@@ -106,6 +121,102 @@ trait Issue347Trait
         $this->assertStringContainsString('issue_347_a', $sql);
         $this->assertStringNotContainsString('issue_347_b', $sql);
         $this->assertContains('issue_347_b', $this->tables());
+    }
+
+    public function testGenerateAfterADropWritesTheDropFile(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
+
+        [$output, $error] = $this->generateVersion('1.1.0');
+
+        $this->assertNull($error, $output);
+        $this->assertStringContainsString(Color::info('Version 1.1.0 drops the table issue_347_b'), $output);
+        $this->assertFileExists($this->dir . '/1.1.0/issue_347_a.php');
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error, $output);
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+    }
+
+    /**
+     * The newest file of the dropped table is its drop file: no table is alive and missing
+     */
+    public function testGenerateAfterAGeneratedDropFindsNoChange(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
+        $this->generateVersion('1.1.0');
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+
+        [$output, $error] = $this->generateVersion('1.2.0');
+
+        $this->assertNull($error, $output);
+        $this->assertStringContainsString('Nothing to generate: no table changed since the last version', $output);
+        $this->assertDirectoryDoesNotExist($this->dir . '/1.2.0');
+    }
+
+    /**
+     * A guard: a database with no table is not a drop of all the tables
+     */
+    public function testGenerateOnADatabaseWithOnlyTheLogTableWritesNoDrop(): void
+    {
+        $this->runAndDropTables(['issue_347_a'], ['issue_347_a']);
+
+        [$output, $error] = $this->generateVersion('1.1.0');
+
+        $this->assertNull($error, $output);
+        $this->assertStringContainsString('Nothing to generate. You should create tables first.', $output);
+        $this->assertStringNotContainsString('drops the table', $output);
+        $this->assertFileDoesNotExist($this->dir . '/1.1.0/issue_347_a.php');
+    }
+
+    public function testGenerateWithAListOfADroppedTableWritesOnlyTheDrop(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b'], ['issue_347_b']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_b']);
+
+        $this->assertNull($error, $output);
+        $this->assertSame([$this->dir . '/1.1.0/issue_347_b.php'], glob($this->dir . '/1.1.0/*'));
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+    }
+
+    public function testGenerateWithAListWritesTheDropOfAListedTable(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b', 'issue_347_c'], ['issue_347_b', 'issue_347_c']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_a,issue_347_b']);
+
+        $this->assertNull($error, $output);
+        $this->assertFileExists($this->dir . '/1.1.0/issue_347_a.php');
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+        $this->assertFileDoesNotExist($this->dir . '/1.1.0/issue_347_c.php');
+    }
+
+    /**
+     * A guard: a prefix with no table in the database keeps its error
+     */
+    public function testGenerateWithAPrefixWithNoTableInTheDatabaseStops(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'other_347_c'], ['issue_347_a']);
+
+        [, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_*']);
+
+        $this->assertInstanceOf(TablePrefixNoMatch::class, $error);
+        $this->assertFileDoesNotExist($this->dir . '/1.1.0/issue_347_a.php');
+    }
+
+    public function testGenerateWithAPrefixWritesOnlyTheDropsOfThePrefix(): void
+    {
+        $this->runAndDropTables(['issue_347_a', 'issue_347_b', 'other_347_c'], ['issue_347_b', 'other_347_c']);
+
+        [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_*']);
+
+        $this->assertNull($error, $output);
+        $this->assertFileExists($this->dir . '/1.1.0/issue_347_a.php');
+        $this->assertDropFile('1.1.0', 'issue_347_b');
+        $this->assertFileDoesNotExist($this->dir . '/1.1.0/other_347_c.php');
     }
 
     /**
@@ -355,6 +466,16 @@ trait Issue347Trait
     }
 
     /**
+     * The file of the table in the version is a drop file
+     */
+    private function assertDropFile(string $version, string $table): void
+    {
+        $file = $this->dir . '/' . $version . '/' . $table . '.php';
+        $this->assertFileExists($file);
+        $this->assertStringContainsString('$this->dropTable(self::TABLE_NAME);', (string) file_get_contents($file));
+    }
+
+    /**
      * The SQL of export, from the versions of the folder
      */
     private function exportSql(): string
@@ -404,6 +525,24 @@ trait Issue347Trait
     {
         return "The rollback of the version '" . $version . "' drops the table '" . $table
             . "', which has data. To roll back, delete its rows or drop the table, then run again.";
+    }
+
+    /**
+     * Runs 1.0.0 with the tables, then drops some of them in the database, with no version
+     *
+     * @param string[] $tables
+     * @param string[] $dropped
+     */
+    private function runAndDropTables(array $tables, array $dropped): void
+    {
+        foreach ($tables as $table) {
+            $this->writeTable('1.0.0', $table, ['id']);
+        }
+
+        $this->runVersions();
+        foreach ($dropped as $table) {
+            Migration::getAdapter()->dropTable($table, (string) Migration::getSchema());
+        }
     }
 
     /**
