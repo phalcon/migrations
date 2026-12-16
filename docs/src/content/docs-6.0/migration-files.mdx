@@ -459,6 +459,26 @@ $indexes = [
 ];
 ```
 
+A part of an index can be an expression: `new IndexExpression($text)`. An index can have column names and expressions:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
+
+$indexes = [
+    new Index('users_email_lower', [new IndexExpression('lower(`email`)')], 'UNIQUE'),
+    new Index('orders_tenant_day', ['tenant_id', new IndexExpression('cast(`created_at` as date)')], ''),
+];
+```
+
+The text is the SQL of the expression for the database of the file. The package writes each expression as `(text)`. `generate` writes the text that the database gives, for example `lower(`email`)` on MySQL and `lower(email::text)` on PostgreSQL. The morph compares the texts. When the database gives another text than the file, the morph makes the index again at each run, and prints this message:
+
+```
+The index <name> of the table <table>: the database gives the expression '<server text>' for '<file text>'. Write the text of the database in the migration file, else each run makes the index again.
+```
+
 ## Foreign key definition
 
 `new Reference($name, $definition)` defines a foreign key in the `references` key of the definition. The `$definition` argument has these keys:
@@ -519,13 +539,13 @@ The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run
 
 On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
-An index with a part on an expression, for example `lower(email)`, is not in the files of `generate`. For each such index, `generate` prints this message:
+The morph drops an index with a part on an expression, for example `lower(email)`, that the file does not have (see [Index definition](#index-definition)). For each such index, the morph prints this message:
 
 ```
-The index <name> of the table <table> has a part on an expression. Generate does not write it, and the morph does not drop it.
+The index <name> of the table <table> has a part on an expression and is not in the migration file: the morph drops it
 ```
 
-The morph does not drop or change such an index, also when an older PostgreSQL file lists it as an index on its columns only.
+The morph drops these indexes, and the indexes on an expression that the file changes, before the column changes: MySQL refuses to drop or to rename a column that such an index uses.
 
 ## Table options
 
