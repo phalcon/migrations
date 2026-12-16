@@ -59,9 +59,9 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/391
+     * @see https://github.com/phalcon/migrations/issues/410
      */
-    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
+    public function testGenerateWritesAnIndexOnAnExpression(): void
     {
         $this->createExpressionIndexTable();
 
@@ -72,13 +72,19 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
             $output = (string) ob_get_clean();
         }
 
-        $message = ' of the table pg_mm_expr_index has a part on an expression.'
-            . ' Generate does not write it, and the morph does not drop it.';
-        $this->assertStringContainsString("'pg_mm_expr_index_plain'", $code);
-        $this->assertStringNotContainsString('pg_mm_expr_index_lower', $code);
-        $this->assertStringNotContainsString('pg_mm_expr_index_mixed', $code);
-        $this->assertStringContainsString('The index pg_mm_expr_index_lower' . $message, $output);
-        $this->assertStringContainsString('The index pg_mm_expr_index_mixed' . $message, $output);
+        $this->assertStringContainsString(
+            "use Phalcon\\Migrations\\Db\\Index;\nuse Phalcon\\Migrations\\Db\\IndexExpression;\n",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('pg_mm_expr_index_lower', [new IndexExpression('lower(email::text)')], '')",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('pg_mm_expr_index_mixed', ['id', new IndexExpression('lower(email::text)')], '')",
+            $code
+        );
+        $this->assertStringNotContainsString('has a part on an expression', $output);
     }
 
     /**

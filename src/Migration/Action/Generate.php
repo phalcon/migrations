@@ -21,6 +21,7 @@ use Nette\PhpGenerator\PsrPrinter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
@@ -191,6 +192,14 @@ class Generate
                 $definitions,
                 $this->wrapWithQuotes((string) $indexType)
             );
+        }
+
+        // The use line of IndexExpression only in a file that needs it (#410)
+        foreach ($this->indexes as $index) {
+            if ($index->hasExpression()) {
+                $this->namespace?->addUse(IndexExpression::class);
+                break;
+            }
         }
 
         $references = [];
@@ -443,7 +452,9 @@ class Generate
             /** @var Index $index */
             $definition = [];
             foreach ($index->getColumns() as $column) {
-                $definition[] = $this->wrapWithQuotes($column);
+                $definition[] = $column instanceof IndexExpression
+                    ? 'new IndexExpression(' . $this->wrapWithQuotes($column->getText()) . ')'
+                    : $this->wrapWithQuotes($column);
             }
 
             if (!empty($definition)) {

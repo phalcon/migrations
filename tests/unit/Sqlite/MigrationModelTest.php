@@ -78,29 +78,6 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertSame([1024, 1], $this->insertSizes(1025));
     }
 
-    /**
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-
-        ob_start();
-        try {
-            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_sqlite_expr_index');
-        } finally {
-            $output = (string) ob_get_clean();
-        }
-
-        $message = ' of the table mm_sqlite_expr_index has a part on an expression.'
-            . ' Generate does not write it, and the morph does not drop it.';
-        $this->assertStringContainsString("'mm_sqlite_expr_index_plain'", $code);
-        $this->assertStringNotContainsString('mm_sqlite_expr_index_lower', $code);
-        $this->assertStringNotContainsString('mm_sqlite_expr_index_mixed', $code);
-        $this->assertStringContainsString('The index mm_sqlite_expr_index_lower' . $message, $output);
-        $this->assertStringContainsString('The index mm_sqlite_expr_index_mixed' . $message, $output);
-    }
-
     public function testGenerateWithAdapterNameInUpperCase(): void
     {
         Migration::setup($this->config('SQLite'));
@@ -120,6 +97,35 @@ final class MigrationModelTest extends AbstractTestCase
         $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_ns');
 
         $this->assertStringContainsString("\nnamespace App\\Migrations;\n", $code);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testGenerateWritesAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+
+        ob_start();
+        try {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_sqlite_expr_index');
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertStringContainsString(
+            "use Phalcon\\Migrations\\Db\\Index;\nuse Phalcon\\Migrations\\Db\\IndexExpression;\n",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('mm_sqlite_expr_index_lower', [new IndexExpression('lower(\"email\")')], '')",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('mm_sqlite_expr_index_mixed', ['id', new IndexExpression('lower(\"email\")')], '')",
+            $code
+        );
+        $this->assertStringNotContainsString('has a part on an expression', $output);
     }
 
     public function testGetTableDefinitionDoesNotChangeTheDatabase(): void

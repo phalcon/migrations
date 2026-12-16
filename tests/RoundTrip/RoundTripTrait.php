@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -304,6 +305,25 @@ trait RoundTripTrait
      *
      * @return array<string, RoundTripCase>
      */
+    /**
+     * An index case of a database: the table rt_<name> with the columns id and email, and the
+     * index rt_<name>_email with the parts, in the texts that the database gives (#410)
+     *
+     * @param array<string|IndexExpression> $parts
+     */
+    private static function expressionIndexCase(string $name, Column $email, array $parts, string $type = ''): RoundTripCase
+    {
+        return new RoundTripCase([
+            'rt_' . $name => [
+                'columns' => [
+                    new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                    $email,
+                ],
+                'indexes' => [new Index('rt_' . $name . '_email', $parts, $type)],
+            ],
+        ]);
+    }
+
     private static function foreignKeyCases(): array
     {
         $id    = new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]);
@@ -470,7 +490,11 @@ trait RoundTripTrait
             }
 
             foreach (['getColumns', 'getType'] as $getter) {
-                if ($normal->$getter() !== $read[$name]->$getter()) {
+                // An expression part is an object: the compare is by its text (#410)
+                $same = $getter === 'getColumns'
+                    ? $normal->hasSameParts($read[$name])
+                    : $normal->$getter() === $read[$name]->$getter();
+                if (!$same) {
                     $lines[] = 'index ' . $name . ': ' . $getter . ': ' . var_export($normal->$getter(), true)
                         . ', read: ' . var_export($read[$name]->$getter(), true);
                 }
