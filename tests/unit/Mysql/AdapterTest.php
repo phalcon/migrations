@@ -756,6 +756,30 @@ final class AdapterTest extends AbstractMysqlTestCase
      *
      * @see https://github.com/phalcon/migrations/issues/410
      */
+    /**
+     * The read of the indexes asks one time for each adapter if
+     * information_schema.STATISTICS has the column EXPRESSION (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesReadsTheExpressionColumnOneTime(): void
+    {
+        $this->adapter->execute('CREATE TABLE `adapter_idx_probe` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_probe');
+            $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_probe');
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertCount(1, array_filter($logged, fn(string $sql): bool => str_contains($sql, "LIKE 'EXPRESSION'")));
+    }
+
     public function testListIndexesWithNoExpressionColumnReadsTheColumns(): void
     {
         $adapter = new class ($this->connection) extends Mysql {

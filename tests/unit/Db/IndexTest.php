@@ -45,4 +45,26 @@ final class IndexTest extends AbstractTestCase
         $this->assertFalse($index->hasSameParts(new Index('ix', ['id'])));
         $this->assertFalse((new Index('ix', ['email']))->hasSameParts(new Index('ix', [new IndexExpression('email')])));
     }
+
+    /**
+     * A column is never the same part as an expression, also when the
+     * name and the text have the words "column" or "expression" (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testHasSamePartsTellsAColumnFromAnyExpression(): void
+    {
+        $pairs = [
+            ['a', 'column a'],
+            ['expression a', 'a'],
+            ['a expression ', 'column a '],
+            ['expression a ', 'a column '],
+        ];
+        foreach ($pairs as [$column, $text]) {
+            $this->assertFalse(
+                (new Index('ix', [$column]))->hasSameParts(new Index('ix', [new IndexExpression($text)])),
+                $column . ' / ' . $text
+            );
+        }
+    }
 }

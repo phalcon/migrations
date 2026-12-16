@@ -635,6 +635,24 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The line also comes for an expression that is after a column in the index (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForAPartAfterAColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition               = $this->expressionIndexDefinition('lower(`email`)');
+        $definition['indexes'][3] = new Index('mm_expr_index_mixed', ['id', new IndexExpression('lower(email)')]);
+
+        $this->assertStringContainsString(
+            "The index mm_expr_index_mixed of the table mm_expr_index: the database gives the expression"
+            . " 'lower(`email`)' for 'lower(email)'.",
+            $this->morphOutput('mm_expr_index', $definition)
+        );
+    }
+
+    /**
      * MySQL refuses to rename a column that an index on an expression uses:
      * the morph drops the index first, and adds the index of the file after
      * the rename (#410)

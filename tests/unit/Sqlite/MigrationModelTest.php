@@ -312,6 +312,32 @@ final class MigrationModelTest extends AbstractTestCase
     }
 
     /**
+     * A definition with no columns key: the morph also drops an index on an
+     * expression that the file does not have, with the line (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionWithNoColumnsKey(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_expr_index_plain', ['email']),
+            ],
+        ];
+
+        $output = $this->morphOutput('mm_sqlite_expr_index', $definition);
+
+        $indexes = Migration::getAdapter()->listIndexes('', 'mm_sqlite_expr_index');
+        $this->assertArrayHasKey('mm_sqlite_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_mixed'), $output);
+    }
+
+    /**
      * SQLite keeps the text of the file: another text than the text of the table makes the
      * index again one time, with no line (#410)
      *
