@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -197,7 +198,11 @@ final class KeyDiffTest extends AbstractTestCase
             $dialect,
             [new Index('ix_b', ['b'])],
             null,
-            [new Index('ix_b', ['b']), new Index('ix_lower', [null]), new Index('ix_mixed', ['b', null])],
+            [
+                new Index('ix_b', ['b']),
+                new Index('ix_lower', [new IndexExpression('lower(b)')]),
+                new Index('ix_mixed', ['b', new IndexExpression('lower(b)')]),
+            ],
             []
         );
 
@@ -212,7 +217,13 @@ final class KeyDiffTest extends AbstractTestCase
     #[DataProvider('dialectProvider')]
     public function testIndexOnAnExpressionStaysForAFileIndexWithItsName(DialectInterface $dialect): void
     {
-        $diff = self::diff($dialect, [new Index('ix_mixed', ['b'])], null, [new Index('ix_mixed', ['b', null])], []);
+        $diff = self::diff(
+            $dialect,
+            [new Index('ix_mixed', ['b'])],
+            null,
+            [new Index('ix_mixed', ['b', new IndexExpression('lower(b)')])],
+            []
+        );
 
         $this->assertNoSteps($diff);
     }

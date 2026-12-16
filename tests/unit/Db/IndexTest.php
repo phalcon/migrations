@@ -14,22 +14,35 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 /**
  * @see https://github.com/phalcon/migrations/issues/391
+ * @see https://github.com/phalcon/migrations/issues/410
  */
 final class IndexTest extends AbstractTestCase
 {
-    public function testHasExpressionForANullColumn(): void
+    public function testHasExpressionForAnExpressionPart(): void
     {
-        $this->assertTrue((new Index('ix_lower', [null]))->hasExpression());
-        $this->assertTrue((new Index('ix_mixed', ['id', null]))->hasExpression());
+        $this->assertTrue((new Index('ix_lower', [new IndexExpression('lower(email)')]))->hasExpression());
+        $this->assertTrue((new Index('ix_mixed', ['id', new IndexExpression('lower(email)')]))->hasExpression());
     }
 
     public function testHasNoExpressionForColumnNames(): void
     {
         $this->assertFalse((new Index('ix_id', ['id']))->hasExpression());
         $this->assertFalse((new Index('ix_none', []))->hasExpression());
+    }
+
+    public function testHasSamePartsComparesTheTexts(): void
+    {
+        $index = new Index('ix', ['id', new IndexExpression('lower(email)')]);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['id', new IndexExpression('lower(email)')])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['id', new IndexExpression('upper(email)')])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', [new IndexExpression('lower(email)'), 'id'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['id'])));
+        $this->assertFalse((new Index('ix', ['email']))->hasSameParts(new Index('ix', [new IndexExpression('email')])));
     }
 }

@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
@@ -425,9 +426,12 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * The text of an expression comes from the SQL of the index, as written
+     *
      * @see https://github.com/phalcon/migrations/issues/391
+     * @see https://github.com/phalcon/migrations/issues/410
      */
-    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    public function testListIndexesGivesAnExpressionPart(): void
     {
         $this->adapter->execute('CREATE TABLE "lite_idx_expr" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL)');
         $this->adapter->execute('CREATE INDEX "lite_idx_expr_lower" ON "lite_idx_expr" (lower("email"))');
@@ -435,8 +439,38 @@ final class AdapterTest extends AbstractTestCase
 
         $indexes = $this->adapter->listIndexes('', 'lite_idx_expr');
 
-        $this->assertSame([null], $indexes['lite_idx_expr_lower']->getColumns());
-        $this->assertSame(['id', null], $indexes['lite_idx_expr_mixed']->getColumns());
+        $this->assertEquals([new IndexExpression('lower("email")')], $indexes['lite_idx_expr_lower']->getColumns());
+        $this->assertEquals(
+            ['id', new IndexExpression('lower("email")')],
+            $indexes['lite_idx_expr_mixed']->getColumns()
+        );
+    }
+
+    /**
+     * A comma or a parenthesis in a function call, a text or a quoted name
+     * does not split a part. Only one pair of parentheses that encloses the
+     * whole part goes: the package writes an expression as (text).
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesSplitsTheExpressionsOfAnIndex(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_idx_split" ("id" INTEGER NOT NULL, "a,b" TEXT NOT NULL)');
+        $this->adapter->execute(
+            'CREATE INDEX "lite_idx_split_all" ON "lite_idx_split" (substr("a,b", 1, 2), "id", ("id") + ("id"),'
+            . " 'x,(y' || \"a,b\", ((lower(\"a,b\"))))"
+        );
+
+        $this->assertEquals(
+            [
+                new IndexExpression('substr("a,b", 1, 2)'),
+                'id',
+                new IndexExpression('("id") + ("id")'),
+                new IndexExpression("'x,(y' || \"a,b\""),
+                new IndexExpression('(lower("a,b"))'),
+            ],
+            $this->adapter->listIndexes('', 'lite_idx_split')['lite_idx_split_all']->getColumns()
+        );
     }
 
     public function testListIndexesTypes(): void

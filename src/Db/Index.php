@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
-use function in_array;
+use function array_map;
 
 final class Index
 {
@@ -21,6 +21,9 @@ final class Index
     public const TYPE_PRIMARY_ALT = 'PRIMARY';
     public const TYPE_UNIQUE      = 'UNIQUE';
 
+    /**
+     * @param array<string|IndexExpression> $columns The parts: a column name, or an expression (#410)
+     */
     public function __construct(
         private readonly string $name,
         private readonly array $columns,
@@ -28,6 +31,9 @@ final class Index
     ) {
     }
 
+    /**
+     * @return array<string|IndexExpression>
+     */
     public function getColumns(): array
     {
         return $this->columns;
@@ -44,11 +50,40 @@ final class Index
     }
 
     /**
-     * An index with a part on an expression: the adapters give null for the
-     * column of that part (#391)
+     * An index with a part on an expression (#391, #410)
      */
     public function hasExpression(): bool
     {
-        return in_array(null, $this->columns, true);
+        foreach ($this->columns as $part) {
+            if ($part instanceof IndexExpression) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The same parts in the same order: a column name by its name, an
+     * expression by its text. A name is never an expression (#410).
+     */
+    public function hasSameParts(Index $other): bool
+    {
+        return self::partForms($this->columns) === self::partForms($other->getColumns());
+    }
+
+    /**
+     * @param array<string|IndexExpression> $parts
+     *
+     * @return array<string>
+     */
+    private static function partForms(array $parts): array
+    {
+        return array_map(
+            static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
+                ? 'expression ' . $part->getText()
+                : 'column ' . $part,
+            $parts
+        );
     }
 }

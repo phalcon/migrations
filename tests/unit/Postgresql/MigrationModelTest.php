@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -325,7 +326,10 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
 
         $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
-        $this->assertSame(['id', null], $indexes['pg_mm_expr_index_mixed']->getColumns());
+        $this->assertEquals(
+            ['id', new IndexExpression('lower(email::text)')],
+            $indexes['pg_mm_expr_index_mixed']->getColumns()
+        );
     }
 
     /**

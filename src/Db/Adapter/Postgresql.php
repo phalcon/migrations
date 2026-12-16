@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
@@ -247,12 +248,14 @@ class Postgresql extends AbstractAdapter
         $rows = $this->connection->fetchAll(
             // Each part of the index, in the order of the index. The number of
             // a part on an expression is 0: it has no column, so the name is
-            // null (#391). A partitioned table has the relkind 'p' (#443).
+            // null (#391), and the read takes the text of the part (#410). A
+            // partitioned table has the relkind 'p' (#443).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
                  ix.indisprimary        AS is_primary,
-                 a.attname              AS column_name
+                 a.attname              AS column_name,
+                 pg_get_indexdef(ix.indexrelid, k.position::int, true) AS expression
              FROM pg_class t
              JOIN pg_index ix  ON t.oid = ix.indrelid
              JOIN pg_class i   ON i.oid = ix.indexrelid
@@ -269,7 +272,7 @@ class Postgresql extends AbstractAdapter
         $groups = [];
         foreach ($rows as $row) {
             $name = $row['key_name'];
-            $groups[$name]['columns'][]   = $row['column_name'];
+            $groups[$name]['columns'][]   = $row['column_name'] ?? new IndexExpression((string) $row['expression']);
             $groups[$name]['non_unique']  = (bool) $row['non_unique'];
             $groups[$name]['is_primary']  = (bool) $row['is_primary'];
         }
