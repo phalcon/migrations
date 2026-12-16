@@ -83,6 +83,7 @@ use function file_get_contents;
 use function implode;
 use function in_array;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function preg_match;
 use function realpath;
@@ -2221,11 +2222,14 @@ class Migration
                 }
 
                 // A column name is not an expression with the same text
-                $server = $tablePart instanceof IndexExpression ? $tablePart->getText() : (string) $tablePart;
+                $message = is_string($tablePart)
+                    ? "the database makes the expression '" . $part->getText() . "' a part on the column '"
+                        . $tablePart . "'. Write the column name in the migration file"
+                    : "the database gives the expression '" . $tablePart?->getText() . "' for '"
+                        . $part->getText() . "'. Write the text of the database in the migration file";
                 print Color::info(
-                    'The index ' . $index->getName() . ' of the table ' . $tableName
-                    . ": the database gives the expression '" . $server . "' for '" . $part->getText() . "'."
-                    . ' Write the text of the database in the migration file, else each run makes the index again.'
+                    'The index ' . $index->getName() . ' of the table ' . $tableName . ': ' . $message
+                    . ', else each run makes the index again.'
                 );
             }
         }

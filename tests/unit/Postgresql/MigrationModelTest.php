@@ -224,7 +224,8 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
 
     /**
      * PostgreSQL makes the expression (email) a part on the column email: a
-     * column name is not an expression with the same text (#410)
+     * column name is not an expression with the same text, and the line
+     * tells to write the column name (#410)
      *
      * @see https://github.com/phalcon/migrations/issues/410
      */
@@ -232,7 +233,16 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     {
         $output = $this->morphOutput('pg_mm_expr_index', $this->expressionIndexDefinition('email'));
 
-        $this->assertSame(1, substr_count($output, $this->expressionTextLine('email', 'email')));
+        $this->assertSame(
+            1,
+            substr_count(
+                $output,
+                'The index pg_mm_expr_index_lower of the table pg_mm_expr_index: the database makes the expression'
+                . " 'email' a part on the column 'email'. Write the column name in the migration file, else each"
+                . ' run makes the index again.'
+            )
+        );
+        $this->assertStringNotContainsString($this->expressionTextLine('email', 'email'), $output);
     }
 
     /**
