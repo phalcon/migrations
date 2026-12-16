@@ -473,11 +473,13 @@ $indexes = [
 ];
 ```
 
-The text is the SQL of the expression for the database of the file. The package writes each expression as `(text)`. `generate` writes the text that the database gives, for example `lower(`email`)` on MySQL and `lower(email::text)` on PostgreSQL. The morph compares the texts. When the database gives another text than the file, the morph makes the index again at each run, and prints this message:
+The text is the SQL of the expression for the database of the file. The package writes each expression as `(text)`. `generate` writes the text that the database gives, for example ``lower(`email`)`` on MySQL and `lower(email::text)` on PostgreSQL. The morph compares the texts. When the database gives another text than the file, the morph makes the index again at each run, and prints this message:
 
 ```
 The index <name> of the table <table>: the database gives the expression '<server text>' for '<file text>'. Write the text of the database in the migration file, else each run makes the index again.
 ```
+
+On SQLite, the text of an expression keeps its `ASC` or `DESC`, for example `lower(email) DESC`. SQLite refuses such a text in parentheses: the morph fails with a syntax error on a new database. Remove `ASC` or `DESC` from the text in the migration file.
 
 ## Foreign key definition
 
