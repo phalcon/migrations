@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripCase;
@@ -30,7 +32,8 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
 
     protected static function databaseCases(): array
     {
-        $uuid = '0f8fad5b-d9cb-469f-a165-70867728950e';
+        $uuid  = '0f8fad5b-d9cb-469f-a165-70867728950e';
+        $email = new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]);
 
         return [
             'comment'            => RoundTripCase::column(
@@ -95,6 +98,23 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                     'CREATE TABLE "rt_other"."rt_fk_referenced_schema_parent" ("id" INTEGER NOT NULL PRIMARY KEY)',
                 ],
                 after: ['DROP SCHEMA IF EXISTS "rt_other" CASCADE']
+            ),
+            // The texts that PostgreSQL gives for the expressions (#410)
+            'index_expression'        => self::expressionIndexCase(
+                'index_expression',
+                $email,
+                [new IndexExpression('lower(email::text)')],
+                Index::TYPE_UNIQUE
+            ),
+            'index_expression_mixed'  => self::expressionIndexCase(
+                'index_expression_mixed',
+                $email,
+                ['id', new IndexExpression('lower(email::text)')]
+            ),
+            'index_expression_quoted' => self::expressionIndexCase(
+                'index_expression_quoted',
+                $email,
+                [new IndexExpression("(email::text || '-x'::text)")]
             ),
             'uuid'               => RoundTripCase::column(
                 'uuid',

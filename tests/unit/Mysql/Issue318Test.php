@@ -181,6 +181,42 @@ final class Issue318Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The version changes the expression of a unique index. The morph drops the old index before
+     * the column changes; the add of the new index fails (the column b has two equal values), and
+     * the old index comes back with its expression (#410).
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testIndexOnAnExpressionComesBack(): void
+    {
+        $this->writeTable('1.0.0', 'issue_318_users', ['id', 'a', 'b'], [], [], ['a']);
+        $this->writeTable('1.1.0', 'issue_318_users', ['id', 'a', 'b'], [], [], ['a']);
+        $this->replaceInFile(
+            '1.0.0',
+            'issue_318_users',
+            "['a'], 'UNIQUE'",
+            "[new \\Phalcon\\Migrations\\Db\\IndexExpression('abs(`a`)')], 'UNIQUE'"
+        );
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_318_users',
+            "['a'], 'UNIQUE'",
+            "[new \\Phalcon\\Migrations\\Db\\IndexExpression('abs(`b`)')], 'UNIQUE'"
+        );
+
+        $this->assertFailedVersionGivesTheKeys(
+            'issue_318_users',
+            'INSERT INTO issue_318_users (id, a, b) VALUES (1, 1, 7), (2, 2, 7)',
+            FailedToAddIndex::class,
+            [
+                'index PRIMARY'           => 'PRIMARY KEY (id)',
+                'index issue_318_users_a' => 'UNIQUE ((abs(`a`)))',
+            ],
+            "The index 'issue_318_users_a' of the table 'issue_318_users' came back"
+        );
+    }
+
+    /**
      * The version drops the column parent_id and the two foreign keys of issue_318_b_child, then
      * the up() of issue_318_c_items fails. The foreign key of parent_id and its index cannot come
      * back: their error lines do not stop the put-back of the foreign key of owner_id, and the

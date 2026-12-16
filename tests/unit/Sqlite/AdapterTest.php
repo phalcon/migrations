@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
@@ -65,6 +66,29 @@ final class AdapterTest extends AbstractTestCase
         ]));
 
         $this->assertSame([], $this->adapter->listReferences('', 'lite_addfk_child'));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $this->adapter->createTable('lite_add_expr', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'lite_add_expr',
+            '',
+            new Index('lite_add_expr_mixed', ['id', new IndexExpression('lower("email")')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes('', 'lite_add_expr')['lite_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower("email")')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
     }
 
     public function testAddPrimaryKeyIsNoOp(): void
@@ -118,6 +142,28 @@ final class AdapterTest extends AbstractTestCase
                 . ')',
             ],
             $sql['tables']
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $this->adapter->createTable('lite_create_expr', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('lite_create_expr_lower', [new IndexExpression('lower("email")')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower("email")')],
+            $this->adapter->listIndexes('', 'lite_create_expr')['lite_create_expr_lower']->getColumns()
         );
     }
 
@@ -425,9 +471,12 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * The text of an expression comes from the SQL of the index, as written
+     *
      * @see https://github.com/phalcon/migrations/issues/391
+     * @see https://github.com/phalcon/migrations/issues/410
      */
-    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    public function testListIndexesGivesAnExpressionPart(): void
     {
         $this->adapter->execute('CREATE TABLE "lite_idx_expr" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL)');
         $this->adapter->execute('CREATE INDEX "lite_idx_expr_lower" ON "lite_idx_expr" (lower("email"))');
@@ -435,8 +484,61 @@ final class AdapterTest extends AbstractTestCase
 
         $indexes = $this->adapter->listIndexes('', 'lite_idx_expr');
 
-        $this->assertSame([null], $indexes['lite_idx_expr_lower']->getColumns());
-        $this->assertSame(['id', null], $indexes['lite_idx_expr_mixed']->getColumns());
+        $this->assertEquals([new IndexExpression('lower("email")')], $indexes['lite_idx_expr_lower']->getColumns());
+        $this->assertEquals(
+            ['id', new IndexExpression('lower("email")')],
+            $indexes['lite_idx_expr_mixed']->getColumns()
+        );
+    }
+
+    /**
+     * SQLite keeps the comments of a CREATE INDEX. A quote, a comma or a
+     * parenthesis in a comment does not split a part, and a comment in a part
+     * is a space (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesSkipsTheCommentsOfAnIndex(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_idx_comment" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL)');
+        $this->adapter->execute(
+            "CREATE INDEX \"lite_idx_comment_all\" ON \"lite_idx_comment\" /* it's (\n */ (\"id\" -- a, b (\n"
+            . ', lower(/* ) */"email"), upper("email") /* , */)'
+        );
+
+        $this->assertEquals(
+            ['id', new IndexExpression('lower( "email")'), new IndexExpression('upper("email")')],
+            $this->adapter->listIndexes('', 'lite_idx_comment')['lite_idx_comment_all']->getColumns()
+        );
+    }
+
+    /**
+     * A comma or a parenthesis in a function call, a text or a quoted name
+     * does not split a part. Only one pair of parentheses that encloses the
+     * whole part goes: the package writes an expression as (text).
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesSplitsTheExpressionsOfAnIndex(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_idx_split" ("id" INTEGER NOT NULL, "a,b" TEXT NOT NULL)');
+        $this->adapter->execute(
+            'CREATE INDEX "lite_idx_split_all" ON "lite_idx_split" (substr("a,b", 1, 2), "id", ("id") + ("id"),'
+            . " 'x,(y' || \"a,b\", ((lower(\"a,b\"))), [a,b], upper(\"id\"))"
+        );
+
+        $this->assertEquals(
+            [
+                new IndexExpression('substr("a,b", 1, 2)'),
+                'id',
+                new IndexExpression('("id") + ("id")'),
+                new IndexExpression("'x,(y' || \"a,b\""),
+                new IndexExpression('(lower("a,b"))'),
+                'a,b',
+                new IndexExpression('upper("id")'),
+            ],
+            $this->adapter->listIndexes('', 'lite_idx_split')['lite_idx_split_all']->getColumns()
+        );
     }
 
     public function testListIndexesTypes(): void

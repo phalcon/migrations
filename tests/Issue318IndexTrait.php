@@ -13,11 +13,13 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests;
 
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function array_map;
 use function implode;
 use function ksort;
 
@@ -163,7 +165,13 @@ trait Issue318IndexTrait
         $schema = (string) Migration::getSchema();
         $keys   = [];
         foreach (Migration::getAdapter()->listIndexes($schema, $table) as $index) {
-            $keys['index ' . $index->getName()] = $index->getType() . ' (' . implode(',', $index->getColumns()) . ')';
+            $parts = array_map(
+                static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
+                    ? '(' . $part->getText() . ')'
+                    : $part,
+                $index->getColumns()
+            );
+            $keys['index ' . $index->getName()] = $index->getType() . ' (' . implode(',', $parts) . ')';
         }
 
         foreach (Migration::getAdapter()->listReferences($schema, $table) as $reference) {

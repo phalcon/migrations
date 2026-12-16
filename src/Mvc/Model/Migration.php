@@ -26,6 +26,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
@@ -82,6 +83,7 @@ use function file_get_contents;
 use function implode;
 use function in_array;
 use function is_object;
+use function is_string;
 use function method_exists;
 use function preg_match;
 use function realpath;
@@ -311,7 +313,7 @@ class Migration
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
             self::$adapter->listColumns($defaultSchema ?? '', $table)
         );
-        $indexes    = self::indexesOfFile($table, self::$adapter->listIndexes($defaultSchema ?? '', $table));
+        $indexes    = self::$adapter->listIndexes($defaultSchema ?? '', $table);
         $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
 
@@ -1000,29 +1002,6 @@ class Migration
     }
 
     /**
-     * The indexes that generate writes. The file cannot have an index with a
-     * part on an expression: generate leaves it out and says so (#391).
-     *
-     * @param Index[] $indexes
-     *
-     * @return Index[]
-     */
-    private static function indexesOfFile(string $table, array $indexes): array
-    {
-        foreach ($indexes as $name => $index) {
-            if ($index->hasExpression()) {
-                unset($indexes[$name]);
-                print Color::info(
-                    'The index ' . $name . ' of the table ' . $table . ' has a part on an expression.'
-                    . ' Generate does not write it, and the morph does not drop it.'
-                );
-            }
-        }
-
-        return $indexes;
-    }
-
-    /**
      * The data of the table goes into the files when its name is in the list.
      * A partition also exports its data when the name of one of its
      * partitioned tables is in the list (#443).
@@ -1627,6 +1606,10 @@ class Migration
                     $this->checkDroppedKeyColumns(self::$adapter, $tableName, $tableSchema, $droppedColumns);
                 }
 
+                // The drops of the indexes on an expression come before the column changes: MySQL
+                // refuses to drop or to rename a column that such an index uses (#410)
+                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
+
                 foreach ($fields as $name => $fieldDefinition) {
                     $localFieldDefinition = $pairs[$name];
                     if ($localFieldDefinition === null) {
@@ -1691,6 +1674,8 @@ class Migration
             } else {
                 $this->createNewTable($tableName, $tableSchema, $definition);
             }
+        } elseif ($tableExists) {
+            $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
         }
 
         if ($tableExists && (isset($definition['indexes']) || isset($definition['references']))) {
@@ -1913,6 +1898,8 @@ class Migration
                 );
             }
 
+            $this->reportExpressionTexts($tableName, $tableSchema, $definition['indexes'] ?? []);
+
             if (method_exists($this, 'afterCreateTable')) {
                 $this->afterCreateTable();
             }
@@ -1927,6 +1914,35 @@ class Migration
         }
 
         $this->queuePartition($tableName, $tableSchema, $definition['options'] ?? []);
+    }
+
+    /**
+     * Drops each table index on an expression that the morph drops (#410). An index that the
+     * file does not have prints a line.
+     *
+     * @param Index[]|null $fileIndexes Null: the file has no indexes, they do not change
+     */
+    private function dropExpressionIndexes(
+        DialectInterface $dialect,
+        string $tableName,
+        string $schemaName,
+        ?array $fileIndexes
+    ): void {
+        if ($fileIndexes === null) {
+            return;
+        }
+
+        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
+            if (self::keyNamed($fileIndexes, $name) === null) {
+                print Color::info(
+                    'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
+                    . ' and is not in the migration file: the morph drops it'
+                );
+            }
+
+            $this->dropIndex($tableName, $schemaName, $name);
+        }
     }
 
     /**
@@ -2078,6 +2094,8 @@ class Migration
         foreach ($diff->addForeignKeys as $reference) {
             $this->queueForeignKey($tableName, $schema, $reference);
         }
+
+        $this->reportExpressionTexts($tableName, $schema, $diff->addIndexes);
     }
 
     /**
@@ -2175,5 +2193,45 @@ class Migration
         }
 
         return $renames;
+    }
+
+    /**
+     * After the add of indexes: a line for each part on an expression that the database gives
+     * with another text. The morph compares the texts, and makes such an index again on each
+     * run (#410).
+     *
+     * @param Index[] $indexes The indexes of the file that the morph added
+     */
+    private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
+    {
+        $indexes = array_filter($indexes, static fn (Index $index): bool => $index->hasExpression());
+        if ($indexes === []) {
+            return;
+        }
+
+        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        foreach ($indexes as $index) {
+            $tableParts = self::keyNamed($tableIndexes, $index->getName())?->getColumns() ?? [];
+            foreach ($index->getColumns() as $position => $part) {
+                $tablePart = $tableParts[$position] ?? null;
+                if (
+                    !$part instanceof IndexExpression
+                    || ($tablePart instanceof IndexExpression && $tablePart->getText() === $part->getText())
+                ) {
+                    continue;
+                }
+
+                // A column name is not an expression with the same text
+                $message = is_string($tablePart)
+                    ? "the database makes the expression '" . $part->getText() . "' a part on the column '"
+                        . $tablePart . "'. Write the column name in the migration file"
+                    : "the database gives the expression '" . $tablePart?->getText() . "' for '"
+                        . $part->getText() . "'. Write the text of the database in the migration file";
+                print Color::info(
+                    'The index ' . $index->getName() . ' of the table ' . $tableName . ': ' . $message
+                    . ', else each run makes the index again.'
+                );
+            }
+        }
     }
 }

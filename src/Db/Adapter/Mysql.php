@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
@@ -26,6 +27,7 @@ use function sprintf;
 use function str_contains;
 use function strtolower;
 use function strtoupper;
+use function strtr;
 
 class Mysql extends AbstractAdapter
 {
@@ -42,6 +44,11 @@ class Mysql extends AbstractAdapter
      * The session reads the live statistics of information_schema.tables
      */
     private bool $liveStatistics = false;
+
+    /**
+     * Null until the first read of the indexes
+     */
+    private ?bool $statisticsExpression = null;
 
     public function dropIndex(string $table, string $schema, string $name): void
     {
@@ -84,9 +91,14 @@ class Mysql extends AbstractAdapter
 
     public function listIndexes(string $schema, string $table): array
     {
-        $rows    = $this->connection->fetchAll(
+        // A part on an expression has no column name. EXPRESSION has its
+        // text, with a backslash before each quote and each backslash: the
+        // read removes them, so that the server accepts the text again (#410).
+        $expression = $this->statisticsHaveExpression() ? 'EXPRESSION' : 'NULL';
+        $rows       = $this->connection->fetchAll(
             "SELECT INDEX_NAME    AS key_name,
                     COLUMN_NAME   AS column_name,
+                    {$expression} AS expression,
                     NON_UNIQUE    AS non_unique
              FROM   information_schema.STATISTICS
              WHERE  TABLE_SCHEMA = :schema
@@ -98,7 +110,8 @@ class Mysql extends AbstractAdapter
         $groups  = [];
         foreach ($rows as $row) {
             $name              = $row['key_name'];
-            $groups[$name]['columns'][]  = $row['column_name'];
+            $groups[$name]['columns'][]  = $row['column_name']
+                ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"]));
             $groups[$name]['non_unique'] = (bool) $row['non_unique'];
         }
 
@@ -342,6 +355,17 @@ class Mysql extends AbstractAdapter
         }
 
         return $this->dialect->readType($infoType);
+    }
+
+    /**
+     * information_schema.STATISTICS has the column EXPRESSION from MySQL
+     * 8.0.13. MySQL 5.7 and MariaDB do not have it (#410).
+     */
+    protected function statisticsHaveExpression(): bool
+    {
+        return $this->statisticsExpression ??= $this->fetchOne(
+            "SHOW COLUMNS FROM information_schema.STATISTICS LIKE 'EXPRESSION'"
+        ) !== [];
     }
 
     /**

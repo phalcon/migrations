@@ -13,6 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripTrait;
 
@@ -27,7 +30,27 @@ final class RoundTripTest extends AbstractSqliteTestCase
 
     protected static function databaseCases(): array
     {
-        return [];
+        $email = new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]);
+
+        // The texts that SQLite gives for the expressions: the texts of the file (#410)
+        return [
+            'index_expression'        => self::expressionIndexCase(
+                'index_expression',
+                $email,
+                [new IndexExpression('lower("email")')],
+                Index::TYPE_UNIQUE
+            ),
+            'index_expression_mixed'  => self::expressionIndexCase(
+                'index_expression_mixed',
+                $email,
+                ['id', new IndexExpression('lower("email")')]
+            ),
+            'index_expression_quoted' => self::expressionIndexCase(
+                'index_expression_quoted',
+                $email,
+                [new IndexExpression("\"email\" || '-x'")]
+            ),
+        ];
     }
 
     protected static function knownFailures(): array

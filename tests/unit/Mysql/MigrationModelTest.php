@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
@@ -49,6 +50,7 @@ use function ob_start;
 use function preg_match;
 use function sort;
 use function str_starts_with;
+use function substr_count;
 use function touch;
 
 final class MigrationModelTest extends AbstractMysqlTestCase
@@ -304,29 +306,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testGenerateLeavesOutAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-
-        ob_start();
-        try {
-            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_expr_index');
-        } finally {
-            $output = (string) ob_get_clean();
-        }
-
-        $message = ' of the table mm_expr_index has a part on an expression.'
-            . ' Generate does not write it, and the morph does not drop it.';
-        $this->assertStringContainsString("'mm_expr_index_plain'", $code);
-        $this->assertStringNotContainsString('mm_expr_index_lower', $code);
-        $this->assertStringNotContainsString('mm_expr_index_mixed', $code);
-        $this->assertStringContainsString('The index mm_expr_index_lower' . $message, $output);
-        $this->assertStringContainsString('The index mm_expr_index_mixed' . $message, $output);
-    }
-
-    /**
      * generate() prints the normal form of each column: the read gives sizes
      * that MySQL does not store (#342, #389)
      */
@@ -342,6 +321,53 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertStringContainsString("'type' => Column::TYPE_TEXT", $code);
         $this->assertStringNotContainsString("'size' => 65535", $code);
         $this->assertStringNotContainsString("'size' => 22", $code);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testGenerateWritesAnIndexOnAnExpression(): void
+    {
+        $this->createExpressionIndexTable();
+
+        ob_start();
+        try {
+            $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_expr_index');
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        $this->assertStringContainsString(
+            "use Phalcon\\Migrations\\Db\\Index;\nuse Phalcon\\Migrations\\Db\\IndexExpression;\n",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('mm_expr_index_lower', [new IndexExpression('lower(`email`)')], '')",
+            $code
+        );
+        $this->assertStringContainsString(
+            "new Index('mm_expr_index_mixed', ['id', new IndexExpression('lower(`email`)')], '')",
+            $code
+        );
+        $this->assertStringNotContainsString('has a part on an expression', $output);
+    }
+
+    /**
+     * The use line of IndexExpression is only in a file that needs it (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testGenerateWritesNoIndexExpressionUseLineWithNoExpression(): void
+    {
+        Migration::getAdapter()->execute(
+            'CREATE TABLE `mm_gen_plain` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_gen_plain_email` (`email`))'
+        );
+
+        $code = Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_plain');
+
+        $this->assertStringContainsString("'mm_gen_plain_email'", $code);
+        $this->assertStringNotContainsString('IndexExpression', $code);
     }
 
     public function testGenerateWritesReferencedSchemaByDefault(): void
@@ -491,6 +517,170 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         } finally {
             $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
         }
+    }
+
+    /**
+     * The file has the texts of the database: no line, and a second morph
+     * changes nothing (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphCreatesAnIndexOnAnExpressionWithNoLine(): void
+    {
+        $definition = $this->expressionIndexDefinition('lower(`email`)');
+
+        $this->assertStringNotContainsString('the database gives', $this->morphOutput('mm_expr_index', $definition));
+        $this->assertSame([], $this->morphWrites('mm_expr_index', $definition));
+    }
+
+    /**
+     * MySQL refuses to drop a column that an index on an expression uses: the
+     * morph drops the index first (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionBeforeTheDropOfItsColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $this->assertSame(['id'], $this->columnNames('mm_expr_index'));
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
+        $this->assertArrayNotHasKey('mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * The files can have an index on an expression: the morph drops one that
+     * the file does not have (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionThatTheFileDoesNotHave(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
+        $this->assertArrayHasKey('mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphKeepsAnIndexOnAnExpressionWithTheSameText(): void
+    {
+        $this->createExpressionIndexTable();
+
+        $this->assertSame([], $this->morphWrites('mm_expr_index', $this->expressionIndexDefinition('lower(`email`)')));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForANewTable(): void
+    {
+        $output = $this->morphOutput('mm_expr_index', $this->expressionIndexDefinition('lower(email)'));
+
+        $this->assertSame(1, substr_count($output, $this->expressionTextLine('lower(`email`)', 'lower(email)')));
+    }
+
+    /**
+     * The database gives another text for the expression of the file: each morph makes the index
+     * again, and prints a line (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForAnotherText(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = $this->expressionIndexDefinition('lower(email)');
+        $line       = $this->expressionTextLine('lower(`email`)', 'lower(email)');
+
+        $this->assertStringContainsString($line, $this->morphOutput('mm_expr_index', $definition));
+        $this->assertStringContainsString($line, $this->morphOutput('mm_expr_index', $definition));
+    }
+
+    /**
+     * The line also comes for an expression that is after a column in the index (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForAPartAfterAColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition               = $this->expressionIndexDefinition('lower(`email`)');
+        $definition['indexes'][3] = new Index('mm_expr_index_mixed', ['id', new IndexExpression('lower(email)')]);
+
+        $this->assertStringContainsString(
+            "The index mm_expr_index_mixed of the table mm_expr_index: the database gives the expression"
+            . " 'lower(`email`)' for 'lower(email)'.",
+            $this->morphOutput('mm_expr_index', $definition)
+        );
+    }
+
+    /**
+     * MySQL refuses to rename a column that an index on an expression uses:
+     * the morph drops the index first, and adds the index of the file after
+     * the rename (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphRenamesAColumnOfAnIndexOnAnExpression(): void
+    {
+        Migration::getAdapter()->execute(
+            'CREATE TABLE `mm_expr_rename` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_expr_rename_lower` ((lower(`email`))))'
+        );
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('mail', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_rename_lower', [new IndexExpression('lower(`mail`)')]),
+            ],
+        ];
+
+        $this->morphWrites('mm_expr_rename', $definition);
+
+        $this->assertSame(['id', 'mail'], $this->columnNames('mm_expr_rename'));
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_rename');
+        $this->assertEquals([new IndexExpression('lower(`mail`)')], $indexes['mm_expr_rename_lower']->getColumns());
     }
 
     public function testMorphTableAddsOldFormatReferenceToExistingTable(): void
@@ -1140,33 +1330,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         } finally {
             $db->execute('DROP DATABASE IF EXISTS `mig_other`');
         }
-    }
-
-    /**
-     * The file cannot list an index on an expression, and the morph does not
-     * drop it
-     *
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testMorphTableKeepsAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('mm_expr_index_plain', ['email']),
-            ],
-        ];
-
-        $this->assertSame([], $this->morphWrites('mm_expr_index', $definition));
-
-        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
-        $this->assertArrayHasKey('mm_expr_index_lower', $indexes);
-        $this->assertArrayHasKey('mm_expr_index_mixed', $indexes);
     }
 
     public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
@@ -1853,6 +2016,38 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         );
     }
 
+    private function expressionDropLine(string $index): string
+    {
+        return 'The index ' . $index . ' of the table mm_expr_index has a part on an expression'
+            . ' and is not in the migration file: the morph drops it';
+    }
+
+    /**
+     * The definition of the table mm_expr_index, with the text of its index mm_expr_index_lower
+     */
+    private function expressionIndexDefinition(string $lower): array
+    {
+        return [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_index_plain', ['email']),
+                new Index('mm_expr_index_lower', [new IndexExpression($lower)]),
+                new Index('mm_expr_index_mixed', ['id', new IndexExpression('lower(`email`)')]),
+            ],
+        ];
+    }
+
+    private function expressionTextLine(string $server, string $file): string
+    {
+        return "The index mm_expr_index_lower of the table mm_expr_index: the database gives the expression '"
+            . $server . "' for '" . $file . "'. Write the text of the database in the migration file,"
+            . ' else each run makes the index again.';
+    }
+
     private function intColumn(string $name, array $options = []): Column
     {
         return new Column($name, $options + ['type' => Column::TYPE_INTEGER, 'notNull' => true]);
@@ -1869,6 +2064,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $migration->setVersion('1.0.0');
 
         return $migration;
+    }
+
+    private function morphOutput(string $table, array $definition): string
+    {
+        ob_start();
+        try {
+            $this->morphWrites($table, $definition);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 
     /**

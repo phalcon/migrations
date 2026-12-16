@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -165,6 +166,44 @@ final class KeyDiffTest extends AbstractTestCase
     }
 
     /**
+     * A column name is not an expression with the same text (#410)
+     */
+    #[DataProvider('dialectProvider')]
+    public function testColumnIsNotAnExpressionWithItsName(DialectInterface $dialect): void
+    {
+        $file = new Index('ix_b', ['b']);
+        $diff = self::diff($dialect, [$file], null, [new Index('ix_b', [new IndexExpression('b')])], []);
+
+        $this->assertSame(['ix_b'], $diff->dropIndexes);
+        $this->assertSame([$file], $diff->addIndexes);
+    }
+
+    /**
+     * The drops of the table indexes on an expression: another definition, or
+     * not in the file. The morph drops them before the column changes (#410).
+     */
+    #[DataProvider('dialectProvider')]
+    public function testExpressionIndexDropsGivesTheDroppedIndexesOnAnExpression(DialectInterface $dialect): void
+    {
+        $drops = KeyDiff::expressionIndexDrops(
+            $dialect,
+            [
+                new Index('ix_b', ['c']),
+                new Index('ix_lower', [new IndexExpression('lower(c)')]),
+                new Index('ix_same', [new IndexExpression('abs(a)')]),
+            ],
+            [
+                new Index('ix_b', ['b']),
+                new Index('ix_lower', [new IndexExpression('lower(b)')]),
+                new Index('ix_same', [new IndexExpression('abs(a)')]),
+                new Index('ix_gone', ['a', new IndexExpression('abs(a)')]),
+            ]
+        );
+
+        $this->assertSame(['ix_lower', 'ix_gone'], $drops);
+    }
+
+    /**
      * A table index with the name of a foreign key that stays: MySQL needs it
      * for the foreign key (#405). The other databases have no such index.
      */
@@ -187,32 +226,37 @@ final class KeyDiffTest extends AbstractTestCase
     }
 
     /**
-     * A table index with a part on an expression stays: the file cannot list
-     * it, and the package does not drop it (#391)
+     * Another text of an expression is another index (#410)
      */
     #[DataProvider('dialectProvider')]
-    public function testIndexOnAnExpressionStays(DialectInterface $dialect): void
+    public function testIndexOnAnExpressionWithAnotherTextIsDroppedAndAdded(DialectInterface $dialect): void
     {
+        $file = new Index('ix_lower', ['a', new IndexExpression('lower(c)')]);
         $diff = self::diff(
             $dialect,
-            [new Index('ix_b', ['b'])],
+            [$file],
             null,
-            [new Index('ix_b', ['b']), new Index('ix_lower', [null]), new Index('ix_mixed', ['b', null])],
+            [new Index('ix_lower', ['a', new IndexExpression('lower(b)')])],
             []
         );
 
-        $this->assertNoSteps($diff);
+        $this->assertSame(['ix_lower'], $diff->dropIndexes);
+        $this->assertSame([$file], $diff->addIndexes);
     }
 
     /**
-     * A file index with the name of a table index on an expression changes
-     * nothing: on PostgreSQL, generate before #391 wrote an index on a column
-     * and an expression as an index on the column only
+     * Two objects with the same text are the same part (#410)
      */
     #[DataProvider('dialectProvider')]
-    public function testIndexOnAnExpressionStaysForAFileIndexWithItsName(DialectInterface $dialect): void
+    public function testIndexOnAnExpressionWithTheSameTextHasNoStep(DialectInterface $dialect): void
     {
-        $diff = self::diff($dialect, [new Index('ix_mixed', ['b'])], null, [new Index('ix_mixed', ['b', null])], []);
+        $diff = self::diff(
+            $dialect,
+            [new Index('ix_lower', [new IndexExpression('lower(b)')])],
+            null,
+            [new Index('ix_lower', [new IndexExpression('lower(b)')])],
+            []
+        );
 
         $this->assertNoSteps($diff);
     }
@@ -342,6 +386,29 @@ final class KeyDiffTest extends AbstractTestCase
         $this->assertNull($diff->addPrimaryKey);
         $this->assertSame([], $diff->addIndexes);
         $this->assertSame([], $diff->addForeignKeys);
+    }
+
+    /**
+     * The files can have an index on an expression: such an index of the
+     * table that the file does not have is dropped, as any other (#410)
+     */
+    #[DataProvider('dialectProvider')]
+    public function testTableIndexOnAnExpressionThatTheFileDoesNotHaveIsDropped(DialectInterface $dialect): void
+    {
+        $diff = self::diff(
+            $dialect,
+            [new Index('ix_b', ['b'])],
+            null,
+            [
+                new Index('ix_b', ['b']),
+                new Index('ix_lower', [new IndexExpression('lower(b)')]),
+                new Index('ix_mixed', ['b', new IndexExpression('lower(b)')]),
+            ],
+            []
+        );
+
+        $this->assertSame(['ix_lower', 'ix_mixed'], $diff->dropIndexes);
+        $this->assertSame([], $diff->addIndexes);
     }
 
     /**

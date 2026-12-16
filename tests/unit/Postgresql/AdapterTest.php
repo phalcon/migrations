@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
@@ -99,6 +100,29 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->adapter->dropForeignKey('pg_fk_child', $this->schema, 'fk_pg_add');
         $refs = $this->adapter->listReferences($this->schema, 'pg_fk_child');
         $this->assertArrayNotHasKey('fk_pg_add', $refs);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $this->adapter->createTable('pg_add_expr', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'pg_add_expr',
+            $this->schema,
+            new Index('pg_add_expr_mixed', ['id', new IndexExpression('lower(email::text)')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes($this->schema, 'pg_add_expr')['pg_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower(email::text)')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
     }
 
     /**
@@ -212,6 +236,28 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 . ' ON DELETE CASCADE',
             ],
             $logged
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $this->adapter->createTable('pg_create_expr', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_create_expr_lower', [new IndexExpression('lower(email::text)')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower(email::text)')],
+            $this->adapter->listIndexes($this->schema, 'pg_create_expr')['pg_create_expr_lower']->getColumns()
         );
     }
 
@@ -750,18 +796,29 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The text of an expression is the text of pg_get_indexdef()
+     *
      * @see https://github.com/phalcon/migrations/issues/391
+     * @see https://github.com/phalcon/migrations/issues/410
      */
-    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    public function testListIndexesGivesAnExpressionPart(): void
     {
         $this->adapter->execute('CREATE TABLE "pg_idx_expr" ("id" INTEGER NOT NULL, "email" VARCHAR(100) NOT NULL)');
         $this->adapter->execute('CREATE INDEX "pg_idx_expr_lower" ON "pg_idx_expr" (lower("email"))');
         $this->adapter->execute('CREATE INDEX "pg_idx_expr_mixed" ON "pg_idx_expr" ("id", lower("email"))');
+        $this->adapter->execute('CREATE INDEX "pg_idx_expr_quoted" ON "pg_idx_expr" (("email" || \'-x\'))');
 
         $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_expr');
 
-        $this->assertSame([null], $indexes['pg_idx_expr_lower']->getColumns());
-        $this->assertSame(['id', null], $indexes['pg_idx_expr_mixed']->getColumns());
+        $this->assertEquals([new IndexExpression('lower(email::text)')], $indexes['pg_idx_expr_lower']->getColumns());
+        $this->assertEquals(
+            ['id', new IndexExpression('lower(email::text)')],
+            $indexes['pg_idx_expr_mixed']->getColumns()
+        );
+        $this->assertEquals(
+            [new IndexExpression("(email::text || '-x'::text)")],
+            $indexes['pg_idx_expr_quoted']->getColumns()
+        );
     }
 
     /**

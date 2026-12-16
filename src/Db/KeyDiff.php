@@ -15,7 +15,10 @@ namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 
+use function array_filter;
+use function array_intersect;
 use function array_map;
+use function array_values;
 use function in_array;
 
 /**
@@ -124,6 +127,27 @@ final class KeyDiff
     }
 
     /**
+     * The names of the table indexes on an expression that the index steps
+     * drop, in the order of the steps. The morph drops them before the column
+     * changes (#410).
+     *
+     * @param Index[] $fileIndexes
+     * @param Index[] $tableIndexes
+     *
+     * @return list<string>
+     */
+    public static function expressionIndexDrops(
+        DialectInterface $dialect,
+        array $fileIndexes,
+        array $tableIndexes
+    ): array {
+        [$drop]      = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
+        $expressions = array_filter($tableIndexes, static fn (Index $index): bool => $index->hasExpression());
+
+        return array_values(array_intersect($drop, self::names($expressions)));
+    }
+
+    /**
      * The primary key of the file: its primary index, else PRIMARY on the
      * columns with the primary flag, in the order of the columns (#406)
      *
@@ -196,8 +220,7 @@ final class KeyDiff
 
     /**
      * The indexes that are not the primary key, paired by name. A table index
-     * in $keep stays. A table index on an expression stays, and a file index
-     * with its name changes nothing.
+     * in $keep stays.
      *
      * @param Index[]  $fileIndexes
      * @param Index[]  $tableIndexes
@@ -227,12 +250,10 @@ final class KeyDiff
                 continue;
             }
 
-            // The package does not change a table index on an expression: a
-            // file index with its name changes nothing (#391)
             $name = $normal->getName();
             $pair = $table[$name] ?? null;
             unset($table[$name]);
-            if ($pair !== null && ($pair->hasExpression() || self::sameIndex($normal, $pair))) {
+            if ($pair !== null && self::sameIndex($normal, $pair)) {
                 continue;
             }
 
@@ -243,10 +264,8 @@ final class KeyDiff
             $add[] = $index;
         }
 
-        // The file cannot have an index on an expression: such an index of
-        // the table stays (#391)
         foreach ($table as $index) {
-            if (!$index->hasExpression() && !in_array($index->getName(), $keep, true)) {
+            if (!in_array($index->getName(), $keep, true)) {
                 $drop[] = $index->getName();
             }
         }
@@ -271,7 +290,7 @@ final class KeyDiff
         }
 
         return $first->getName() === $second->getName()
-            && $first->getColumns() === $second->getColumns()
+            && $first->hasSameParts($second)
             && $first->getType() === $second->getType();
     }
 

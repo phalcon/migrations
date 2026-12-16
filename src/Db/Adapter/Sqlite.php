@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Throwable;
 
@@ -40,6 +41,81 @@ use function trim;
 class Sqlite extends AbstractAdapter
 {
     protected const DIALECT = SqliteDialect::class;
+
+    /**
+     * The parts of the list of a CREATE INDEX. The package writes an
+     * expression as (text): one pair of parentheses that encloses the whole
+     * part goes (#410).
+     *
+     * @return list<string>
+     */
+    private static function indexParts(string $sql): array
+    {
+        [$parts] = self::listParts($sql);
+        foreach ($parts as $position => $part) {
+            if (str_starts_with($part, '(') && self::listParts($part)[1] === strlen($part) - 1) {
+                $parts[$position] = substr($part, 1, -1);
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * The parts of the first list in parentheses out of quotes, split at each
+     * comma of the list, and the position of the parenthesis that ends the
+     * list (the length of the text when the list has no end). A comma or a
+     * parenthesis in a text, a quoted name or a function call stays in its
+     * part. A comment is a space.
+     *
+     * @return array{0: list<string>, 1: int}
+     */
+    private static function listParts(string $sql): array
+    {
+        $parts  = [];
+        $part   = '';
+        $depth  = 0;
+        $quote  = '';
+        $length = strlen($sql);
+        for ($position = 0; $position < $length; $position++) {
+            $char = $sql[$position];
+            if ($quote !== '') {
+                // A doubled quote ends the text and starts it again
+                $quote = $char === $quote ? '' : $quote;
+            } elseif ($char === '[') {
+                $quote = ']';
+            } elseif ($char === "'" || $char === '"' || $char === '`') {
+                $quote = $char;
+            } elseif (preg_match('~--[^\n]*|/\*.*?(?:\*/|\z)~As', $sql, $comment, 0, $position) === 1) {
+                // The loop goes on after the last character of the comment
+                $position += strlen($comment[0]) - 1;
+                $char      = ' ';
+            } elseif ($char === '(') {
+                $depth++;
+                if ($depth === 1) {
+                    continue;
+                }
+            } elseif ($char === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    $parts[] = trim($part);
+
+                    break;
+                }
+            } elseif ($char === ',' && $depth === 1) {
+                $parts[] = trim($part);
+                $part    = '';
+
+                continue;
+            }
+
+            if ($depth > 0) {
+                $part .= $char;
+            }
+        }
+
+        return [$parts, $position];
+    }
 
     public function addForeignKey(string $table, string $schema, Reference $reference): void
     {
@@ -239,6 +315,15 @@ class Sqlite extends AbstractAdapter
                 [],
                 2
             );
+
+            // A part on an expression has no name: its text is in the SQL of
+            // the index, at the same position (#410)
+            if (in_array(null, $cols, true)) {
+                $parts = self::indexParts($this->getIndexSql($schema ?: 'main', $name));
+                foreach ($cols as $position => $col) {
+                    $cols[$position] = $col ?? new IndexExpression($parts[$position]);
+                }
+            }
 
             $type         = $unique ? Index::TYPE_UNIQUE : '';
             $indexes[$name] = new Index($name, $cols, $type);
@@ -498,6 +583,16 @@ class Sqlite extends AbstractAdapter
         }
 
         return $sql;
+    }
+
+    private function getIndexSql(string $schema, string $index): string
+    {
+        $s = $this->quoteName($schema);
+
+        return (string) $this->connection->fetchValue(
+            "SELECT sql FROM {$s}.sqlite_master WHERE type = 'index' AND name = :index",
+            ['index' => $index]
+        );
     }
 
     private function getTableSql(string $schema, string $table): string

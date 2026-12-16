@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
@@ -25,6 +26,7 @@ use function array_column;
 use function array_filter;
 use function array_keys;
 use function preg_match;
+use function str_contains;
 use function str_starts_with;
 
 final class AdapterTest extends AbstractMysqlTestCase
@@ -120,6 +122,30 @@ final class AdapterTest extends AbstractMysqlTestCase
         $columns = $this->adapter->listColumns($schema, $table);
         $this->assertSame(['code', 'id', 'name'], array_keys($columns));
         $this->assertTrue($columns['code']->isFirst());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_add_expr', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'adapter_add_expr',
+            $schema,
+            new Index('adapter_add_expr_mixed', ['id', new IndexExpression('lower(`email`)')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes($schema, 'adapter_add_expr')['adapter_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower(`email`)')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
     }
 
     public function testBeginCommitRollback(): void
@@ -258,6 +284,31 @@ final class AdapterTest extends AbstractMysqlTestCase
                 . " REFERENCES `{$schema}`.`adapter_sql_parent` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT",
             ],
             $logged
+        );
+    }
+
+    /**
+     * MySQL writes the index in the CREATE TABLE
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_create_expr', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('adapter_create_expr_lower', [new IndexExpression('lower(`email`)')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower(`email`)')],
+            $this->adapter->listIndexes($schema, 'adapter_create_expr')['adapter_create_expr_lower']->getColumns()
         );
     }
 
@@ -671,20 +722,89 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The text of an expression is the text of the server, without the
+     * backslashes that information_schema adds before a quote and a backslash
+     *
      * @see https://github.com/phalcon/migrations/issues/391
+     * @see https://github.com/phalcon/migrations/issues/410
      */
-    public function testListIndexesGivesNullForAPartOnAnExpression(): void
+    public function testListIndexesGivesAnExpressionPart(): void
     {
         $this->adapter->execute(
             'CREATE TABLE `adapter_idx_expr` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL,'
             . ' KEY `adapter_idx_expr_lower` ((lower(`email`))),'
-            . ' KEY `adapter_idx_expr_mixed` (`id`, (lower(`email`))))'
+            . ' KEY `adapter_idx_expr_mixed` (`id`, (lower(`email`))),'
+            . " KEY `adapter_idx_expr_quoted` ((concat(`email`, 'a\\\\b', 'it''s'))))"
         );
 
         $indexes = $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_expr');
 
-        $this->assertSame([null], $indexes['adapter_idx_expr_lower']->getColumns());
-        $this->assertSame(['id', null], $indexes['adapter_idx_expr_mixed']->getColumns());
+        $this->assertEquals([new IndexExpression('lower(`email`)')], $indexes['adapter_idx_expr_lower']->getColumns());
+        $this->assertEquals(
+            ['id', new IndexExpression('lower(`email`)')],
+            $indexes['adapter_idx_expr_mixed']->getColumns()
+        );
+        $this->assertEquals(
+            [new IndexExpression("concat(`email`,_utf8mb4'a\\\\b',_utf8mb4'it\\'s')")],
+            $indexes['adapter_idx_expr_quoted']->getColumns()
+        );
+    }
+
+    /**
+     * The read of the indexes asks one time for each adapter if
+     * information_schema.STATISTICS has the column EXPRESSION (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesReadsTheExpressionColumnOneTime(): void
+    {
+        $this->adapter->execute('CREATE TABLE `adapter_idx_probe` (`id` INT NOT NULL, PRIMARY KEY (`id`))');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_probe');
+            $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_probe');
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertCount(1, array_filter($logged, fn(string $sql): bool => str_contains($sql, "LIKE 'EXPRESSION'")));
+    }
+
+    /**
+     * MySQL before 8.0.13 and MariaDB have no EXPRESSION column in
+     * information_schema.STATISTICS: the read does not ask for it
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesWithNoExpressionColumnReadsTheColumns(): void
+    {
+        $adapter = new class ($this->connection) extends Mysql {
+            protected function statisticsHaveExpression(): bool
+            {
+                return false;
+            }
+        };
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_idx_old` (`id` INT NOT NULL, `code` INT NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `adapter_idx_old_code` (`code`))'
+        );
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $indexes = $adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_old');
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertSame(['code'], $indexes['adapter_idx_old_code']->getColumns());
+        $this->assertSame([], array_filter($logged, fn(string $sql): bool => str_contains($sql, 'EXPRESSION')));
     }
 
     /**

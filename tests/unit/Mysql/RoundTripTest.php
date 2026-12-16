@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\RoundTrip\RoundTripCase;
@@ -30,6 +32,8 @@ final class RoundTripTest extends AbstractMysqlTestCase
 
     protected static function databaseCases(): array
     {
+        $email = new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]);
+
         return [
             // The common sample '1' is a binary string for MySQL (0x31): too long for BIT(1)
             'bit'       => RoundTripCase::column('bit', ['type' => Column::TYPE_BIT, 'notNull' => true], "\x01"),
@@ -77,6 +81,28 @@ final class RoundTripTest extends AbstractMysqlTestCase
                     'default' => 'CURRENT_TIMESTAMP(3)',
                 ],
                 '2026-12-02 10:20:30.123'
+            ),
+            // The texts that MySQL gives for the expressions (#410)
+            'index_expression'         => self::expressionIndexCase(
+                'index_expression',
+                $email,
+                [new IndexExpression('lower(`email`)')],
+                Index::TYPE_UNIQUE
+            ),
+            'index_expression_escaped' => self::expressionIndexCase(
+                'index_expression_escaped',
+                $email,
+                [new IndexExpression("concat(`email`,_utf8mb4'a\\\\b',_utf8mb4'it\\'s')")]
+            ),
+            'index_expression_mixed'   => self::expressionIndexCase(
+                'index_expression_mixed',
+                $email,
+                ['id', new IndexExpression('lower(`email`)')]
+            ),
+            'index_expression_quoted'  => self::expressionIndexCase(
+                'index_expression_quoted',
+                $email,
+                [new IndexExpression("concat(`email`,_utf8mb4'-x')")]
             ),
             'on_update_precision' => RoundTripCase::column(
                 'on_update_precision',

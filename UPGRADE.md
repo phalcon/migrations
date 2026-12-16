@@ -54,9 +54,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     5.0.0 did not see these differences ([#393](https://github.com/phalcon/migrations/issues/393)). Generate again the PostgreSQL files that
     version 5.0.0 or earlier made for tables with indexes of more than one column: the column order
     of such an index can be wrong in the file ([#308](https://github.com/phalcon/migrations/issues/308)).
-11. If your PHP code reads the columns of an index from `listIndexes()`, expect `null` for a part
-    of the index on an expression (for example `lower(email)`); `Index::hasExpression()` tells
-    you. On PostgreSQL, an index on an expression is now in the list ([#391](https://github.com/phalcon/migrations/issues/391)).
+11. If your PHP code reads the columns of an index from `listIndexes()`, expect an
+    `IndexExpression` object for a part of the index on an expression (for example
+    `lower(email)`), not `null`; `getText()` gives its text, and `Index::hasExpression()` tells
+    you ([#410](https://github.com/phalcon/migrations/issues/410)). On PostgreSQL, an index on an expression is now in the list ([#391](https://github.com/phalcon/migrations/issues/391)).
 12. Use the new names of the configuration keys (`migrations`, `log-in-db`, `ts-based`,
     `export-data-from-tables`) and the CLI option `--export-data-from-tables`. Version 5.0.0 gave a
     PHP deprecation notice for an old name (`migrationsDir`, `logInDb`, `migrationsTsBased`,
@@ -146,6 +147,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     times: for the rows check (on PostgreSQL and SQLite, before the transaction of the version),
     for the read of the definitions, and for the change. Put that code in `up()` or `afterUp()`
     ([#347](https://github.com/phalcon/migrations/issues/347)).
+28. Before the first `run` of 6.0, run `generate` for each table with an index on an expression
+    (for example `lower(email)`), and use the new files. The morph now drops an index on an
+    expression that the file does not have. On MySQL and SQLite, version 5.0.0 also dropped it.
+    On PostgreSQL, version 5.0.0 kept it. PostgreSQL: a file of version 5.0.0 has an index on a
+    column and an expression with its columns only. The morph now makes this index again on these
+    columns: a `UNIQUE` index then fails on rows with the same values (the version stops), or
+    becomes stricter. Version 5.x cannot load a file with `IndexExpression`
+    ([#410](https://github.com/phalcon/migrations/issues/410)).
 
 ### Changes you can see
 
@@ -189,9 +198,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   list it ([#405](https://github.com/phalcon/migrations/issues/405)), and it changes the columns of a foreign key ([#361](https://github.com/phalcon/migrations/issues/361)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
-- An index with a part on an expression (for example `lower(email)`) is not in the files of
-  `generate`, which prints a message for it. The morph does not drop or change such an index, also
-  when an older PostgreSQL file lists it as an index on its columns only ([#391](https://github.com/phalcon/migrations/issues/391)).
+- `generate` writes an index with a part on an expression (for example `lower(email)`) with
+  `IndexExpression`. The morph drops such an index that the file does not have, with an info
+  line, and prints an info line when the database gives another text for an expression of the
+  file ([#410](https://github.com/phalcon/migrations/issues/410)).
 - `generate` with a `migrationsDir` list that has a folder that does not exist finds the next
   version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).
 - A key of the `application` block that is 2 changes or fewer from a known key, with no case, `-`
