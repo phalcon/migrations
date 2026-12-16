@@ -311,8 +311,12 @@ trait RoundTripTrait
      *
      * @param array<string|IndexExpression> $parts
      */
-    private static function expressionIndexCase(string $name, Column $email, array $parts, string $type = ''): RoundTripCase
-    {
+    private static function expressionIndexCase(
+        string $name,
+        Column $email,
+        array $parts,
+        string $type = ''
+    ): RoundTripCase {
         return new RoundTripCase([
             'rt_' . $name => [
                 'columns' => [

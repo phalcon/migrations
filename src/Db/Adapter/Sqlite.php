@@ -42,6 +42,76 @@ class Sqlite extends AbstractAdapter
 {
     protected const DIALECT = SqliteDialect::class;
 
+    /**
+     * The parts of the list of a CREATE INDEX. The package writes an
+     * expression as (text): one pair of parentheses that encloses the whole
+     * part goes (#410).
+     *
+     * @return list<string>
+     */
+    private static function indexParts(string $sql): array
+    {
+        [$parts] = self::listParts($sql);
+        foreach ($parts as $position => $part) {
+            if (str_starts_with($part, '(') && self::listParts($part)[1] === strlen($part) - 1) {
+                $parts[$position] = substr($part, 1, -1);
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * The parts of the first list in parentheses out of quotes, split at each
+     * comma of the list, and the position of the parenthesis that ends the
+     * list (-1 when the list has no end). A comma or a parenthesis in a text,
+     * a quoted name or a function call stays in its part.
+     *
+     * @return array{0: list<string>, 1: int}
+     */
+    private static function listParts(string $sql): array
+    {
+        $parts  = [];
+        $part   = '';
+        $depth  = 0;
+        $quote  = '';
+        $length = strlen($sql);
+        for ($position = 0; $position < $length; $position++) {
+            $char = $sql[$position];
+            if ($quote !== '') {
+                // A doubled quote ends the text and starts it again
+                $quote = $char === $quote ? '' : $quote;
+            } elseif ($char === '[') {
+                $quote = ']';
+            } elseif ($char === "'" || $char === '"' || $char === '`') {
+                $quote = $char;
+            } elseif ($char === '(') {
+                $depth++;
+                if ($depth === 1) {
+                    continue;
+                }
+            } elseif ($char === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    $parts[] = trim($part);
+
+                    return [$parts, $position];
+                }
+            } elseif ($char === ',' && $depth === 1) {
+                $parts[] = trim($part);
+                $part    = '';
+
+                continue;
+            }
+
+            if ($depth > 0) {
+                $part .= $char;
+            }
+        }
+
+        return [$parts, -1];
+    }
+
     public function addForeignKey(string $table, string $schema, Reference $reference): void
     {
         // SQLite foreign keys are defined at table creation only.
@@ -528,76 +598,6 @@ class Sqlite extends AbstractAdapter
             "SELECT sql FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table",
             ['table' => $table]
         );
-    }
-
-    /**
-     * The parts of the list of a CREATE INDEX. The package writes an
-     * expression as (text): one pair of parentheses that encloses the whole
-     * part goes (#410).
-     *
-     * @return list<string>
-     */
-    private static function indexParts(string $sql): array
-    {
-        [$parts] = self::listParts($sql);
-        foreach ($parts as $position => $part) {
-            if (str_starts_with($part, '(') && self::listParts($part)[1] === strlen($part) - 1) {
-                $parts[$position] = substr($part, 1, -1);
-            }
-        }
-
-        return $parts;
-    }
-
-    /**
-     * The parts of the first list in parentheses out of quotes, split at each
-     * comma of the list, and the position of the parenthesis that ends the
-     * list (-1 when the list has no end). A comma or a parenthesis in a text,
-     * a quoted name or a function call stays in its part.
-     *
-     * @return array{0: list<string>, 1: int}
-     */
-    private static function listParts(string $sql): array
-    {
-        $parts  = [];
-        $part   = '';
-        $depth  = 0;
-        $quote  = '';
-        $length = strlen($sql);
-        for ($position = 0; $position < $length; $position++) {
-            $char = $sql[$position];
-            if ($quote !== '') {
-                // A doubled quote ends the text and starts it again
-                $quote = $char === $quote ? '' : $quote;
-            } elseif ($char === '[') {
-                $quote = ']';
-            } elseif ($char === "'" || $char === '"' || $char === '`') {
-                $quote = $char;
-            } elseif ($char === '(') {
-                $depth++;
-                if ($depth === 1) {
-                    continue;
-                }
-            } elseif ($char === ')') {
-                $depth--;
-                if ($depth === 0) {
-                    $parts[] = trim($part);
-
-                    return [$parts, $position];
-                }
-            } elseif ($char === ',' && $depth === 1) {
-                $parts[] = trim($part);
-                $part    = '';
-
-                continue;
-            }
-
-            if ($depth > 0) {
-                $part .= $char;
-            }
-        }
-
-        return [$parts, -1];
     }
 
     private function quoteName(string $name): string

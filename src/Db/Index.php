@@ -32,6 +32,21 @@ final class Index
     }
 
     /**
+     * @param array<string|IndexExpression> $parts
+     *
+     * @return array<string>
+     */
+    private static function partForms(array $parts): array
+    {
+        return array_map(
+            static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
+                ? 'expression ' . $part->getText()
+                : 'column ' . $part,
+            $parts
+        );
+    }
+
+    /**
      * @return array<string|IndexExpression>
      */
     public function getColumns(): array
@@ -70,20 +85,5 @@ final class Index
     public function hasSameParts(Index $other): bool
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns());
-    }
-
-    /**
-     * @param array<string|IndexExpression> $parts
-     *
-     * @return array<string>
-     */
-    private static function partForms(array $parts): array
-    {
-        return array_map(
-            static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
-                ? 'expression ' . $part->getText()
-                : 'column ' . $part,
-            $parts
-        );
     }
 }

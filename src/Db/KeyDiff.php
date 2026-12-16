@@ -136,8 +136,11 @@ final class KeyDiff
      *
      * @return list<string>
      */
-    public static function expressionIndexDrops(DialectInterface $dialect, array $fileIndexes, array $tableIndexes): array
-    {
+    public static function expressionIndexDrops(
+        DialectInterface $dialect,
+        array $fileIndexes,
+        array $tableIndexes
+    ): array {
         [$drop]      = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
         $expressions = array_filter($tableIndexes, static fn (Index $index): bool => $index->hasExpression());
 

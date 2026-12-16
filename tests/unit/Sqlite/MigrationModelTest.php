@@ -465,6 +465,32 @@ final class MigrationModelTest extends AbstractTestCase
         );
     }
 
+    private function expressionDropLine(string $index): string
+    {
+        return 'The index ' . $index . ' of the table mm_sqlite_expr_index has a part on an expression'
+            . ' and is not in the migration file: the morph drops it';
+    }
+
+    /**
+     * The definition of the table mm_sqlite_expr_index, with the text of its index
+     * mm_sqlite_expr_index_lower
+     */
+    private function expressionIndexDefinition(string $lower): array
+    {
+        return [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_expr_index_plain', ['email']),
+                new Index('mm_sqlite_expr_index_lower', [new IndexExpression($lower)]),
+                new Index('mm_sqlite_expr_index_mixed', ['id', new IndexExpression('lower("email")')]),
+            ],
+        ];
+    }
+
     /**
      * The number of rows of each INSERT of batchInsert() for $rows rows
      */
@@ -491,32 +517,6 @@ final class MigrationModelTest extends AbstractTestCase
         Migration::getAdapter()->getConnection()->setLogger(null);
 
         return $sizes;
-    }
-
-    private function expressionDropLine(string $index): string
-    {
-        return 'The index ' . $index . ' of the table mm_sqlite_expr_index has a part on an expression'
-            . ' and is not in the migration file: the morph drops it';
-    }
-
-    /**
-     * The definition of the table mm_sqlite_expr_index, with the text of its index
-     * mm_sqlite_expr_index_lower
-     */
-    private function expressionIndexDefinition(string $lower): array
-    {
-        return [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('mm_sqlite_expr_index_plain', ['email']),
-                new Index('mm_sqlite_expr_index_lower', [new IndexExpression($lower)]),
-                new Index('mm_sqlite_expr_index_mixed', ['id', new IndexExpression('lower("email")')]),
-            ],
-        ];
     }
 
     private function intColumn(string $name): Column
