@@ -64,8 +64,9 @@ class Sqlite extends AbstractAdapter
     /**
      * The parts of the first list in parentheses out of quotes, split at each
      * comma of the list, and the position of the parenthesis that ends the
-     * list (-1 when the list has no end). A comma or a parenthesis in a text,
-     * a quoted name or a function call stays in its part.
+     * list (the length of the text when the list has no end). A comma or a
+     * parenthesis in a text, a quoted name or a function call stays in its
+     * part.
      *
      * @return array{0: list<string>, 1: int}
      */
@@ -95,7 +96,7 @@ class Sqlite extends AbstractAdapter
                 if ($depth === 0) {
                     $parts[] = trim($part);
 
-                    return [$parts, $position];
+                    break;
                 }
             } elseif ($char === ',' && $depth === 1) {
                 $parts[] = trim($part);
@@ -109,7 +110,7 @@ class Sqlite extends AbstractAdapter
             }
         }
 
-        return [$parts, -1];
+        return [$parts, $position];
     }
 
     public function addForeignKey(string $table, string $schema, Reference $reference): void

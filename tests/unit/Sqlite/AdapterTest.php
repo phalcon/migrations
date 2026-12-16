@@ -503,7 +503,7 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->execute('CREATE TABLE "lite_idx_split" ("id" INTEGER NOT NULL, "a,b" TEXT NOT NULL)');
         $this->adapter->execute(
             'CREATE INDEX "lite_idx_split_all" ON "lite_idx_split" (substr("a,b", 1, 2), "id", ("id") + ("id"),'
-            . " 'x,(y' || \"a,b\", ((lower(\"a,b\"))))"
+            . " 'x,(y' || \"a,b\", ((lower(\"a,b\"))), [a,b], upper(\"id\"))"
         );
 
         $this->assertEquals(
@@ -513,6 +513,8 @@ final class AdapterTest extends AbstractTestCase
                 new IndexExpression('("id") + ("id")'),
                 new IndexExpression("'x,(y' || \"a,b\""),
                 new IndexExpression('(lower("a,b"))'),
+                'a,b',
+                new IndexExpression('upper("id")'),
             ],
             $this->adapter->listIndexes('', 'lite_idx_split')['lite_idx_split_all']->getColumns()
         );
