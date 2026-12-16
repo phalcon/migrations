@@ -26,6 +26,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
 use Phalcon\Migrations\Db\Reference;
@@ -1919,6 +1920,8 @@ class Migration
                 );
             }
 
+            $this->reportExpressionTexts($tableName, $tableSchema, $definition['indexes'] ?? []);
+
             if (method_exists($this, 'afterCreateTable')) {
                 $this->afterCreateTable();
             }
@@ -1935,10 +1938,6 @@ class Migration
         $this->queuePartition($tableName, $tableSchema, $definition['options'] ?? []);
     }
 
-    /**
-     * In a version of run(), the definition of the foreign key goes in the list of the dropped
-     * keys (#318)
-     */
     /**
      * Drops each table index on an expression that the morph drops (#410). An index that the
      * file does not have prints a line.
@@ -1968,6 +1967,10 @@ class Migration
         }
     }
 
+    /**
+     * In a version of run(), the definition of the foreign key goes in the list of the dropped
+     * keys (#318)
+     */
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
     {
         $reference = null;
@@ -2113,6 +2116,8 @@ class Migration
         foreach ($diff->addForeignKeys as $reference) {
             $this->queueForeignKey($tableName, $schema, $reference);
         }
+
+        $this->reportExpressionTexts($tableName, $schema, $diff->addIndexes);
     }
 
     /**
@@ -2210,5 +2215,42 @@ class Migration
         }
 
         return $renames;
+    }
+
+    /**
+     * After the add of indexes: a line for each part on an expression that the database gives
+     * with another text. The morph compares the texts, and makes such an index again on each
+     * run (#410).
+     *
+     * @param Index[] $indexes The indexes of the file that the morph added
+     */
+    private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
+    {
+        $indexes = array_filter($indexes, static fn (Index $index): bool => $index->hasExpression());
+        if ($indexes === []) {
+            return;
+        }
+
+        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        foreach ($indexes as $index) {
+            $tableParts = self::keyNamed($tableIndexes, $index->getName())?->getColumns() ?? [];
+            foreach ($index->getColumns() as $position => $part) {
+                $tablePart = $tableParts[$position] ?? null;
+                if (
+                    !$part instanceof IndexExpression
+                    || ($tablePart instanceof IndexExpression && $tablePart->getText() === $part->getText())
+                ) {
+                    continue;
+                }
+
+                // A column name is not an expression with the same text
+                $server = $tablePart instanceof IndexExpression ? $tablePart->getText() : (string) $tablePart;
+                print Color::info(
+                    'The index ' . $index->getName() . ' of the table ' . $tableName
+                    . ": the database gives the expression '" . $server . "' for '" . $part->getText() . "'."
+                    . ' Write the text of the database in the migration file, else each run makes the index again.'
+                );
+            }
+        }
     }
 }

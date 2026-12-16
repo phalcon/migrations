@@ -33,6 +33,7 @@ use function ob_get_clean;
 use function ob_start;
 use function preg_match;
 use function str_starts_with;
+use function substr_count;
 
 /**
  * The morph on PostgreSQL: the changes of a foreign key and of the primary key.
@@ -122,6 +123,23 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file has the texts of the database: no line, and a second morph
+     * changes nothing (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphCreatesAnIndexOnAnExpressionWithNoLine(): void
+    {
+        $definition = $this->expressionIndexDefinition('lower(email::text)');
+
+        $this->assertStringNotContainsString(
+            'the database gives',
+            $this->morphOutput('pg_mm_expr_index', $definition)
+        );
+        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
+    }
+
+    /**
      * The morph drops the indexes on an expression before the column changes
      * (#410)
      *
@@ -193,20 +211,48 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     public function testMorphKeepsAnIndexOnAnExpressionWithTheSameText(): void
     {
         $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('pg_mm_expr_index_plain', ['email']),
-                new Index('pg_mm_expr_index_lower', [new IndexExpression('lower(email::text)')]),
-                new Index('pg_mm_expr_index_mixed', ['id', new IndexExpression('lower(email::text)')]),
-            ],
-        ];
+        $definition = $this->expressionIndexDefinition('lower(email::text)');
 
         $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
+    }
+
+    /**
+     * PostgreSQL makes the expression (email) a part on the column email: a
+     * column name is not an expression with the same text (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForAColumnPart(): void
+    {
+        $output = $this->morphOutput('pg_mm_expr_index', $this->expressionIndexDefinition('email'));
+
+        $this->assertSame(1, substr_count($output, $this->expressionTextLine('email', 'email')));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForANewTable(): void
+    {
+        $output = $this->morphOutput('pg_mm_expr_index', $this->expressionIndexDefinition('lower(email)'));
+
+        $this->assertSame(1, substr_count($output, $this->expressionTextLine('lower(email::text)', 'lower(email)')));
+    }
+
+    /**
+     * The database gives another text for the expression of the file: each morph makes the index
+     * again, and prints a line (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphPrintsTheTextOfTheDatabaseForAnotherText(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = $this->expressionIndexDefinition('lower(email)');
+        $line       = $this->expressionTextLine('lower(email::text)', 'lower(email)');
+
+        $this->assertStringContainsString($line, $this->morphOutput('pg_mm_expr_index', $definition));
+        $this->assertStringContainsString($line, $this->morphOutput('pg_mm_expr_index', $definition));
     }
 
     /**
@@ -555,6 +601,32 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
             . ' and is not in the migration file: the morph drops it';
     }
 
+    /**
+     * The definition of the table pg_mm_expr_index, with the text of its index pg_mm_expr_index_lower
+     */
+    private function expressionIndexDefinition(string $lower): array
+    {
+        return [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_plain', ['email']),
+                new Index('pg_mm_expr_index_lower', [new IndexExpression($lower)]),
+                new Index('pg_mm_expr_index_mixed', ['id', new IndexExpression('lower(email::text)')]),
+            ],
+        ];
+    }
+
+    private function expressionTextLine(string $server, string $file): string
+    {
+        return "The index pg_mm_expr_index_lower of the table pg_mm_expr_index: the database gives the expression '"
+            . $server . "' for '" . $file . "'. Write the text of the database in the migration file,"
+            . ' else each run makes the index again.';
+    }
+
     private function intColumn(string $name): Column
     {
         return new Column($name, ['type' => Column::TYPE_INTEGER, 'notNull' => true]);
@@ -573,6 +645,18 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
                 ]),
             ],
         ]);
+    }
+
+    private function morphOutput(string $table, array $definition): string
+    {
+        ob_start();
+        try {
+            $this->morphWrites($table, $definition);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
     }
 
     /**
