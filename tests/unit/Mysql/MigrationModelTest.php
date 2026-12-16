@@ -2066,9 +2066,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         return $migration;
     }
 
-    /**
-     * The message of the RuntimeException of the morph, or null
-     */
     private function morphOutput(string $table, array $definition): string
     {
         ob_start();
@@ -2081,6 +2078,9 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         return $output;
     }
 
+    /**
+     * The message of the RuntimeException of the morph, or null
+     */
     private function morphTableError(string $table, array $definition): ?string
     {
         try {

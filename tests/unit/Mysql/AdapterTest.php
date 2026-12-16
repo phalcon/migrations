@@ -751,12 +751,6 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
-     * MySQL before 8.0.13 and MariaDB have no EXPRESSION column in
-     * information_schema.STATISTICS: the read does not ask for it
-     *
-     * @see https://github.com/phalcon/migrations/issues/410
-     */
-    /**
      * The read of the indexes asks one time for each adapter if
      * information_schema.STATISTICS has the column EXPRESSION (#410)
      *
@@ -780,6 +774,12 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertCount(1, array_filter($logged, fn(string $sql): bool => str_contains($sql, "LIKE 'EXPRESSION'")));
     }
 
+    /**
+     * MySQL before 8.0.13 and MariaDB have no EXPRESSION column in
+     * information_schema.STATISTICS: the read does not ask for it
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
     public function testListIndexesWithNoExpressionColumnReadsTheColumns(): void
     {
         $adapter = new class ($this->connection) extends Mysql {

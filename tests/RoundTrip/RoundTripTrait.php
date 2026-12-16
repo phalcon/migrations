@@ -300,12 +300,6 @@ trait RoundTripTrait
     }
 
     /**
-     * The foreign key cases of the three databases: the parent first, then the
-     * child (the table under test)
-     *
-     * @return array<string, RoundTripCase>
-     */
-    /**
      * An index case of a database: the table rt_<name> with the columns id and email, and the
      * index rt_<name>_email with the parts, in the texts that the database gives (#410)
      *
@@ -328,6 +322,12 @@ trait RoundTripTrait
         ]);
     }
 
+    /**
+     * The foreign key cases of the three databases: the parent first, then the
+     * child (the table under test)
+     *
+     * @return array<string, RoundTripCase>
+     */
     private static function foreignKeyCases(): array
     {
         $id    = new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]);
