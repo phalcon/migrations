@@ -492,6 +492,27 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * SQLite keeps the comments of a CREATE INDEX. A quote, a comma or a
+     * parenthesis in a comment does not split a part, and a comment in a part
+     * is a space (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testListIndexesSkipsTheCommentsOfAnIndex(): void
+    {
+        $this->adapter->execute('CREATE TABLE "lite_idx_comment" ("id" INTEGER NOT NULL, "email" TEXT NOT NULL)');
+        $this->adapter->execute(
+            "CREATE INDEX \"lite_idx_comment_all\" ON \"lite_idx_comment\" /* it's (\n */ (\"id\" -- a, b (\n"
+            . ', lower(/* ) */"email"), upper("email") /* , */)'
+        );
+
+        $this->assertEquals(
+            ['id', new IndexExpression('lower( "email")'), new IndexExpression('upper("email")')],
+            $this->adapter->listIndexes('', 'lite_idx_comment')['lite_idx_comment_all']->getColumns()
+        );
+    }
+
+    /**
      * A comma or a parenthesis in a function call, a text or a quoted name
      * does not split a part. Only one pair of parentheses that encloses the
      * whole part goes: the package writes an expression as (text).

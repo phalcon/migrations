@@ -66,7 +66,7 @@ class Sqlite extends AbstractAdapter
      * comma of the list, and the position of the parenthesis that ends the
      * list (the length of the text when the list has no end). A comma or a
      * parenthesis in a text, a quoted name or a function call stays in its
-     * part.
+     * part. A comment is a space.
      *
      * @return array{0: list<string>, 1: int}
      */
@@ -86,6 +86,10 @@ class Sqlite extends AbstractAdapter
                 $quote = ']';
             } elseif ($char === "'" || $char === '"' || $char === '`') {
                 $quote = $char;
+            } elseif (preg_match('~--[^\n]*|/\*.*?(?:\*/|\z)~As', $sql, $comment, 0, $position) === 1) {
+                // The loop goes on after the last character of the comment
+                $position += strlen($comment[0]) - 1;
+                $char      = ' ';
             } elseif ($char === '(') {
                 $depth++;
                 if ($depth === 1) {
