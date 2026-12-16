@@ -1627,6 +1627,10 @@ class Migration
                     $this->checkDroppedKeyColumns(self::$adapter, $tableName, $tableSchema, $droppedColumns);
                 }
 
+                // The drops of the indexes on an expression come before the column changes: MySQL
+                // refuses to drop or to rename a column that such an index uses (#410)
+                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
+
                 foreach ($fields as $name => $fieldDefinition) {
                     $localFieldDefinition = $pairs[$name];
                     if ($localFieldDefinition === null) {
@@ -1691,6 +1695,8 @@ class Migration
             } else {
                 $this->createNewTable($tableName, $tableSchema, $definition);
             }
+        } elseif ($tableExists) {
+            $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
         }
 
         if ($tableExists && (isset($definition['indexes']) || isset($definition['references']))) {
@@ -1933,6 +1939,35 @@ class Migration
      * In a version of run(), the definition of the foreign key goes in the list of the dropped
      * keys (#318)
      */
+    /**
+     * Drops each table index on an expression that the morph drops (#410). An index that the
+     * file does not have prints a line.
+     *
+     * @param Index[]|null $fileIndexes Null: the file has no indexes, they do not change
+     */
+    private function dropExpressionIndexes(
+        DialectInterface $dialect,
+        string $tableName,
+        string $schemaName,
+        ?array $fileIndexes
+    ): void {
+        if ($fileIndexes === null) {
+            return;
+        }
+
+        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
+            if (self::keyNamed($fileIndexes, $name) === null) {
+                print Color::info(
+                    'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
+                    . ' and is not in the migration file: the morph drops it'
+                );
+            }
+
+            $this->dropIndex($tableName, $schemaName, $name);
+        }
+    }
+
     private function dropForeignKey(string $tableName, string $schemaName, string $referenceName): void
     {
         $reference = null;

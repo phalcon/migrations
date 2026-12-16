@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
@@ -491,6 +492,124 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         } finally {
             $adapter->execute('SET FOREIGN_KEY_CHECKS=1');
         }
+    }
+
+    /**
+     * MySQL refuses to drop a column that an index on an expression uses: the
+     * morph drops the index first (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionBeforeTheDropOfItsColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $this->assertSame(['id'], $this->columnNames('mm_expr_index'));
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
+        $this->assertArrayNotHasKey('mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * The files can have an index on an expression: the morph drops one that
+     * the file does not have (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionThatTheFileDoesNotHave(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
+        $this->assertArrayHasKey('mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphKeepsAnIndexOnAnExpressionWithTheSameText(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_index_plain', ['email']),
+                new Index('mm_expr_index_lower', [new IndexExpression('lower(`email`)')]),
+                new Index('mm_expr_index_mixed', ['id', new IndexExpression('lower(`email`)')]),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('mm_expr_index', $definition));
+    }
+
+    /**
+     * MySQL refuses to rename a column that an index on an expression uses:
+     * the morph drops the index first, and adds the index of the file after
+     * the rename (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphRenamesAColumnOfAnIndexOnAnExpression(): void
+    {
+        Migration::getAdapter()->execute(
+            'CREATE TABLE `mm_expr_rename` (`id` INT NOT NULL, `email` VARCHAR(100) NOT NULL, PRIMARY KEY (`id`),'
+            . ' KEY `mm_expr_rename_lower` ((lower(`email`))))'
+        );
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('mail', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_expr_rename_lower', [new IndexExpression('lower(`mail`)')]),
+            ],
+        ];
+
+        $this->morphWrites('mm_expr_rename', $definition);
+
+        $this->assertSame(['id', 'mail'], $this->columnNames('mm_expr_rename'));
+        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_rename');
+        $this->assertEquals([new IndexExpression('lower(`mail`)')], $indexes['mm_expr_rename_lower']->getColumns());
     }
 
     public function testMorphTableAddsOldFormatReferenceToExistingTable(): void
@@ -1140,33 +1259,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         } finally {
             $db->execute('DROP DATABASE IF EXISTS `mig_other`');
         }
-    }
-
-    /**
-     * The file cannot list an index on an expression, and the morph does not
-     * drop it
-     *
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testMorphTableKeepsAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('mm_expr_index_plain', ['email']),
-            ],
-        ];
-
-        $this->assertSame([], $this->morphWrites('mm_expr_index', $definition));
-
-        $indexes = Migration::getAdapter()->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'mm_expr_index');
-        $this->assertArrayHasKey('mm_expr_index_lower', $indexes);
-        $this->assertArrayHasKey('mm_expr_index_mixed', $indexes);
     }
 
     public function testMorphTableKeepsForeignKeyOfColumnThatStays(): void
@@ -1851,6 +1943,12 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             . ($withForeignKey ? $foreignKey : '')
             . ')'
         );
+    }
+
+    private function expressionDropLine(string $index): string
+    {
+        return 'The index ' . $index . ' of the table mm_expr_index has a part on an expression'
+            . ' and is not in the migration file: the morph drops it';
     }
 
     private function intColumn(string $name, array $options = []): Column

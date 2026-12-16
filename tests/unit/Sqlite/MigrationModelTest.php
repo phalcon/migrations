@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\RuntimeException as MigrationsException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -27,6 +28,7 @@ use Phalcon\Migrations\Version\ItemCollection;
 use RuntimeException;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function file_put_contents;
@@ -221,6 +223,94 @@ final class MigrationModelTest extends AbstractTestCase
     }
 
     /**
+     * SQLite refuses to drop a column that an index on an expression uses: the
+     * morph drops the index first (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionBeforeTheDropOfItsColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_sqlite_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $adapter = Migration::getAdapter();
+        $this->assertSame(['id'], array_keys($adapter->listColumns('', 'mm_sqlite_expr_index')));
+        $indexes = $adapter->listIndexes('', 'mm_sqlite_expr_index');
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_mixed'), $output);
+    }
+
+    /**
+     * The files can have an index on an expression: the morph drops one that
+     * the file does not have (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionThatTheFileDoesNotHave(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_expr_index_plain', ['email']),
+            ],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('mm_sqlite_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $indexes = Migration::getAdapter()->listIndexes('', 'mm_sqlite_expr_index');
+        $this->assertArrayHasKey('mm_sqlite_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('mm_sqlite_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('mm_sqlite_expr_index_mixed'), $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphKeepsAnIndexOnAnExpressionWithTheSameText(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('mm_sqlite_expr_index_plain', ['email']),
+                new Index('mm_sqlite_expr_index_lower', [new IndexExpression('lower("email")')]),
+                new Index('mm_sqlite_expr_index_mixed', ['id', new IndexExpression('lower("email")')]),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('mm_sqlite_expr_index', $definition));
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/393
      */
     public function testMorphTableChangesTheColumnOrderOfAnIndex(): void
@@ -267,33 +357,6 @@ final class MigrationModelTest extends AbstractTestCase
         $index = Migration::getAdapter()->listIndexes('', 'mm_sqlite_index_type')['mm_sqlite_index_type_key'];
         $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
         $this->assertSame([], $this->morphWrites('mm_sqlite_index_type', $definition));
-    }
-
-    /**
-     * The file cannot list an index on an expression, and the morph does not
-     * drop it
-     *
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testMorphTableKeepsAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('mm_sqlite_expr_index_plain', ['email']),
-            ],
-        ];
-
-        $this->assertSame([], $this->morphWrites('mm_sqlite_expr_index', $definition));
-
-        $indexes = Migration::getAdapter()->listIndexes('', 'mm_sqlite_expr_index');
-        $this->assertArrayHasKey('mm_sqlite_expr_index_lower', $indexes);
-        $this->assertArrayHasKey('mm_sqlite_expr_index_mixed', $indexes);
     }
 
     public function testNamedClassWithNamespaceTextInAComment(): void
@@ -398,6 +461,12 @@ final class MigrationModelTest extends AbstractTestCase
         Migration::getAdapter()->getConnection()->setLogger(null);
 
         return $sizes;
+    }
+
+    private function expressionDropLine(string $index): string
+    {
+        return 'The index ' . $index . ' of the table mm_sqlite_expr_index has a part on an expression'
+            . ' and is not in the migration file: the morph drops it';
     }
 
     private function intColumn(string $name): Column

@@ -121,6 +121,129 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
         }
     }
 
+    /**
+     * The morph drops the indexes on an expression before the column changes
+     * (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionBeforeTheDropOfItsColumn(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [$this->intColumn('id')],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('pg_mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $adapter = Migration::getAdapter();
+        $this->assertSame(['id'], array_keys($adapter->listColumns($this->getDefaultSchema(), 'pg_mm_expr_index')));
+        $indexes = $adapter->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
+        $this->assertArrayNotHasKey('pg_mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('pg_mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('pg_mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('pg_mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('pg_mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * The files can have an index on an expression: the morph drops one that
+     * the file does not have (#410)
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphDropsAnIndexOnAnExpressionThatTheFileDoesNotHave(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_plain', ['email']),
+            ],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('pg_mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
+        $this->assertArrayHasKey('pg_mm_expr_index_plain', $indexes);
+        $this->assertArrayNotHasKey('pg_mm_expr_index_lower', $indexes);
+        $this->assertArrayNotHasKey('pg_mm_expr_index_mixed', $indexes);
+        $this->assertStringContainsString($this->expressionDropLine('pg_mm_expr_index_lower'), $output);
+        $this->assertStringContainsString($this->expressionDropLine('pg_mm_expr_index_mixed'), $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphKeepsAnIndexOnAnExpressionWithTheSameText(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_plain', ['email']),
+                new Index('pg_mm_expr_index_lower', [new IndexExpression('lower(email::text)')]),
+                new Index('pg_mm_expr_index_mixed', ['id', new IndexExpression('lower(email::text)')]),
+            ],
+        ];
+
+        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
+    }
+
+    /**
+     * The file of generate before #410 has the index on a column and an
+     * expression as an index on the column only. The morph makes the index of
+     * the file, with no line for the index (#410).
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testMorphReplacesAMixedIndexOfAnOldFile(): void
+    {
+        $this->createExpressionIndexTable();
+        $definition = [
+            'columns' => [
+                $this->intColumn('id'),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_mm_expr_index_mixed', ['id']),
+                new Index('pg_mm_expr_index_plain', ['email']),
+                new Index('pg_mm_expr_index_lower', [new IndexExpression('lower(email::text)')]),
+            ],
+        ];
+
+        ob_start();
+        try {
+            $this->morphWrites('pg_mm_expr_index', $definition);
+        } finally {
+            $output = ob_get_clean();
+        }
+
+        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
+        $this->assertSame(['id'], $indexes['pg_mm_expr_index_mixed']->getColumns());
+        $this->assertStringNotContainsString('has a part on an expression', $output);
+    }
+
     public function testMorphTableChangesColumnsOfForeignKey(): void
     {
         $db = $this->getPhalconDb();
@@ -275,64 +398,6 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The file cannot list an index on an expression, and the morph does not
-     * drop it
-     *
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testMorphTableKeepsAnIndexOnAnExpression(): void
-    {
-        $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('pg_mm_expr_index_plain', ['email']),
-            ],
-        ];
-
-        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
-
-        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
-        $this->assertArrayHasKey('pg_mm_expr_index_lower', $indexes);
-        $this->assertArrayHasKey('pg_mm_expr_index_mixed', $indexes);
-    }
-
-    /**
-     * The file of generate before #391: the index on a column and an
-     * expression is an index on the column only. The morph does not change
-     * the index of the table.
-     *
-     * @see https://github.com/phalcon/migrations/issues/391
-     */
-    public function testMorphTableKeepsAnIndexOnAnExpressionWithTheOldFile(): void
-    {
-        $this->createExpressionIndexTable();
-        $definition = [
-            'columns' => [
-                $this->intColumn('id'),
-                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
-            ],
-            'indexes' => [
-                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('pg_mm_expr_index_mixed', ['id']),
-                new Index('pg_mm_expr_index_plain', ['email']),
-            ],
-        ];
-
-        $this->assertSame([], $this->morphWrites('pg_mm_expr_index', $definition));
-
-        $indexes = Migration::getAdapter()->listIndexes($this->getDefaultSchema(), 'pg_mm_expr_index');
-        $this->assertEquals(
-            ['id', new IndexExpression('lower(email::text)')],
-            $indexes['pg_mm_expr_index_mixed']->getColumns()
-        );
-    }
-
-    /**
      * The file of the issue: the primary key of the table is <table>_pkey,
      * and the file names it PRIMARY. The second morph changes nothing.
      *
@@ -482,6 +547,12 @@ final class MigrationModelTest extends AbstractPostgresqlTestCase
     {
         return "Failed to drop foreign key 'fk_pg_mm' in 'pg_mm_child'. In '" . MigrationFake::class . "' migration."
             . ' DB error: SQLSTATE[55P03]: Lock not available: 7 ERROR:  canceling statement due to lock timeout';
+    }
+
+    private function expressionDropLine(string $index): string
+    {
+        return 'The index ' . $index . ' of the table pg_mm_expr_index has a part on an expression'
+            . ' and is not in the migration file: the morph drops it';
     }
 
     private function intColumn(string $name): Column

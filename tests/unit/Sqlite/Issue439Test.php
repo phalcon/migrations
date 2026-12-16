@@ -35,16 +35,14 @@ final class Issue439Test extends AbstractSqliteTestCase
     use Issue439Trait;
 
     /**
-     * An object of the schema that stops the drop of the column code
+     * An object of the schema that stops the drop of the column code. The morph drops an index
+     * with an expression that the file does not have before the column drop (#410).
      */
     public static function failedDropProvider(): array
     {
         return [
-            'an index with an expression' => ['CREATE INDEX issue_439_users_expr ON issue_439_users (abs(code))'],
-            'a partial index'             => [
-                'CREATE INDEX issue_439_users_part ON issue_439_users (note) WHERE code > 0',
-            ],
-            'a view'                      => ['CREATE VIEW issue_439_users_view AS SELECT code FROM issue_439_users'],
+            'a partial index' => ['CREATE INDEX issue_439_users_part ON issue_439_users (note) WHERE code > 0'],
+            'a view'          => ['CREATE VIEW issue_439_users_view AS SELECT code FROM issue_439_users'],
         ];
     }
 
@@ -296,12 +294,20 @@ final class Issue439Test extends AbstractSqliteTestCase
     }
 
     /**
-     * An index with a part on an expression stays (#391): the drop of its column fails as before
+     * The file keeps the index with a part on an expression: the drop of its column fails as
+     * before (#410)
      */
-    public function testIndexWithAnExpressionStopsTheDropOfItsColumn(): void
+    public function testIndexWithAnExpressionInTheFileStopsTheDropOfItsColumn(): void
     {
         $this->writeTable('1.0.0', 'issue_439_users', ['id', 'code']);
         $this->writeTable('1.1.0', 'issue_439_users', ['id']);
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_439_users',
+            "new Index('PRIMARY', ['id'], 'PRIMARY')",
+            "new Index('PRIMARY', ['id'], 'PRIMARY'), new Index('issue_439_users_expr',"
+            . " ['code', new \\Phalcon\\Migrations\\Db\\IndexExpression('abs(id)')])"
+        );
 
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
@@ -315,6 +321,34 @@ final class Issue439Test extends AbstractSqliteTestCase
         $this->assertSame(['id', 'code'], $this->columnNames('issue_439_users'));
         $this->assertContains('issue_439_users_expr', $this->indexNames('issue_439_users'));
         $this->assertSame(['1.0.0'], $this->logged());
+    }
+
+    /**
+     * The file does not have the index with a part on an expression: the morph drops it before
+     * the drop of its column (#410)
+     */
+    public function testIndexWithAnExpressionThatTheFileDropsGoesBeforeTheDropOfItsColumn(): void
+    {
+        $this->writeTable('1.0.0', 'issue_439_users', ['id', 'code']);
+        $this->writeTable('1.1.0', 'issue_439_users', ['id']);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+
+        $this->assertNull($error);
+
+        Migration::getAdapter()->execute('CREATE INDEX issue_439_users_expr ON issue_439_users (code, abs(id))');
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['id'], $this->columnNames('issue_439_users'));
+        $this->assertNotContains('issue_439_users_expr', $this->indexNames('issue_439_users'));
+        $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
+        $this->assertStringContainsString(
+            'The index issue_439_users_expr of the table issue_439_users has a part on an expression'
+            . ' and is not in the migration file: the morph drops it',
+            $output
+        );
     }
 
     /**
