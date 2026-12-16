@@ -124,6 +124,30 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertTrue($columns['code']->isFirst());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_add_expr', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'adapter_add_expr',
+            $schema,
+            new Index('adapter_add_expr_mixed', ['id', new IndexExpression('lower(`email`)')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes($schema, 'adapter_add_expr')['adapter_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower(`email`)')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+    }
+
     public function testBeginCommitRollback(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -260,6 +284,31 @@ final class AdapterTest extends AbstractMysqlTestCase
                 . " REFERENCES `{$schema}`.`adapter_sql_parent` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT",
             ],
             $logged
+        );
+    }
+
+    /**
+     * MySQL writes the index in the CREATE TABLE
+     *
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_create_expr', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('adapter_create_expr_lower', [new IndexExpression('lower(`email`)')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower(`email`)')],
+            $this->adapter->listIndexes($schema, 'adapter_create_expr')['adapter_create_expr_lower']->getColumns()
         );
     }
 

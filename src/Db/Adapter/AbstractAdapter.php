@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 
 use function implode;
@@ -607,11 +608,18 @@ abstract class AbstractAdapter implements AdapterInterface
         return $t;
     }
 
+    /**
+     * A column name in quotes, an expression in parentheses (#410)
+     *
+     * @param array<string|IndexExpression> $columns
+     */
     protected function quoteColumns(array $columns): string
     {
         $quoted = [];
         foreach ($columns as $col) {
-            $quoted[] = $this->connection->quoteIdentifier($col);
+            $quoted[] = $col instanceof IndexExpression
+                ? '(' . $col->getText() . ')'
+                : $this->connection->quoteIdentifier($col);
         }
 
         return implode(', ', $quoted);

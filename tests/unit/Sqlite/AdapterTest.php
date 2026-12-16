@@ -68,6 +68,29 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame([], $this->adapter->listReferences('', 'lite_addfk_child'));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $this->adapter->createTable('lite_add_expr', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'lite_add_expr',
+            '',
+            new Index('lite_add_expr_mixed', ['id', new IndexExpression('lower("email")')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes('', 'lite_add_expr')['lite_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower("email")')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+    }
+
     public function testAddPrimaryKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_addpk_test', '', [
@@ -119,6 +142,28 @@ final class AdapterTest extends AbstractTestCase
                 . ')',
             ],
             $sql['tables']
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $this->adapter->createTable('lite_create_expr', '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_TEXT, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('lite_create_expr_lower', [new IndexExpression('lower("email")')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower("email")')],
+            $this->adapter->listIndexes('', 'lite_create_expr')['lite_create_expr_lower']->getColumns()
         );
     }
 

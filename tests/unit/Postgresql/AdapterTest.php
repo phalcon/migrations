@@ -103,6 +103,29 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testAddIndexWithAnExpressionPart(): void
+    {
+        $this->adapter->createTable('pg_add_expr', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->adapter->addIndex(
+            'pg_add_expr',
+            $this->schema,
+            new Index('pg_add_expr_mixed', ['id', new IndexExpression('lower(email::text)')], Index::TYPE_UNIQUE)
+        );
+
+        $index = $this->adapter->listIndexes($this->schema, 'pg_add_expr')['pg_add_expr_mixed'];
+        $this->assertEquals(['id', new IndexExpression('lower(email::text)')], $index->getColumns());
+        $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+    }
+
+    /**
      * A plain table becomes a partition of a partitioned table
      *
      * @see https://github.com/phalcon/migrations/issues/443
@@ -213,6 +236,28 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 . ' ON DELETE CASCADE',
             ],
             $logged
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/410
+     */
+    public function testCreateTableWithAnIndexOnAnExpression(): void
+    {
+        $this->adapter->createTable('pg_create_expr', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('email', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('pg_create_expr_lower', [new IndexExpression('lower(email::text)')]),
+            ],
+        ]);
+
+        $this->assertEquals(
+            [new IndexExpression('lower(email::text)')],
+            $this->adapter->listIndexes($this->schema, 'pg_create_expr')['pg_create_expr_lower']->getColumns()
         );
     }
 
