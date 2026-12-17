@@ -336,10 +336,6 @@ abstract class AbstractAdapter implements AdapterInterface
         return new Column((string) $row['name'], $definition);
     }
 
-    // -------------------------------------------------------------------------
-    // DDL helpers (drivers override as needed)
-    // -------------------------------------------------------------------------
-
     abstract protected function buildColumnDefinitionSql(Column $column): string;
 
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
@@ -415,10 +411,6 @@ abstract class AbstractAdapter implements AdapterInterface
         );
     }
 
-    // -------------------------------------------------------------------------
-    // Hooks for driver-specific SQL fragments
-    // -------------------------------------------------------------------------
-
     protected function getAutoIncSql(): string
     {
         return "''";
@@ -433,10 +425,6 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         return "''";
     }
-
-    // -------------------------------------------------------------------------
-    // Column introspection — shared SQL (information_schema based)
-    // -------------------------------------------------------------------------
 
     protected function getListColumnSql(): string
     {
@@ -546,10 +534,6 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         return 'NULL';
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers used by both introspection and DDL
-    // -------------------------------------------------------------------------
 
     protected function isCurrentTimestampDefault(mixed $default): bool
     {

@@ -488,10 +488,6 @@ class Postgresql extends AbstractAdapter
         return "ALTER TABLE {$t} ADD COLUMN {$def}";
     }
 
-    // -------------------------------------------------------------------------
-    // DDL overrides — PostgreSQL uses CREATE INDEX instead of ALTER TABLE ADD INDEX
-    // -------------------------------------------------------------------------
-
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
         $name   = $this->connection->quoteIdentifier($index->getName());
@@ -591,10 +587,6 @@ class Postgresql extends AbstractAdapter
 
         return "ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}";
     }
-
-    // -------------------------------------------------------------------------
-    // Driver-specific SQL fragments
-    // -------------------------------------------------------------------------
 
     /**
      * A partitioned table: PARTITION BY and its key (#443). The other options

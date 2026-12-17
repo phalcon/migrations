@@ -218,10 +218,6 @@ class Sqlite extends AbstractAdapter
         return [];
     }
 
-    // -------------------------------------------------------------------------
-    // Introspection — SQLite uses PRAGMA, not information_schema
-    // -------------------------------------------------------------------------
-
     public function listColumns(string $schema, string $table): array
     {
         $s       = $this->quoteName($schema ?: 'main');
@@ -551,8 +547,6 @@ class Sqlite extends AbstractAdapter
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
     }
-
-    // -------------------------------------------------------------------------
 
     protected function mapType(string $infoType, string $extended): string
     {

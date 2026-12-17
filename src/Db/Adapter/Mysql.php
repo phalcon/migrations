@@ -311,10 +311,6 @@ class Mysql extends AbstractAdapter
         return $parts !== [] ? ' ' . implode(' ', $parts) : '';
     }
 
-    // -------------------------------------------------------------------------
-    // Driver-specific SQL fragments
-    // -------------------------------------------------------------------------
-
     protected function getAutoIncSql(): string
     {
         return "IF(LOCATE('auto_increment', c.extra) > 0, 1, 0)";
