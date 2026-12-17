@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use ErrorException;
-use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -22,7 +21,6 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\IncrementalItem;
-use ReflectionMethod;
 
 use function array_map;
 use function file_get_contents;
@@ -35,8 +33,9 @@ use const E_DEPRECATED;
 use const E_USER_DEPRECATED;
 
 /**
- * Covers the CSV calls (fputcsv, fgetcsv, str_getcsv) that must pass the
- * $escape argument explicitly to avoid the PHP 8.4+ deprecation.
+ * Covers the CSV calls (fputcsv, fgetcsv) that must pass the $escape
+ * argument explicitly to avoid the PHP 8.4+ deprecation. The str_getcsv()
+ * call of the MySQL column read is in the MySQL AdapterTest.
  */
 final class CsvEscapeTest extends AbstractTestCase
 {
@@ -97,26 +96,6 @@ final class CsvEscapeTest extends AbstractTestCase
             ],
             $this->fetchRows()
         );
-    }
-
-    public function testBuildColumnParsesEnumOptionsWithoutDeprecation(): void
-    {
-        $adapter = new Sqlite(Migration::getAdapter()->getConnection());
-        $method  = new ReflectionMethod($adapter, 'buildColumn');
-
-        /** @var Column $column */
-        $column = $method->invoke(
-            $adapter,
-            [
-                'name'     => 'status',
-                'type'     => 'enum',
-                'extended' => "enum('draft','published','archived')",
-            ],
-            true,
-            null
-        );
-
-        $this->assertSame(['draft', 'published', 'archived'], $column->getOptions());
     }
 
     /**

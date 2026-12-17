@@ -20,11 +20,14 @@ use Phalcon\Migrations\Db\IndexExpression;
 use function array_map;
 use function implode;
 use function in_array;
+use function is_string;
 use function preg_match;
 use function str_contains;
+use function str_getcsv;
 use function strtolower;
 use function strtoupper;
 use function strtr;
+use function trim;
 
 class Mysql extends AbstractAdapter
 {
@@ -367,6 +370,25 @@ class Mysql extends AbstractAdapter
         }
 
         return $parts !== [] ? ' ' . implode(' ', $parts) : '';
+    }
+
+    protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
+    {
+        $definition = parent::columnDefinition($row, $isFirst, $previous);
+
+        // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
+        $onUpdate = $row['on_update'] ?? null;
+        if (is_string($onUpdate) && $this->isCurrentTimestampDefault($onUpdate)) {
+            $definition['onUpdate'] = $onUpdate;
+        }
+
+        // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
+        $extended = trim((string) ($row['extended'] ?? ''));
+        if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
+            $definition['options'] = str_getcsv($matches[1], ',', "'", '');
+        }
+
+        return $definition;
     }
 
     protected function mapType(string $infoType, string $extended): string

@@ -25,9 +25,7 @@ use function in_array;
 use function is_string;
 use function preg_match;
 use function sprintf;
-use function str_getcsv;
 use function strtolower;
-use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
 {
@@ -275,42 +273,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildColumn(array $row, bool $isFirst, ?string $previous): Column
     {
-        $type    = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
-        $default = $this->processDefault($row['default_value'] ?? null, $row['type']);
-
-        $definition = [
-            'type'          => $type,
-            'size'          => isset($row['size'])          ? (int) $row['size']          : null,
-            'scale'         => isset($row['numeric_scale']) ? (int) $row['numeric_scale'] : null,
-            'notNull'       => (bool) ($row['is_not_null']       ?? false),
-            'unsigned'      => (bool) ($row['is_unsigned']       ?? false),
-            'autoIncrement' => (bool) ($row['is_auto_increment'] ?? false),
-            'primary'       => (bool) ($row['is_primary']        ?? false),
-            'first'         => $isFirst,
-            'after'         => $previous,
-            'comment'       => (string) ($row['comment'] ?? ''),
-        ];
-
-        if ($default !== null) {
-            $definition['default'] = $default;
-            if ($this->isDefaultExpression($row['default_value'] ?? null)) {
-                $definition['defaultExpression'] = true;
-            }
-        }
-
-        // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
-        $onUpdate = $row['on_update'] ?? null;
-        if (is_string($onUpdate) && $this->isCurrentTimestampDefault($onUpdate)) {
-            $definition['onUpdate'] = $onUpdate;
-        }
-
-        // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
-        $extended = trim((string) ($row['extended'] ?? ''));
-        if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
-            $definition['options'] = str_getcsv($matches[1], ',', "'", '');
-        }
-
-        return new Column((string) $row['name'], $definition);
+        return new Column((string) $row['name'], $this->columnDefinition($row, $isFirst, $previous));
     }
 
     abstract protected function buildColumnDefinitionSql(Column $column): string;
@@ -397,6 +360,37 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return $sql . ')';
+    }
+
+    /**
+     * The definition of a column from a row of the column read, for the constructor of Column
+     */
+    protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
+    {
+        $type    = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
+        $default = $this->processDefault($row['default_value'] ?? null, $row['type']);
+
+        $definition = [
+            'type'          => $type,
+            'size'          => isset($row['size'])          ? (int) $row['size']          : null,
+            'scale'         => isset($row['numeric_scale']) ? (int) $row['numeric_scale'] : null,
+            'notNull'       => (bool) ($row['is_not_null']       ?? false),
+            'unsigned'      => (bool) ($row['is_unsigned']       ?? false),
+            'autoIncrement' => (bool) ($row['is_auto_increment'] ?? false),
+            'primary'       => (bool) ($row['is_primary']        ?? false),
+            'first'         => $isFirst,
+            'after'         => $previous,
+            'comment'       => (string) ($row['comment'] ?? ''),
+        ];
+
+        if ($default !== null) {
+            $definition['default'] = $default;
+            if ($this->isDefaultExpression($row['default_value'] ?? null)) {
+                $definition['defaultExpression'] = true;
+            }
+        }
+
+        return $definition;
     }
 
     protected function fetchColumnRows(string $schema, string $table): array
