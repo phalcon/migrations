@@ -306,6 +306,23 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The test server has lower_case_table_names 0. With the connection of the model for the
+     * config, the case of a table name matters; with no connection for the config, it does not
+     * (#347, #478).
+     */
+    public function testDatabaseComparesTheTableNamesAsIsSameTable(): void
+    {
+        $config = static::getMigrationsConfig();
+        Migration::setup($config);
+        $other = Config::fromArray(['database' => ['adapter' => 'mysql']]);
+
+        $this->assertFalse(Migration::isSameTable($config, 'Users', 'users'));
+        $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
+        $this->assertTrue(Migration::isSameTable($other, 'Users', 'users'));
+        $this->assertTrue(Migration::isSameTable($other, 'users', 'users'));
+    }
+
+    /**
      * generate() prints the normal form of each column: the read gives sizes
      * that MySQL does not store (#342, #389)
      */
