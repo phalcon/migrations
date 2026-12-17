@@ -173,6 +173,29 @@ final class AdapterTest extends AbstractMysqlTestCase
         );
     }
 
+    public function testAddIndexSqlOfAPlainIndex(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_add_plain_index', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addIndex('adapter_add_plain_index', $schema, new Index('ix_name', ['name']));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            ["ALTER TABLE `{$schema}`.`adapter_add_plain_index` ADD INDEX `ix_name` (`name`)"],
+            $logged
+        );
+    }
+
     /**
      * The type of an index compares with no case
      */

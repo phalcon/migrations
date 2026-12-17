@@ -141,6 +141,36 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         );
     }
 
+    public function testAddIndexSql(): void
+    {
+        $this->adapter->createTable('pg_add_index_sql', $this->schema, [
+            'columns' => [
+                new Column('name', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addIndex('pg_add_index_sql', $this->schema, new Index('pg_ix_name', ['name']));
+        $this->adapter->addIndex(
+            'pg_add_index_sql',
+            $this->schema,
+            new Index('pg_ux_code', ['code'], Index::TYPE_UNIQUE)
+        );
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "CREATE INDEX \"pg_ix_name\" ON \"{$this->schema}\".\"pg_add_index_sql\" (\"name\")",
+                "CREATE UNIQUE INDEX \"pg_ux_code\" ON \"{$this->schema}\".\"pg_add_index_sql\" (\"code\")",
+            ],
+            $logged
+        );
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
