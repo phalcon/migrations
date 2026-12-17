@@ -358,10 +358,9 @@ class Migration
     }
 
     /**
-     * @throws UnknownColumnTypeException
-     */
-    /**
      * @param array $skipTables Tables with no migration (for example the log table)
+     *
+     * @throws UnknownColumnTypeException
      */
     public static function generateAll(
         ItemInterface $version,

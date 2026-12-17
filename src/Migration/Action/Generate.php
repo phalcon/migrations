@@ -527,9 +527,6 @@ class Generate
     }
 
     /**
-     * Just wrap string with single quotes
-     */
-    /**
      * Wrap the value with quotes, as a PHP string literal. A backslash and the
      * quote are escaped. In double quotes, the "$" is also escaped.
      */
