@@ -368,6 +368,33 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->execute("INSERT INTO lite_sec_idx_test VALUES (2, 'a@example.com', 'b')");
     }
 
+    /**
+     * The drop of a column drops the indexes that have the column first, but not the primary key
+     */
+    public function testDropColumnDoesNotDropThePrimaryKeyOfTwoColumns(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "lite_drop_pk" ("a" INTEGER NOT NULL, "b" INTEGER NOT NULL, PRIMARY KEY ("a", "b"))'
+        );
+        $this->adapter->execute('CREATE INDEX "lite_drop_pk_b" ON "lite_drop_pk" ("b")');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $statement) use (&$logged): void {
+            $logged[] = $statement;
+        });
+        try {
+            $this->adapter->dropColumn('lite_drop_pk', '', 'b');
+            $this->fail('SQLite cannot drop a column of the primary key');
+        } catch (PDOException) {
+            // The drop of the column fails after the drop of the index
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertContains('DROP INDEX IF EXISTS "lite_drop_pk_b"', $logged);
+        $this->assertNotContains('DROP INDEX IF EXISTS "PRIMARY"', $logged);
+    }
+
     public function testDropForeignKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_dropfk_parent', '', [
