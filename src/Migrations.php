@@ -189,17 +189,7 @@ class Migrations
      */
     public static function clean(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         // One connection for the tables and the log (decision D4.4)
         ModelMigration::setup($config);
@@ -282,17 +272,7 @@ class Migrations
      */
     public static function export(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         VersionCollection::setType(
             empty($options['tsBased']) ? VersionCollection::TYPE_INCREMENTAL : VersionCollection::TYPE_TIMESTAMPED
@@ -408,8 +388,8 @@ class Migrations
 
         // With data, always a new version. The export of the data writes into the folder.
         $compare = $exportData === null && $exportTables === [];
-        if (!$compare && !$dry && !is_dir($migrationPath)) {
-            mkdir($migrationPath);
+        if (!$compare && !$dry) {
+            self::makeFolder($migrationPath);
         }
 
         // Try to connect to the DB
@@ -424,18 +404,19 @@ class Migrations
         ModelMigration::setMigrationPath($migrationsDir);
 
         // The scope as given: a prefix becomes the list of its tables in the database
-        $scope  = (string) $optionStack->offsetGet('tableName');
-        $prefix = '';
-        if ($optionStack->offsetGet('tableName') !== '@') {
-            $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
+        $scope     = (string) $optionStack->offsetGet('tableName');
+        $tableList = $optionStack->offsetGet('tableName');
+        $prefix    = '';
+        if ($tableList !== '@') {
+            $prefix = $optionStack->getPrefixOption($tableList);
             if (!empty($prefix)) {
-                $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix));
+                $tableList = $listTables->listTablesForPrefix($prefix);
             }
 
-            if ($optionStack->offsetGet('tableName') === '') {
+            if ($tableList === '') {
                 // As before: an empty version folder
-                if (!$dry && !is_dir($migrationPath)) {
-                    mkdir($migrationPath);
+                if (!$dry) {
+                    self::makeFolder($migrationPath);
                 }
 
                 print Color::info('No one table is created. You should create tables first.') . PHP_EOL;
@@ -452,9 +433,10 @@ class Migrations
             $exportData,
             $exportTables,
             $options,
-            $dropped
+            $dropped,
+            $tableList
         ): array {
-            if ($optionStack->offsetGet('tableName') === '@') {
+            if ($tableList === '@') {
                 return ModelMigration::generateAll(
                     $versionItem,
                     $exportData,
@@ -467,7 +449,7 @@ class Migrations
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them.
             $listed = array_filter(
-                self::tableNames($optionStack->offsetGet('tableName')),
+                self::tableNames($tableList),
                 static fn (string $table): bool => !self::isAnyTable($options['config'], $table, $dropped)
             );
 
@@ -502,12 +484,10 @@ class Migrations
 
         $wasMigrated = false;
         if (!$dry) {
-            if (!is_dir($migrationPath)) {
-                mkdir($migrationPath);
-            }
+            self::makeFolder($migrationPath);
 
             foreach ($migrations as $tableName => $migration) {
-                $tableFile   = $migrationPath . DIRECTORY_SEPARATOR . $tableName . '.php';
+                $tableFile   = self::tableFile($migrationPath, $tableName);
                 $wasMigrated = file_put_contents($tableFile, $migration) || $wasMigrated;
             }
         }
@@ -594,16 +574,11 @@ class Migrations
      */
     public static function importLog(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        if (!($options['config'] ?? null) instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
+        $config = self::startAction($options);
 
         // The database log of this config, on the connection of the action (decision D4.4)
         $options['migrationsInDb'] = true;
-        ModelMigration::setup($options['config']);
+        ModelMigration::setup($config);
 
         self::connectionSetup($options);
 
@@ -668,9 +643,6 @@ class Migrations
      */
     public static function listAll(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
         // Define versioning type to be used
         if (!empty($options['tsBased'])) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
@@ -678,15 +650,7 @@ class Migrations
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
         }
 
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        // Init ModelMigration
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         $versionItems      = [];
         // The folders as a list or as a text, as in run
@@ -718,31 +682,7 @@ class Migrations
         self::checkFileLog($options, $completedVersions);
         $versionItems      = VersionCollection::sortDesc($versionItems);
 
-        $versionColumnWidth = 27;
-        foreach ($versionItems as $versionItem) {
-            $versionItemLength = strlen($versionItem->__toString());
-            if ($versionItemLength > ($versionColumnWidth - 2)) {
-                $versionColumnWidth = $versionItemLength + 2;
-            }
-        }
-
-        $format = "│ %-" . ($versionColumnWidth - 2) . "s │ %12s │";
-
-        $report = [];
-        foreach ($versionItems as $versionItem) {
-            $versionNumber = $versionItem->getVersion();
-            $report[]      = sprintf($format, $versionNumber, isset($completedVersions[$versionNumber]) ? 'Y' : 'N');
-        }
-
-        $header   = sprintf($format, 'Version', 'Was applied');
-        $report[] = '├' . str_repeat('─', $versionColumnWidth) . '┼' . str_repeat('─', 14) . '┤';
-        $report[] = $header;
-
-        $report = array_reverse($report);
-
-        echo '┌' . str_repeat('─', $versionColumnWidth) . '┬' . str_repeat('─', 14) . '┐' . PHP_EOL;
-        echo join(PHP_EOL, $report) . PHP_EOL;
-        echo '└' . str_repeat('─', $versionColumnWidth) . '┴' . str_repeat('─', 14) . '┘' . PHP_EOL . PHP_EOL;
+        echo self::versionTable($versionItems, $completedVersions);
     }
 
     /**
@@ -790,9 +730,6 @@ class Migrations
      */
     public static function run(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
         $optionStack = new OptionStack($options);
 
         $optionStack->offsetSetDefault('verbose', false);
@@ -807,14 +744,7 @@ class Migrations
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
         }
 
-        if (!$optionStack->offsetGet('config') instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        // Init ModelMigration
-        if ($optionStack->offsetGet('config')->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        self::startAction($options);
 
         // A wrong value stops the run before the connection, also with skip-lock. Null is no value, as in the
         // config. A text such as 'false' is not false (#348).
@@ -876,68 +806,98 @@ class Migrations
             }
         };
 
-        $work = static function () use ($adapter, $direction, $log, $options, $tables, $transaction, $version): void {
-            if (!$transaction) {
-                try {
-                    $tables();
-                    $log();
-                } catch (Throwable $exception) {
-                    print Color::error(
-                        ModelMigration::DIRECTION_FORWARD === $direction
-                            ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
-                                . ' are changed, and the version is not in the log. Correct the error and run again.'
-                                . ' If the version loads data, run again with --truncate.'
-                            : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
-                                . ' before the error are changed, and the version is still in the log. Correct the'
-                                . ' error and run again.'
-                    );
-
-                    throw $exception;
-                }
-
-                return;
-            }
-
-            $connection  = $adapter->getConnection();
-            $databaseLog = self::usesDatabaseLog($options);
-            $connection->begin();
-            $connection->setTransactionFloor(1);
-            try {
-                $tables();
-                if (!$connection->inTransaction()) {
-                    throw new TransactionEndedBySql();
-                }
-
-                if ($connection->getTransactionLevel() !== 1) {
-                    throw new TransactionLeftOpen($version);
-                }
-
-                if ($databaseLog) {
-                    $log();
-                }
-
-                $connection->setTransactionFloor(0);
-                $connection->commit();
-            } catch (Throwable $exception) {
-                try {
-                    $connection->rollbackAll();
-                } catch (Throwable) {
-                    // The first error is the error that the caller gets
-                }
-
-                throw $exception;
-            }
-
-            // The file log is not a part of the transaction: its line comes after the commit
-            if (!$databaseLog) {
-                $log();
-            }
-        };
+        $work = $transaction
+            ? static fn () => self::applyVersionInTransaction($adapter, $options, $version, $tables, $log)
+            : static fn () => self::applyVersionWithNoTransaction($direction, $version, $tables, $log);
 
         if ($optionStack->offsetGet('skip-foreign-checks')) {
             $dialect->withoutForeignKeyChecks($adapter, $work);
         } else {
             $work();
+        }
+    }
+
+    /**
+     * Runs the tables of a version in one transaction: a version that fails leaves no change. The
+     * database log is a part of the transaction, the file log comes after the commit.
+     *
+     * @param callable(): void $tables The migrate() calls of the tables of the version
+     * @param callable(): void $log    Writes the version in the log, or removes it
+     *
+     * @throws Throwable
+     */
+    private static function applyVersionInTransaction(
+        AdapterInterface $adapter,
+        array $options,
+        string $version,
+        callable $tables,
+        callable $log
+    ): void {
+        $connection  = $adapter->getConnection();
+        $databaseLog = self::usesDatabaseLog($options);
+        $connection->begin();
+        $connection->setTransactionFloor(1);
+        try {
+            $tables();
+            if (!$connection->inTransaction()) {
+                throw new TransactionEndedBySql();
+            }
+
+            if ($connection->getTransactionLevel() !== 1) {
+                throw new TransactionLeftOpen($version);
+            }
+
+            if ($databaseLog) {
+                $log();
+            }
+
+            $connection->setTransactionFloor(0);
+            $connection->commit();
+        } catch (Throwable $exception) {
+            try {
+                $connection->rollbackAll();
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
+        }
+
+        // The file log is not a part of the transaction: its line comes after the commit
+        if (!$databaseLog) {
+            $log();
+        }
+    }
+
+    /**
+     * Runs the tables of a version with no transaction: a version that fails prints how to finish it.
+     *
+     * @param callable(): void $tables The migrate() calls of the tables of the version
+     * @param callable(): void $log    Writes the version in the log, or removes it
+     *
+     * @throws Throwable
+     */
+    private static function applyVersionWithNoTransaction(
+        int $direction,
+        string $version,
+        callable $tables,
+        callable $log
+    ): void {
+        try {
+            $tables();
+            $log();
+        } catch (Throwable $exception) {
+            print Color::error(
+                ModelMigration::DIRECTION_FORWARD === $direction
+                    ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
+                        . ' are changed, and the version is not in the log. Correct the error and run again.'
+                        . ' If the version loads data, run again with --truncate.'
+                    : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
+                        . ' before the error are changed, and the version is still in the log. Correct the'
+                        . ' error and run again.'
+            );
+
+            throw $exception;
         }
     }
 
@@ -1326,17 +1286,13 @@ class Migrations
      */
     private static function hasClassFile(ItemInterface $version): bool
     {
-        $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+        $folder = self::versionFolder($version);
         if (!is_dir($folder)) {
             return false;
         }
 
         foreach (new DirectoryIterator($folder) as $file) {
-            if (
-                $file->isFile()
-                && strcasecmp($file->getExtension(), 'php') === 0
-                && ModelMigration::isClassFile($file->getPathname())
-            ) {
+            if (self::isPhpFile($file) && ModelMigration::isClassFile($file->getPathname())) {
                 return true;
             }
         }
@@ -1396,6 +1352,14 @@ class Migrations
     }
 
     /**
+     * A file with the extension php, in any case
+     */
+    private static function isPhpFile(SplFileInfo $file): bool
+    {
+        return $file->isFile() && strcasecmp($file->getExtension(), 'php') === 0;
+    }
+
+    /**
      * The new migration of each table is the same as the newest migration
      * file of that table, in all the migrations folders
      */
@@ -1417,8 +1381,7 @@ class Migrations
         foreach ($migrations as $table => $migration) {
             $newest = null;
             foreach ($versions as $version) {
-                $file = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()
-                    . DIRECTORY_SEPARATOR . $table . '.php';
+                $file = self::tableFile(self::versionFolder($version), $table);
                 if (is_file($file)) {
                     $newest = $file;
                     break;
@@ -1460,6 +1423,16 @@ class Migrations
         }
 
         return rtrim($path, '\\/') . '/.phalcon/migration-version';
+    }
+
+    /**
+     * Makes the folder when it is not there
+     */
+    private static function makeFolder(string $folder): void
+    {
+        if (!is_dir($folder)) {
+            mkdir($folder);
+        }
     }
 
     /**
@@ -1572,12 +1545,12 @@ class Migrations
     ): array {
         $tables = [];
         foreach ($versionItems as $versionItem) {
-            $folder = $versionItem->getPath() . DIRECTORY_SEPARATOR . $versionItem->getVersion();
+            $folder = self::versionFolder($versionItem);
             $names  = self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables);
 
             $tables[(string) $versionItem] = array_values(array_filter(
                 $names,
-                static fn (string $name): bool => self::hasMorphMethod($folder . DIRECTORY_SEPARATOR . $name . '.php')
+                static fn (string $name): bool => self::hasMorphMethod(self::tableFile($folder, $name))
             ));
         }
 
@@ -1710,6 +1683,30 @@ class Migrations
     }
 
     /**
+     * The start of an action: the default state, then the config with its database adapter
+     *
+     * @throws ConfigMustBeInstance
+     * @throws DatabaseAdapterNotSet
+     */
+    private static function startAction(array $options): Config
+    {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
+        $config = $options['config'] ?? null;
+        if (!$config instanceof Config) {
+            throw new ConfigMustBeInstance();
+        }
+
+        // Init ModelMigration
+        if ($config->adapter === null) {
+            throw new DatabaseAdapterNotSet();
+        }
+
+        return $config;
+    }
+
+    /**
      * The tables of the version of a step, from its folder: the version folder is also the
      * migration path of the model
      *
@@ -1725,10 +1722,19 @@ class Migrations
 
         return self::versionTableNames(
             $optionStack,
-            new DirectoryIterator($version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()),
+            new DirectoryIterator(self::versionFolder($version)),
             $prefix,
             $listTables
         );
+    }
+
+    /**
+     * The migration file of the table in the folder. A table name of only digits comes as an int
+     * key of an array.
+     */
+    private static function tableFile(string $folder, int|string $table): string
+    {
+        return $folder . DIRECTORY_SEPARATOR . $table . '.php';
     }
 
     /**
@@ -1752,9 +1758,9 @@ class Migrations
     {
         $tables = [];
         foreach ($versions as $version) {
-            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+            $folder = self::versionFolder($version);
             foreach (new DirectoryIterator($folder) as $file) {
-                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
+                if (self::isPhpFile($file)) {
                     $tables[$file->getBasename('.php')] = true;
                 }
             }
@@ -1813,6 +1819,50 @@ class Migrations
     }
 
     /**
+     * The folder of the version in its migrations folder
+     */
+    private static function versionFolder(ItemInterface $version): string
+    {
+        return $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+    }
+
+    /**
+     * The text table of list: one line for each version, the oldest version first, and Y when the
+     * version is in the log
+     *
+     * @param ItemInterface[] $versionItems      The versions, the newest version first
+     * @param array           $completedVersions The versions of the log, as keys
+     */
+    private static function versionTable(array $versionItems, array $completedVersions): string
+    {
+        $versionColumnWidth = 27;
+        foreach ($versionItems as $versionItem) {
+            $versionItemLength = strlen($versionItem->__toString());
+            if ($versionItemLength > ($versionColumnWidth - 2)) {
+                $versionColumnWidth = $versionItemLength + 2;
+            }
+        }
+
+        $format = "│ %-" . ($versionColumnWidth - 2) . "s │ %12s │";
+
+        $report = [];
+        foreach ($versionItems as $versionItem) {
+            $versionNumber = $versionItem->getVersion();
+            $report[]      = sprintf($format, $versionNumber, isset($completedVersions[$versionNumber]) ? 'Y' : 'N');
+        }
+
+        $header   = sprintf($format, 'Version', 'Was applied');
+        $report[] = '├' . str_repeat('─', $versionColumnWidth) . '┼' . str_repeat('─', 14) . '┤';
+        $report[] = $header;
+
+        $report = array_reverse($report);
+
+        return '┌' . str_repeat('─', $versionColumnWidth) . '┬' . str_repeat('─', 14) . '┐' . PHP_EOL
+            . join(PHP_EOL, $report) . PHP_EOL
+            . '└' . str_repeat('─', $versionColumnWidth) . '┴' . str_repeat('─', 14) . '┘' . PHP_EOL . PHP_EOL;
+    }
+
+    /**
      * The tables of a version: the files of the folder of the version, in
      * the order of their names ("@"), else the tables of the option or of
      * the prefix
@@ -1828,7 +1878,7 @@ class Migrations
         if ($optionStack->offsetGet('tableName') === '@') {
             $migrationFiles = [];
             foreach ($iterator as $fileInfo) {
-                if (!$fileInfo->isFile() || 0 !== strcasecmp($fileInfo->getExtension(), 'php')) {
+                if (!self::isPhpFile($fileInfo)) {
                     continue;
                 }
 
@@ -1840,10 +1890,11 @@ class Migrations
             return $migrationFiles;
         }
 
+        $tableName = $optionStack->offsetGet('tableName');
         if (!empty($prefix)) {
-            $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
+            $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
         }
 
-        return self::tableNames($optionStack->offsetGet('tableName'));
+        return self::tableNames($tableName);
     }
 }

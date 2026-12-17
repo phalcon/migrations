@@ -114,11 +114,13 @@ class Generate
         $this->checkEntityExists();
 
         if ($exportData === 'oncreate') {
+            $body = $this->batchInsertBody($table);
+
             $this->class?->addMethod('afterCreateTable')
                 ->addComment("This method is called after the table was created\n")
                 ->addComment(self::RETURN_VOID)
                 ->setReturnType('void')
-                ->setBody($this->batchInsertBody($table));
+                ->setBody($body);
         }
 
         return $this;

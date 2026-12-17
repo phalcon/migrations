@@ -128,6 +128,18 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertStringNotContainsString('has a part on an expression', $output);
     }
 
+    /**
+     * An action uses the adapter of setup() only for the same config object (decision D4.4)
+     */
+    public function testGetAdapterForGivesTheAdapterOfTheSameConfigOnly(): void
+    {
+        $config = $this->config();
+        Migration::setup($config);
+
+        $this->assertSame(Migration::getAdapter(), Migration::getAdapterFor($config));
+        $this->assertNull(Migration::getAdapterFor($this->config()));
+    }
+
     public function testGetTableDefinitionDoesNotChangeTheDatabase(): void
     {
         $this->writeMigrationFile($this->dir, '1.0.0', 'mm_collect', ['id'], false);

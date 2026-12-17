@@ -1719,6 +1719,23 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(['phalcon_migrations', 'shop_items', 'shop_orders'], $this->db()->listTables(''));
     }
 
+    /**
+     * Each version folder takes its own tables of the prefix, also after the first folder
+     */
+    public function testRunWithPrefixMigratesTablesOfPrefixInEachVersion(): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'shop_items', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.0', 'users', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'shop_orders', ['id'], false);
+        $this->writeMigrationFile($migrations, '1.0.1', 'staff', ['id'], false);
+
+        $this->runMigrations($migrations, ['tableName' => 'shop_*']);
+
+        $this->assertSame(['phalcon_migrations', 'shop_items', 'shop_orders'], $this->db()->listTables(''));
+        $this->assertSame(['1.0.0', '1.0.1'], $this->logged());
+    }
+
     public function testRunWithTableNamesAppliesMissedLowestVersion(): void
     {
         $migrations = $this->dir . '/migrations';
