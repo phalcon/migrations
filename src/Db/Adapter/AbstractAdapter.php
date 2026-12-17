@@ -243,15 +243,8 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $t   = $this->qualifyTable($table, $schema);
         $def = $this->buildColumnDefinitionSql($column);
-        $sql = "ALTER TABLE {$t} ADD COLUMN {$def}";
 
-        if ($column->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($column->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
-        }
-
-        return $sql;
+        return "ALTER TABLE {$t} ADD COLUMN {$def}";
     }
 
     protected function buildAddForeignKeySql(string $table, string $schema, Reference $reference): string

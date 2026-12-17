@@ -198,6 +198,22 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * MySQL adds the column at its place: FIRST, else AFTER the column before it
+     */
+    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
+    {
+        $sql = parent::buildAddColumnSql($table, $schema, $column);
+
+        if ($column->isFirst()) {
+            $sql .= ' FIRST';
+        } elseif ($column->getAfterPosition() !== null) {
+            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
+        }
+
+        return $sql;
+    }
+
+    /**
      * information_schema gives the numeric precision as the size of an
      * integer. Use the display width in column_type (int(11)) for the size.
      * MySQL 8.0.19+ gives no display width (int), so the size is null.

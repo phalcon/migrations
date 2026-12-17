@@ -436,14 +436,6 @@ class Postgresql extends AbstractAdapter
         }
     }
 
-    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
-    {
-        $t   = $this->qualifyTable($table, $schema);
-        $def = $this->buildColumnDefinitionSql($column);
-
-        return "ALTER TABLE {$t} ADD COLUMN {$def}";
-    }
-
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
         return $this->buildCreateIndexSql($table, $schema, $index);
