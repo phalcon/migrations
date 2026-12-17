@@ -375,6 +375,24 @@ abstract class AbstractAdapter implements AdapterInterface
         return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
     }
 
+    /**
+     * The statement that adds an index with CREATE INDEX
+     */
+    protected function buildCreateIndexSql(
+        string $table,
+        string $schema,
+        Index $index,
+        bool $ifNotExists = false
+    ): string {
+        $name   = $this->connection->quoteIdentifier($index->getName());
+        $t      = $this->qualifyTable($table, $schema);
+        $cols   = $this->quoteColumns($index->getColumns());
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
+        $exists = $ifNotExists ? 'IF NOT EXISTS ' : '';
+
+        return "CREATE {$unique}INDEX {$exists}{$name} ON {$t} ({$cols})";
+    }
+
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
     {
         $t        = $this->qualifyTable($table, $schema);

@@ -461,12 +461,7 @@ class Sqlite extends AbstractAdapter
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        $name   = $this->connection->quoteIdentifier($index->getName());
-        $t      = $this->qualifyTable($table, $schema);
-        $cols   = $this->quoteColumns($index->getColumns());
-        $unique = $index->isUnique() ? 'UNIQUE ' : '';
-
-        return "CREATE {$unique}INDEX IF NOT EXISTS {$name} ON {$t} ({$cols})";
+        return $this->buildCreateIndexSql($table, $schema, $index, true);
     }
 
     protected function buildColumnDefinitionSql(Column $column): string
