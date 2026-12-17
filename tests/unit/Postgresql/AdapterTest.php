@@ -24,6 +24,7 @@ use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
 use function array_filter;
 use function array_keys;
+use function array_map;
 
 final class AdapterTest extends AbstractPostgresqlTestCase
 {
@@ -968,6 +969,30 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertEquals(
             [new IndexExpression("(email::text || '-x'::text)")],
             $indexes['pg_idx_expr_quoted']->getColumns()
+        );
+    }
+
+    /**
+     * The type of each index and the order of its columns, also for two columns
+     */
+    public function testListIndexesGivesTheTypeAndTheOrderOfEachIndex(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "pg_idx_order" ("id" INTEGER NOT NULL PRIMARY KEY, "a" INTEGER NOT NULL,'
+            . ' "b" INTEGER NOT NULL, "c" INTEGER NOT NULL)'
+        );
+        $this->adapter->execute('CREATE UNIQUE INDEX "pg_idx_order_ba" ON "pg_idx_order" ("b", "a")');
+        $this->adapter->execute('CREATE INDEX "pg_idx_order_ca" ON "pg_idx_order" ("c", "a")');
+
+        $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_order');
+
+        $this->assertSame(
+            [
+                'pg_idx_order_ba'   => [['b', 'a'], Index::TYPE_UNIQUE],
+                'pg_idx_order_ca'   => [['c', 'a'], ''],
+                'pg_idx_order_pkey' => [['id'], Index::TYPE_PRIMARY],
+            ],
+            array_map(fn (Index $index): array => [$index->getColumns(), $index->getType()], $indexes)
         );
     }
 

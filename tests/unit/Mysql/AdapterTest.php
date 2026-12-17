@@ -25,6 +25,7 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use function array_column;
 use function array_filter;
 use function array_keys;
+use function array_map;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
@@ -899,6 +900,38 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertEquals(
             [new IndexExpression("concat(`email`,_utf8mb4'a\\\\b',_utf8mb4'it\\'s')")],
             $indexes['adapter_idx_expr_quoted']->getColumns()
+        );
+    }
+
+    /**
+     * The type of each index and the order of its columns, also for two columns
+     */
+    public function testListIndexesGivesTheTypeAndTheOrderOfEachIndex(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_idx_order', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('ux_ba', ['b', 'a'], Index::TYPE_UNIQUE),
+                new Index('ix_ca', ['c', 'a'], ''),
+            ],
+        ]);
+
+        $indexes = $this->adapter->listIndexes($schema, 'adapter_idx_order');
+
+        $this->assertSame(
+            [
+                'ix_ca'   => [['c', 'a'], ''],
+                'PRIMARY' => [['id'], Index::TYPE_PRIMARY],
+                'ux_ba'   => [['b', 'a'], Index::TYPE_UNIQUE],
+            ],
+            array_map(fn (Index $index): array => [$index->getColumns(), $index->getType()], $indexes)
         );
     }
 
