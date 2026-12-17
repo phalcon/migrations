@@ -531,9 +531,11 @@ class Sqlite extends AbstractAdapter
             }
         }
 
-        // SQLite can create a foreign key only with the table
+        // SQLite can create a foreign key only with the table. The referenced table is in the
+        // same database: SQLite has no schema in the REFERENCES part.
         foreach ($definition['references'] ?? [] as $reference) {
-            $parts[] = '    ' . $this->buildForeignKeyClause($reference);
+            $referencedTable = $this->connection->quoteIdentifier($reference->getReferencedTable());
+            $parts[]         = '    ' . $this->buildForeignKeySql($reference, $referencedTable);
         }
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
@@ -542,32 +544,6 @@ class Sqlite extends AbstractAdapter
     protected function mapType(string $infoType, string $extended): string
     {
         return $this->dialect->readType($infoType);
-    }
-
-    /**
-     * The referenced table is in the same database: SQLite has no schema in
-     * the REFERENCES part.
-     */
-    private function buildForeignKeyClause(Reference $reference): string
-    {
-        $sql = '';
-        if ($reference->getName() !== '') {
-            $sql = 'CONSTRAINT ' . $this->connection->quoteIdentifier($reference->getName()) . ' ';
-        }
-
-        $sql .= 'FOREIGN KEY (' . $this->quoteColumns($reference->getColumns()) . ')'
-            . ' REFERENCES ' . $this->connection->quoteIdentifier($reference->getReferencedTable())
-            . ' (' . $this->quoteColumns($reference->getReferencedColumns()) . ')';
-
-        if ($reference->getOnDelete() !== '') {
-            $sql .= ' ON DELETE ' . $reference->getOnDelete();
-        }
-
-        if ($reference->getOnUpdate() !== '') {
-            $sql .= ' ON UPDATE ' . $reference->getOnUpdate();
-        }
-
-        return $sql;
     }
 
     private function getIndexSql(string $schema, string $index): string
