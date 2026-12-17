@@ -1,0 +1,50 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Db;
+
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Utils\Config;
+
+/**
+ * The database of an action: the adapter, the config, the schema and the dialect. The schema and
+ * the dialect are made one time.
+ *
+ * @internal
+ *
+ * @see https://github.com/phalcon/migrations/issues/478
+ */
+final class Database
+{
+    public readonly DialectInterface $dialect;
+
+    /**
+     * The schema of the config, else the default schema of the database (null for SQLite)
+     */
+    public readonly ?string $schema;
+
+    public function __construct(
+        public readonly AdapterInterface $adapter,
+        public readonly Config $config,
+    ) {
+        $this->dialect = $adapter->getConnection()->getDialect();
+        $this->schema  = $config->schema ?? $this->dialect->defaultSchema((string) $config->dbname);
+    }
+
+    public static function fromConfig(Config $config): self
+    {
+        return new self(AdapterFactory::create(Connection::fromConfig($config)), $config);
+    }
+}
