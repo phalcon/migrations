@@ -115,17 +115,11 @@ class Generate
         $this->checkEntityExists();
 
         if ($exportData === 'oncreate') {
-            $quoteWrappedColumns = "\n";
-            foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
-                $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
-            }
-            $body = "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
-
             $this->class?->addMethod('afterCreateTable')
                 ->addComment("This method is called after the table was created\n")
                 ->addComment(self::RETURN_VOID)
                 ->setReturnType('void')
-                ->setBody($body);
+                ->setBody($this->batchInsertBody($table));
         }
 
         return $this;
@@ -243,11 +237,7 @@ class Generate
 
         $body = "\n";
         if ($exportData === 'always' || $shouldExportDataFromTable) {
-            $quoteWrappedColumns = "\n";
-            foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
-                $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
-            }
-            $body = "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
+            $body = $this->batchInsertBody($table);
         }
 
         $this->class?->addMethod('up')
@@ -549,6 +539,19 @@ class Generate
      * Add the TABLE_NAME constant to the class one time, and give the
      * expression that the generated code uses for the table name.
      */
+    /**
+     * The call of batchInsert() that loads the data file of the table, with each column
+     */
+    private function batchInsertBody(string $table): string
+    {
+        $quoteWrappedColumns = "\n";
+        foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
+            $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
+        }
+
+        return "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
+    }
+
     private function getTableNameConstant(string $table): string
     {
         if ($this->class !== null && !isset($this->class->getConstants()['TABLE_NAME'])) {
