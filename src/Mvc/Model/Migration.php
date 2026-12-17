@@ -155,11 +155,6 @@ class Migration
     private static AdapterInterface $adapter;
 
     /**
-     * The config of the adapter of setup()
-     */
-    private static ?Config $adapterConfig = null;
-
-    /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
      * definitions here and changes nothing
      */
@@ -258,7 +253,6 @@ class Migration
         }
 
         self::$adapter        = AdapterFactory::create($connection);
-        self::$adapterConfig  = $config;
         self::$databaseConfig = $config;
         self::$loggedVersions = null;
         self::$migrationsDirs = [];
@@ -413,7 +407,9 @@ class Migration
      */
     public static function getAdapterFor(Config $config): ?AdapterInterface
     {
-        return self::$adapterConfig === $config ? self::$adapter : null;
+        // Before the first setup() of the process, the property has no value
+        /** @psalm-suppress RedundantCondition, RedundantPropertyInitializationCheck */
+        return isset(self::$databaseConfig) && self::$databaseConfig === $config ? self::$adapter : null;
     }
 
     public static function getSchema(): ?string
@@ -1067,26 +1063,9 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
-            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-
-                if ($toMigration !== null) {
-                    if (method_exists($toMigration, 'morph')) {
-                        $toMigration->morph();
-                    }
-
-                    if (method_exists($toMigration, 'up')) {
-                        $toMigration->up();
-                        if (method_exists($toMigration, 'afterUp')) {
-                            $toMigration->afterUp();
-                        }
-                    }
-                }
-            } else {
-                self::rollbackTable($tableName, $fromVersion, $toVersion);
-            }
-        };
+        $work = VersionCollection::compare($fromVersion, $toVersion) < 0
+            ? static fn () => self::migrateTableForward($tableName, $fromVersion, $toVersion)
+            : static fn () => self::rollbackTable($tableName, $fromVersion, $toVersion);
 
         if (!$skipForeignChecks) {
             $work();
@@ -1096,6 +1075,33 @@ class Migration
 
         // The checks get back the value of before, also after an error
         DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+    }
+
+    /**
+     * Migrates the table forward to the version: morph(), then up() and afterUp(), of the
+     * migration file of the version
+     *
+     * @throws RuntimeException
+     */
+    private static function migrateTableForward(
+        string $tableName,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): void {
+        $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+
+        if ($toMigration !== null) {
+            if (method_exists($toMigration, 'morph')) {
+                $toMigration->morph();
+            }
+
+            if (method_exists($toMigration, 'up')) {
+                $toMigration->up();
+                if (method_exists($toMigration, 'afterUp')) {
+                    $toMigration->afterUp();
+                }
+            }
+        }
     }
 
     /**
@@ -1298,6 +1304,20 @@ class Migration
     }
 
     /**
+     * The name of the table for a query, with its schema when the schema is not empty
+     */
+    private static function quotedTableName(string $tableName, string $schema): string
+    {
+        $connection = self::$adapter->getConnection();
+        $table      = $connection->quoteIdentifier($tableName);
+        if ($schema !== '') {
+            $table = $connection->quoteIdentifier($schema) . '.' . $table;
+        }
+
+        return $table;
+    }
+
+    /**
      * The foreign key of the table after the column renames of the version: a rename keeps the
      * foreign key (#438). The renames are by table name: all the tables of a run have the schema
      * of the config. A foreign key to a table of another schema keeps its referenced columns.
@@ -1410,13 +1430,9 @@ class Migration
      */
     private static function tableHasRows(string $tableName, string $schema): bool
     {
-        $connection = self::$adapter->getConnection();
-        $table      = $connection->quoteIdentifier($tableName);
-        if ($schema !== '') {
-            $table = $connection->quoteIdentifier($schema) . '.' . $table;
-        }
+        $sql = 'SELECT 1 FROM ' . self::quotedTableName($tableName, $schema) . ' LIMIT 1';
 
-        return self::$adapter->fetchOne('SELECT 1 FROM ' . $table . ' LIMIT 1') !== [];
+        return self::$adapter->fetchOne($sql) !== [];
     }
 
     public function batchDelete(string $tableName): void
@@ -1858,16 +1874,10 @@ class Migration
      */
     private function columnHasData(string $tableName, string $tableSchema, string $columnName): bool
     {
-        $connection = self::$adapter->getConnection();
-        $table      = $connection->quoteIdentifier($tableName);
-        if ($tableSchema !== '') {
-            $table = $connection->quoteIdentifier($tableSchema) . '.' . $table;
-        }
-
         $sql = sprintf(
             'SELECT 1 FROM %s WHERE %s IS NOT NULL LIMIT 1',
-            $table,
-            $connection->quoteIdentifier($columnName)
+            self::quotedTableName($tableName, $tableSchema),
+            self::$adapter->getConnection()->quoteIdentifier($columnName)
         );
 
         return self::$adapter->fetchOne($sql) !== [];
