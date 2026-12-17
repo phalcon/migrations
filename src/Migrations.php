@@ -1698,6 +1698,7 @@ class Migrations
             throw new ConfigMustBeInstance();
         }
 
+        // Init ModelMigration
         if ($config->adapter === null) {
             throw new DatabaseAdapterNotSet();
         }
