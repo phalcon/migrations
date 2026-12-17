@@ -256,6 +256,27 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         );
     }
 
+    /**
+     * A partition: no attach, the model attaches it at the end of the version
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testCreateTableSqlOfAPartitionHasNoAttach(): void
+    {
+        $logged = $this->logged(fn () => $this->adapter->createTable('pg_pt_orders_p2', $this->schema, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'options' => [
+                'PARTITION_OF'    => 'pg_pt_orders',
+                'PARTITION_BOUND' => 'FOR VALUES FROM (0) TO (100)',
+            ],
+        ]));
+
+        $this->assertSame(
+            ["CREATE TABLE \"{$this->schema}\".\"pg_pt_orders_p2\" (\n    \"id\" INTEGER NOT NULL\n)"],
+            $logged
+        );
+    }
+
     public function testCreateTableSqlOfColumnsAndReferences(): void
     {
         $this->adapter->execute('CREATE TABLE "pg_sql_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
@@ -352,6 +373,59 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 . ' REFERENCES "other"."parent" ("x") ON UPDATE CASCADE',
             ],
             $sql['references']
+        );
+    }
+
+    /**
+     * The other indexes, then the comments, then the foreign keys: a foreign key can refer to a
+     * unique index of the same table. A column with no comment gives no statement.
+     *
+     * @see https://github.com/phalcon/migrations/issues/344
+     */
+    public function testCreateTableSqlOfIndexesCommentsAndReferences(): void
+    {
+        $t      = "\"{$this->schema}\".\"pg_create_order\"";
+        $logged = $this->logged(fn () => $this->adapter->createTable('pg_create_order', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'comment' => 'The code']),
+                new Column('name', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_code', [
+                    'type'    => Column::TYPE_INTEGER,
+                    'notNull' => true,
+                    'comment' => 'The parent',
+                ]),
+            ],
+            'indexes'    => [
+                new Index('pg_create_order_pkey', ['id'], Index::TYPE_PRIMARY_ALT),
+                new Index('pg_create_order_code', ['code'], 'UNIQUE'),
+            ],
+            'references' => [
+                new Reference('fk_pg_create_order', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_create_order',
+                    'columns'           => ['parent_code'],
+                    'referencedColumns' => ['code'],
+                ]),
+            ],
+        ]));
+
+        $this->assertSame(
+            [
+                "CREATE TABLE {$t} (\n"
+                . "    \"id\" INTEGER NOT NULL,\n"
+                . "    \"code\" INTEGER NOT NULL,\n"
+                . "    \"name\" INTEGER NOT NULL,\n"
+                . "    \"parent_code\" INTEGER NOT NULL,\n"
+                . "    PRIMARY KEY (\"id\")\n"
+                . ')',
+                "CREATE UNIQUE INDEX \"pg_create_order_code\" ON {$t} (\"code\")",
+                "COMMENT ON COLUMN {$t}.\"code\" IS 'The code'",
+                "COMMENT ON COLUMN {$t}.\"parent_code\" IS 'The parent'",
+                "ALTER TABLE {$t} ADD CONSTRAINT \"fk_pg_create_order\" FOREIGN KEY (\"parent_code\")"
+                . " REFERENCES {$t} (\"code\")",
+            ],
+            $logged
         );
     }
 
