@@ -468,7 +468,7 @@ class Sqlite extends AbstractAdapter
         $name   = $this->connection->quoteIdentifier($index->getName());
         $t      = $this->qualifyTable($table, $schema);
         $cols   = $this->quoteColumns($index->getColumns());
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
         return "CREATE {$unique}INDEX IF NOT EXISTS {$name} ON {$t} ({$cols})";
     }

@@ -496,7 +496,7 @@ class Postgresql extends AbstractAdapter
         $name   = $this->connection->quoteIdentifier($index->getName());
         $t      = $this->qualifyTable($table, $schema);
         $cols   = $this->quoteColumns($index->getColumns());
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
         return "CREATE {$unique}INDEX {$name} ON {$t} ({$cols})";
     }

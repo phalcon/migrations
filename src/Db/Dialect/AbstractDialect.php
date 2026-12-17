@@ -201,7 +201,7 @@ abstract class AbstractDialect implements DialectInterface
     {
         $columns = $index->getColumns();
         if (!$index->isPrimary()) {
-            $type = strtoupper($index->getType()) === Index::TYPE_UNIQUE ? Index::TYPE_UNIQUE : '';
+            $type = $index->isUnique() ? Index::TYPE_UNIQUE : '';
 
             return new Index($index->getName(), $columns, $type);
         }

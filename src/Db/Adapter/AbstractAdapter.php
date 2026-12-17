@@ -26,7 +26,6 @@ use function is_string;
 use function preg_match;
 use function str_getcsv;
 use function strtolower;
-use function strtoupper;
 use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
@@ -293,7 +292,7 @@ abstract class AbstractAdapter implements AdapterInterface
         $name = $this->connection->quoteIdentifier($index->getName());
         $cols = $this->quoteColumns($index->getColumns());
 
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
         return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
     }
@@ -388,7 +387,7 @@ abstract class AbstractAdapter implements AdapterInterface
             if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
-            } elseif (strtoupper($index->getType()) === Index::TYPE_UNIQUE) {
+            } elseif ($index->isUnique()) {
                 $name    = $this->connection->quoteIdentifier($index->getName());
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    UNIQUE KEY {$name} ({$cols})";
