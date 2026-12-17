@@ -109,7 +109,7 @@ class Postgresql extends AbstractAdapter
         $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
+            if (!$index->isPrimary()) {
                 $this->addIndex($table, $schema, $index);
             }
         }
@@ -183,7 +183,7 @@ class Postgresql extends AbstractAdapter
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
         foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
+            if (!$index->isPrimary()) {
                 $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
             }
         }
@@ -554,7 +554,7 @@ class Postgresql extends AbstractAdapter
 
         $hasPrimaryIndex = false;
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $hasPrimaryIndex = true;
                 break;
             }
@@ -573,7 +573,7 @@ class Postgresql extends AbstractAdapter
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
             }

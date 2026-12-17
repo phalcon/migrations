@@ -136,7 +136,7 @@ class Sqlite extends AbstractAdapter
         parent::createTable($table, $schema, $definition);
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
+            if (!$index->isPrimary()) {
                 $this->addIndex($table, $schema, $index);
             }
         }
@@ -154,7 +154,7 @@ class Sqlite extends AbstractAdapter
         try {
             foreach ($this->listIndexes($schema, $table) as $index) {
                 if (
-                    !$this->isPrimaryIndex($index)
+                    !$index->isPrimary()
                     && !$index->hasExpression()
                     && in_array($column, $index->getColumns(), true)
                 ) {
@@ -200,7 +200,7 @@ class Sqlite extends AbstractAdapter
             'references' => [],
         ];
         foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
+            if (!$index->isPrimary()) {
                 $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
             }
         }
@@ -520,7 +520,7 @@ class Sqlite extends AbstractAdapter
         if (!$hasColumnPk) {
             $primaryColumns = [];
             foreach ($definition['indexes'] ?? [] as $index) {
-                if ($this->isPrimaryIndex($index)) {
+                if ($index->isPrimary()) {
                     $primaryColumns = $index->getColumns();
                     break;
                 }

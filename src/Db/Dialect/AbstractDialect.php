@@ -200,7 +200,7 @@ abstract class AbstractDialect implements DialectInterface
     public function normalizeIndex(Index $index): ?Index
     {
         $columns = $index->getColumns();
-        if (!$this->isPrimaryKey($index)) {
+        if (!$index->isPrimary()) {
             $type = strtoupper($index->getType()) === Index::TYPE_UNIQUE ? Index::TYPE_UNIQUE : '';
 
             return new Index($index->getName(), $columns, $type);
@@ -308,16 +308,6 @@ abstract class AbstractDialect implements DialectInterface
     private function isAutoIncrementKey(Column $column): bool
     {
         return static::AUTO_INCREMENT_NOT_NULL && $column->isPrimary() && $column->isAutoIncrement();
-    }
-
-    /**
-     * The rule of AbstractAdapter::isPrimaryIndex()
-     */
-    private function isPrimaryKey(Index $index): bool
-    {
-        return $index->getType() === Index::TYPE_PRIMARY
-            || $index->getType() === Index::TYPE_PRIMARY_ALT
-            || $index->getName() === 'PRIMARY';
     }
 
     private function normalAction(string $action): string

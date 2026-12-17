@@ -366,7 +366,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
         $hasPrimaryIndex = false;
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $hasPrimaryIndex = true;
                 break;
             }
@@ -385,7 +385,7 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
             } elseif (strtoupper($index->getType()) === Index::TYPE_UNIQUE) {
@@ -530,13 +530,6 @@ abstract class AbstractAdapter implements AdapterInterface
     protected function isDefaultExpression(mixed $default): bool
     {
         return false;
-    }
-
-    protected function isPrimaryIndex(Index $index): bool
-    {
-        return $index->getType() === Index::TYPE_PRIMARY
-            || $index->getType() === Index::TYPE_PRIMARY_ALT
-            || $index->getName() === 'PRIMARY';
     }
 
     abstract protected function mapType(string $infoType, string $extended): string;
