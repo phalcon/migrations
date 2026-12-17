@@ -870,8 +870,7 @@ class Migrations
     }
 
     /**
-     * Runs the tables of a version with no transaction: a version that fails prints how to finish
-     * it
+     * Runs the tables of a version with no transaction: a version that fails prints how to finish it.
      *
      * @param callable(): void $tables The migrate() calls of the tables of the version
      * @param callable(): void $log    Writes the version in the log, or removes it
