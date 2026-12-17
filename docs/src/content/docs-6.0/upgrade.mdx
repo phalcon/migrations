@@ -106,6 +106,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - `Generate::createDumpFiles()`, `Generate::getNumericColumns()` and the protected properties `Generate::$numericColumns` and `Generate::$numericColumnTypes` are removed: `generate` writes the data files. `Generate::exportQuery()` is public.
 - A rollback of a version that created a table drops the table when it is empty. When a table that a rollback drops has rows, the rollback stops before it changes the version, with `RollbackDropsTablesWithData`. Before, the table stayed. See [Drop a table](/6.0/migration-methods#drop-a-table).
 - `generate` writes a drop file for each table of the migrations that the database does not have, and prints `Version <version> drops the table <table>` for each. Before, `generate` wrote no drop, and showed `Nothing to generate: no table changed since the last version` when no other table changed. `run` drops the tables of a version before its other tables.
+- `Migrations::listAll()` reads `tsBased` as `run()` and `export()` do: a value that is not empty, for example `1` or `'1'`, lists the timestamped versions. Before, only `true` did, and `list` showed the incremental versions while `run` applied the timestamped versions.
 
 ## Upgrade from 4.x to 5.0
 
