@@ -1016,6 +1016,16 @@ class Migration
     }
 
     /**
+     * A key that an adapter read is the primary key by its type only: each adapter reads the
+     * primary key with the type PRIMARY KEY. The name PRIMARY does not count here, because
+     * PostgreSQL allows it for an index that is not the primary key.
+     */
+    private static function isReadPrimaryKey(Index $key): bool
+    {
+        return $key->getType() === Index::TYPE_PRIMARY;
+    }
+
+    /**
      * Keeps a key that the version of run() dropped, for the put-back (#318)
      */
     private static function keepDroppedKey(string $tableName, string $schemaName, Index|Reference|null $key): void
@@ -1198,7 +1208,7 @@ class Migration
     private static function primaryIndexOf(array $indexes): ?Index
     {
         foreach ($indexes as $index) {
-            if ($index->getType() === Index::TYPE_PRIMARY) {
+            if (self::isReadPrimaryKey($index)) {
                 return $index;
             }
         }
@@ -1233,9 +1243,9 @@ class Migration
         foreach (self::$versionDroppedKeys as $item) {
             $key  = $item[2];
             $pass = match (true) {
-                $key instanceof Reference               => 2,
-                $key->getType() === Index::TYPE_PRIMARY => 0,
-                default                                 => 1,
+                $key instanceof Reference    => 2,
+                self::isReadPrimaryKey($key) => 0,
+                default                      => 1,
             };
 
             $passes[$pass][] = $item;
@@ -1259,9 +1269,9 @@ class Migration
     private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
     {
         $label = match (true) {
-            $key instanceof Reference               => "The foreign key '" . $key->getName() . "'",
-            $key->getType() === Index::TYPE_PRIMARY => 'The primary key',
-            default                                 => "The index '" . $key->getName() . "'",
+            $key instanceof Reference    => "The foreign key '" . $key->getName() . "'",
+            self::isReadPrimaryKey($key) => 'The primary key',
+            default                      => "The index '" . $key->getName() . "'",
         } . " of the table '" . $tableName . "'";
 
         try {
@@ -1281,7 +1291,7 @@ class Migration
                 }
 
                 self::$adapter->addForeignKey($tableName, $schemaName, $key);
-            } elseif ($key->getType() === Index::TYPE_PRIMARY) {
+            } elseif (self::isReadPrimaryKey($key)) {
                 if (self::primaryIndexOf(self::$adapter->listIndexes($schemaName, $tableName)) !== null) {
                     return;
                 }
