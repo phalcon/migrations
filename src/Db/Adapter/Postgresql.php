@@ -93,31 +93,6 @@ class Postgresql extends AbstractAdapter
         }
     }
 
-    /**
-     * The CREATE TABLE has only the primary key, no comments and no foreign
-     * keys. Create the other indexes and set the column comments after the
-     * table, then add the foreign keys: a foreign key can refer to a unique
-     * index of the same table (#344).
-     */
-    public function createTable(string $table, string $schema, array $definition): void
-    {
-        $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
-
-        foreach ($this->secondaryIndexes($definition) as $index) {
-            $this->addIndex($table, $schema, $index);
-        }
-
-        foreach ($definition['columns'] ?? [] as $column) {
-            if ($column->getComment() !== '') {
-                $this->setColumnComment($table, $schema, $column);
-            }
-        }
-
-        foreach ($definition['references'] ?? [] as $reference) {
-            $this->addForeignKey($table, $schema, $reference);
-        }
-    }
-
     public function dropForeignKey(string $table, string $schema, string $name): void
     {
         $t = $this->qualifyTable($table, $schema);
@@ -177,7 +152,7 @@ class Postgresql extends AbstractAdapter
 
     /**
      * The CREATE TABLE has only the primary key: the other indexes and the
-     * column comments are extra statements (as in createTable())
+     * column comments are extra statements
      */
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
