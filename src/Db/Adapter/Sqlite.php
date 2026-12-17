@@ -216,8 +216,8 @@ class Sqlite extends AbstractAdapter
 
     public function listColumns(string $schema, string $table): array
     {
-        $s       = $this->quoteName($this->schemaName($schema));
-        $t       = $this->quoteName($table);
+        $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
+        $t       = $this->connection->quoteIdentifier($table);
         $rows    = $this->connection->fetchAll("PRAGMA {$s}.table_info({$t})");
         $createSql = $this->getTableSql($this->schemaName($schema), $table);
 
@@ -289,8 +289,8 @@ class Sqlite extends AbstractAdapter
 
     public function listIndexes(string $schema, string $table): array
     {
-        $s       = $this->quoteName($this->schemaName($schema));
-        $t       = $this->quoteName($table);
+        $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
+        $t       = $this->connection->quoteIdentifier($table);
         $list    = $this->connection->fetchAll("PRAGMA {$s}.index_list({$t})");
         $indexes = [];
 
@@ -303,7 +303,7 @@ class Sqlite extends AbstractAdapter
 
             $unique = (bool) $idx['unique'];
             $cols   = $this->connection->fetchColumn(
-                "PRAGMA {$s}.index_info({$this->quoteName($name)})",
+                "PRAGMA {$s}.index_info({$this->connection->quoteIdentifier($name)})",
                 [],
                 2
             );
@@ -347,8 +347,8 @@ class Sqlite extends AbstractAdapter
      */
     public function listKeyColumns(string $schema, string $table): array
     {
-        $s       = $this->quoteName($this->schemaName($schema));
-        $t       = $this->quoteName($table);
+        $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
+        $t       = $this->connection->quoteIdentifier($table);
         $columns = [];
         foreach ($this->listColumns($schema, $table) as $column) {
             if ($column->isPrimary()) {
@@ -359,7 +359,7 @@ class Sqlite extends AbstractAdapter
         // listIndexes() does not give the index of a UNIQUE constraint of the CREATE TABLE
         foreach ($this->connection->fetchAll("PRAGMA {$s}.index_list({$t})") as $index) {
             if ($index['origin'] === 'u') {
-                $name    = $this->quoteName($index['name']);
+                $name    = $this->connection->quoteIdentifier($index['name']);
                 $columns = [...$columns, ...$this->connection->fetchColumn("PRAGMA {$s}.index_info({$name})", [], 2)];
             }
         }
@@ -381,40 +381,30 @@ class Sqlite extends AbstractAdapter
 
     public function listReferences(string $schema, string $table): array
     {
-        $s    = $this->quoteName($this->schemaName($schema));
-        $t    = $this->quoteName($table);
+        $s    = $this->connection->quoteIdentifier($this->schemaName($schema));
+        $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll("PRAGMA {$s}.foreign_key_list({$t})");
 
-        $groups = [];
+        // SQLite gives a number and no name: the name comes from the number
+        $columns = [];
         foreach ($rows as $row) {
-            $id = (int) $row['id'];
-            if (!isset($groups[$id])) {
-                $groups[$id] = [
-                    'referencedSchema'  => '',
-                    'referencedTable'   => $row['table'],
-                    'onUpdate'          => $row['on_update'],
-                    'onDelete'          => $row['on_delete'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$id]['columns'][]           = $row['from'];
-            $groups[$id]['referencedColumns'][] = $row['to'];
+            $columns[] = [
+                'name'             => 'fk_' . $table . '_' . (int) $row['id'],
+                'column'           => $row['from'],
+                'referencedSchema' => '',
+                'referencedTable'  => $row['table'],
+                'referencedColumn' => $row['to'],
+                'onUpdate'         => $row['on_update'],
+                'onDelete'         => $row['on_delete'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $id => $data) {
-            $name              = 'fk_' . $table . '_' . $id;
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array
     {
-        $s = $this->quoteName($this->schemaName($schema));
+        $s = $this->connection->quoteIdentifier($this->schemaName($schema));
 
         // The sqlite_ tables are internal (for example sqlite_sequence of AUTOINCREMENT)
         return $this->connection->fetchColumn(
@@ -441,7 +431,7 @@ class Sqlite extends AbstractAdapter
 
     public function tableExists(string $table, string $schema = ''): bool
     {
-        $s = $this->quoteName($this->schemaName($schema));
+        $s = $this->connection->quoteIdentifier($this->schemaName($schema));
 
         return (bool) $this->connection->fetchValue(
             "SELECT COUNT(*) FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table",
@@ -531,9 +521,11 @@ class Sqlite extends AbstractAdapter
             }
         }
 
-        // SQLite can create a foreign key only with the table
+        // SQLite can create a foreign key only with the table. The referenced table is in the
+        // same database: SQLite has no schema in the REFERENCES part.
         foreach ($definition['references'] ?? [] as $reference) {
-            $parts[] = '    ' . $this->buildForeignKeyClause($reference);
+            $referencedTable = $this->connection->quoteIdentifier($reference->getReferencedTable());
+            $parts[]         = '    ' . $this->buildForeignKeySql($reference, $referencedTable);
         }
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
@@ -544,35 +536,9 @@ class Sqlite extends AbstractAdapter
         return $this->dialect->readType($infoType);
     }
 
-    /**
-     * The referenced table is in the same database: SQLite has no schema in
-     * the REFERENCES part.
-     */
-    private function buildForeignKeyClause(Reference $reference): string
-    {
-        $sql = '';
-        if ($reference->getName() !== '') {
-            $sql = 'CONSTRAINT ' . $this->quoteName($reference->getName()) . ' ';
-        }
-
-        $sql .= 'FOREIGN KEY (' . $this->quoteColumns($reference->getColumns()) . ')'
-            . ' REFERENCES ' . $this->quoteName($reference->getReferencedTable())
-            . ' (' . $this->quoteColumns($reference->getReferencedColumns()) . ')';
-
-        if ($reference->getOnDelete() !== '') {
-            $sql .= ' ON DELETE ' . $reference->getOnDelete();
-        }
-
-        if ($reference->getOnUpdate() !== '') {
-            $sql .= ' ON UPDATE ' . $reference->getOnUpdate();
-        }
-
-        return $sql;
-    }
-
     private function getIndexSql(string $schema, string $index): string
     {
-        $s = $this->quoteName($schema);
+        $s = $this->connection->quoteIdentifier($schema);
 
         return (string) $this->connection->fetchValue(
             "SELECT sql FROM {$s}.sqlite_master WHERE type = 'index' AND name = :index",
@@ -582,17 +548,12 @@ class Sqlite extends AbstractAdapter
 
     private function getTableSql(string $schema, string $table): string
     {
-        $s = $this->quoteName($schema);
+        $s = $this->connection->quoteIdentifier($schema);
 
         return (string) $this->connection->fetchValue(
             "SELECT sql FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table",
             ['table' => $table]
         );
-    }
-
-    private function quoteName(string $name): string
-    {
-        return '"' . str_replace('"', '""', $name) . '"';
     }
 
     /**

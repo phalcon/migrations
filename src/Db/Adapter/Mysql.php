@@ -15,15 +15,12 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
-use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
-use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
 use function implode;
 use function in_array;
 use function preg_match;
-use function sprintf;
 use function str_contains;
 use function strtolower;
 use function strtoupper;
@@ -124,28 +121,18 @@ class Mysql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups  = [];
+        $parts = [];
         foreach ($rows as $row) {
-            $name              = $row['key_name'];
-            $groups[$name]['columns'][]  = $row['column_name']
-                ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"]));
-            $groups[$name]['non_unique'] = (bool) $row['non_unique'];
+            $parts[] = [
+                'name'    => $row['key_name'],
+                'part'    => $row['column_name']
+                    ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"])),
+                'primary' => $row['key_name'] === 'PRIMARY',
+                'unique'  => !$row['non_unique'],
+            ];
         }
 
-        $indexes = [];
-        foreach ($groups as $name => $data) {
-            if ($name === 'PRIMARY') {
-                $type = Index::TYPE_PRIMARY;
-            } elseif (!$data['non_unique']) {
-                $type = Index::TYPE_UNIQUE;
-            } else {
-                $type = '';
-            }
-
-            $indexes[$name] = new Index($name, $data['columns'], $type);
-        }
-
-        return $indexes;
+        return $this->indexesFromParts($parts);
     }
 
     public function listReferences(string $schema, string $table): array
@@ -169,30 +156,20 @@ class Mysql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $columns = [];
         foreach ($rows as $row) {
-            $name = $row['constraint_name'];
-            if (!isset($groups[$name])) {
-                $groups[$name] = [
-                    'referencedSchema'  => $row['referenced_table_schema'],
-                    'referencedTable'   => $row['referenced_table_name'],
-                    'onUpdate'          => $row['update_rule'],
-                    'onDelete'          => $row['delete_rule'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$name]['columns'][]           = $row['column_name'];
-            $groups[$name]['referencedColumns'][] = $row['referenced_column_name'];
+            $columns[] = [
+                'name'             => $row['constraint_name'],
+                'column'           => $row['column_name'],
+                'referencedSchema' => $row['referenced_table_schema'],
+                'referencedTable'  => $row['referenced_table_name'],
+                'referencedColumn' => $row['referenced_column_name'],
+                'onUpdate'         => $row['update_rule'],
+                'onDelete'         => $row['delete_rule'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $name => $data) {
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array
@@ -263,13 +240,8 @@ class Mysql extends AbstractAdapter
                 $column->getOptions()
             ));
             $sql = "{$name} {$ddlType}({$values})";
-        } elseif ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
-            $sql .= sprintf('(%s', $column->getSize());
-            if ($column->getScale() !== null) {
-                $sql .= sprintf(',%d', $column->getScale());
-            }
-
-            $sql .= ')';
+        } else {
+            $sql .= $this->buildSizeSql($column);
         }
 
         if ($column->isUnsigned()) {

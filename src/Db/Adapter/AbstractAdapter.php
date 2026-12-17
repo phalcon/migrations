@@ -24,6 +24,7 @@ use function implode;
 use function in_array;
 use function is_string;
 use function preg_match;
+use function sprintf;
 use function str_getcsv;
 use function strtolower;
 use function trim;
@@ -261,29 +262,13 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildAddForeignKeySql(string $table, string $schema, Reference $reference): string
     {
-        $t    = $this->qualifyTable($table, $schema);
-        $cols = $this->quoteColumns($reference->getColumns());
-        $rt   = $this->qualifyTable(
+        $t  = $this->qualifyTable($table, $schema);
+        $rt = $this->qualifyTable(
             $reference->getReferencedTable(),
             $reference->getReferencedSchema() ?? ''
         );
-        $rcols = $this->quoteColumns($reference->getReferencedColumns());
 
-        $sql = "ALTER TABLE {$t} ADD";
-        if ($reference->getName() !== '') {
-            $sql .= ' CONSTRAINT ' . $this->connection->quoteIdentifier($reference->getName());
-        }
-
-        $sql .= " FOREIGN KEY ({$cols}) REFERENCES {$rt} ({$rcols})";
-
-        if ($reference->getOnDelete() !== '') {
-            $sql .= ' ON DELETE ' . $reference->getOnDelete();
-        }
-        if ($reference->getOnUpdate() !== '') {
-            $sql .= ' ON UPDATE ' . $reference->getOnUpdate();
-        }
-
-        return $sql;
+        return "ALTER TABLE {$t} ADD " . $this->buildForeignKeySql($reference, $rt);
     }
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
@@ -438,6 +423,49 @@ abstract class AbstractAdapter implements AdapterInterface
         return "ALTER TABLE {$t} DROP FOREIGN KEY {$cname}";
     }
 
+    /**
+     * The foreign key clause. The caller gives the referenced table as it writes it.
+     */
+    protected function buildForeignKeySql(Reference $reference, string $referencedTable): string
+    {
+        $sql = '';
+        if ($reference->getName() !== '') {
+            $sql = 'CONSTRAINT ' . $this->connection->quoteIdentifier($reference->getName()) . ' ';
+        }
+
+        $sql .= 'FOREIGN KEY (' . $this->quoteColumns($reference->getColumns()) . ')'
+            . " REFERENCES {$referencedTable}"
+            . ' (' . $this->quoteColumns($reference->getReferencedColumns()) . ')';
+
+        if ($reference->getOnDelete() !== '') {
+            $sql .= ' ON DELETE ' . $reference->getOnDelete();
+        }
+
+        if ($reference->getOnUpdate() !== '') {
+            $sql .= ' ON UPDATE ' . $reference->getOnUpdate();
+        }
+
+        return $sql;
+    }
+
+    /**
+     * The size and the scale of the type of a column. Empty when the type or the column has no
+     * size.
+     */
+    protected function buildSizeSql(Column $column): string
+    {
+        if (!$this->dialect->ddlHasSize($column->getType()) || $column->getSize() === null) {
+            return '';
+        }
+
+        $sql = sprintf('(%s', $column->getSize());
+        if ($column->getScale() !== null) {
+            $sql .= sprintf(',%d', $column->getScale());
+        }
+
+        return $sql . ')';
+    }
+
     protected function buildTableOptionsSql(array $options): string
     {
         return '';
@@ -540,6 +568,39 @@ abstract class AbstractAdapter implements AdapterInterface
         ";
     }
 
+    /**
+     * The indexes of a read, from the parts of each index in their order. The last part of an
+     * index gives its type.
+     *
+     * @param list<array{name: string, part: string|IndexExpression, primary: bool, unique: bool}> $parts
+     *
+     * @return array<string, Index>
+     */
+    protected function indexesFromParts(array $parts): array
+    {
+        $groups = [];
+        foreach ($parts as $part) {
+            $groups[$part['name']]['columns'][] = $part['part'];
+            $groups[$part['name']]['primary']   = $part['primary'];
+            $groups[$part['name']]['unique']    = $part['unique'];
+        }
+
+        $indexes = [];
+        foreach ($groups as $name => $data) {
+            if ($data['primary']) {
+                $type = Index::TYPE_PRIMARY;
+            } elseif ($data['unique']) {
+                $type = Index::TYPE_UNIQUE;
+            } else {
+                $type = '';
+            }
+
+            $indexes[$name] = new Index($name, $data['columns'], $type);
+        }
+
+        return $indexes;
+    }
+
     protected function isCurrentTimestampDefault(mixed $default): bool
     {
         // Also with a precision: CURRENT_TIMESTAMP(3) (#339)
@@ -605,6 +666,50 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return implode(', ', $quoted);
+    }
+
+    /**
+     * The foreign keys of a read, from the columns of each foreign key in their order. The first
+     * column of a foreign key gives its referenced schema, its referenced table and its actions.
+     *
+     * @param list<array{
+     *     name: string,
+     *     column: string,
+     *     referencedSchema: string,
+     *     referencedTable: string,
+     *     referencedColumn: string,
+     *     onUpdate: string,
+     *     onDelete: string
+     * }> $columns
+     *
+     * @return array<string, Reference>
+     */
+    protected function referencesFromColumns(array $columns): array
+    {
+        $groups = [];
+        foreach ($columns as $column) {
+            $name = $column['name'];
+            if (!isset($groups[$name])) {
+                $groups[$name] = [
+                    'referencedSchema'  => $column['referencedSchema'],
+                    'referencedTable'   => $column['referencedTable'],
+                    'onUpdate'          => $column['onUpdate'],
+                    'onDelete'          => $column['onDelete'],
+                    'columns'           => [],
+                    'referencedColumns' => [],
+                ];
+            }
+
+            $groups[$name]['columns'][]           = $column['column'];
+            $groups[$name]['referencedColumns'][] = $column['referencedColumn'];
+        }
+
+        $references = [];
+        foreach ($groups as $name => $data) {
+            $references[$name] = new Reference($name, $data);
+        }
+
+        return $references;
     }
 
     /**

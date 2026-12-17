@@ -17,7 +17,6 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
-use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
 use function count;
@@ -268,28 +267,17 @@ class Postgresql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $parts = [];
         foreach ($rows as $row) {
-            $name = $row['key_name'];
-            $groups[$name]['columns'][]   = $row['column_name'] ?? new IndexExpression((string) $row['expression']);
-            $groups[$name]['non_unique']  = (bool) $row['non_unique'];
-            $groups[$name]['is_primary']  = (bool) $row['is_primary'];
+            $parts[] = [
+                'name'    => $row['key_name'],
+                'part'    => $row['column_name'] ?? new IndexExpression((string) $row['expression']),
+                'primary' => (bool) $row['is_primary'],
+                'unique'  => !$row['non_unique'],
+            ];
         }
 
-        $indexes = [];
-        foreach ($groups as $name => $data) {
-            if ($data['is_primary']) {
-                $type = Index::TYPE_PRIMARY;
-            } elseif (!$data['non_unique']) {
-                $type = Index::TYPE_UNIQUE;
-            } else {
-                $type = '';
-            }
-
-            $indexes[$name] = new Index($name, $data['columns'], $type);
-        }
-
-        return $indexes;
+        return $this->indexesFromParts($parts);
     }
 
     /**
@@ -371,30 +359,20 @@ class Postgresql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $columns = [];
         foreach ($rows as $row) {
-            $name = $row['constraint_name'];
-            if (!isset($groups[$name])) {
-                $groups[$name] = [
-                    'referencedSchema'  => $row['referenced_schema'],
-                    'referencedTable'   => $row['referenced_table'],
-                    'onUpdate'          => $row['update_rule'],
-                    'onDelete'          => $row['delete_rule'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$name]['columns'][]           = $row['column_name'];
-            $groups[$name]['referencedColumns'][] = $row['referenced_column'];
+            $columns[] = [
+                'name'             => $row['constraint_name'],
+                'column'           => $row['column_name'],
+                'referencedSchema' => $row['referenced_schema'],
+                'referencedTable'  => $row['referenced_table'],
+                'referencedColumn' => $row['referenced_column'],
+                'onUpdate'         => $row['update_rule'],
+                'onDelete'         => $row['delete_rule'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $name => $data) {
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array
@@ -425,16 +403,7 @@ class Postgresql extends AbstractAdapter
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
-        $ddlType = $this->dialect->ddlType($new->getType());
-
-        if ($this->dialect->ddlHasSize($new->getType()) && $new->getSize() !== null) {
-            $ddlType .= sprintf('(%s', $new->getSize());
-            if ($new->getScale() !== null) {
-                $ddlType .= sprintf(',%d', $new->getScale());
-            }
-
-            $ddlType .= ')';
-        }
+        $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
 
         $this->connection->execute(
             "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
@@ -453,20 +422,11 @@ class Postgresql extends AbstractAdapter
         }
 
         if ($new->hasDefault()) {
-            $default = $new->getDefault();
-            if ($default === null) {
+            if ($new->getDefault() === null) {
                 $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
-            } elseif ($new->isDefaultExpression()) {
-                $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT " . $default);
-            } elseif ($this->isCurrentTimestampDefault($default)) {
-                $this->connection->execute(
-                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT "
-                    . $this->functionDefaultSql((string) $default)
-                );
             } else {
                 $this->connection->execute(
-                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT "
-                    . $this->connection->quote((string) $default)
+                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT " . $this->defaultValueSql($new)
                 );
             }
         } elseif ($current->hasDefault()) {
@@ -496,16 +456,7 @@ class Postgresql extends AbstractAdapter
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
         $type    = $column->getType();
-        $ddlType = $this->dialect->ddlType($type);
-
-        if ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
-            $ddlType .= sprintf('(%s', $column->getSize());
-            if ($column->getScale() !== null) {
-                $ddlType .= sprintf(',%d', $column->getScale());
-            }
-
-            $ddlType .= ')';
-        }
+        $ddlType = $this->dialect->ddlType($type) . $this->buildSizeSql($column);
 
         $sql = "{$name} {$ddlType}";
 
@@ -514,13 +465,7 @@ class Postgresql extends AbstractAdapter
         }
 
         if ($column->hasDefault()) {
-            $default = $column->getDefault();
-            $sql     .= ' DEFAULT ' . match (true) {
-                $default === null                          => 'NULL',
-                $column->isDefaultExpression()             => $default,
-                $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
-                default                                    => $this->connection->quote((string) $default),
-            };
+            $sql .= ' DEFAULT ' . ($column->getDefault() === null ? 'NULL' : $this->defaultValueSql($column));
         }
 
         return $sql;
@@ -686,6 +631,20 @@ class Postgresql extends AbstractAdapter
         }
 
         return $def;
+    }
+
+    /**
+     * The value of a default that is not null
+     */
+    private function defaultValueSql(Column $column): string
+    {
+        $default = $column->getDefault();
+
+        return match (true) {
+            $column->isDefaultExpression()             => (string) $default,
+            $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
+            default                                    => $this->connection->quote((string) $default),
+        };
     }
 
     private function functionDefaultSql(string $default): string

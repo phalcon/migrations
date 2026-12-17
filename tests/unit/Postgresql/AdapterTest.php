@@ -24,6 +24,7 @@ use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
 use function array_filter;
 use function array_keys;
+use function array_map;
 
 final class AdapterTest extends AbstractPostgresqlTestCase
 {
@@ -240,6 +241,53 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * Two columns and no action, no name, one action only, and a referenced schema that is
+     * empty or another schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_fk_sql', $this->schema, [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD CONSTRAINT \"fk_pair\" FOREIGN KEY (\"a\", \"b\")"
+                . ' REFERENCES "parent" ("x", "y")',
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD FOREIGN KEY (\"c\") REFERENCES \"parent\" (\"x\")"
+                . ' ON DELETE SET NULL',
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD CONSTRAINT \"fk_other\" FOREIGN KEY (\"a\")"
+                . ' REFERENCES "other"."parent" ("x") ON UPDATE CASCADE',
+            ],
+            $sql['references']
+        );
+    }
+
+    /**
      * The primary key from the index, not from the flags of the columns; the other indexes come
      * after the table, a type in lower case too
      */
@@ -275,6 +323,68 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame(
             [$table, ...$indexes],
             $this->logged(fn () => $this->adapter->createTable('pg_sql_keys', $this->schema, $definition))
+        );
+    }
+
+    /**
+     * The size and the scale; no size for a type with no size
+     */
+    public function testCreateTableSqlOfSizeAndScale(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_size_sql', $this->schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+                new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"{$this->schema}\".\"pg_size_sql\" (\n"
+                . "    \"price\" NUMERIC(10,2) NOT NULL,\n"
+                . "    \"code\" CHARACTER VARYING(20) NOT NULL,\n"
+                . "    \"body\" TEXT NOT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+    }
+
+    /**
+     * An expression, a current timestamp, a text with a quote and null
+     */
+    public function testCreateTableSqlOfTheDefaults(): void
+    {
+        $varchar = ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false];
+        $sql     = $this->adapter->getCreateTableSql('pg_default_sql', $this->schema, [
+            'columns' => [
+                new Column('n', [
+                    'type'              => Column::TYPE_INTEGER,
+                    'notNull'           => false,
+                    'default'           => '(1 + 1)',
+                    'defaultExpression' => true,
+                ]),
+                new Column('t', [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'notNull' => false,
+                    'default' => 'CURRENT_TIMESTAMP',
+                ]),
+                new Column('s', [...$varchar, 'default' => "it's"]),
+                new Column('z', [...$varchar, 'default' => null]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"{$this->schema}\".\"pg_default_sql\" (\n"
+                . "    \"n\" INTEGER DEFAULT (1 + 1),\n"
+                . "    \"t\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                . "    \"s\" CHARACTER VARYING(10) DEFAULT 'it''s',\n"
+                . "    \"z\" CHARACTER VARYING(10) DEFAULT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
         );
     }
 
@@ -863,6 +973,30 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The type of each index and the order of its columns, also for two columns
+     */
+    public function testListIndexesGivesTheTypeAndTheOrderOfEachIndex(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "pg_idx_order" ("id" INTEGER NOT NULL PRIMARY KEY, "a" INTEGER NOT NULL,'
+            . ' "b" INTEGER NOT NULL, "c" INTEGER NOT NULL)'
+        );
+        $this->adapter->execute('CREATE UNIQUE INDEX "pg_idx_order_ba" ON "pg_idx_order" ("b", "a")');
+        $this->adapter->execute('CREATE INDEX "pg_idx_order_ca" ON "pg_idx_order" ("c", "a")');
+
+        $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_order');
+
+        $this->assertSame(
+            [
+                'pg_idx_order_ba'   => [['b', 'a'], Index::TYPE_UNIQUE],
+                'pg_idx_order_ca'   => [['c', 'a'], ''],
+                'pg_idx_order_pkey' => [['id'], Index::TYPE_PRIMARY],
+            ],
+            array_map(fn (Index $index): array => [$index->getColumns(), $index->getType()], $indexes)
+        );
+    }
+
+    /**
      * #308: the columns come in the order of the index, not of the table
      */
     public function testListIndexesKeepsTheColumnOrderOfTheIndex(): void
@@ -1022,6 +1156,45 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $this->assertSame(['parent_id'], $refs['fk_pg_drop']->getColumns());
         $this->assertSame(['id'], $refs['fk_pg_drop']->getReferencedColumns());
+    }
+
+    /**
+     * Each part of two foreign keys; one has two columns in another order than the table
+     */
+    public function testListReferencesGivesEachPartOfTwoForeignKeys(): void
+    {
+        $parent = 'pg_refs_parent';
+        $this->adapter->execute(
+            "CREATE TABLE \"{$parent}\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NOT NULL,"
+            . ' "b" INTEGER NOT NULL, UNIQUE ("b", "a"))'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "pg_refs_child" ("id" INTEGER NOT NULL, "pa" INTEGER NOT NULL, "pb" INTEGER NOT NULL,'
+            . ' "pid" INTEGER NOT NULL,'
+            . " CONSTRAINT \"fk_pg_refs_pair\" FOREIGN KEY (\"pb\", \"pa\") REFERENCES \"{$parent}\" (\"b\", \"a\")"
+            . ' ON DELETE CASCADE ON UPDATE RESTRICT,'
+            . " CONSTRAINT \"fk_pg_refs_one\" FOREIGN KEY (\"pid\") REFERENCES \"{$parent}\" (\"id\"))"
+        );
+
+        $references = $this->adapter->listReferences($this->schema, 'pg_refs_child');
+
+        $this->assertSame(
+            [
+                'fk_pg_refs_one'  => [$this->schema, $parent, ['pid'], ['id'], 'NO ACTION', 'NO ACTION'],
+                'fk_pg_refs_pair' => [$this->schema, $parent, ['pb', 'pa'], ['b', 'a'], 'RESTRICT', 'CASCADE'],
+            ],
+            array_map(
+                fn (Reference $reference): array => [
+                    $reference->getReferencedSchema(),
+                    $reference->getReferencedTable(),
+                    $reference->getColumns(),
+                    $reference->getReferencedColumns(),
+                    $reference->getOnUpdate(),
+                    $reference->getOnDelete(),
+                ],
+                $references
+            )
+        );
     }
 
     /**
@@ -1459,6 +1632,107 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $cols = $this->adapter->listColumns($this->schema, 'pg_rename_test');
         $this->assertArrayHasKey('new_name', $cols);
         $this->assertArrayNotHasKey('old_name', $cols);
+    }
+
+    public function testModifyColumnSqlOfSizeAndScale(): void
+    {
+        $this->adapter->createTable('pg_modsize_test', $this->schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = $this->logged(function (): void {
+            $this->adapter->modifyColumn(
+                'pg_modsize_test',
+                $this->schema,
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 12, 'scale' => 4, 'notNull' => true]),
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modsize_test',
+                $this->schema,
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 40, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true])
+            );
+        });
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"price\" TYPE NUMERIC(12,4)",
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"code\" TYPE CHARACTER VARYING(40)",
+            ],
+            $logged
+        );
+    }
+
+    /**
+     * An expression, a current timestamp with a precision, a text with a quote, null, and no
+     * default in the file
+     */
+    public function testModifyColumnSqlOfTheDefaults(): void
+    {
+        $this->adapter->createTable('pg_moddef_test', $this->schema, [
+            'columns' => [
+                new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false, 'default' => 1]),
+                new Column('t', ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false]),
+                new Column('s', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false, 'default' => 'old']),
+            ],
+        ]);
+        $integer   = ['type' => Column::TYPE_INTEGER, 'notNull' => false];
+        $timestamp = ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false];
+        $varchar   = ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false];
+
+        $logged = $this->logged(function () use ($integer, $timestamp, $varchar): void {
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('n', [...$integer, 'default' => '(1 + 1)', 'defaultExpression' => true]),
+                new Column('n', [...$integer, 'default' => 1])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('t', [...$timestamp, 'default' => 'current_timestamp(3)']),
+                new Column('t', $timestamp)
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('s', [...$varchar, 'default' => "it's"]),
+                new Column('s', [...$varchar, 'default' => 'old'])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('s', [...$varchar, 'default' => null]),
+                new Column('s', [...$varchar, 'default' => "it's"])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('n', $integer),
+                new Column('n', [...$integer, 'default' => '(1 + 1)', 'defaultExpression' => true])
+            );
+        });
+
+        $t = "ALTER TABLE \"{$this->schema}\".\"pg_moddef_test\" ALTER COLUMN";
+        $this->assertSame(
+            [
+                "{$t} \"n\" TYPE INTEGER",
+                "{$t} \"n\" SET DEFAULT (1 + 1)",
+                "{$t} \"t\" TYPE TIMESTAMP",
+                "{$t} \"t\" SET DEFAULT CURRENT_TIMESTAMP(3)",
+                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
+                "{$t} \"s\" SET DEFAULT 'it''s'",
+                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
+                "{$t} \"s\" DROP DEFAULT",
+                "{$t} \"n\" TYPE INTEGER",
+                "{$t} \"n\" DROP DEFAULT",
+            ],
+            $logged
+        );
     }
 
     public function testModifyColumnSqlOfTypeWithNoSize(): void

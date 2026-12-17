@@ -24,6 +24,7 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
 use function array_keys;
+use function array_map;
 use function array_values;
 
 final class AdapterTest extends AbstractTestCase
@@ -143,6 +144,56 @@ final class AdapterTest extends AbstractTestCase
             ],
             $sql['tables']
         );
+    }
+
+    /**
+     * Two columns and no action, no name, one action only; no schema in the REFERENCES part, also
+     * with a referenced schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('lite_fk_sql', '', [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"lite_fk_sql\" (\n"
+                . "    \"a\" INTEGER NOT NULL,\n"
+                . "    \"b\" INTEGER NOT NULL,\n"
+                . "    \"c\" INTEGER NOT NULL,\n"
+                . "    CONSTRAINT \"fk_pair\" FOREIGN KEY (\"a\", \"b\") REFERENCES \"parent\" (\"x\", \"y\"),\n"
+                . "    FOREIGN KEY (\"c\") REFERENCES \"parent\" (\"x\") ON DELETE SET NULL,\n"
+                . "    CONSTRAINT \"fk_other\" FOREIGN KEY (\"a\") REFERENCES \"parent\" (\"x\") ON UPDATE CASCADE\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+        $this->assertSame([], $sql['references']);
     }
 
     /**
@@ -654,6 +705,46 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame([], $this->adapter->listPartitions(''));
     }
 
+    /**
+     * Each part of two foreign keys; one has two columns in another order than the table
+     */
+    public function testListReferencesGivesEachPartOfTwoForeignKeys(): void
+    {
+        $parent = 'lite_refs_parent';
+        $this->adapter->execute(
+            "CREATE TABLE \"{$parent}\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NOT NULL,"
+            . ' "b" INTEGER NOT NULL, UNIQUE ("b", "a"))'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "lite_refs_child" ("id" INTEGER NOT NULL, "pa" INTEGER NOT NULL, "pb" INTEGER NOT NULL,'
+            . ' "pid" INTEGER NOT NULL,'
+            . " CONSTRAINT \"fk_pair\" FOREIGN KEY (\"pb\", \"pa\") REFERENCES \"{$parent}\" (\"b\", \"a\")"
+            . ' ON DELETE CASCADE ON UPDATE RESTRICT,'
+            . " CONSTRAINT \"fk_one\" FOREIGN KEY (\"pid\") REFERENCES \"{$parent}\" (\"id\"))"
+        );
+
+        $references = $this->adapter->listReferences('', 'lite_refs_child');
+
+        // SQLite gives no name: the read names each foreign key from its number
+        $this->assertSame(
+            [
+                'fk_lite_refs_child_0' => ['', $parent, ['pid'], ['id'], 'NO ACTION', 'NO ACTION'],
+                'fk_lite_refs_child_1' => ['', $parent, ['pb', 'pa'], ['b', 'a'], 'RESTRICT', 'CASCADE'],
+            ],
+            array_map(
+                fn (Reference $reference): array => [
+                    $reference->getReferencedSchema(),
+                    $reference->getReferencedTable(),
+                    $reference->getColumns(),
+                    $reference->getReferencedColumns(),
+                    $reference->getOnUpdate(),
+                    $reference->getOnDelete(),
+                ],
+                $references
+            )
+        );
+    }
+
     public function testListReferencesOfTwoForeignKeys(): void
     {
         $this->adapter->execute('CREATE TABLE "lite_ref_parent" ("id" INTEGER NOT NULL PRIMARY KEY)');
@@ -669,6 +760,52 @@ final class AdapterTest extends AbstractTestCase
         foreach ($references as $reference) {
             $this->assertSame('', $reference->getReferencedSchema());
         }
+    }
+
+    /**
+     * A name with a quote in it: the schema, the table, the index, the constraint and the
+     * referenced table
+     */
+    public function testReadsOfNamesWithAQuote(): void
+    {
+        $this->adapter->execute('ATTACH DATABASE \':memory:\' AS "o""ther"');
+        $this->adapter->execute(
+            'CREATE TABLE "o""ther"."p""q" ("id" INTEGER NOT NULL PRIMARY KEY, "c" INTEGER NOT NULL UNIQUE)'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "o""ther"."c""q" ("id" INTEGER NOT NULL, "pid" INTEGER NOT NULL,'
+            . ' CONSTRAINT "fk""q" FOREIGN KEY ("pid") REFERENCES "p""q" ("id"))'
+        );
+        $this->adapter->execute('CREATE INDEX "o""ther"."ix""q" ON "c""q" ("pid")');
+
+        $indexes    = $this->adapter->listIndexes('o"ther', 'c"q');
+        $references = array_values($this->adapter->listReferences('o"ther', 'c"q'));
+        $create     = $this->adapter->getCreateTableSql('c"q', '', [
+            'columns'    => [new Column('pid', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'references' => [
+                new Reference('fk"q', [
+                    'referencedTable'   => 'p"q',
+                    'columns'           => ['pid'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $this->assertTrue($this->adapter->tableExists('c"q', 'o"ther'));
+        $this->assertSame(['c"q', 'p"q'], $this->adapter->listTables('o"ther'));
+        $this->assertSame(['id', 'pid'], array_keys($this->adapter->listColumns('o"ther', 'c"q')));
+        $this->assertSame(['ix"q'], array_keys($indexes));
+        $this->assertSame(['pid'], $indexes['ix"q']->getColumns());
+        $this->assertCount(1, $references);
+        $this->assertSame('p"q', $references[0]->getReferencedTable());
+        $this->assertSame(['pid'], $references[0]->getColumns());
+        $this->assertSame(['id'], $references[0]->getReferencedColumns());
+        // The second id: the foreign key of c"q refers to it
+        $this->assertSame(['id', 'c', 'id'], $this->adapter->listKeyColumns('o"ther', 'p"q'));
+        $this->assertStringContainsString(
+            'CONSTRAINT "fk""q" FOREIGN KEY ("pid") REFERENCES "p""q" ("id")',
+            $create['tables'][0]
+        );
     }
 
     public function testTableExists(): void

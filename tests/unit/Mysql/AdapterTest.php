@@ -25,6 +25,7 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use function array_column;
 use function array_filter;
 use function array_keys;
+use function array_map;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
@@ -240,6 +241,54 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * Two columns and no action, no name, one action only, and a referenced schema that is
+     * empty or another schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $sql    = $this->adapter->getCreateTableSql('adapter_fk_sql', $schema, [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD CONSTRAINT `fk_pair` FOREIGN KEY (`a`, `b`)"
+                . ' REFERENCES `parent` (`x`, `y`)',
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD FOREIGN KEY (`c`) REFERENCES `parent` (`x`)"
+                . ' ON DELETE SET NULL',
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD CONSTRAINT `fk_other` FOREIGN KEY (`a`)"
+                . ' REFERENCES `other`.`parent` (`x`) ON UPDATE CASCADE',
+            ],
+            $sql['references']
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/218
      */
     public function testCreateTableSqlOfKeysReferencesAndOptions(): void
@@ -352,6 +401,42 @@ final class AdapterTest extends AbstractMysqlTestCase
             . "    PRIMARY KEY (`id`)\n"
             . ')',
             $index['tables'][0]
+        );
+    }
+
+    /**
+     * The size and the scale; the values of an ENUM with options and no size; a size in text;
+     * no size for a type with no size
+     */
+    public function testCreateTableSqlOfSizeAndScale(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $sql    = $this->adapter->getCreateTableSql('adapter_size_sql', $schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+                new Column('kind', [
+                    'type'    => Column::TYPE_ENUM,
+                    'options' => ['a', 'b'],
+                    'size'    => 5,
+                    'notNull' => true,
+                ]),
+                new Column('state', ['type' => Column::TYPE_ENUM, 'size' => "'x','y'", 'notNull' => true]),
+                new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE `{$schema}`.`adapter_size_sql` (\n"
+                . "    `price` DECIMAL(10,2) NOT NULL,\n"
+                . "    `code` VARCHAR(20) NOT NULL,\n"
+                . "    `kind` ENUM('a', 'b') NOT NULL,\n"
+                . "    `state` ENUM('x','y') NOT NULL,\n"
+                . "    `body` TEXT NOT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
         );
     }
 
@@ -819,6 +904,38 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The type of each index and the order of its columns, also for two columns
+     */
+    public function testListIndexesGivesTheTypeAndTheOrderOfEachIndex(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_idx_order', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('ux_ba', ['b', 'a'], Index::TYPE_UNIQUE),
+                new Index('ix_ca', ['c', 'a'], ''),
+            ],
+        ]);
+
+        $indexes = $this->adapter->listIndexes($schema, 'adapter_idx_order');
+
+        $this->assertSame(
+            [
+                'ix_ca'   => [['c', 'a'], ''],
+                'PRIMARY' => [['id'], Index::TYPE_PRIMARY],
+                'ux_ba'   => [['b', 'a'], Index::TYPE_UNIQUE],
+            ],
+            array_map(fn (Index $index): array => [$index->getColumns(), $index->getType()], $indexes)
+        );
+    }
+
+    /**
      * The read of the indexes asks one time for each adapter if
      * information_schema.STATISTICS has the column EXPRESSION (#410)
      *
@@ -931,6 +1048,46 @@ final class AdapterTest extends AbstractMysqlTestCase
         $refs = $this->adapter->listReferences($schema, 'adapter_ref_child');
 
         $this->assertSame(['fk_adapter_ref', 'fk_adapter_ref_other'], array_keys($refs));
+    }
+
+    /**
+     * Each part of two foreign keys; one has two columns in another order than the table
+     */
+    public function testListReferencesGivesEachPartOfTwoForeignKeys(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $parent = 'adapter_refs_parent';
+        $this->adapter->execute(
+            "CREATE TABLE `{$parent}` (`id` INT NOT NULL PRIMARY KEY, `a` INT NOT NULL, `b` INT NOT NULL,"
+            . ' UNIQUE KEY `ux_ba` (`b`, `a`))'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_refs_child` (`id` INT NOT NULL, `pa` INT NOT NULL, `pb` INT NOT NULL,'
+            . ' `pid` INT NOT NULL,'
+            . " CONSTRAINT `fk_adapter_refs_pair` FOREIGN KEY (`pb`, `pa`) REFERENCES `{$parent}` (`b`, `a`)"
+            . ' ON DELETE CASCADE ON UPDATE RESTRICT,'
+            . " CONSTRAINT `fk_adapter_refs_one` FOREIGN KEY (`pid`) REFERENCES `{$parent}` (`id`))"
+        );
+
+        $references = $this->adapter->listReferences($schema, 'adapter_refs_child');
+
+        $this->assertSame(
+            [
+                'fk_adapter_refs_one'  => [$schema, $parent, ['pid'], ['id'], 'NO ACTION', 'NO ACTION'],
+                'fk_adapter_refs_pair' => [$schema, $parent, ['pb', 'pa'], ['b', 'a'], 'RESTRICT', 'CASCADE'],
+            ],
+            array_map(
+                fn (Reference $reference): array => [
+                    $reference->getReferencedSchema(),
+                    $reference->getReferencedTable(),
+                    $reference->getColumns(),
+                    $reference->getReferencedColumns(),
+                    $reference->getOnUpdate(),
+                    $reference->getOnDelete(),
+                ],
+                $references
+            )
+        );
     }
 
     public function testListTables(): void
