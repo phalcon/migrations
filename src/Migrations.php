@@ -404,15 +404,16 @@ class Migrations
         ModelMigration::setMigrationPath($migrationsDir);
 
         // The scope as given: a prefix becomes the list of its tables in the database
-        $scope  = (string) $optionStack->offsetGet('tableName');
-        $prefix = '';
-        if ($optionStack->offsetGet('tableName') !== '@') {
-            $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
+        $scope     = (string) $optionStack->offsetGet('tableName');
+        $tableList = $optionStack->offsetGet('tableName');
+        $prefix    = '';
+        if ($tableList !== '@') {
+            $prefix = $optionStack->getPrefixOption($tableList);
             if (!empty($prefix)) {
-                $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix));
+                $tableList = $listTables->listTablesForPrefix($prefix);
             }
 
-            if ($optionStack->offsetGet('tableName') === '') {
+            if ($tableList === '') {
                 // As before: an empty version folder
                 if (!$dry) {
                     self::makeFolder($migrationPath);
@@ -432,9 +433,10 @@ class Migrations
             $exportData,
             $exportTables,
             $options,
-            $dropped
+            $dropped,
+            $tableList
         ): array {
-            if ($optionStack->offsetGet('tableName') === '@') {
+            if ($tableList === '@') {
                 return ModelMigration::generateAll(
                     $versionItem,
                     $exportData,
@@ -447,7 +449,7 @@ class Migrations
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them.
             $listed = array_filter(
-                self::tableNames($optionStack->offsetGet('tableName')),
+                self::tableNames($tableList),
                 static fn (string $table): bool => !self::isAnyTable($options['config'], $table, $dropped)
             );
 
