@@ -24,6 +24,7 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
 use function array_keys;
+use function array_map;
 use function array_values;
 
 final class AdapterTest extends AbstractTestCase
@@ -702,6 +703,46 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->execute('CREATE TABLE "lite_partitions_test" ("id" INTEGER NOT NULL)');
 
         $this->assertSame([], $this->adapter->listPartitions(''));
+    }
+
+    /**
+     * Each part of two foreign keys; one has two columns in another order than the table
+     */
+    public function testListReferencesGivesEachPartOfTwoForeignKeys(): void
+    {
+        $parent = 'lite_refs_parent';
+        $this->adapter->execute(
+            "CREATE TABLE \"{$parent}\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NOT NULL,"
+            . ' "b" INTEGER NOT NULL, UNIQUE ("b", "a"))'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "lite_refs_child" ("id" INTEGER NOT NULL, "pa" INTEGER NOT NULL, "pb" INTEGER NOT NULL,'
+            . ' "pid" INTEGER NOT NULL,'
+            . " CONSTRAINT \"fk_pair\" FOREIGN KEY (\"pb\", \"pa\") REFERENCES \"{$parent}\" (\"b\", \"a\")"
+            . ' ON DELETE CASCADE ON UPDATE RESTRICT,'
+            . " CONSTRAINT \"fk_one\" FOREIGN KEY (\"pid\") REFERENCES \"{$parent}\" (\"id\"))"
+        );
+
+        $references = $this->adapter->listReferences('', 'lite_refs_child');
+
+        // SQLite gives no name: the read names each foreign key from its number
+        $this->assertSame(
+            [
+                'fk_lite_refs_child_0' => ['', $parent, ['pid'], ['id'], 'NO ACTION', 'NO ACTION'],
+                'fk_lite_refs_child_1' => ['', $parent, ['pb', 'pa'], ['b', 'a'], 'RESTRICT', 'CASCADE'],
+            ],
+            array_map(
+                fn (Reference $reference): array => [
+                    $reference->getReferencedSchema(),
+                    $reference->getReferencedTable(),
+                    $reference->getColumns(),
+                    $reference->getReferencedColumns(),
+                    $reference->getOnUpdate(),
+                    $reference->getOnDelete(),
+                ],
+                $references
+            )
+        );
     }
 
     public function testListReferencesOfTwoForeignKeys(): void

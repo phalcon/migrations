@@ -1050,6 +1050,46 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(['fk_adapter_ref', 'fk_adapter_ref_other'], array_keys($refs));
     }
 
+    /**
+     * Each part of two foreign keys; one has two columns in another order than the table
+     */
+    public function testListReferencesGivesEachPartOfTwoForeignKeys(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $parent = 'adapter_refs_parent';
+        $this->adapter->execute(
+            "CREATE TABLE `{$parent}` (`id` INT NOT NULL PRIMARY KEY, `a` INT NOT NULL, `b` INT NOT NULL,"
+            . ' UNIQUE KEY `ux_ba` (`b`, `a`))'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_refs_child` (`id` INT NOT NULL, `pa` INT NOT NULL, `pb` INT NOT NULL,'
+            . ' `pid` INT NOT NULL,'
+            . " CONSTRAINT `fk_adapter_refs_pair` FOREIGN KEY (`pb`, `pa`) REFERENCES `{$parent}` (`b`, `a`)"
+            . ' ON DELETE CASCADE ON UPDATE RESTRICT,'
+            . " CONSTRAINT `fk_adapter_refs_one` FOREIGN KEY (`pid`) REFERENCES `{$parent}` (`id`))"
+        );
+
+        $references = $this->adapter->listReferences($schema, 'adapter_refs_child');
+
+        $this->assertSame(
+            [
+                'fk_adapter_refs_one'  => [$schema, $parent, ['pid'], ['id'], 'NO ACTION', 'NO ACTION'],
+                'fk_adapter_refs_pair' => [$schema, $parent, ['pb', 'pa'], ['b', 'a'], 'RESTRICT', 'CASCADE'],
+            ],
+            array_map(
+                fn (Reference $reference): array => [
+                    $reference->getReferencedSchema(),
+                    $reference->getReferencedTable(),
+                    $reference->getColumns(),
+                    $reference->getReferencedColumns(),
+                    $reference->getOnUpdate(),
+                    $reference->getOnDelete(),
+                ],
+                $references
+            )
+        );
+    }
+
     public function testListTables(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
