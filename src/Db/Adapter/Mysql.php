@@ -15,7 +15,6 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
-use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 
@@ -123,28 +122,18 @@ class Mysql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups  = [];
+        $parts = [];
         foreach ($rows as $row) {
-            $name              = $row['key_name'];
-            $groups[$name]['columns'][]  = $row['column_name']
-                ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"]));
-            $groups[$name]['non_unique'] = (bool) $row['non_unique'];
+            $parts[] = [
+                'name'    => $row['key_name'],
+                'part'    => $row['column_name']
+                    ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"])),
+                'primary' => $row['key_name'] === 'PRIMARY',
+                'unique'  => !$row['non_unique'],
+            ];
         }
 
-        $indexes = [];
-        foreach ($groups as $name => $data) {
-            if ($name === 'PRIMARY') {
-                $type = Index::TYPE_PRIMARY;
-            } elseif (!$data['non_unique']) {
-                $type = Index::TYPE_UNIQUE;
-            } else {
-                $type = '';
-            }
-
-            $indexes[$name] = new Index($name, $data['columns'], $type);
-        }
-
-        return $indexes;
+        return $this->indexesFromParts($parts);
     }
 
     public function listReferences(string $schema, string $table): array

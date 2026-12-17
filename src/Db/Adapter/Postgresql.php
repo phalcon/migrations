@@ -268,28 +268,17 @@ class Postgresql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $parts = [];
         foreach ($rows as $row) {
-            $name = $row['key_name'];
-            $groups[$name]['columns'][]   = $row['column_name'] ?? new IndexExpression((string) $row['expression']);
-            $groups[$name]['non_unique']  = (bool) $row['non_unique'];
-            $groups[$name]['is_primary']  = (bool) $row['is_primary'];
+            $parts[] = [
+                'name'    => $row['key_name'],
+                'part'    => $row['column_name'] ?? new IndexExpression((string) $row['expression']),
+                'primary' => (bool) $row['is_primary'],
+                'unique'  => !$row['non_unique'],
+            ];
         }
 
-        $indexes = [];
-        foreach ($groups as $name => $data) {
-            if ($data['is_primary']) {
-                $type = Index::TYPE_PRIMARY;
-            } elseif (!$data['non_unique']) {
-                $type = Index::TYPE_UNIQUE;
-            } else {
-                $type = '';
-            }
-
-            $indexes[$name] = new Index($name, $data['columns'], $type);
-        }
-
-        return $indexes;
+        return $this->indexesFromParts($parts);
     }
 
     /**

@@ -568,6 +568,39 @@ abstract class AbstractAdapter implements AdapterInterface
         ";
     }
 
+    /**
+     * The indexes of a read, from the parts of each index in their order. The last part of an
+     * index gives its type.
+     *
+     * @param list<array{name: string, part: string|IndexExpression, primary: bool, unique: bool}> $parts
+     *
+     * @return array<string, Index>
+     */
+    protected function indexesFromParts(array $parts): array
+    {
+        $groups = [];
+        foreach ($parts as $part) {
+            $groups[$part['name']]['columns'][] = $part['part'];
+            $groups[$part['name']]['primary']   = $part['primary'];
+            $groups[$part['name']]['unique']    = $part['unique'];
+        }
+
+        $indexes = [];
+        foreach ($groups as $name => $data) {
+            if ($data['primary']) {
+                $type = Index::TYPE_PRIMARY;
+            } elseif ($data['unique']) {
+                $type = Index::TYPE_UNIQUE;
+            } else {
+                $type = '';
+            }
+
+            $indexes[$name] = new Index($name, $data['columns'], $type);
+        }
+
+        return $indexes;
+    }
+
     protected function isCurrentTimestampDefault(mixed $default): bool
     {
         // Also with a precision: CURRENT_TIMESTAMP(3) (#339)
