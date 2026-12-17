@@ -135,10 +135,8 @@ class Sqlite extends AbstractAdapter
     {
         parent::createTable($table, $schema, $definition);
 
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
-                $this->addIndex($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $this->addIndex($table, $schema, $index);
         }
     }
 
@@ -154,7 +152,7 @@ class Sqlite extends AbstractAdapter
         try {
             foreach ($this->listIndexes($schema, $table) as $index) {
                 if (
-                    !$this->isPrimaryIndex($index)
+                    !$index->isPrimary()
                     && !$index->hasExpression()
                     && in_array($column, $index->getColumns(), true)
                 ) {
@@ -199,10 +197,8 @@ class Sqlite extends AbstractAdapter
             'indexes'    => [],
             'references' => [],
         ];
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
-                $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
 
         return $sql;
@@ -465,12 +461,7 @@ class Sqlite extends AbstractAdapter
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        $name   = $this->connection->quoteIdentifier($index->getName());
-        $t      = $this->qualifyTable($table, $schema);
-        $cols   = $this->quoteColumns($index->getColumns());
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
-
-        return "CREATE {$unique}INDEX IF NOT EXISTS {$name} ON {$t} ({$cols})";
+        return $this->buildCreateIndexSql($table, $schema, $index, true);
     }
 
     protected function buildColumnDefinitionSql(Column $column): string
@@ -520,7 +511,7 @@ class Sqlite extends AbstractAdapter
         if (!$hasColumnPk) {
             $primaryColumns = [];
             foreach ($definition['indexes'] ?? [] as $index) {
-                if ($this->isPrimaryIndex($index)) {
+                if ($index->isPrimary()) {
                     $primaryColumns = $index->getColumns();
                     break;
                 }

@@ -67,4 +67,36 @@ final class IndexTest extends AbstractTestCase
             );
         }
     }
+
+    /**
+     * The type or the name of a primary key, with the exact case
+     */
+    public function testIsPrimary(): void
+    {
+        $this->assertTrue((new Index('pk', ['id'], Index::TYPE_PRIMARY))->isPrimary());
+        $this->assertTrue((new Index('pk', ['id'], Index::TYPE_PRIMARY_ALT))->isPrimary());
+        $this->assertTrue((new Index('PRIMARY', ['id']))->isPrimary());
+        $this->assertTrue((new Index('PRIMARY', ['id'], Index::TYPE_UNIQUE))->isPrimary());
+
+        $this->assertFalse((new Index('ix', ['id']))->isPrimary());
+        $this->assertFalse((new Index('ix', ['id'], Index::TYPE_UNIQUE))->isPrimary());
+        $this->assertFalse((new Index('primary', ['id']))->isPrimary());
+        $this->assertFalse((new Index('pk', ['id'], 'primary key'))->isPrimary());
+        $this->assertFalse((new Index('pk', ['id'], 'primary'))->isPrimary());
+    }
+
+    /**
+     * The type UNIQUE, with no case
+     */
+    public function testIsUnique(): void
+    {
+        $this->assertTrue((new Index('ux', ['id'], Index::TYPE_UNIQUE))->isUnique());
+        $this->assertTrue((new Index('ux', ['id'], 'unique'))->isUnique());
+        $this->assertTrue((new Index('ux', ['id'], 'Unique'))->isUnique());
+
+        $this->assertFalse((new Index('ix', ['id']))->isUnique());
+        $this->assertFalse((new Index('pk', ['id'], Index::TYPE_PRIMARY))->isUnique());
+        $this->assertFalse((new Index('ux', ['id'], 'UNIQUE KEY'))->isUnique());
+        $this->assertFalse((new Index('UNIQUE', ['id'], ''))->isUnique());
+    }
 }

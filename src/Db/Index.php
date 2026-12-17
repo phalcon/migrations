@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function array_map;
+use function strtoupper;
 
 final class Index
 {
@@ -85,5 +86,24 @@ final class Index
     public function hasSameParts(Index $other): bool
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns());
+    }
+
+    /**
+     * The primary key of a table definition: the type PRIMARY KEY or PRIMARY,
+     * or the name PRIMARY, with the exact case
+     */
+    public function isPrimary(): bool
+    {
+        return $this->type === self::TYPE_PRIMARY
+            || $this->type === self::TYPE_PRIMARY_ALT
+            || $this->name === 'PRIMARY';
+    }
+
+    /**
+     * The type UNIQUE, with no case
+     */
+    public function isUnique(): bool
+    {
+        return strtoupper($this->type) === self::TYPE_UNIQUE;
     }
 }

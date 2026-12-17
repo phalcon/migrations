@@ -146,6 +146,50 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * The primary key from the primary index; the other indexes come after the table, a type in
+     * lower case too
+     */
+    public function testCreateTableSqlOfPrimaryAndOtherIndexes(): void
+    {
+        $definition = [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER]),
+                new Column('name', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'indexes' => [
+                new Index('lite_sql_keys_pkey', ['id'], Index::TYPE_PRIMARY_ALT),
+                new Index('lite_sql_keys_code', ['code'], 'unique'),
+                new Index('lite_sql_keys_name', ['name'], ''),
+            ],
+        ];
+        $table      = "CREATE TABLE \"lite_sql_keys\" (\n"
+            . "    \"id\" INTEGER NOT NULL,\n"
+            . "    \"code\" INTEGER NOT NULL,\n"
+            . "    \"name\" INTEGER NOT NULL,\n"
+            . "    PRIMARY KEY (\"id\")\n"
+            . ')';
+        $indexes    = [
+            'CREATE UNIQUE INDEX IF NOT EXISTS "lite_sql_keys_code" ON "lite_sql_keys" ("code")',
+            'CREATE INDEX IF NOT EXISTS "lite_sql_keys_name" ON "lite_sql_keys" ("name")',
+        ];
+
+        $sql = $this->adapter->getCreateTableSql('lite_sql_keys', '', $definition);
+
+        $this->assertSame([$table], $sql['tables']);
+        $this->assertSame($indexes, $sql['indexes']);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $statement) use (&$logged): void {
+            $logged[] = $statement;
+        });
+        $this->adapter->createTable('lite_sql_keys', '', $definition);
+        $this->connection->setLogger(null);
+
+        $this->assertSame([$table, ...$indexes], $logged);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testCreateTableWithAnIndexOnAnExpression(): void
@@ -324,6 +368,33 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter->execute("INSERT INTO lite_sec_idx_test VALUES (2, 'a@example.com', 'b')");
     }
 
+    /**
+     * The drop of a column drops the indexes that have the column first, but not the primary key
+     */
+    public function testDropColumnDoesNotDropThePrimaryKeyOfTwoColumns(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "lite_drop_pk" ("a" INTEGER NOT NULL, "b" INTEGER NOT NULL, PRIMARY KEY ("a", "b"))'
+        );
+        $this->adapter->execute('CREATE INDEX "lite_drop_pk_b" ON "lite_drop_pk" ("b")');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $statement) use (&$logged): void {
+            $logged[] = $statement;
+        });
+        try {
+            $this->adapter->dropColumn('lite_drop_pk', '', 'b');
+            $this->fail('SQLite cannot drop a column of the primary key');
+        } catch (PDOException) {
+            // The drop of the column fails after the drop of the index
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertContains('DROP INDEX IF EXISTS "lite_drop_pk_b"', $logged);
+        $this->assertNotContains('DROP INDEX IF EXISTS "PRIMARY"', $logged);
+    }
+
     public function testDropForeignKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_dropfk_parent', '', [
@@ -489,6 +560,21 @@ final class AdapterTest extends AbstractTestCase
             ['id', new IndexExpression('lower("email")')],
             $indexes['lite_idx_expr_mixed']->getColumns()
         );
+    }
+
+    /**
+     * The rule of the model for a key that an adapter read needs the type PRIMARY KEY
+     */
+    public function testListIndexesGivesThePrimaryKeyOfTwoColumns(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "lite_pk_two" ("a" INTEGER NOT NULL, "b" INTEGER NOT NULL, PRIMARY KEY ("a", "b"))'
+        );
+
+        $primary = $this->adapter->listIndexes('', 'lite_pk_two')['PRIMARY'];
+
+        $this->assertSame(Index::TYPE_PRIMARY, $primary->getType());
+        $this->assertSame(['a', 'b'], $primary->getColumns());
     }
 
     /**

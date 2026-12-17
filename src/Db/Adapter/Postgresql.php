@@ -108,10 +108,8 @@ class Postgresql extends AbstractAdapter
     {
         $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
 
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
-                $this->addIndex($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $this->addIndex($table, $schema, $index);
         }
 
         foreach ($definition['columns'] ?? [] as $column) {
@@ -182,10 +180,8 @@ class Postgresql extends AbstractAdapter
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$this->isPrimaryIndex($index)) {
-                $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
 
         foreach ($definition['columns'] ?? [] as $column) {
@@ -493,12 +489,7 @@ class Postgresql extends AbstractAdapter
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        $name   = $this->connection->quoteIdentifier($index->getName());
-        $t      = $this->qualifyTable($table, $schema);
-        $cols   = $this->quoteColumns($index->getColumns());
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
-
-        return "CREATE {$unique}INDEX {$name} ON {$t} ({$cols})";
+        return $this->buildCreateIndexSql($table, $schema, $index);
     }
 
     protected function buildColumnDefinitionSql(Column $column): string
@@ -552,28 +543,13 @@ class Postgresql extends AbstractAdapter
             $parts[] = '    ' . $col;
         }
 
-        $hasPrimaryIndex = false;
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
-                $hasPrimaryIndex = true;
-                break;
-            }
-        }
-
-        if (!$hasPrimaryIndex) {
-            $pkCols = [];
-            foreach ($definition['columns'] ?? [] as $column) {
-                if ($column->isPrimary()) {
-                    $pkCols[] = $column->getName();
-                }
-            }
-            if ($pkCols !== []) {
-                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($pkCols) . ')';
-            }
+        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
+        if ($primaryKey !== null) {
+            $parts[] = '    ' . $primaryKey;
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
             }

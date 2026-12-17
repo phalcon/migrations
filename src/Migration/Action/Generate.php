@@ -284,11 +284,7 @@ class Generate
     {
         $primary = [];
         foreach ($this->indexes as $index) {
-            if (
-                $index->getType() === Index::TYPE_PRIMARY
-                || $index->getType() === Index::TYPE_PRIMARY_ALT
-                || $index->getName() === 'PRIMARY'
-            ) {
+            if ($index->isPrimary()) {
                 $primary = $index->getColumns();
                 break;
             }

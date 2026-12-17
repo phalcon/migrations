@@ -240,6 +240,45 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The primary key from the index, not from the flags of the columns; the other indexes come
+     * after the table, a type in lower case too
+     */
+    public function testCreateTableSqlOfPrimaryAndOtherIndexes(): void
+    {
+        $definition = [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER]),
+                new Column('name', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'indexes' => [
+                new Index('pg_sql_keys_pkey', ['id'], Index::TYPE_PRIMARY_ALT),
+                new Index('pg_sql_keys_code', ['code'], 'unique'),
+                new Index('pg_sql_keys_name', ['name'], ''),
+            ],
+        ];
+        $table      = "CREATE TABLE \"{$this->schema}\".\"pg_sql_keys\" (\n"
+            . "    \"id\" INTEGER NOT NULL,\n"
+            . "    \"code\" INTEGER NOT NULL,\n"
+            . "    \"name\" INTEGER NOT NULL,\n"
+            . "    PRIMARY KEY (\"id\")\n"
+            . ')';
+        $indexes    = [
+            "CREATE UNIQUE INDEX \"pg_sql_keys_code\" ON \"{$this->schema}\".\"pg_sql_keys\" (\"code\")",
+            "CREATE INDEX \"pg_sql_keys_name\" ON \"{$this->schema}\".\"pg_sql_keys\" (\"name\")",
+        ];
+
+        $sql = $this->adapter->getCreateTableSql('pg_sql_keys', $this->schema, $definition);
+
+        $this->assertSame([$table], $sql['tables']);
+        $this->assertSame($indexes, $sql['indexes']);
+        $this->assertSame(
+            [$table, ...$indexes],
+            $this->logged(fn () => $this->adapter->createTable('pg_sql_keys', $this->schema, $definition))
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testCreateTableWithAnIndexOnAnExpression(): void
@@ -793,6 +832,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $indexes = $this->adapter->listIndexes($this->schema, 'pg_idx_test');
 
         $this->assertNotEmpty($indexes);
+        // The rule of the model for a key that an adapter read needs this type
+        $this->assertSame(Index::TYPE_PRIMARY, $indexes['pg_idx_test_pkey']->getType());
     }
 
     /**

@@ -125,6 +125,32 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The type of an index compares with no case
+     */
+    public function testAddIndexSqlOfAUniqueTypeInLowerCase(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_add_unique_lower', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addIndex('adapter_add_unique_lower', $schema, new Index('ux_name', ['name'], 'unique'));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            ["ALTER TABLE `{$schema}`.`adapter_add_unique_lower` ADD UNIQUE INDEX `ux_name` (`name`)"],
+            $logged
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testAddIndexWithAnExpressionPart(): void
@@ -284,6 +310,48 @@ final class AdapterTest extends AbstractMysqlTestCase
                 . " REFERENCES `{$schema}`.`adapter_sql_parent` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT",
             ],
             $logged
+        );
+    }
+
+    /**
+     * The flags of the columns give the primary key only when the definition has no primary
+     * index. A primary index gives it at its place among the keys.
+     */
+    public function testCreateTableSqlOfPrimaryKeyFromTheColumnFlags(): void
+    {
+        $schema  = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('name', ['type' => Column::TYPE_INTEGER]),
+        ];
+        $unique  = new Index('name_unique', ['name'], 'unique');
+
+        $flags = $this->adapter->getCreateTableSql('adapter_flag_pk', $schema, [
+            'columns' => $columns,
+            'indexes' => [$unique],
+        ]);
+        $index = $this->adapter->getCreateTableSql('adapter_flag_pk', $schema, [
+            'columns' => $columns,
+            'indexes' => [$unique, new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertSame(
+            "CREATE TABLE `{$schema}`.`adapter_flag_pk` (\n"
+            . "    `id` INT NOT NULL,\n"
+            . "    `name` INT NOT NULL,\n"
+            . "    PRIMARY KEY (`id`),\n"
+            . "    UNIQUE KEY `name_unique` (`name`)\n"
+            . ')',
+            $flags['tables'][0]
+        );
+        $this->assertSame(
+            "CREATE TABLE `{$schema}`.`adapter_flag_pk` (\n"
+            . "    `id` INT NOT NULL,\n"
+            . "    `name` INT NOT NULL,\n"
+            . "    UNIQUE KEY `name_unique` (`name`),\n"
+            . "    PRIMARY KEY (`id`)\n"
+            . ')',
+            $index['tables'][0]
         );
     }
 

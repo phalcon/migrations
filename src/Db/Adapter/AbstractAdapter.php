@@ -26,7 +26,6 @@ use function is_string;
 use function preg_match;
 use function str_getcsv;
 use function strtolower;
-use function strtoupper;
 use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
@@ -293,7 +292,7 @@ abstract class AbstractAdapter implements AdapterInterface
         $name = $this->connection->quoteIdentifier($index->getName());
         $cols = $this->quoteColumns($index->getColumns());
 
-        $unique = strtolower($index->getType()) === 'unique' ? 'UNIQUE ' : '';
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
         return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
     }
@@ -355,6 +354,45 @@ abstract class AbstractAdapter implements AdapterInterface
 
     abstract protected function buildColumnDefinitionSql(Column $column): string;
 
+    /**
+     * The primary key from the flags of the columns, for a definition with no primary index
+     */
+    protected function buildColumnPrimaryKeySql(array $definition): ?string
+    {
+        foreach ($definition['indexes'] ?? [] as $index) {
+            if ($index->isPrimary()) {
+                return null;
+            }
+        }
+
+        $names = [];
+        foreach ($definition['columns'] ?? [] as $column) {
+            if ($column->isPrimary()) {
+                $names[] = $column->getName();
+            }
+        }
+
+        return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
+    }
+
+    /**
+     * The statement that adds an index with CREATE INDEX
+     */
+    protected function buildCreateIndexSql(
+        string $table,
+        string $schema,
+        Index $index,
+        bool $ifNotExists = false
+    ): string {
+        $name   = $this->connection->quoteIdentifier($index->getName());
+        $t      = $this->qualifyTable($table, $schema);
+        $cols   = $this->quoteColumns($index->getColumns());
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
+        $exists = $ifNotExists ? 'IF NOT EXISTS ' : '';
+
+        return "CREATE {$unique}INDEX {$exists}{$name} ON {$t} ({$cols})";
+    }
+
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
     {
         $t        = $this->qualifyTable($table, $schema);
@@ -364,31 +402,16 @@ abstract class AbstractAdapter implements AdapterInterface
             $parts[] = '    ' . $this->buildColumnDefinitionSql($column);
         }
 
-        $hasPrimaryIndex = false;
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
-                $hasPrimaryIndex = true;
-                break;
-            }
-        }
-
-        if (!$hasPrimaryIndex) {
-            $pkCols = [];
-            foreach ($definition['columns'] ?? [] as $column) {
-                if ($column->isPrimary()) {
-                    $pkCols[] = $column->getName();
-                }
-            }
-            if ($pkCols !== []) {
-                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($pkCols) . ')';
-            }
+        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
+        if ($primaryKey !== null) {
+            $parts[] = '    ' . $primaryKey;
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
-            if ($this->isPrimaryIndex($index)) {
+            if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    PRIMARY KEY ({$cols})";
-            } elseif (strtoupper($index->getType()) === Index::TYPE_UNIQUE) {
+            } elseif ($index->isUnique()) {
                 $name    = $this->connection->quoteIdentifier($index->getName());
                 $cols    = $this->quoteColumns($index->getColumns());
                 $parts[] = "    UNIQUE KEY {$name} ({$cols})";
@@ -532,13 +555,6 @@ abstract class AbstractAdapter implements AdapterInterface
         return false;
     }
 
-    protected function isPrimaryIndex(Index $index): bool
-    {
-        return $index->getType() === Index::TYPE_PRIMARY
-            || $index->getType() === Index::TYPE_PRIMARY_ALT
-            || $index->getName() === 'PRIMARY';
-    }
-
     abstract protected function mapType(string $infoType, string $extended): string;
 
     /** @param Column[] $columns */
@@ -589,6 +605,23 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return implode(', ', $quoted);
+    }
+
+    /**
+     * The indexes of the definition that are not the primary key, in their order
+     *
+     * @return list<Index>
+     */
+    protected function secondaryIndexes(array $definition): array
+    {
+        $indexes = [];
+        foreach ($definition['indexes'] ?? [] as $index) {
+            if (!$index->isPrimary()) {
+                $indexes[] = $index;
+            }
+        }
+
+        return $indexes;
     }
 
     /**
