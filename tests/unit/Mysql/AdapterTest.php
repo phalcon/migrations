@@ -240,6 +240,54 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * Two columns and no action, no name, one action only, and a referenced schema that is
+     * empty or another schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $sql    = $this->adapter->getCreateTableSql('adapter_fk_sql', $schema, [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD CONSTRAINT `fk_pair` FOREIGN KEY (`a`, `b`)"
+                . ' REFERENCES `parent` (`x`, `y`)',
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD FOREIGN KEY (`c`) REFERENCES `parent` (`x`)"
+                . ' ON DELETE SET NULL',
+                "ALTER TABLE `{$schema}`.`adapter_fk_sql` ADD CONSTRAINT `fk_other` FOREIGN KEY (`a`)"
+                . ' REFERENCES `other`.`parent` (`x`) ON UPDATE CASCADE',
+            ],
+            $sql['references']
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/218
      */
     public function testCreateTableSqlOfKeysReferencesAndOptions(): void

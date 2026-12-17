@@ -240,6 +240,53 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * Two columns and no action, no name, one action only, and a referenced schema that is
+     * empty or another schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_fk_sql', $this->schema, [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD CONSTRAINT \"fk_pair\" FOREIGN KEY (\"a\", \"b\")"
+                . ' REFERENCES "parent" ("x", "y")',
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD FOREIGN KEY (\"c\") REFERENCES \"parent\" (\"x\")"
+                . ' ON DELETE SET NULL',
+                "ALTER TABLE \"{$this->schema}\".\"pg_fk_sql\" ADD CONSTRAINT \"fk_other\" FOREIGN KEY (\"a\")"
+                . ' REFERENCES "other"."parent" ("x") ON UPDATE CASCADE',
+            ],
+            $sql['references']
+        );
+    }
+
+    /**
      * The primary key from the index, not from the flags of the columns; the other indexes come
      * after the table, a type in lower case too
      */

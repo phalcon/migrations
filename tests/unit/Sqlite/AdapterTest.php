@@ -146,6 +146,56 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * Two columns and no action, no name, one action only; no schema in the REFERENCES part, also
+     * with a referenced schema
+     */
+    public function testCreateTableSqlOfForeignKeyClauses(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('lite_fk_sql', '', [
+            'columns'    => [
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pair', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a', 'b'],
+                    'referencedColumns' => ['x', 'y'],
+                ]),
+                new Reference('', [
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['c'],
+                    'referencedColumns' => ['x'],
+                    'onDelete'          => 'SET NULL',
+                ]),
+                new Reference('fk_other', [
+                    'referencedSchema'  => 'other',
+                    'referencedTable'   => 'parent',
+                    'columns'           => ['a'],
+                    'referencedColumns' => ['x'],
+                    'onUpdate'          => 'CASCADE',
+                ]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"lite_fk_sql\" (\n"
+                . "    \"a\" INTEGER NOT NULL,\n"
+                . "    \"b\" INTEGER NOT NULL,\n"
+                . "    \"c\" INTEGER NOT NULL,\n"
+                . "    CONSTRAINT \"fk_pair\" FOREIGN KEY (\"a\", \"b\") REFERENCES \"parent\" (\"x\", \"y\"),\n"
+                . "    FOREIGN KEY (\"c\") REFERENCES \"parent\" (\"x\") ON DELETE SET NULL,\n"
+                . "    CONSTRAINT \"fk_other\" FOREIGN KEY (\"a\") REFERENCES \"parent\" (\"x\") ON UPDATE CASCADE\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+        $this->assertSame([], $sql['references']);
+    }
+
+    /**
      * The primary key from the primary index; the other indexes come after the table, a type in
      * lower case too
      */
