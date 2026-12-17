@@ -14,11 +14,15 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use PDOException;
+use Phalcon\Migrations\Db\Adapter\AbstractAdapter;
+use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
+use ReflectionProperty;
 
 use function array_column;
 use function array_map;
@@ -47,6 +51,24 @@ final class ConnectionTest extends AbstractTestCase
         unset($this->connection);
         $this->removeDir($this->dir);
         parent::tearDown();
+    }
+
+    /**
+     * The adapter and its connection have a dialect of the same database. No public method of the
+     * adapter gives its dialect.
+     */
+    public function testAdapterHasTheDialectOfItsConnection(): void
+    {
+        $adapter = AdapterFactory::create($this->connection);
+
+        $this->assertInstanceOf(
+            SqliteDialect::class,
+            (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
+        );
+        $this->assertInstanceOf(
+            SqliteDialect::class,
+            (new ReflectionProperty(Connection::class, 'dialect'))->getValue($this->connection)
+        );
     }
 
     /**

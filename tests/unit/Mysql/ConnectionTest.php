@@ -16,9 +16,11 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
+use Phalcon\Migrations\Db\Adapter\AbstractAdapter;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\UnsupportedDatabaseAdapter;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
@@ -70,6 +72,24 @@ final class ConnectionTest extends AbstractMysqlTestCase
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Mysql::class, $adapter);
+    }
+
+    /**
+     * The adapter and its connection have a dialect of the same database. No public method of the
+     * adapter gives its dialect.
+     */
+    public function testAdapterHasTheDialectOfItsConnection(): void
+    {
+        $adapter = AdapterFactory::create($this->connection);
+
+        $this->assertInstanceOf(
+            MysqlDialect::class,
+            (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
+        );
+        $this->assertInstanceOf(
+            MysqlDialect::class,
+            (new ReflectionProperty(Connection::class, 'dialect'))->getValue($this->connection)
+        );
     }
 
     /**
