@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
@@ -211,6 +212,17 @@ class Mysql extends AbstractAdapter
         }
 
         return $sql;
+    }
+
+    protected function buildAddIndexSql(string $table, string $schema, Index $index): string
+    {
+        $t    = $this->qualifyTable($table, $schema);
+        $name = $this->connection->quoteIdentifier($index->getName());
+        $cols = $this->quoteColumns($index->getColumns());
+
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
+
+        return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
     }
 
     /**

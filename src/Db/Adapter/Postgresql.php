@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
@@ -434,11 +433,6 @@ class Postgresql extends AbstractAdapter
         if ($new->getComment() !== $current->getComment()) {
             $this->setColumnComment($table, $schema, $new);
         }
-    }
-
-    protected function buildAddIndexSql(string $table, string $schema, Index $index): string
-    {
-        return $this->buildCreateIndexSql($table, $schema, $index);
     }
 
     protected function buildColumnDefinitionSql(Column $column): string

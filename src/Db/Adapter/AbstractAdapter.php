@@ -260,13 +260,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        $t    = $this->qualifyTable($table, $schema);
-        $name = $this->connection->quoteIdentifier($index->getName());
-        $cols = $this->quoteColumns($index->getColumns());
-
-        $unique = $index->isUnique() ? 'UNIQUE ' : '';
-
-        return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
+        return $this->buildCreateIndexSql($table, $schema, $index);
     }
 
     protected function buildAddPrimaryKeySql(string $table, string $schema, Index $index): string
