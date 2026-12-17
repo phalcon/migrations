@@ -280,23 +280,6 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringNotContainsString('batchInsert', $code);
     }
 
-    public function testAddUpWithAlwaysExportData(): void
-    {
-        $columns = [
-            new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
-        ];
-
-        $class = new Generate('mysql', $columns);
-        $class->createEntity();
-        foreach ($class->getColumns() as $name => $def) {
-        }
-        $class->addUp('test_table', 'always');
-
-        $code = $class->getCode();
-
-        $this->assertStringContainsString('batchInsert', $code);
-    }
-
     #[DataProvider('upExportDataProvider')]
     public function testAddUpWithExportDataWritesEachColumn(?string $exportData, bool $fromTable): void
     {
