@@ -46,6 +46,7 @@ use function restore_error_handler;
 use function set_error_handler;
 use function sort;
 use function sprintf;
+use function str_pad;
 use function str_repeat;
 use function stream_wrapper_register;
 use function stream_wrapper_restore;
@@ -155,6 +156,25 @@ final class MigrationsTest extends AbstractTestCase
             '0.0.0'       => ['0.0.0', false, '0.0.0'],
             '0.0.0.0'     => ['0.0.0.0', false, '0.0.0'],
             'timestamped' => ['0000000_add', true, '0000000_0'],
+        ];
+    }
+
+    /**
+     * The value of tsBased, and the version that list and run read
+     *
+     * @return array<string, array{0: mixed, 1: string}>
+     */
+    public static function tsBasedProvider(): array
+    {
+        return [
+            'true'       => [true, '1795874588275612_one'],
+            'integer 1'  => [1, '1795874588275612_one'],
+            'text 1'     => ['1', '1795874588275612_one'],
+            'false'      => [false, '1.0.0'],
+            'integer 0'  => [0, '1.0.0'],
+            'text 0'     => ['0', '1.0.0'],
+            'empty text' => ['', '1.0.0'],
+            'null'       => [null, '1.0.0'],
         ];
     }
 
@@ -979,6 +999,32 @@ final class MigrationsTest extends AbstractTestCase
             . '└───────────────────────────┴──────────────┘' . PHP_EOL . PHP_EOL,
             $output
         );
+    }
+
+    /**
+     * list shows the versions that run applies, for each value of tsBased: a value that is not
+     * empty means timestamped versions
+     *
+     * @see https://github.com/phalcon/migrations/issues/464
+     */
+    #[DataProvider('tsBasedProvider')]
+    public function testListAllReadsTsBasedAsRun(mixed $tsBased, string $version): void
+    {
+        $migrations = $this->dir . '/migrations';
+        $this->writeMigrationFile($migrations, '1.0.0', 'mig_list_ts_inc', ['id'], false);
+        $this->writeMigrationFile($migrations, '1795874588275612_one', 'mig_list_ts', ['id'], false);
+        $options = [
+            'config'         => $this->config(),
+            'migrationsDir'  => [$migrations],
+            'migrationsInDb' => true,
+            'tsBased'        => $tsBased,
+        ];
+
+        $output = $this->quiet(fn () => Migrations::listAll($options));
+        $this->quiet(fn () => Migrations::run($options));
+
+        $this->assertStringContainsString('│ ' . str_pad($version, 26) . '│            N │', $output);
+        $this->assertSame([$version], array_keys(Migrations::getCompletedVersions($options)));
     }
 
     public function testListAllUsesTheLogOfThisCall(): void

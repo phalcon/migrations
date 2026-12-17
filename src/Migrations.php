@@ -672,7 +672,7 @@ class Migrations
         self::resetState();
 
         // Define versioning type to be used
-        if (true === ($options['tsBased'] ?? false)) {
+        if (!empty($options['tsBased'])) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
         } else {
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
