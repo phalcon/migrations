@@ -62,6 +62,13 @@ class Mysql extends AbstractAdapter
      */
     private ?bool $statisticsExpression = null;
 
+    public function dropForeignKey(string $table, string $schema, string $name): void
+    {
+        $t = $this->qualifyTable($table, $schema);
+        $n = $this->connection->quoteIdentifier($name);
+        $this->connection->execute("ALTER TABLE {$t} DROP FOREIGN KEY {$n}");
+    }
+
     public function dropIndex(string $table, string $schema, string $name): void
     {
         $t = $this->qualifyTable($table, $schema);

@@ -118,6 +118,13 @@ class Postgresql extends AbstractAdapter
         }
     }
 
+    public function dropForeignKey(string $table, string $schema, string $name): void
+    {
+        $t = $this->qualifyTable($table, $schema);
+        $n = $this->connection->quoteIdentifier($name);
+        $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}");
+    }
+
     public function dropIndex(string $table, string $schema, string $name): void
     {
         $n = $this->connection->quoteIdentifier($name);
@@ -485,14 +492,6 @@ class Postgresql extends AbstractAdapter
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)"
             . $this->buildTableOptionsSql($definition['options'] ?? []);
-    }
-
-    protected function buildDropForeignKeySql(string $table, string $schema, string $name): string
-    {
-        $t = $this->qualifyTable($table, $schema);
-        $n = $this->connection->quoteIdentifier($name);
-
-        return "ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}";
     }
 
     /**

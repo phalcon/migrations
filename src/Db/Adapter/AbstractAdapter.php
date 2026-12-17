@@ -124,11 +124,6 @@ abstract class AbstractAdapter implements AdapterInterface
         $this->connection->execute("ALTER TABLE {$t} DROP COLUMN {$c}");
     }
 
-    public function dropForeignKey(string $table, string $schema, string $name): void
-    {
-        $this->connection->execute($this->buildDropForeignKeySql($table, $schema, $name));
-    }
-
     public function dropTable(string $table, string $schema = ''): void
     {
         $t = $this->qualifyTable($table, $schema);
@@ -394,14 +389,6 @@ abstract class AbstractAdapter implements AdapterInterface
         $sql    .= $this->buildTableOptionsSql($options);
 
         return $sql;
-    }
-
-    protected function buildDropForeignKeySql(string $table, string $schema, string $name): string
-    {
-        $t    = $this->qualifyTable($table, $schema);
-        $cname = $this->connection->quoteIdentifier($name);
-
-        return "ALTER TABLE {$t} DROP FOREIGN KEY {$cname}";
     }
 
     /**
