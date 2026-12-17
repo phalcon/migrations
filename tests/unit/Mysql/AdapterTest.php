@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use ReflectionMethod;
 
 use function array_column;
 use function array_filter;
@@ -267,6 +268,25 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $rows = $this->adapter->fetchAll('SELECT v FROM `adapter_tx_test`');
         $this->assertCount(1, $rows);
+    }
+
+    public function testBuildColumnParsesEnumOptionsWithoutDeprecation(): void
+    {
+        $method = new ReflectionMethod($this->adapter, 'buildColumn');
+
+        /** @var Column $column */
+        $column = $method->invoke(
+            $this->adapter,
+            [
+                'name'     => 'status',
+                'type'     => 'enum',
+                'extended' => "enum('draft','published','archived')",
+            ],
+            true,
+            null
+        );
+
+        $this->assertSame(['draft', 'published', 'archived'], $column->getOptions());
     }
 
     /**
