@@ -507,7 +507,7 @@ class Migrations
             }
 
             foreach ($migrations as $tableName => $migration) {
-                $tableFile   = $migrationPath . DIRECTORY_SEPARATOR . $tableName . '.php';
+                $tableFile   = self::tableFile($migrationPath, $tableName);
                 $wasMigrated = file_put_contents($tableFile, $migration) || $wasMigrated;
             }
         }
@@ -1452,7 +1452,7 @@ class Migrations
         foreach ($migrations as $table => $migration) {
             $newest = null;
             foreach ($versions as $version) {
-                $file = self::versionFolder($version) . DIRECTORY_SEPARATOR . $table . '.php';
+                $file = self::tableFile(self::versionFolder($version), $table);
                 if (is_file($file)) {
                     $newest = $file;
                     break;
@@ -1611,7 +1611,7 @@ class Migrations
 
             $tables[(string) $versionItem] = array_values(array_filter(
                 $names,
-                static fn (string $name): bool => self::hasMorphMethod($folder . DIRECTORY_SEPARATOR . $name . '.php')
+                static fn (string $name): bool => self::hasMorphMethod(self::tableFile($folder, $name))
             ));
         }
 
@@ -1763,6 +1763,15 @@ class Migrations
             $prefix,
             $listTables
         );
+    }
+
+    /**
+     * The migration file of the table in the folder. A table name of only digits comes as an int
+     * key of an array.
+     */
+    private static function tableFile(string $folder, int|string $table): string
+    {
+        return $folder . DIRECTORY_SEPARATOR . $table . '.php';
     }
 
     /**
