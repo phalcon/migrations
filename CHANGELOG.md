@@ -96,6 +96,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `run` for a rollback over a version directory that is not in the log (for example a directory from another branch): the tables got the definition of that version, which never ran. Now a rollback uses only the files of the versions in the log [#315](https://github.com/phalcon/migrations/issues/315)
 - Fixed the PHP deprecation of `ord()` on PHP 8.5 and later for an incremental version with a part that is not a number and not one character (for example `1.0.0a`, or an empty part), in the order of the versions and the class names of old migration files. The stamp of the version does not change [#345](https://github.com/phalcon/migrations/issues/345)
 - Fixed `export` with a table file whose name has only digits, for example `2024.php`: the name became a number, and `export` stopped with a `TypeError` [#347](https://github.com/phalcon/migrations/issues/347)
+- Fixed `listAll()` with a `tsBased` that is not a `bool`, for example `1` or `'1'`: it listed the incremental versions, while `run` and `export` used the timestamped versions. Now a value that is not empty means timestamped versions in each action [#464](https://github.com/phalcon/migrations/issues/464)
 
 ### Changed
 
