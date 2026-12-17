@@ -351,6 +351,43 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * An expression, a current timestamp, a text with a quote and null
+     */
+    public function testCreateTableSqlOfTheDefaults(): void
+    {
+        $varchar = ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false];
+        $sql     = $this->adapter->getCreateTableSql('pg_default_sql', $this->schema, [
+            'columns' => [
+                new Column('n', [
+                    'type'              => Column::TYPE_INTEGER,
+                    'notNull'           => false,
+                    'default'           => '(1 + 1)',
+                    'defaultExpression' => true,
+                ]),
+                new Column('t', [
+                    'type'    => Column::TYPE_TIMESTAMP,
+                    'notNull' => false,
+                    'default' => 'CURRENT_TIMESTAMP',
+                ]),
+                new Column('s', [...$varchar, 'default' => "it's"]),
+                new Column('z', [...$varchar, 'default' => null]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"{$this->schema}\".\"pg_default_sql\" (\n"
+                . "    \"n\" INTEGER DEFAULT (1 + 1),\n"
+                . "    \"t\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
+                . "    \"s\" CHARACTER VARYING(10) DEFAULT 'it''s',\n"
+                . "    \"z\" CHARACTER VARYING(10) DEFAULT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testCreateTableWithAnIndexOnAnExpression(): void
@@ -1561,6 +1598,74 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             [
                 "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"price\" TYPE NUMERIC(12,4)",
                 "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"code\" TYPE CHARACTER VARYING(40)",
+            ],
+            $logged
+        );
+    }
+
+    /**
+     * An expression, a current timestamp with a precision, a text with a quote, null, and no
+     * default in the file
+     */
+    public function testModifyColumnSqlOfTheDefaults(): void
+    {
+        $this->adapter->createTable('pg_moddef_test', $this->schema, [
+            'columns' => [
+                new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false, 'default' => 1]),
+                new Column('t', ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false]),
+                new Column('s', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false, 'default' => 'old']),
+            ],
+        ]);
+        $integer   = ['type' => Column::TYPE_INTEGER, 'notNull' => false];
+        $timestamp = ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false];
+        $varchar   = ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false];
+
+        $logged = $this->logged(function () use ($integer, $timestamp, $varchar): void {
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('n', [...$integer, 'default' => '(1 + 1)', 'defaultExpression' => true]),
+                new Column('n', [...$integer, 'default' => 1])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('t', [...$timestamp, 'default' => 'current_timestamp(3)']),
+                new Column('t', $timestamp)
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('s', [...$varchar, 'default' => "it's"]),
+                new Column('s', [...$varchar, 'default' => 'old'])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('s', [...$varchar, 'default' => null]),
+                new Column('s', [...$varchar, 'default' => "it's"])
+            );
+            $this->adapter->modifyColumn(
+                'pg_moddef_test',
+                $this->schema,
+                new Column('n', $integer),
+                new Column('n', [...$integer, 'default' => '(1 + 1)', 'defaultExpression' => true])
+            );
+        });
+
+        $t = "ALTER TABLE \"{$this->schema}\".\"pg_moddef_test\" ALTER COLUMN";
+        $this->assertSame(
+            [
+                "{$t} \"n\" TYPE INTEGER",
+                "{$t} \"n\" SET DEFAULT (1 + 1)",
+                "{$t} \"t\" TYPE TIMESTAMP",
+                "{$t} \"t\" SET DEFAULT CURRENT_TIMESTAMP(3)",
+                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
+                "{$t} \"s\" SET DEFAULT 'it''s'",
+                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
+                "{$t} \"s\" DROP DEFAULT",
+                "{$t} \"n\" TYPE INTEGER",
+                "{$t} \"n\" DROP DEFAULT",
             ],
             $logged
         );
