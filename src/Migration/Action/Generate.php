@@ -535,10 +535,6 @@ class Generate
     }
 
     /**
-     * Add the TABLE_NAME constant to the class one time, and give the
-     * expression that the generated code uses for the table name.
-     */
-    /**
      * The call of batchInsert() that loads the data file of the table, with each column
      */
     private function batchInsertBody(string $table): string
@@ -551,6 +547,10 @@ class Generate
         return "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
     }
 
+    /**
+     * Add the TABLE_NAME constant to the class one time, and give the
+     * expression that the generated code uses for the table name.
+     */
     private function getTableNameConstant(string $table): string
     {
         if ($this->class !== null && !isset($this->class->getConstants()['TABLE_NAME'])) {
