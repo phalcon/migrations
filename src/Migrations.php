@@ -1876,10 +1876,11 @@ class Migrations
             return $migrationFiles;
         }
 
+        $tableName = $optionStack->offsetGet('tableName');
         if (!empty($prefix)) {
-            $optionStack->offsetSet('tableName', $listTables->listTablesForPrefix($prefix, $iterator));
+            $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
         }
 
-        return self::tableNames($optionStack->offsetGet('tableName'));
+        return self::tableNames($tableName);
     }
 }
