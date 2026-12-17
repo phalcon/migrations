@@ -1363,11 +1363,7 @@ class Migrations
         }
 
         foreach (new DirectoryIterator($folder) as $file) {
-            if (
-                $file->isFile()
-                && strcasecmp($file->getExtension(), 'php') === 0
-                && ModelMigration::isClassFile($file->getPathname())
-            ) {
+            if (self::isPhpFile($file) && ModelMigration::isClassFile($file->getPathname())) {
                 return true;
             }
         }
@@ -1424,6 +1420,14 @@ class Migrations
     private static function isLogTable(string $table, array $options): bool
     {
         return ModelMigration::isSameTable($options['config'], $table, self::getLogTable($options), self::$storage);
+    }
+
+    /**
+     * A file with the extension php, in any case
+     */
+    private static function isPhpFile(SplFileInfo $file): bool
+    {
+        return $file->isFile() && strcasecmp($file->getExtension(), 'php') === 0;
     }
 
     /**
@@ -1784,7 +1788,7 @@ class Migrations
         foreach ($versions as $version) {
             $folder = self::versionFolder($version);
             foreach (new DirectoryIterator($folder) as $file) {
-                if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
+                if (self::isPhpFile($file)) {
                     $tables[$file->getBasename('.php')] = true;
                 }
             }
@@ -1866,7 +1870,7 @@ class Migrations
         if ($optionStack->offsetGet('tableName') === '@') {
             $migrationFiles = [];
             foreach ($iterator as $fileInfo) {
-                if (!$fileInfo->isFile() || 0 !== strcasecmp($fileInfo->getExtension(), 'php')) {
+                if (!self::isPhpFile($fileInfo)) {
                     continue;
                 }
 
