@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function array_map;
+use function strtoupper;
 
 final class Index
 {
@@ -96,5 +97,13 @@ final class Index
         return $this->type === self::TYPE_PRIMARY
             || $this->type === self::TYPE_PRIMARY_ALT
             || $this->name === 'PRIMARY';
+    }
+
+    /**
+     * The type UNIQUE, with no case
+     */
+    public function isUnique(): bool
+    {
+        return strtoupper($this->type) === self::TYPE_UNIQUE;
     }
 }

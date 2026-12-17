@@ -84,4 +84,19 @@ final class IndexTest extends AbstractTestCase
         $this->assertFalse((new Index('pk', ['id'], 'primary key'))->isPrimary());
         $this->assertFalse((new Index('pk', ['id'], 'primary'))->isPrimary());
     }
+
+    /**
+     * The type UNIQUE, with no case
+     */
+    public function testIsUnique(): void
+    {
+        $this->assertTrue((new Index('ux', ['id'], Index::TYPE_UNIQUE))->isUnique());
+        $this->assertTrue((new Index('ux', ['id'], 'unique'))->isUnique());
+        $this->assertTrue((new Index('ux', ['id'], 'Unique'))->isUnique());
+
+        $this->assertFalse((new Index('ix', ['id']))->isUnique());
+        $this->assertFalse((new Index('pk', ['id'], Index::TYPE_PRIMARY))->isUnique());
+        $this->assertFalse((new Index('ux', ['id'], 'UNIQUE KEY'))->isUnique());
+        $this->assertFalse((new Index('UNIQUE', ['id'], ''))->isUnique());
+    }
 }
