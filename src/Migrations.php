@@ -876,68 +876,99 @@ class Migrations
             }
         };
 
-        $work = static function () use ($adapter, $direction, $log, $options, $tables, $transaction, $version): void {
-            if (!$transaction) {
-                try {
-                    $tables();
-                    $log();
-                } catch (Throwable $exception) {
-                    print Color::error(
-                        ModelMigration::DIRECTION_FORWARD === $direction
-                            ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
-                                . ' are changed, and the version is not in the log. Correct the error and run again.'
-                                . ' If the version loads data, run again with --truncate.'
-                            : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
-                                . ' before the error are changed, and the version is still in the log. Correct the'
-                                . ' error and run again.'
-                    );
-
-                    throw $exception;
-                }
-
-                return;
-            }
-
-            $connection  = $adapter->getConnection();
-            $databaseLog = self::usesDatabaseLog($options);
-            $connection->begin();
-            $connection->setTransactionFloor(1);
-            try {
-                $tables();
-                if (!$connection->inTransaction()) {
-                    throw new TransactionEndedBySql();
-                }
-
-                if ($connection->getTransactionLevel() !== 1) {
-                    throw new TransactionLeftOpen($version);
-                }
-
-                if ($databaseLog) {
-                    $log();
-                }
-
-                $connection->setTransactionFloor(0);
-                $connection->commit();
-            } catch (Throwable $exception) {
-                try {
-                    $connection->rollbackAll();
-                } catch (Throwable) {
-                    // The first error is the error that the caller gets
-                }
-
-                throw $exception;
-            }
-
-            // The file log is not a part of the transaction: its line comes after the commit
-            if (!$databaseLog) {
-                $log();
-            }
-        };
+        $work = $transaction
+            ? static fn () => self::applyVersionInTransaction($adapter, $options, $version, $tables, $log)
+            : static fn () => self::applyVersionWithNoTransaction($direction, $version, $tables, $log);
 
         if ($optionStack->offsetGet('skip-foreign-checks')) {
             $dialect->withoutForeignKeyChecks($adapter, $work);
         } else {
             $work();
+        }
+    }
+
+    /**
+     * Runs the tables of a version in one transaction: a version that fails leaves no change. The
+     * database log is a part of the transaction, the file log comes after the commit.
+     *
+     * @param callable(): void $tables The migrate() calls of the tables of the version
+     * @param callable(): void $log    Writes the version in the log, or removes it
+     *
+     * @throws Throwable
+     */
+    private static function applyVersionInTransaction(
+        AdapterInterface $adapter,
+        array $options,
+        string $version,
+        callable $tables,
+        callable $log
+    ): void {
+        $connection  = $adapter->getConnection();
+        $databaseLog = self::usesDatabaseLog($options);
+        $connection->begin();
+        $connection->setTransactionFloor(1);
+        try {
+            $tables();
+            if (!$connection->inTransaction()) {
+                throw new TransactionEndedBySql();
+            }
+
+            if ($connection->getTransactionLevel() !== 1) {
+                throw new TransactionLeftOpen($version);
+            }
+
+            if ($databaseLog) {
+                $log();
+            }
+
+            $connection->setTransactionFloor(0);
+            $connection->commit();
+        } catch (Throwable $exception) {
+            try {
+                $connection->rollbackAll();
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
+        }
+
+        // The file log is not a part of the transaction: its line comes after the commit
+        if (!$databaseLog) {
+            $log();
+        }
+    }
+
+    /**
+     * Runs the tables of a version with no transaction: a version that fails prints how to finish
+     * it
+     *
+     * @param callable(): void $tables The migrate() calls of the tables of the version
+     * @param callable(): void $log    Writes the version in the log, or removes it
+     *
+     * @throws Throwable
+     */
+    private static function applyVersionWithNoTransaction(
+        int $direction,
+        string $version,
+        callable $tables,
+        callable $log
+    ): void {
+        try {
+            $tables();
+            $log();
+        } catch (Throwable $exception) {
+            print Color::error(
+                ModelMigration::DIRECTION_FORWARD === $direction
+                    ? self::VERSION . $version . ' stopped with no transaction: the tables before the error'
+                        . ' are changed, and the version is not in the log. Correct the error and run again.'
+                        . ' If the version loads data, run again with --truncate.'
+                    : 'The rollback of version ' . $version . ' stopped with no transaction: the tables'
+                        . ' before the error are changed, and the version is still in the log. Correct the'
+                        . ' error and run again.'
+            );
+
+            throw $exception;
         }
     }
 
