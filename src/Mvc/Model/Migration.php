@@ -271,7 +271,7 @@ class Migration
         ItemInterface $fromVersion,
         ItemInterface $toVersion
     ): void {
-        $schema = (string) self::resolveDbSchema(self::$database->config);
+        $schema = (string) self::$database->schema;
         $tables = array_filter(
             self::stepDrops($tableNames, $fromVersion, $toVersion),
             static fn (string $tableName): bool => self::tableHasRows($tableName, $schema)
@@ -297,10 +297,10 @@ class Migration
     ): string {
         $snippet       = new Snippet();
         $adapter       = strtolower((string) self::$database->config->adapter);
-        $defaultSchema = self::resolveDbSchema(self::$database->config);
+        $defaultSchema = self::$database->schema;
 
         // Generate prints the normal form of each column (#342)
-        $dialect    = DialectFactory::create($adapter);
+        $dialect    = self::$database->dialect;
         $columns    = array_map(
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
             self::$database->adapter->listColumns($defaultSchema ?? '', $table)
@@ -362,7 +362,7 @@ class Migration
         array $skipTables = []
     ): array {
         $classDefinition = [];
-        $schema          = self::resolveDbSchema(self::$database->config);
+        $schema          = self::$database->schema;
 
         foreach (self::$database->adapter->listTables($schema ?? '') as $table) {
             foreach ($skipTables as $skipTable) {
@@ -419,7 +419,7 @@ class Migration
 
     public static function getSchema(): ?string
     {
-        return self::resolveDbSchema(self::$database->config);
+        return self::$database->schema;
     }
 
     /**
@@ -518,7 +518,7 @@ class Migration
         ?ItemInterface $fromVersion,
         ?ItemInterface $toVersion
     ): void {
-        if (DialectFactory::create((string) self::$database->config->adapter)->changesForeignKeys()) {
+        if (self::$database->dialect->changesForeignKeys()) {
             self::$versionForeignKeys = [];
         }
 
@@ -812,7 +812,7 @@ class Migration
      */
     private static function dropOrder(array $tables): array
     {
-        $schema = (string) self::resolveDbSchema(self::$database->config);
+        $schema = (string) self::$database->schema;
         sort($tables);
         $refersTo = [];
         foreach ($tables as $table) {
@@ -898,8 +898,8 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $schema  = (string) self::resolveDbSchema(self::$database->config);
-        $dialect = DialectFactory::create((string) self::$database->config->adapter);
+        $schema  = (string) self::$database->schema;
+        $dialect = self::$database->dialect;
         $tables  = [];
         $renames = [];
         foreach ($tableNames as $tableName) {
@@ -1089,8 +1089,7 @@ class Migration
         }
 
         // The checks get back the value of before, also after an error
-        DialectFactory::create((string) self::$database->config->adapter)
-            ->withoutForeignKeyChecks(self::$database->adapter, $work);
+        self::$database->dialect->withoutForeignKeyChecks(self::$database->adapter, $work);
     }
 
     /**
@@ -1178,7 +1177,7 @@ class Migration
      */
     private static function partitionsAfterTheirTables(array $tableNames): array
     {
-        $parents = self::$database->adapter->listPartitions(self::resolveDbSchema(self::$database->config) ?? '');
+        $parents = self::$database->adapter->listPartitions(self::$database->schema ?? '');
         $ordered = [];
         $waiting = [];
         $place   = static function (string $table) use (&$place, &$ordered, &$waiting, $parents, $tableNames): void {
@@ -1435,7 +1434,7 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $schema = (string) self::resolveDbSchema(self::$database->config);
+        $schema = (string) self::$database->schema;
 
         return array_values(
             array_filter(
@@ -1533,7 +1532,7 @@ class Migration
             return;
         }
 
-        self::$database->adapter->dropTable($tableName, (string) self::resolveDbSchema(self::$database->config));
+        self::$database->adapter->dropTable($tableName, (string) self::$database->schema);
     }
 
     public function getConnection(): AdapterInterface
@@ -1543,11 +1542,11 @@ class Migration
 
     public function morphTable(string $tableName, array $definition): void
     {
-        $schema      = self::resolveDbSchema(self::$database->config);
+        $schema      = self::$database->schema;
         $tableExists = self::$database->adapter->tableExists($tableName, $schema ?? '');
         $tableSchema = (string) $schema;
         // The compare uses the normal form of each column (#342) and of each key (#393)
-        $dialect = DialectFactory::create((string) self::$database->config->adapter);
+        $dialect = self::$database->dialect;
 
         // Change the old Phalcon objects, and check each item, also with no columns key
         foreach ($definition['indexes'] ?? [] as $key => $index) {
@@ -1801,7 +1800,7 @@ class Migration
      */
     private function booleanFields(string $tableName, array $fields): array
     {
-        $schema   = self::resolveDbSchema(self::$database->config);
+        $schema   = self::$database->schema;
         $columns  = self::$database->adapter->listColumns($schema ?? '', $tableName);
         $booleans = [];
         foreach ($fields as $position => $field) {
