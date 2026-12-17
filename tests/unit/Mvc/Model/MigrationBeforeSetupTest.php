@@ -25,7 +25,9 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 final class MigrationBeforeSetupTest extends AbstractTestCase
 {
     /**
-     * The state of the model stays to the end of the process: this test has its own process
+     * The state of the model stays to the end of the process: this test has its own process.
+     * The assert is also true after a setup() with another config. Thus the test pins the case
+     * before setup() only while the bootstrap and AbstractTestCase do not call setup().
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
