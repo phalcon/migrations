@@ -405,9 +405,30 @@ class Migration
      */
     public static function getAdapterFor(Config $config): ?AdapterInterface
     {
+        return self::getDatabaseFor($config)?->adapter;
+    }
+
+    /**
+     * The database of setup() (#478)
+     *
+     * @internal
+     */
+    public static function getDatabase(): Database
+    {
+        return self::$database;
+    }
+
+    /**
+     * The database of setup() when the model has this config: an action uses
+     * one connection for the migration and the log (decision D4.4, #478)
+     *
+     * @internal
+     */
+    public static function getDatabaseFor(Config $config): ?Database
+    {
         // Before the first setup() of the process, the property has no value
         /** @psalm-suppress RedundantCondition, RedundantPropertyInitializationCheck */
-        return isset(self::$database) && self::$database->config === $config ? self::$database->adapter : null;
+        return isset(self::$database) && self::$database->config === $config ? self::$database : null;
     }
 
     public static function getSchema(): ?string

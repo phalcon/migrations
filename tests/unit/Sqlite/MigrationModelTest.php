@@ -140,6 +140,17 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertNull(Migration::getAdapterFor($this->config()));
     }
 
+    public function testGetDatabaseForGivesTheDatabaseOfTheSameConfigOnly(): void
+    {
+        $config = $this->config();
+        Migration::setup($config);
+
+        $this->assertSame(Migration::getDatabase(), Migration::getDatabaseFor($config));
+        $this->assertSame($config, Migration::getDatabase()->config);
+        $this->assertSame(Migration::getAdapter(), Migration::getDatabase()->adapter);
+        $this->assertNull(Migration::getDatabaseFor($this->config()));
+    }
+
     public function testGetTableDefinitionDoesNotChangeTheDatabase(): void
     {
         $this->writeMigrationFile($this->dir, '1.0.0', 'mm_collect', ['id'], false);
