@@ -1294,6 +1294,20 @@ class Migration
     }
 
     /**
+     * The name of the table for a query, with its schema when the schema is not empty
+     */
+    private static function quotedTableName(string $tableName, string $schema): string
+    {
+        $connection = self::$adapter->getConnection();
+        $table      = $connection->quoteIdentifier($tableName);
+        if ($schema !== '') {
+            $table = $connection->quoteIdentifier($schema) . '.' . $table;
+        }
+
+        return $table;
+    }
+
+    /**
      * The foreign key of the table after the column renames of the version: a rename keeps the
      * foreign key (#438). The renames are by table name: all the tables of a run have the schema
      * of the config. A foreign key to a table of another schema keeps its referenced columns.
@@ -1406,13 +1420,9 @@ class Migration
      */
     private static function tableHasRows(string $tableName, string $schema): bool
     {
-        $connection = self::$adapter->getConnection();
-        $table      = $connection->quoteIdentifier($tableName);
-        if ($schema !== '') {
-            $table = $connection->quoteIdentifier($schema) . '.' . $table;
-        }
+        $sql = 'SELECT 1 FROM ' . self::quotedTableName($tableName, $schema) . ' LIMIT 1';
 
-        return self::$adapter->fetchOne('SELECT 1 FROM ' . $table . ' LIMIT 1') !== [];
+        return self::$adapter->fetchOne($sql) !== [];
     }
 
     public function batchDelete(string $tableName): void
@@ -1854,16 +1864,10 @@ class Migration
      */
     private function columnHasData(string $tableName, string $tableSchema, string $columnName): bool
     {
-        $connection = self::$adapter->getConnection();
-        $table      = $connection->quoteIdentifier($tableName);
-        if ($tableSchema !== '') {
-            $table = $connection->quoteIdentifier($tableSchema) . '.' . $table;
-        }
-
         $sql = sprintf(
             'SELECT 1 FROM %s WHERE %s IS NOT NULL LIMIT 1',
-            $table,
-            $connection->quoteIdentifier($columnName)
+            self::quotedTableName($tableName, $tableSchema),
+            self::$adapter->getConnection()->quoteIdentifier($columnName)
         );
 
         return self::$adapter->fetchOne($sql) !== [];
