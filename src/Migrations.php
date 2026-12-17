@@ -17,11 +17,9 @@ use DirectoryIterator;
 use Exception;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Console\OptionStack;
-use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Db\Dialect\DialectFactory;
+use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
@@ -193,12 +191,13 @@ class Migrations
 
         // One connection for the tables and the log (decision D4.4)
         ModelMigration::setup($config);
-        $adapter   = ModelMigration::getAdapter();
-        $schema    = (string) ModelMigration::resolveDbSchema($config);
+        $database  = ModelMigration::getDatabase();
+        $adapter   = $database->adapter;
+        $schema    = (string) $database->schema;
         $tableName = (string) ($options['tableName'] ?? '@');
         $tables    = array_filter(
             $adapter->listTables($schema),
-            static fn (string $table): bool => !self::isLogTable($table, $options)
+            static fn (string $table): bool => !self::isLogTable($database, $table, $options)
         );
         if ($tableName !== '@') {
             $tables = array_intersect($tables, self::tableNames($tableName));
@@ -309,7 +308,7 @@ class Migrations
 
         ModelMigration::setup($config);
         ModelMigration::setMigrationsDirs($dirs);
-        $adapter = ModelMigration::getAdapter();
+        $adapter = ModelMigration::getDatabase()->adapter;
 
         // The tables of all the folders: one definition for each table, the newest
         $tables = self::tablesOf(array_filter(
@@ -399,6 +398,7 @@ class Migrations
 
         // A dry run also shows the SQL
         ModelMigration::setup($optionStack->offsetGet('config'), $dry || $verbose);
+        $database = ModelMigration::getDatabase();
         ModelMigration::setSkipAutoIncrement((bool) $optionStack->offsetGet('noAutoIncrement'));
         ModelMigration::setNamespace((string) $optionStack->offsetGet('namespace'));
         ModelMigration::setMigrationPath($migrationsDir);
@@ -434,7 +434,8 @@ class Migrations
             $exportTables,
             $options,
             $dropped,
-            $tableList
+            $tableList,
+            $database
         ): array {
             if ($tableList === '@') {
                 return ModelMigration::generateAll(
@@ -450,7 +451,7 @@ class Migrations
             // names compare as the database compares them.
             $listed = array_filter(
                 self::tableNames($tableList),
-                static fn (string $table): bool => !self::isAnyTable($options['config'], $table, $dropped)
+                static fn (string $table): bool => !self::isAnyTable($database, $table, $dropped)
             );
 
             $migrations = [];
@@ -470,8 +471,7 @@ class Migrations
         // The data of all the tables is from one moment (#345)
         $migrations = $compare
             ? $generateTables()
-            : DialectFactory::create((string) $optionStack->offsetGet('config')->adapter)
-                ->readSnapshot(ModelMigration::getAdapter(), $generateTables);
+            : $database->dialect->readSnapshot($database->adapter, $generateTables);
         $migrations += self::dropMigrations($dropped, $versionItem);
 
         if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {
@@ -795,8 +795,9 @@ class Migrations
         callable $tables
     ): void {
         $options     = $optionStack->getOptions();
-        $adapter     = ModelMigration::getAdapter();
-        $dialect     = DialectFactory::create((string) $optionStack->offsetGet('config')->adapter);
+        $database    = ModelMigration::getDatabase();
+        $adapter     = $database->adapter;
+        $dialect     = $database->dialect;
         $transaction = $dialect->hasTransactionalDdl() && !$optionStack->offsetGet('skip-transaction');
         $log         = static function () use ($options, $direction, $version, $startTime): void {
             if (ModelMigration::DIRECTION_FORWARD === $direction) {
@@ -1119,8 +1120,7 @@ class Migrations
             }
 
             // The connection of the migration, when the action has one (decision D4.4)
-            self::$storage = ModelMigration::getAdapterFor($config)
-                ?? AdapterFactory::create(Connection::fromConfig($config));
+            self::$storage = (ModelMigration::getDatabaseFor($config) ?? Database::fromConfig($config))->adapter;
 
             $logTable = self::getLogTable($options);
             if ($create && !self::$storage->tableExists($logTable)) {
@@ -1196,16 +1196,16 @@ class Migrations
      */
     private static function droppedTables(array $dirs, string $scope, string $prefix, array $options): array
     {
-        $config   = $options['config'];
+        $database = ModelMigration::getDatabase();
         $logTable = self::getLogTable($options);
 
-        $inDatabase = ModelMigration::getAdapter()->listTables(ModelMigration::getSchema() ?? '');
+        $inDatabase = $database->adapter->listTables($database->schema ?? '');
         $existing   = array_values(array_filter($dirs, 'is_dir'));
         $versions   = self::scanVersions($existing);
         $highest    = VersionCollection::maximum($versions);
         $others     = array_filter(
             $inDatabase,
-            static fn (string $table): bool => !self::isAnyTable($config, $table, [$logTable])
+            static fn (string $table): bool => !self::isAnyTable($database, $table, [$logTable])
         );
         if ($highest === null || ($scope === '@' && $others === [])) {
             return [];
@@ -1217,10 +1217,10 @@ class Migrations
         foreach (self::tablesOf($versions) as $table) {
             $inScope = $scope === '@'
                 || ($prefix !== '' && str_starts_with($table, $prefix))
-                || ($prefix === '' && self::isAnyTable($config, $table, $listed));
+                || ($prefix === '' && self::isAnyTable($database, $table, $listed));
             if (
                 $inScope
-                && !self::isAnyTable($config, $table, [...$inDatabase, $logTable])
+                && !self::isAnyTable($database, $table, [...$inDatabase, $logTable])
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
                 $dropped[] = $table;
@@ -1312,17 +1312,16 @@ class Migrations
     }
 
     /**
-     * The database of the log has a table that is not the log table and not
-     * an internal table of the database (SQLite: sqlite_sequence)
+     * The database of the action, which is also the database of the log (decision D4.4), has a
+     * table that is not the log table and not an internal table of the database (SQLite:
+     * sqlite_sequence)
      */
     private static function hasOtherTables(array $options): bool
     {
-        /** @var AdapterInterface $storage */
-        $storage  = self::$storage;
-        $schema   = ModelMigration::resolveDbSchema($options['config']) ?? '';
-        foreach ($storage->listTables($schema) as $table) {
+        $database = ModelMigration::getDatabase();
+        foreach ($database->adapter->listTables($database->schema ?? '') as $table) {
             // listTables() leaves out the internal tables of the database
-            if (!self::isLogTable((string) $table, $options)) {
+            if (!self::isLogTable($database, (string) $table, $options)) {
                 return true;
             }
         }
@@ -1335,20 +1334,20 @@ class Migrations
      *
      * @param string[] $names
      */
-    private static function isAnyTable(Config $config, string $table, array $names): bool
+    private static function isAnyTable(Database $database, string $table, array $names): bool
     {
         return array_filter(
             $names,
-            static fn (string $name): bool => ModelMigration::isSameTable($config, $table, $name)
+            static fn (string $name): bool => $database->isSameTable($table, $name)
         ) !== [];
     }
 
     /**
      * The table is the log table of the options
      */
-    private static function isLogTable(string $table, array $options): bool
+    private static function isLogTable(Database $database, string $table, array $options): bool
     {
-        return ModelMigration::isSameTable($options['config'], $table, self::getLogTable($options), self::$storage);
+        return $database->isSameTable($table, self::getLogTable($options));
     }
 
     /**
@@ -1783,7 +1782,7 @@ class Migrations
         /** @var Config $config */
         $config = $optionStack->offsetGet('config');
         $lock   = new RunLock(
-            ModelMigration::getAdapter()->getConnection(),
+            ModelMigration::getDatabase()->adapter->getConnection(),
             $config,
             self::getLogTable($optionStack->getOptions())
         );
