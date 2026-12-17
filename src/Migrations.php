@@ -189,17 +189,7 @@ class Migrations
      */
     public static function clean(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         // One connection for the tables and the log (decision D4.4)
         ModelMigration::setup($config);
@@ -282,17 +272,7 @@ class Migrations
      */
     public static function export(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         VersionCollection::setType(
             empty($options['tsBased']) ? VersionCollection::TYPE_INCREMENTAL : VersionCollection::TYPE_TIMESTAMPED
@@ -592,16 +572,11 @@ class Migrations
      */
     public static function importLog(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
-        if (!($options['config'] ?? null) instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
+        $config = self::startAction($options);
 
         // The database log of this config, on the connection of the action (decision D4.4)
         $options['migrationsInDb'] = true;
-        ModelMigration::setup($options['config']);
+        ModelMigration::setup($config);
 
         self::connectionSetup($options);
 
@@ -666,9 +641,6 @@ class Migrations
      */
     public static function listAll(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
         // Define versioning type to be used
         if (!empty($options['tsBased'])) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
@@ -676,15 +648,7 @@ class Migrations
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
         }
 
-        $config = $options['config'] ?? null;
-        if (!$config instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        // Init ModelMigration
-        if ($config->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        $config = self::startAction($options);
 
         $versionItems      = [];
         // The folders as a list or as a text, as in run
@@ -788,9 +752,6 @@ class Migrations
      */
     public static function run(array $options): void
     {
-        // Many actions in one process: each one starts with the default state (D4.3)
-        self::resetState();
-
         $optionStack = new OptionStack($options);
 
         $optionStack->offsetSetDefault('verbose', false);
@@ -805,14 +766,7 @@ class Migrations
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);
         }
 
-        if (!$optionStack->offsetGet('config') instanceof Config) {
-            throw new ConfigMustBeInstance();
-        }
-
-        // Init ModelMigration
-        if ($optionStack->offsetGet('config')->adapter === null) {
-            throw new DatabaseAdapterNotSet();
-        }
+        self::startAction($options);
 
         // A wrong value stops the run before the connection, also with skip-lock. Null is no value, as in the
         // config. A text such as 'false' is not false (#348).
@@ -1749,6 +1703,29 @@ class Migrations
         }
 
         return $versionItems;
+    }
+
+    /**
+     * The start of an action: the default state, then the config with its database adapter
+     *
+     * @throws ConfigMustBeInstance
+     * @throws DatabaseAdapterNotSet
+     */
+    private static function startAction(array $options): Config
+    {
+        // Many actions in one process: each one starts with the default state (D4.3)
+        self::resetState();
+
+        $config = $options['config'] ?? null;
+        if (!$config instanceof Config) {
+            throw new ConfigMustBeInstance();
+        }
+
+        if ($config->adapter === null) {
+            throw new DatabaseAdapterNotSet();
+        }
+
+        return $config;
     }
 
     /**
