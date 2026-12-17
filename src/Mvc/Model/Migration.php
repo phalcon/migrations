@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
@@ -152,8 +153,6 @@ class Migration
         'getReferencedTable',
     ];
 
-    private static AdapterInterface $adapter;
-
     /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
      * definitions here and changes nothing
@@ -161,9 +160,9 @@ class Migration
     private static ?array $collected = null;
 
     /**
-     * @var Config
+     * The database of setup() (#478)
      */
-    private static Config $databaseConfig;
+    private static Database $database;
 
     /**
      * The versions in the log at the start of run(), as keys: a rollback
@@ -252,8 +251,7 @@ class Migration
             (new DbProfilerListener())->attach($connection);
         }
 
-        self::$adapter        = AdapterFactory::create($connection);
-        self::$databaseConfig = $config;
+        self::$database       = new Database(AdapterFactory::create($connection), $config);
         self::$loggedVersions = null;
         self::$migrationsDirs = [];
     }
@@ -273,7 +271,7 @@ class Migration
         ItemInterface $fromVersion,
         ItemInterface $toVersion
     ): void {
-        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $schema = (string) self::resolveDbSchema(self::$database->config);
         $tables = array_filter(
             self::stepDrops($tableNames, $fromVersion, $toVersion),
             static fn (string $tableName): bool => self::tableHasRows($tableName, $schema)
@@ -298,18 +296,18 @@ class Migration
         bool $skipRefSchema = false
     ): string {
         $snippet       = new Snippet();
-        $adapter       = strtolower((string) self::$databaseConfig->adapter);
-        $defaultSchema = self::resolveDbSchema(self::$databaseConfig);
+        $adapter       = strtolower((string) self::$database->config->adapter);
+        $defaultSchema = self::resolveDbSchema(self::$database->config);
 
         // Generate prints the normal form of each column (#342)
         $dialect    = DialectFactory::create($adapter);
         $columns    = array_map(
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
-            self::$adapter->listColumns($defaultSchema ?? '', $table)
+            self::$database->adapter->listColumns($defaultSchema ?? '', $table)
         );
-        $indexes    = self::$adapter->listIndexes($defaultSchema ?? '', $table);
-        $references = self::$adapter->listReferences($defaultSchema ?? '', $table);
-        $options    = self::$adapter->getTableOptions($defaultSchema ?? '', $table);
+        $indexes    = self::$database->adapter->listIndexes($defaultSchema ?? '', $table);
+        $references = self::$database->adapter->listReferences($defaultSchema ?? '', $table);
+        $options    = self::$database->adapter->getTableOptions($defaultSchema ?? '', $table);
 
         // A partitioned table has no rows of its own: its partitions have the
         // rows (#443)
@@ -321,7 +319,7 @@ class Migration
             $shouldExportDataFromTable = self::isExportedTable(
                 $table,
                 $exportTables,
-                self::$adapter->listPartitions($defaultSchema ?? '')
+                self::$database->adapter->listPartitions($defaultSchema ?? '')
             );
         }
 
@@ -341,7 +339,7 @@ class Migration
 
         if ($exportData === 'always' || $exportData === 'oncreate' || $shouldExportDataFromTable) {
             // The numeric columns come from the columns of the table (#345)
-            $connection = self::$adapter->getConnection();
+            $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
                 $connection->iterate($generateAction->exportQuery($connection, $table)),
                 DataFile::numericColumns($columns)
@@ -364,11 +362,18 @@ class Migration
         array $skipTables = []
     ): array {
         $classDefinition = [];
-        $schema          = self::resolveDbSchema(self::$databaseConfig);
+        $schema          = self::resolveDbSchema(self::$database->config);
 
-        foreach (self::$adapter->listTables($schema ?? '') as $table) {
+        foreach (self::$database->adapter->listTables($schema ?? '') as $table) {
             foreach ($skipTables as $skipTable) {
-                if (self::isSameTable(self::$databaseConfig, (string) $table, (string) $skipTable, self::$adapter)) {
+                if (
+                    self::isSameTable(
+                        self::$database->config,
+                        (string) $table,
+                        (string) $skipTable,
+                        self::$database->adapter
+                    )
+                ) {
                     continue 2;
                 }
             }
@@ -390,7 +395,7 @@ class Migration
      */
     public static function generateDrop(string $table): string
     {
-        return (new GenerateAction(strtolower((string) self::$databaseConfig->adapter)))
+        return (new GenerateAction(strtolower((string) self::$database->config->adapter)))
             ->createEntity(false, self::$namespace)
             ->addDropMorph($table)
             ->getCode();
@@ -398,7 +403,7 @@ class Migration
 
     public static function getAdapter(): AdapterInterface
     {
-        return self::$adapter;
+        return self::$database->adapter;
     }
 
     /**
@@ -409,12 +414,12 @@ class Migration
     {
         // Before the first setup() of the process, the property has no value
         /** @psalm-suppress RedundantCondition, RedundantPropertyInitializationCheck */
-        return isset(self::$databaseConfig) && self::$databaseConfig === $config ? self::$adapter : null;
+        return isset(self::$database) && self::$database->config === $config ? self::$database->adapter : null;
     }
 
     public static function getSchema(): ?string
     {
-        return self::resolveDbSchema(self::$databaseConfig);
+        return self::resolveDbSchema(self::$database->config);
     }
 
     /**
@@ -513,7 +518,7 @@ class Migration
         ?ItemInterface $fromVersion,
         ?ItemInterface $toVersion
     ): void {
-        if (DialectFactory::create((string) self::$databaseConfig->adapter)->changesForeignKeys()) {
+        if (DialectFactory::create((string) self::$database->config->adapter)->changesForeignKeys()) {
             self::$versionForeignKeys = [];
         }
 
@@ -807,13 +812,13 @@ class Migration
      */
     private static function dropOrder(array $tables): array
     {
-        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $schema = (string) self::resolveDbSchema(self::$database->config);
         sort($tables);
         $refersTo = [];
         foreach ($tables as $table) {
             $refersTo[$table] = array_map(
                 static fn (Reference $reference): string => $reference->getReferencedTable(),
-                self::$adapter->listReferences($schema, $table)
+                self::$database->adapter->listReferences($schema, $table)
             );
         }
 
@@ -893,8 +898,8 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $schema  = (string) self::resolveDbSchema(self::$databaseConfig);
-        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $schema  = (string) self::resolveDbSchema(self::$database->config);
+        $dialect = DialectFactory::create((string) self::$database->config->adapter);
         $tables  = [];
         $renames = [];
         foreach ($tableNames as $tableName) {
@@ -904,7 +909,7 @@ class Migration
             }
 
             $definition = self::stepCollect($tableName, $migration)[$tableName] ?? null;
-            if ($definition === null || !self::$adapter->tableExists($tableName, $schema)) {
+            if ($definition === null || !self::$database->adapter->tableExists($tableName, $schema)) {
                 continue;
             }
 
@@ -925,7 +930,7 @@ class Migration
                 $definition['indexes'] ?? null,
                 $definition['references'] ?? null,
                 $definition['columns'] ?? [],
-                self::$adapter->listIndexes($schema, $tableName),
+                self::$database->adapter->listIndexes($schema, $tableName),
                 array_map(
                     static fn (Reference $reference): Reference => self::referenceAfterRenames(
                         $reference,
@@ -933,7 +938,7 @@ class Migration
                         $tableName,
                         $renames
                     ),
-                    self::$adapter->listReferences($schema, $tableName)
+                    self::$database->adapter->listReferences($schema, $tableName)
                 )
             );
 
@@ -1084,7 +1089,8 @@ class Migration
         }
 
         // The checks get back the value of before, also after an error
-        DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+        DialectFactory::create((string) self::$database->config->adapter)
+            ->withoutForeignKeyChecks(self::$database->adapter, $work);
     }
 
     /**
@@ -1172,7 +1178,7 @@ class Migration
      */
     private static function partitionsAfterTheirTables(array $tableNames): array
     {
-        $parents = self::$adapter->listPartitions(self::resolveDbSchema(self::$databaseConfig) ?? '');
+        $parents = self::$database->adapter->listPartitions(self::resolveDbSchema(self::$database->config) ?? '');
         $ordered = [];
         $waiting = [];
         $place   = static function (string $table) use (&$place, &$ordered, &$waiting, $parents, $tableNames): void {
@@ -1229,12 +1235,15 @@ class Migration
      */
     private static function putBackDroppedKeys(): void
     {
-        if (self::$versionDroppedKeys === null || self::$adapter->getConnection()->getTransactionFloor() > 0) {
+        if (
+            self::$versionDroppedKeys === null
+            || self::$database->adapter->getConnection()->getTransactionFloor() > 0
+        ) {
             return;
         }
 
         try {
-            self::$adapter->getConnection()->rollbackAll();
+            self::$database->adapter->getConnection()->rollbackAll();
         } catch (Throwable) {
             // The first error is the error that the caller gets
         }
@@ -1276,12 +1285,13 @@ class Migration
 
         try {
             if ($key instanceof Reference) {
-                if (self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $key->getName()) !== null) {
+                $references = self::$database->adapter->listReferences($schemaName, $tableName);
+                if (self::keyNamed($references, $key->getName()) !== null) {
                     return;
                 }
 
                 $referenced = $key->getReferencedTable();
-                if (!self::$adapter->tableExists($referenced, $key->getReferencedSchema() ?: $schemaName)) {
+                if (!self::$database->adapter->tableExists($referenced, $key->getReferencedSchema() ?: $schemaName)) {
                     print Color::info(
                         $label . " does not come back: the table '" . $referenced
                         . "' that it refers to does not exist"
@@ -1290,19 +1300,20 @@ class Migration
                     return;
                 }
 
-                self::$adapter->addForeignKey($tableName, $schemaName, $key);
+                self::$database->adapter->addForeignKey($tableName, $schemaName, $key);
             } elseif (self::isReadPrimaryKey($key)) {
-                if (self::primaryIndexOf(self::$adapter->listIndexes($schemaName, $tableName)) !== null) {
+                if (self::primaryIndexOf(self::$database->adapter->listIndexes($schemaName, $tableName)) !== null) {
                     return;
                 }
 
-                self::$adapter->addPrimaryKey($tableName, $schemaName, $key);
+                self::$database->adapter->addPrimaryKey($tableName, $schemaName, $key);
             } else {
-                if (self::keyNamed(self::$adapter->listIndexes($schemaName, $tableName), $key->getName()) !== null) {
+                $indexes = self::$database->adapter->listIndexes($schemaName, $tableName);
+                if (self::keyNamed($indexes, $key->getName()) !== null) {
                     return;
                 }
 
-                self::$adapter->addIndex($tableName, $schemaName, $key);
+                self::$database->adapter->addIndex($tableName, $schemaName, $key);
             }
 
             print Color::info($label . ' came back');
@@ -1318,7 +1329,7 @@ class Migration
      */
     private static function quotedTableName(string $tableName, string $schema): string
     {
-        $connection = self::$adapter->getConnection();
+        $connection = self::$database->adapter->getConnection();
         $table      = $connection->quoteIdentifier($tableName);
         if ($schema !== '') {
             $table = $connection->quoteIdentifier($schema) . '.' . $table;
@@ -1424,13 +1435,13 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $schema = (string) self::resolveDbSchema(self::$databaseConfig);
+        $schema = (string) self::resolveDbSchema(self::$database->config);
 
         return array_values(
             array_filter(
                 $tableNames,
                 static fn (string $tableName): bool => self::dropsTable($tableName, $fromVersion, $toVersion)
-                    && self::$adapter->tableExists($tableName, $schema)
+                    && self::$database->adapter->tableExists($tableName, $schema)
             )
         );
     }
@@ -1442,7 +1453,7 @@ class Migration
     {
         $sql = 'SELECT 1 FROM ' . self::quotedTableName($tableName, $schema) . ' LIMIT 1';
 
-        return self::$adapter->fetchOne($sql) !== [];
+        return self::$database->adapter->fetchOne($sql) !== [];
     }
 
     public function batchDelete(string $tableName): void
@@ -1452,8 +1463,8 @@ class Migration
         }
 
         // The rollback of the data empties the table (the behavior of 2.x)
-        self::$adapter->execute(
-            'DELETE FROM ' . self::$adapter->getConnection()->quoteIdentifier($tableName)
+        self::$database->adapter->execute(
+            'DELETE FROM ' . self::$database->adapter->getConnection()->quoteIdentifier($tableName)
         );
     }
 
@@ -1464,7 +1475,7 @@ class Migration
             return;
         }
 
-        $connection = self::$adapter;
+        $connection = self::$database->adapter;
         $connection->begin();
 
         $str      = '';
@@ -1522,21 +1533,21 @@ class Migration
             return;
         }
 
-        self::$adapter->dropTable($tableName, (string) self::resolveDbSchema(self::$databaseConfig));
+        self::$database->adapter->dropTable($tableName, (string) self::resolveDbSchema(self::$database->config));
     }
 
     public function getConnection(): AdapterInterface
     {
-        return self::$adapter;
+        return self::$database->adapter;
     }
 
     public function morphTable(string $tableName, array $definition): void
     {
-        $schema      = self::resolveDbSchema(self::$databaseConfig);
-        $tableExists = self::$adapter->tableExists($tableName, $schema ?? '');
+        $schema      = self::resolveDbSchema(self::$database->config);
+        $tableExists = self::$database->adapter->tableExists($tableName, $schema ?? '');
         $tableSchema = (string) $schema;
         // The compare uses the normal form of each column (#342) and of each key (#393)
-        $dialect = DialectFactory::create((string) self::$databaseConfig->adapter);
+        $dialect = DialectFactory::create((string) self::$database->config->adapter);
 
         // Change the old Phalcon objects, and check each item, also with no columns key
         foreach ($definition['indexes'] ?? [] as $key => $index) {
@@ -1606,7 +1617,10 @@ class Migration
 
         if (isset($definition['columns'])) {
             if ($tableExists) {
-                $localFields = self::fieldDefinitions($dialect, self::$adapter->listColumns($schema ?? '', $tableName));
+                $localFields = self::fieldDefinitions(
+                    $dialect,
+                    self::$database->adapter->listColumns($schema ?? '', $tableName)
+                );
 
                 // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
                 $pairs          = $this->pairColumns($fields, $localFields);
@@ -1627,8 +1641,8 @@ class Migration
                 $this->checkDroppedColumns($tableName, $tableSchema, $droppedColumns, $addedColumns);
                 $this->checkRenamedColumns($tableName, $tableSchema, $fields, $pairs, $droppedColumns);
                 // SQLite cannot drop a column of a key with ALTER TABLE (#439)
-                if (self::$adapter instanceof Sqlite) {
-                    $this->checkDroppedKeyColumns(self::$adapter, $tableName, $tableSchema, $droppedColumns);
+                if (self::$database->adapter instanceof Sqlite) {
+                    $this->checkDroppedKeyColumns(self::$database->adapter, $tableName, $tableSchema, $droppedColumns);
                 }
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
@@ -1639,7 +1653,7 @@ class Migration
                     $localFieldDefinition = $pairs[$name];
                     if ($localFieldDefinition === null) {
                         try {
-                            self::$adapter->addColumn(
+                            self::$database->adapter->addColumn(
                                 $tableName,
                                 $tableSchema,
                                 $fieldDefinition->getColumn()
@@ -1658,7 +1672,7 @@ class Migration
 
                     if ($fieldDefinition->isChanged($localFieldDefinition)) {
                         try {
-                            self::$adapter->modifyColumn(
+                            self::$database->adapter->modifyColumn(
                                 $tableName,
                                 $tableSchema,
                                 $fieldDefinition->getColumn(),
@@ -1677,7 +1691,7 @@ class Migration
 
                 // A foreign key on a column stops the drop of the column (MySQL)
                 if ($droppedColumns !== []) {
-                    foreach (self::$adapter->listReferences($schema ?? '', $tableName) as $reference) {
+                    foreach (self::$database->adapter->listReferences($schema ?? '', $tableName) as $reference) {
                         if (array_intersect($reference->getColumns(), $droppedColumns) !== []) {
                             $this->dropForeignKey($tableName, $tableSchema, $reference->getName());
                         }
@@ -1686,7 +1700,7 @@ class Migration
 
                 foreach ($droppedColumns as $columnName) {
                     try {
-                        self::$adapter->dropColumn($tableName, $tableSchema, $columnName);
+                        self::$database->adapter->dropColumn($tableName, $tableSchema, $columnName);
                     } catch (Throwable $e) {
                         throw new FailedToDropColumn(
                             $columnName,
@@ -1710,7 +1724,7 @@ class Migration
 
     protected function executeMultiInsert(string $table, array $columns, string $values): void
     {
-        $connection = self::$adapter->getConnection();
+        $connection = self::$database->adapter->getConnection();
         $cols       = implode(',', array_map(
             // A name in quotes (a hand-written file) stays as it is
             static fn ($column): string => preg_match('/^([`"]).*\\1$/s', (string) $column) === 1
@@ -1725,13 +1739,13 @@ class Migration
             rtrim($values, ',') . ';'
         );
 
-        self::$adapter->execute($query);
+        self::$database->adapter->execute($query);
     }
 
     private function addForeignKey(string $tableName, string $schemaName, Reference $reference): void
     {
         try {
-            self::$adapter->addForeignKey($tableName, $schemaName, $reference);
+            self::$database->adapter->addForeignKey($tableName, $schemaName, $reference);
         } catch (Throwable $e) {
             throw new FailedToAddForeignKey(
                 $reference->getName(),
@@ -1745,7 +1759,7 @@ class Migration
     private function addIndex(string $tableName, string $schemaName, Index $index): void
     {
         try {
-            self::$adapter->addIndex($tableName, $schemaName, $index);
+            self::$database->adapter->addIndex($tableName, $schemaName, $index);
         } catch (Throwable $e) {
             throw new FailedToAddIndex(
                 $index->getName(),
@@ -1759,7 +1773,7 @@ class Migration
     private function addPrimaryKey(string $tableName, string $schemaName, Index $index): void
     {
         try {
-            self::$adapter->addPrimaryKey($tableName, $schemaName, $index);
+            self::$database->adapter->addPrimaryKey($tableName, $schemaName, $index);
         } catch (Throwable $e) {
             throw new FailedToAddPrimaryKey(
                 $index->getName(),
@@ -1776,7 +1790,7 @@ class Migration
     private function attachPartition(string $tableName, string $schemaName, string $parent, string $bound): void
     {
         try {
-            self::$adapter->attachPartition($tableName, $schemaName, $parent, $bound);
+            self::$database->adapter->attachPartition($tableName, $schemaName, $parent, $bound);
         } catch (Throwable $e) {
             throw new FailedToAttachPartition($tableName, $parent, $this->getMigrationName(), $e);
         }
@@ -1787,8 +1801,8 @@ class Migration
      */
     private function booleanFields(string $tableName, array $fields): array
     {
-        $schema   = self::resolveDbSchema(self::$databaseConfig);
-        $columns  = self::$adapter->listColumns($schema ?? '', $tableName);
+        $schema   = self::resolveDbSchema(self::$database->config);
+        $columns  = self::$database->adapter->listColumns($schema ?? '', $tableName);
         $booleans = [];
         foreach ($fields as $position => $field) {
             $name = trim((string) $field, '`"');
@@ -1887,10 +1901,10 @@ class Migration
         $sql = sprintf(
             'SELECT 1 FROM %s WHERE %s IS NOT NULL LIMIT 1',
             self::quotedTableName($tableName, $tableSchema),
-            self::$adapter->getConnection()->quoteIdentifier($columnName)
+            self::$database->adapter->getConnection()->quoteIdentifier($columnName)
         );
 
-        return self::$adapter->fetchOne($sql) !== [];
+        return self::$database->adapter->fetchOne($sql) !== [];
     }
 
     /**
@@ -1908,7 +1922,7 @@ class Migration
 
         try {
             try {
-                self::$adapter->createTable($tableName, $tableSchema, $definition);
+                self::$database->adapter->createTable($tableName, $tableSchema, $definition);
             } catch (Throwable $e) {
                 throw new FailedToCreateTable(
                     $tableName,
@@ -1951,7 +1965,7 @@ class Migration
             return;
         }
 
-        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
             if (self::keyNamed($fileIndexes, $name) === null) {
                 print Color::info(
@@ -1972,11 +1986,14 @@ class Migration
     {
         $reference = null;
         if (self::$versionDroppedKeys !== null) {
-            $reference = self::keyNamed(self::$adapter->listReferences($schemaName, $tableName), $referenceName);
+            $reference = self::keyNamed(
+                self::$database->adapter->listReferences($schemaName, $tableName),
+                $referenceName
+            );
         }
 
         try {
-            self::$adapter->dropForeignKey($tableName, $schemaName, $referenceName);
+            self::$database->adapter->dropForeignKey($tableName, $schemaName, $referenceName);
         } catch (Throwable $e) {
             throw new FailedToDropForeignKey(
                 $referenceName,
@@ -1997,11 +2014,11 @@ class Migration
     {
         $index = null;
         if (self::$versionDroppedKeys !== null) {
-            $index = self::keyNamed(self::$adapter->listIndexes($schemaName, $tableName), $indexName);
+            $index = self::keyNamed(self::$database->adapter->listIndexes($schemaName, $tableName), $indexName);
         }
 
         try {
-            self::$adapter->dropIndex($tableName, $schemaName, $indexName);
+            self::$database->adapter->dropIndex($tableName, $schemaName, $indexName);
         } catch (Throwable $e) {
             throw new FailedToDropIndex(
                 $indexName,
@@ -2022,13 +2039,13 @@ class Migration
      */
     private function dropNewTable(string $tableName, string $tableSchema): void
     {
-        if (self::$adapter->getConnection()->getTransactionFloor() > 0) {
+        if (self::$database->adapter->getConnection()->getTransactionFloor() > 0) {
             return;
         }
 
         try {
-            if (self::$adapter->tableExists($tableName, $tableSchema)) {
-                self::$adapter->dropTable($tableName, $tableSchema);
+            if (self::$database->adapter->tableExists($tableName, $tableSchema)) {
+                self::$database->adapter->dropTable($tableName, $tableSchema);
             }
         } catch (Throwable) {
             // The first error is the error that the caller gets
@@ -2043,11 +2060,11 @@ class Migration
     {
         $primaryKey = null;
         if (self::$versionDroppedKeys !== null) {
-            $primaryKey = self::primaryIndexOf(self::$adapter->listIndexes($schemaName, $tableName));
+            $primaryKey = self::primaryIndexOf(self::$database->adapter->listIndexes($schemaName, $tableName));
         }
 
         try {
-            self::$adapter->dropPrimaryKey($tableName, $schemaName);
+            self::$database->adapter->dropPrimaryKey($tableName, $schemaName);
         } catch (Throwable $e) {
             throw new FailedToDropPrimaryKey(
                 $tableName,
@@ -2082,8 +2099,8 @@ class Migration
             $definition['indexes'] ?? null,
             $definition['references'] ?? null,
             $definition['columns'] ?? [],
-            self::$adapter->listIndexes($schema, $tableName),
-            self::$adapter->listReferences($schema, $tableName)
+            self::$database->adapter->listIndexes($schema, $tableName),
+            self::$database->adapter->listReferences($schema, $tableName)
         );
 
         foreach ($diff->dropForeignKeys as $name) {
@@ -2201,7 +2218,7 @@ class Migration
         $fields  = self::fieldDefinitions($dialect, $columns);
         $pairs   = $this->pairColumns(
             $fields,
-            self::fieldDefinitions($dialect, self::$adapter->listColumns($schema, $tableName))
+            self::fieldDefinitions($dialect, self::$database->adapter->listColumns($schema, $tableName))
         );
         $renames = [];
         foreach ($fields as $field) {
@@ -2228,7 +2245,7 @@ class Migration
             return;
         }
 
-        $tableIndexes = self::$adapter->listIndexes($schemaName, $tableName);
+        $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach ($indexes as $index) {
             $tableParts = self::keyNamed($tableIndexes, $index->getName())?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
