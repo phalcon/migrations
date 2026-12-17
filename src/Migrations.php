@@ -682,31 +682,7 @@ class Migrations
         self::checkFileLog($options, $completedVersions);
         $versionItems      = VersionCollection::sortDesc($versionItems);
 
-        $versionColumnWidth = 27;
-        foreach ($versionItems as $versionItem) {
-            $versionItemLength = strlen($versionItem->__toString());
-            if ($versionItemLength > ($versionColumnWidth - 2)) {
-                $versionColumnWidth = $versionItemLength + 2;
-            }
-        }
-
-        $format = "│ %-" . ($versionColumnWidth - 2) . "s │ %12s │";
-
-        $report = [];
-        foreach ($versionItems as $versionItem) {
-            $versionNumber = $versionItem->getVersion();
-            $report[]      = sprintf($format, $versionNumber, isset($completedVersions[$versionNumber]) ? 'Y' : 'N');
-        }
-
-        $header   = sprintf($format, 'Version', 'Was applied');
-        $report[] = '├' . str_repeat('─', $versionColumnWidth) . '┼' . str_repeat('─', 14) . '┤';
-        $report[] = $header;
-
-        $report = array_reverse($report);
-
-        echo '┌' . str_repeat('─', $versionColumnWidth) . '┬' . str_repeat('─', 14) . '┐' . PHP_EOL;
-        echo join(PHP_EOL, $report) . PHP_EOL;
-        echo '└' . str_repeat('─', $versionColumnWidth) . '┴' . str_repeat('─', 14) . '┘' . PHP_EOL . PHP_EOL;
+        echo self::versionTable($versionItems, $completedVersions);
     }
 
     /**
@@ -1848,6 +1824,42 @@ class Migrations
     private static function versionFolder(ItemInterface $version): string
     {
         return $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+    }
+
+    /**
+     * The text table of list: one line for each version, the oldest version first, and Y when the
+     * version is in the log
+     *
+     * @param ItemInterface[] $versionItems      The versions, the newest version first
+     * @param array           $completedVersions The versions of the log, as keys
+     */
+    private static function versionTable(array $versionItems, array $completedVersions): string
+    {
+        $versionColumnWidth = 27;
+        foreach ($versionItems as $versionItem) {
+            $versionItemLength = strlen($versionItem->__toString());
+            if ($versionItemLength > ($versionColumnWidth - 2)) {
+                $versionColumnWidth = $versionItemLength + 2;
+            }
+        }
+
+        $format = "│ %-" . ($versionColumnWidth - 2) . "s │ %12s │";
+
+        $report = [];
+        foreach ($versionItems as $versionItem) {
+            $versionNumber = $versionItem->getVersion();
+            $report[]      = sprintf($format, $versionNumber, isset($completedVersions[$versionNumber]) ? 'Y' : 'N');
+        }
+
+        $header   = sprintf($format, 'Version', 'Was applied');
+        $report[] = '├' . str_repeat('─', $versionColumnWidth) . '┼' . str_repeat('─', 14) . '┤';
+        $report[] = $header;
+
+        $report = array_reverse($report);
+
+        return '┌' . str_repeat('─', $versionColumnWidth) . '┬' . str_repeat('─', 14) . '┐' . PHP_EOL
+            . join(PHP_EOL, $report) . PHP_EOL
+            . '└' . str_repeat('─', $versionColumnWidth) . '┴' . str_repeat('─', 14) . '┘' . PHP_EOL . PHP_EOL;
     }
 
     /**
