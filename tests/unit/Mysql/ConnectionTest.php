@@ -322,6 +322,35 @@ final class ConnectionTest extends AbstractMysqlTestCase
     }
 
     /**
+     * Each level has its own savepoint: on MySQL, a savepoint with the name of an older one
+     * replaces it. The rollback of each inner level keeps the work of the first level (#350)
+     */
+    public function testNestedRollbackOfEachLevelKeepsTheFirstLevel(): void
+    {
+        $this->connection->execute('DROP TABLE IF EXISTS `conn_tx_levels`');
+        $this->connection->execute('CREATE TABLE `conn_tx_levels` (`v` INT) ENGINE=InnoDB');
+
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_levels` VALUES (1)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_levels` VALUES (2)');
+        $this->connection->begin();
+        $this->connection->execute('INSERT INTO `conn_tx_levels` VALUES (3)');
+        $this->connection->rollback();
+        $this->connection->rollback();
+        $this->connection->commit();
+
+        $values = array_map(
+            'intval',
+            array_column($this->connection->fetchAll('SELECT `v` FROM `conn_tx_levels` ORDER BY `v`'), 'v')
+        );
+        $this->connection->execute('DROP TABLE `conn_tx_levels`');
+
+        $this->assertSame([1], $values);
+        $this->assertSame(0, $this->connection->getTransactionLevel());
+    }
+
+    /**
      * The quote of a name is a rule of the dialect: it needs no connection
      *
      * @see https://github.com/phalcon/migrations/issues/343

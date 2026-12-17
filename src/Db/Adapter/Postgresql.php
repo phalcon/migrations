@@ -41,14 +41,17 @@ class Postgresql extends AbstractAdapter
     public const PARTITION_BY    = 'PARTITION_BY';
     public const PARTITION_OF    = 'PARTITION_OF';
 
+    protected const AUTO_INC_SQL = "CASE SUBSTRING(c.column_default FROM 1 FOR 7)"
+        . " WHEN 'nextval' THEN 1 ELSE 0 END";
+
+    protected const CURRENT_SCHEMA_SQL = 'SELECT CURRENT_SCHEMA';
+
     /**
      * A text default starts with a quote: 'text'::character varying (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
 
     protected const DIALECT = PostgresqlDialect::class;
-
-    protected string $currentSchemaSql = 'SELECT CURRENT_SCHEMA';
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.
@@ -488,10 +491,6 @@ class Postgresql extends AbstractAdapter
         return "ALTER TABLE {$t} ADD COLUMN {$def}";
     }
 
-    // -------------------------------------------------------------------------
-    // DDL overrides — PostgreSQL uses CREATE INDEX instead of ALTER TABLE ADD INDEX
-    // -------------------------------------------------------------------------
-
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
         $name   = $this->connection->quoteIdentifier($index->getName());
@@ -592,10 +591,6 @@ class Postgresql extends AbstractAdapter
         return "ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}";
     }
 
-    // -------------------------------------------------------------------------
-    // Driver-specific SQL fragments
-    // -------------------------------------------------------------------------
-
     /**
      * A partitioned table: PARTITION BY and its key (#443). The other options
      * of a partition give no SQL in the CREATE TABLE.
@@ -607,12 +602,6 @@ class Postgresql extends AbstractAdapter
         }
 
         return ' PARTITION BY ' . $options[self::PARTITION_BY];
-    }
-
-    protected function getAutoIncSql(): string
-    {
-        return "CASE SUBSTRING(c.column_default FROM 1 FOR 7)"
-            . " WHEN 'nextval' THEN 1 ELSE 0 END";
     }
 
     /**

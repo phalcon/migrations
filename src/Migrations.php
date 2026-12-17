@@ -1553,7 +1553,7 @@ class Migrations
      */
     private static function normalizeMigration(string $migration): string
     {
-        return (string) preg_replace("/'AUTO_INCREMENT' => '[0-9]*'/", "'AUTO_INCREMENT' => ''", $migration);
+        return (string) preg_replace("/'AUTO_INCREMENT' => '\d*'/", "'AUTO_INCREMENT' => ''", $migration);
     }
 
     /**

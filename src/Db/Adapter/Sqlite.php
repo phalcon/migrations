@@ -218,16 +218,12 @@ class Sqlite extends AbstractAdapter
         return [];
     }
 
-    // -------------------------------------------------------------------------
-    // Introspection — SQLite uses PRAGMA, not information_schema
-    // -------------------------------------------------------------------------
-
     public function listColumns(string $schema, string $table): array
     {
-        $s       = $this->quoteName($schema ?: 'main');
+        $s       = $this->quoteName($this->schemaName($schema));
         $t       = $this->quoteName($table);
         $rows    = $this->connection->fetchAll("PRAGMA {$s}.table_info({$t})");
-        $createSql = $this->getTableSql($schema ?: 'main', $table);
+        $createSql = $this->getTableSql($this->schemaName($schema), $table);
 
         // SQLite allows AUTOINCREMENT only on the INTEGER PRIMARY KEY column, so
         // the keyword marks the one primary key column. Text in quotes does not count.
@@ -297,7 +293,7 @@ class Sqlite extends AbstractAdapter
 
     public function listIndexes(string $schema, string $table): array
     {
-        $s       = $this->quoteName($schema ?: 'main');
+        $s       = $this->quoteName($this->schemaName($schema));
         $t       = $this->quoteName($table);
         $list    = $this->connection->fetchAll("PRAGMA {$s}.index_list({$t})");
         $indexes = [];
@@ -319,7 +315,7 @@ class Sqlite extends AbstractAdapter
             // A part on an expression has no name: its text is in the SQL of
             // the index, at the same position (#410)
             if (in_array(null, $cols, true)) {
-                $parts = self::indexParts($this->getIndexSql($schema ?: 'main', $name));
+                $parts = self::indexParts($this->getIndexSql($this->schemaName($schema), $name));
                 foreach ($cols as $position => $col) {
                     $cols[$position] = $col ?? new IndexExpression($parts[$position]);
                 }
@@ -355,7 +351,7 @@ class Sqlite extends AbstractAdapter
      */
     public function listKeyColumns(string $schema, string $table): array
     {
-        $s       = $this->quoteName($schema ?: 'main');
+        $s       = $this->quoteName($this->schemaName($schema));
         $t       = $this->quoteName($table);
         $columns = [];
         foreach ($this->listColumns($schema, $table) as $column) {
@@ -389,7 +385,7 @@ class Sqlite extends AbstractAdapter
 
     public function listReferences(string $schema, string $table): array
     {
-        $s    = $this->quoteName($schema ?: 'main');
+        $s    = $this->quoteName($this->schemaName($schema));
         $t    = $this->quoteName($table);
         $rows = $this->connection->fetchAll("PRAGMA {$s}.foreign_key_list({$t})");
 
@@ -422,7 +418,7 @@ class Sqlite extends AbstractAdapter
 
     public function listTables(string $schema): array
     {
-        $s = $this->quoteName($schema ?: 'main');
+        $s = $this->quoteName($this->schemaName($schema));
 
         // The sqlite_ tables are internal (for example sqlite_sequence of AUTOINCREMENT)
         return $this->connection->fetchColumn(
@@ -449,7 +445,7 @@ class Sqlite extends AbstractAdapter
 
     public function tableExists(string $table, string $schema = ''): bool
     {
-        $s = $this->quoteName($schema ?: 'main');
+        $s = $this->quoteName($this->schemaName($schema));
 
         return (bool) $this->connection->fetchValue(
             "SELECT COUNT(*) FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table",
@@ -552,8 +548,6 @@ class Sqlite extends AbstractAdapter
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
     }
 
-    // -------------------------------------------------------------------------
-
     protected function mapType(string $infoType, string $extended): string
     {
         return $this->dialect->readType($infoType);
@@ -608,5 +602,13 @@ class Sqlite extends AbstractAdapter
     private function quoteName(string $name): string
     {
         return '"' . str_replace('"', '""', $name) . '"';
+    }
+
+    /**
+     * The schema of the database file: "main" when the caller gives none
+     */
+    private function schemaName(string $schema): string
+    {
+        return $schema ?: 'main';
     }
 }

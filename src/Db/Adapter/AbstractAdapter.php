@@ -31,6 +31,12 @@ use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
 {
+    protected const AUTO_INC_SQL = "''";
+
+    protected const COMMENT_SQL = "''";
+
+    protected const CURRENT_SCHEMA_SQL = '';
+
     /**
      * An SQL condition that is true when the default of the column "c" is an
      * expression, not a text (#402). The default: each default.
@@ -42,7 +48,18 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected const DIALECT = DialectInterface::class;
 
-    protected string $currentSchemaSql = '';
+    protected const EXTENDED_SQL = "''";
+
+    protected const ON_UPDATE_SQL = 'NULL';
+
+    protected const TABLE_EXISTS_SQL = "
+            SELECT COUNT(*)
+            FROM information_schema.tables
+            WHERE table_schema = :schema
+            AND   table_name   = :table
+        ";
+
+    protected const UNSIGNED_SQL = 'NULL';
 
     /**
      * The type tables and the normal form of the database (#342)
@@ -178,7 +195,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     public function getCurrentSchema(): string
     {
-        return (string) $this->connection->fetchValue($this->currentSchemaSql);
+        return (string) $this->connection->fetchValue(static::CURRENT_SCHEMA_SQL);
     }
 
     public function listColumns(string $schema, string $table): array
@@ -223,7 +240,7 @@ abstract class AbstractAdapter implements AdapterInterface
         $schema = $schema ?: $this->getCurrentSchema();
 
         return (bool) $this->connection->fetchValue(
-            $this->getTableExistsSql(),
+            static::TABLE_EXISTS_SQL,
             ['schema' => $schema, 'table' => $table]
         );
     }
@@ -336,10 +353,6 @@ abstract class AbstractAdapter implements AdapterInterface
         return new Column((string) $row['name'], $definition);
     }
 
-    // -------------------------------------------------------------------------
-    // DDL helpers (drivers override as needed)
-    // -------------------------------------------------------------------------
-
     abstract protected function buildColumnDefinitionSql(Column $column): string;
 
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
@@ -415,37 +428,14 @@ abstract class AbstractAdapter implements AdapterInterface
         );
     }
 
-    // -------------------------------------------------------------------------
-    // Hooks for driver-specific SQL fragments
-    // -------------------------------------------------------------------------
-
-    protected function getAutoIncSql(): string
-    {
-        return "''";
-    }
-
-    protected function getCommentSql(): string
-    {
-        return "''";
-    }
-
-    protected function getExtendedSql(): string
-    {
-        return "''";
-    }
-
-    // -------------------------------------------------------------------------
-    // Column introspection — shared SQL (information_schema based)
-    // -------------------------------------------------------------------------
-
     protected function getListColumnSql(): string
     {
-        $autoInc    = $this->getAutoIncSql();
-        $comment    = $this->getCommentSql();
+        $autoInc    = static::AUTO_INC_SQL;
+        $comment    = static::COMMENT_SQL;
         $expression = static::DEFAULT_IS_EXPRESSION;
-        $extended   = $this->getExtendedSql();
-        $onUpdate   = $this->getOnUpdateSql();
-        $unsigned   = $this->getUnsignedSql();
+        $extended   = static::EXTENDED_SQL;
+        $onUpdate   = static::ON_UPDATE_SQL;
+        $unsigned   = static::UNSIGNED_SQL;
 
         // A CURRENT_TIMESTAMP default is read in its plain form and with a
         // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
@@ -526,30 +516,6 @@ abstract class AbstractAdapter implements AdapterInterface
             ORDER BY c.ordinal_position
         ";
     }
-
-    protected function getOnUpdateSql(): string
-    {
-        return 'NULL';
-    }
-
-    protected function getTableExistsSql(): string
-    {
-        return "
-            SELECT COUNT(*)
-            FROM information_schema.tables
-            WHERE table_schema = :schema
-            AND   table_name   = :table
-        ";
-    }
-
-    protected function getUnsignedSql(): string
-    {
-        return 'NULL';
-    }
-
-    // -------------------------------------------------------------------------
-    // Helpers used by both introspection and DDL
-    // -------------------------------------------------------------------------
 
     protected function isCurrentTimestampDefault(mixed $default): bool
     {

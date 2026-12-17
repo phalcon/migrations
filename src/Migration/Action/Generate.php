@@ -33,7 +33,6 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function implode;
-use function join;
 use function method_exists;
 use function sprintf;
 use function strtoupper;
@@ -115,17 +114,11 @@ class Generate
         $this->checkEntityExists();
 
         if ($exportData === 'oncreate') {
-            $quoteWrappedColumns = "\n";
-            foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
-                $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
-            }
-            $body = "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
-
             $this->class?->addMethod('afterCreateTable')
                 ->addComment("This method is called after the table was created\n")
                 ->addComment(self::RETURN_VOID)
                 ->setReturnType('void')
-                ->setBody($body);
+                ->setBody($this->batchInsertBody($table));
         }
 
         return $this;
@@ -243,11 +236,7 @@ class Generate
 
         $body = "\n";
         if ($exportData === 'always' || $shouldExportDataFromTable) {
-            $quoteWrappedColumns = "\n";
-            foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
-                $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
-            }
-            $body = "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
+            $body = $this->batchInsertBody($table);
         }
 
         $this->class?->addMethod('up')
@@ -518,17 +507,14 @@ class Generate
 
             yield $constraintName => array_merge($referencesOptions, [
                 sprintf("'referencedTable' => %s", $this->wrapWithQuotes($reference->getReferencedTable())),
-                "'columns' => [" . join(',', array_unique($referenceColumns)) . "]",
-                "'referencedColumns' => [" . join(',', array_unique($referencedColumns)) . "]",
+                "'columns' => [" . implode(',', array_unique($referenceColumns)) . "]",
+                "'referencedColumns' => [" . implode(',', array_unique($referencedColumns)) . "]",
                 "'onUpdate' => " . $this->wrapWithQuotes((string) $reference->getOnUpdate()),
                 "'onDelete' => " . $this->wrapWithQuotes((string) $reference->getOnDelete()),
             ]);
         }
     }
 
-    /**
-     * Just wrap string with single quotes
-     */
     /**
      * Wrap the value with quotes, as a PHP string literal. A backslash and the
      * quote are escaped. In double quotes, the "$" is also escaped.
@@ -546,6 +532,19 @@ class Generate
     protected function getColumnSize(Column $column): null|int|string
     {
         return $column->getSize();
+    }
+
+    /**
+     * The call of batchInsert() that loads the data file of the table, with each column
+     */
+    private function batchInsertBody(string $table): string
+    {
+        $quoteWrappedColumns = "\n";
+        foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
+            $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
+        }
+
+        return "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
     }
 
     /**

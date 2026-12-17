@@ -155,6 +155,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     columns: a `UNIQUE` index then fails on rows with the same values (the version stops), or
     becomes stricter. Version 5.x cannot load a file with `IndexExpression`
     ([#410](https://github.com/phalcon/migrations/issues/410)).
+29. If a class of your code extends `Phalcon\Migrations\Db\Adapter\AbstractAdapter`, `Mysql`,
+    `Postgresql`, `Sqlite` or `Phalcon\Migrations\Migration\Action\Generate`, examine its use of
+    their protected members. They are not a public API: version 6.0 and each later 6.x version can
+    change or remove them with no upgrade step. The public methods and `AdapterInterface` are the
+    API ([#461](https://github.com/phalcon/migrations/issues/461)).
 
 ### Changes you can see
 

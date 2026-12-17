@@ -122,7 +122,9 @@ final class Connection
         if ($this->transactionLevel === 0) {
             $this->pdoCall(fn () => $this->pdo()->beginTransaction());
         } else {
-            $this->pdoCall(fn () => $this->pdo()->exec('SAVEPOINT savepoint_' . ($this->transactionLevel + 1)));
+            $this->pdoCall(
+                fn () => $this->pdo()->exec('SAVEPOINT ' . $this->savepointName($this->transactionLevel + 1))
+            );
         }
 
         $this->transactionLevel++;
@@ -168,7 +170,9 @@ final class Connection
         if ($this->transactionLevel <= 1) {
             $this->pdoCall(fn () => $this->pdo()->commit());
         } else {
-            $this->pdoCall(fn () => $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel));
+            $this->pdoCall(
+                fn () => $this->pdo()->exec('RELEASE SAVEPOINT ' . $this->savepointName($this->transactionLevel))
+            );
         }
 
         $this->transactionLevel--;
@@ -333,8 +337,8 @@ final class Connection
             $this->pdoCall(fn () => $this->pdo()->rollBack());
         } else {
             $this->pdoCall(function (): void {
-                $this->pdo()->exec('ROLLBACK TO SAVEPOINT savepoint_' . $this->transactionLevel);
-                $this->pdo()->exec('RELEASE SAVEPOINT savepoint_' . $this->transactionLevel);
+                $this->pdo()->exec('ROLLBACK TO SAVEPOINT ' . $this->savepointName($this->transactionLevel));
+                $this->pdo()->exec('RELEASE SAVEPOINT ' . $this->savepointName($this->transactionLevel));
             });
         }
 
@@ -471,5 +475,10 @@ final class Connection
         $this->profiler?->end($start, microtime(true));
 
         return $sth;
+    }
+
+    private function savepointName(int $level): string
+    {
+        return 'savepoint_' . $level;
     }
 }
