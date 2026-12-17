@@ -126,6 +126,54 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * MySQL adds a column at its place: FIRST (also when the column has an AFTER), else AFTER
+     */
+    public function testAddColumnSqlOfThePlace(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $table  = 'adapter_add_col_place';
+        $this->adapter->createTable($table, $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addColumn($table, $schema, new Column('a', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'first'   => true,
+            'after'   => 'name',
+        ]));
+        $this->adapter->addColumn($table, $schema, new Column('b', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'after'   => 'id',
+        ]));
+        $this->adapter->addColumn($table, $schema, new Column('c', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+        ]));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE `{$schema}`.`{$table}` ADD COLUMN `a` VARCHAR(10) NULL FIRST",
+                "ALTER TABLE `{$schema}`.`{$table}` ADD COLUMN `b` VARCHAR(10) NULL AFTER `id`",
+                "ALTER TABLE `{$schema}`.`{$table}` ADD COLUMN `c` VARCHAR(10) NULL",
+            ],
+            $logged
+        );
+    }
+
+    /**
      * The type of an index compares with no case
      */
     public function testAddIndexSqlOfAUniqueTypeInLowerCase(): void

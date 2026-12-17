@@ -104,6 +104,44 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL adds a column at the end of the table: it has no FIRST or AFTER
+     */
+    public function testAddColumnSqlHasNoPlace(): void
+    {
+        $this->adapter->createTable('pg_add_col_place', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addColumn('pg_add_col_place', $this->schema, new Column('a', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'first'   => true,
+        ]));
+        $this->adapter->addColumn('pg_add_col_place', $this->schema, new Column('b', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'after'   => 'id',
+        ]));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_add_col_place\" ADD COLUMN \"a\" CHARACTER VARYING(10)",
+                "ALTER TABLE \"{$this->schema}\".\"pg_add_col_place\" ADD COLUMN \"b\" CHARACTER VARYING(10)",
+            ],
+            $logged
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testAddIndexWithAnExpressionPart(): void
