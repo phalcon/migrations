@@ -86,4 +86,15 @@ final class Index
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns());
     }
+
+    /**
+     * The primary key of a table definition: the type PRIMARY KEY or PRIMARY,
+     * or the name PRIMARY, with the exact case
+     */
+    public function isPrimary(): bool
+    {
+        return $this->type === self::TYPE_PRIMARY
+            || $this->type === self::TYPE_PRIMARY_ALT
+            || $this->name === 'PRIMARY';
+    }
 }
