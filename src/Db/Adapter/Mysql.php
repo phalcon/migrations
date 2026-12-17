@@ -31,6 +31,12 @@ use function strtr;
 
 class Mysql extends AbstractAdapter
 {
+    protected const AUTO_INC_SQL = "IF(LOCATE('auto_increment', c.extra) > 0, 1, 0)";
+
+    protected const COMMENT_SQL = 'c.column_comment';
+
+    protected const CURRENT_SCHEMA_SQL = 'SELECT DATABASE()';
+
     /**
      * MySQL 8 marks an expression default with DEFAULT_GENERATED (#402)
      */
@@ -38,7 +44,18 @@ class Mysql extends AbstractAdapter
 
     protected const DIALECT = MysqlDialect::class;
 
-    protected string $currentSchemaSql = 'SELECT DATABASE()';
+    protected const EXTENDED_SQL = 'c.column_type';
+
+    protected const ON_UPDATE_SQL = "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
+        . " SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), NULL)";
+
+    protected const UNSIGNED_SQL = "CASE
+            WHEN POSITION('int' IN c.data_type) > 0
+                 AND POSITION('unsigned' IN c.column_type) > 0 THEN 1
+            WHEN POSITION('int' IN c.data_type) > 0
+                 AND POSITION('unsigned' IN c.column_type) = 0 THEN 0
+            ELSE NULL
+        END";
 
     /**
      * The session reads the live statistics of information_schema.tables
@@ -309,38 +326,6 @@ class Mysql extends AbstractAdapter
         }
 
         return $parts !== [] ? ' ' . implode(' ', $parts) : '';
-    }
-
-    protected function getAutoIncSql(): string
-    {
-        return "IF(LOCATE('auto_increment', c.extra) > 0, 1, 0)";
-    }
-
-    protected function getCommentSql(): string
-    {
-        return 'c.column_comment';
-    }
-
-    protected function getExtendedSql(): string
-    {
-        return 'c.column_type';
-    }
-
-    protected function getOnUpdateSql(): string
-    {
-        return "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
-            . " SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), NULL)";
-    }
-
-    protected function getUnsignedSql(): string
-    {
-        return "CASE
-            WHEN POSITION('int' IN c.data_type) > 0
-                 AND POSITION('unsigned' IN c.column_type) > 0 THEN 1
-            WHEN POSITION('int' IN c.data_type) > 0
-                 AND POSITION('unsigned' IN c.column_type) = 0 THEN 0
-            ELSE NULL
-        END";
     }
 
     protected function mapType(string $infoType, string $extended): string
