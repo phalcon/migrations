@@ -408,8 +408,8 @@ class Migrations
 
         // With data, always a new version. The export of the data writes into the folder.
         $compare = $exportData === null && $exportTables === [];
-        if (!$compare && !$dry && !is_dir($migrationPath)) {
-            mkdir($migrationPath);
+        if (!$compare && !$dry) {
+            self::makeFolder($migrationPath);
         }
 
         // Try to connect to the DB
@@ -434,8 +434,8 @@ class Migrations
 
             if ($optionStack->offsetGet('tableName') === '') {
                 // As before: an empty version folder
-                if (!$dry && !is_dir($migrationPath)) {
-                    mkdir($migrationPath);
+                if (!$dry) {
+                    self::makeFolder($migrationPath);
                 }
 
                 print Color::info('No one table is created. You should create tables first.') . PHP_EOL;
@@ -502,9 +502,7 @@ class Migrations
 
         $wasMigrated = false;
         if (!$dry) {
-            if (!is_dir($migrationPath)) {
-                mkdir($migrationPath);
-            }
+            self::makeFolder($migrationPath);
 
             foreach ($migrations as $tableName => $migration) {
                 $tableFile   = self::tableFile($migrationPath, $tableName);
@@ -1494,6 +1492,16 @@ class Migrations
         }
 
         return rtrim($path, '\\/') . '/.phalcon/migration-version';
+    }
+
+    /**
+     * Makes the folder when it is not there
+     */
+    private static function makeFolder(string $folder): void
+    {
+        if (!is_dir($folder)) {
+            mkdir($folder);
+        }
     }
 
     /**
