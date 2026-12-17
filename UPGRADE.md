@@ -426,3 +426,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   drop, and showed `Nothing to generate: no table changed since the last version` when no other
   table changed. `run` drops the tables of a version before its other tables
   ([#347](https://github.com/phalcon/migrations/issues/347)).
+- `Migrations::listAll()` reads `tsBased` as `run()` and `export()` do: a value that is not empty,
+  for example `1` or `'1'`, lists the timestamped versions. Before, only `true` did, and `list`
+  showed the incremental versions while `run` applied the timestamped versions
+  ([#464](https://github.com/phalcon/migrations/issues/464)).
