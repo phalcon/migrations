@@ -33,7 +33,6 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function implode;
-use function join;
 use function method_exists;
 use function sprintf;
 use function strtoupper;
@@ -508,8 +507,8 @@ class Generate
 
             yield $constraintName => array_merge($referencesOptions, [
                 sprintf("'referencedTable' => %s", $this->wrapWithQuotes($reference->getReferencedTable())),
-                "'columns' => [" . join(',', array_unique($referenceColumns)) . "]",
-                "'referencedColumns' => [" . join(',', array_unique($referencedColumns)) . "]",
+                "'columns' => [" . implode(',', array_unique($referenceColumns)) . "]",
+                "'referencedColumns' => [" . implode(',', array_unique($referencedColumns)) . "]",
                 "'onUpdate' => " . $this->wrapWithQuotes((string) $reference->getOnUpdate()),
                 "'onDelete' => " . $this->wrapWithQuotes((string) $reference->getOnDelete()),
             ]);
