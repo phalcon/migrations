@@ -84,10 +84,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
             PostgresqlDialect::class,
             (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
         );
-        $this->assertInstanceOf(
-            PostgresqlDialect::class,
-            (new ReflectionProperty(Connection::class, 'dialect'))->getValue($this->connection)
-        );
+        $this->assertInstanceOf(PostgresqlDialect::class, $this->connection->getDialect());
     }
 
     /**

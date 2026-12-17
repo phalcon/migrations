@@ -86,10 +86,7 @@ final class ConnectionTest extends AbstractMysqlTestCase
             MysqlDialect::class,
             (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
         );
-        $this->assertInstanceOf(
-            MysqlDialect::class,
-            (new ReflectionProperty(Connection::class, 'dialect'))->getValue($this->connection)
-        );
+        $this->assertInstanceOf(MysqlDialect::class, $this->connection->getDialect());
     }
 
     /**

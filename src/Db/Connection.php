@@ -236,6 +236,11 @@ final class Connection
         return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchColumn(0));
     }
 
+    public function getDialect(): DialectInterface
+    {
+        return $this->dialect;
+    }
+
     public function getDriverName(): string
     {
         return (string) $this->pdoCall(fn () => $this->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME));

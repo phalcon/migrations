@@ -65,10 +65,7 @@ final class ConnectionTest extends AbstractTestCase
             SqliteDialect::class,
             (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
         );
-        $this->assertInstanceOf(
-            SqliteDialect::class,
-            (new ReflectionProperty(Connection::class, 'dialect'))->getValue($this->connection)
-        );
+        $this->assertInstanceOf(SqliteDialect::class, $this->connection->getDialect());
     }
 
     /**
