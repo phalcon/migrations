@@ -590,6 +590,23 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
+     * The indexes of the definition that are not the primary key, in their order
+     *
+     * @return list<Index>
+     */
+    protected function secondaryIndexes(array $definition): array
+    {
+        $indexes = [];
+        foreach ($definition['indexes'] ?? [] as $index) {
+            if (!$index->isPrimary()) {
+                $indexes[] = $index;
+            }
+        }
+
+        return $indexes;
+    }
+
+    /**
      * Runs $callback with the foreign key checks off, then puts back the value
      * of before: a rule of the dialect (#343)
      */

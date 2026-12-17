@@ -108,10 +108,8 @@ class Postgresql extends AbstractAdapter
     {
         $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
 
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$index->isPrimary()) {
-                $this->addIndex($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $this->addIndex($table, $schema, $index);
         }
 
         foreach ($definition['columns'] ?? [] as $column) {
@@ -182,10 +180,8 @@ class Postgresql extends AbstractAdapter
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$index->isPrimary()) {
-                $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
 
         foreach ($definition['columns'] ?? [] as $column) {

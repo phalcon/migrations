@@ -135,10 +135,8 @@ class Sqlite extends AbstractAdapter
     {
         parent::createTable($table, $schema, $definition);
 
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$index->isPrimary()) {
-                $this->addIndex($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $this->addIndex($table, $schema, $index);
         }
     }
 
@@ -199,10 +197,8 @@ class Sqlite extends AbstractAdapter
             'indexes'    => [],
             'references' => [],
         ];
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if (!$index->isPrimary()) {
-                $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
-            }
+        foreach ($this->secondaryIndexes($definition) as $index) {
+            $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
 
         return $sql;
