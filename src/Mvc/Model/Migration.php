@@ -1063,26 +1063,9 @@ class Migration
 
         [$fromVersion, $toVersion] = $versions;
 
-        $work = static function () use ($fromVersion, $toVersion, $tableName): void {
-            if (VersionCollection::compare($fromVersion, $toVersion) < 0) {
-                $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
-
-                if ($toMigration !== null) {
-                    if (method_exists($toMigration, 'morph')) {
-                        $toMigration->morph();
-                    }
-
-                    if (method_exists($toMigration, 'up')) {
-                        $toMigration->up();
-                        if (method_exists($toMigration, 'afterUp')) {
-                            $toMigration->afterUp();
-                        }
-                    }
-                }
-            } else {
-                self::rollbackTable($tableName, $fromVersion, $toVersion);
-            }
-        };
+        $work = VersionCollection::compare($fromVersion, $toVersion) < 0
+            ? static fn () => self::migrateTableForward($tableName, $fromVersion, $toVersion)
+            : static fn () => self::rollbackTable($tableName, $fromVersion, $toVersion);
 
         if (!$skipForeignChecks) {
             $work();
@@ -1092,6 +1075,33 @@ class Migration
 
         // The checks get back the value of before, also after an error
         DialectFactory::create((string) self::$databaseConfig->adapter)->withoutForeignKeyChecks(self::$adapter, $work);
+    }
+
+    /**
+     * Migrates the table forward to the version: morph(), then up() and afterUp(), of the
+     * migration file of the version
+     *
+     * @throws RuntimeException
+     */
+    private static function migrateTableForward(
+        string $tableName,
+        ItemInterface $fromVersion,
+        ItemInterface $toVersion
+    ): void {
+        $toMigration = self::morphMigration($tableName, $fromVersion, $toVersion);
+
+        if ($toMigration !== null) {
+            if (method_exists($toMigration, 'morph')) {
+                $toMigration->morph();
+            }
+
+            if (method_exists($toMigration, 'up')) {
+                $toMigration->up();
+                if (method_exists($toMigration, 'afterUp')) {
+                    $toMigration->afterUp();
+                }
+            }
+        }
     }
 
     /**
