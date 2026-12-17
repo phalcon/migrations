@@ -404,6 +404,42 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The size and the scale; the values of an ENUM with options and no size; a size in text;
+     * no size for a type with no size
+     */
+    public function testCreateTableSqlOfSizeAndScale(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $sql    = $this->adapter->getCreateTableSql('adapter_size_sql', $schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+                new Column('kind', [
+                    'type'    => Column::TYPE_ENUM,
+                    'options' => ['a', 'b'],
+                    'size'    => 5,
+                    'notNull' => true,
+                ]),
+                new Column('state', ['type' => Column::TYPE_ENUM, 'size' => "'x','y'", 'notNull' => true]),
+                new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE `{$schema}`.`adapter_size_sql` (\n"
+                . "    `price` DECIMAL(10,2) NOT NULL,\n"
+                . "    `code` VARCHAR(20) NOT NULL,\n"
+                . "    `kind` ENUM('a', 'b') NOT NULL,\n"
+                . "    `state` ENUM('x','y') NOT NULL,\n"
+                . "    `body` TEXT NOT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+    }
+
+    /**
      * MySQL writes the index in the CREATE TABLE
      *
      * @see https://github.com/phalcon/migrations/issues/410

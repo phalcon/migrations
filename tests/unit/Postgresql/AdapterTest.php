@@ -326,6 +326,31 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The size and the scale; no size for a type with no size
+     */
+    public function testCreateTableSqlOfSizeAndScale(): void
+    {
+        $sql = $this->adapter->getCreateTableSql('pg_size_sql', $this->schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+                new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
+            ],
+        ]);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"{$this->schema}\".\"pg_size_sql\" (\n"
+                . "    \"price\" NUMERIC(10,2) NOT NULL,\n"
+                . "    \"code\" CHARACTER VARYING(20) NOT NULL,\n"
+                . "    \"body\" TEXT NOT NULL\n"
+                . ')',
+            ],
+            $sql['tables']
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testCreateTableWithAnIndexOnAnExpression(): void
@@ -1506,6 +1531,39 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $cols = $this->adapter->listColumns($this->schema, 'pg_rename_test');
         $this->assertArrayHasKey('new_name', $cols);
         $this->assertArrayNotHasKey('old_name', $cols);
+    }
+
+    public function testModifyColumnSqlOfSizeAndScale(): void
+    {
+        $this->adapter->createTable('pg_modsize_test', $this->schema, [
+            'columns' => [
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = $this->logged(function (): void {
+            $this->adapter->modifyColumn(
+                'pg_modsize_test',
+                $this->schema,
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 12, 'scale' => 4, 'notNull' => true]),
+                new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 2, 'notNull' => true])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modsize_test',
+                $this->schema,
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 40, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => true])
+            );
+        });
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"price\" TYPE NUMERIC(12,4)",
+                "ALTER TABLE \"{$this->schema}\".\"pg_modsize_test\" ALTER COLUMN \"code\" TYPE CHARACTER VARYING(40)",
+            ],
+            $logged
+        );
     }
 
     public function testModifyColumnSqlOfTypeWithNoSize(): void
