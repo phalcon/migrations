@@ -552,24 +552,9 @@ class Postgresql extends AbstractAdapter
             $parts[] = '    ' . $col;
         }
 
-        $hasPrimaryIndex = false;
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($index->isPrimary()) {
-                $hasPrimaryIndex = true;
-                break;
-            }
-        }
-
-        if (!$hasPrimaryIndex) {
-            $pkCols = [];
-            foreach ($definition['columns'] ?? [] as $column) {
-                if ($column->isPrimary()) {
-                    $pkCols[] = $column->getName();
-                }
-            }
-            if ($pkCols !== []) {
-                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($pkCols) . ')';
-            }
+        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
+        if ($primaryKey !== null) {
+            $parts[] = '    ' . $primaryKey;
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {

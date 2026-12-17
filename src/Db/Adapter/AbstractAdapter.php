@@ -354,6 +354,27 @@ abstract class AbstractAdapter implements AdapterInterface
 
     abstract protected function buildColumnDefinitionSql(Column $column): string;
 
+    /**
+     * The primary key from the flags of the columns, for a definition with no primary index
+     */
+    protected function buildColumnPrimaryKeySql(array $definition): ?string
+    {
+        foreach ($definition['indexes'] ?? [] as $index) {
+            if ($index->isPrimary()) {
+                return null;
+            }
+        }
+
+        $names = [];
+        foreach ($definition['columns'] ?? [] as $column) {
+            if ($column->isPrimary()) {
+                $names[] = $column->getName();
+            }
+        }
+
+        return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
+    }
+
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
     {
         $t        = $this->qualifyTable($table, $schema);
@@ -363,24 +384,9 @@ abstract class AbstractAdapter implements AdapterInterface
             $parts[] = '    ' . $this->buildColumnDefinitionSql($column);
         }
 
-        $hasPrimaryIndex = false;
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($index->isPrimary()) {
-                $hasPrimaryIndex = true;
-                break;
-            }
-        }
-
-        if (!$hasPrimaryIndex) {
-            $pkCols = [];
-            foreach ($definition['columns'] ?? [] as $column) {
-                if ($column->isPrimary()) {
-                    $pkCols[] = $column->getName();
-                }
-            }
-            if ($pkCols !== []) {
-                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($pkCols) . ')';
-            }
+        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
+        if ($primaryKey !== null) {
+            $parts[] = '    ' . $primaryKey;
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
