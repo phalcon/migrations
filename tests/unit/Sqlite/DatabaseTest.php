@@ -47,6 +47,15 @@ final class DatabaseTest extends AbstractTestCase
         $this->assertSame($database->adapter->getConnection()->getDialect(), $database->dialect);
     }
 
+    public function testIsSameTableIgnoresTheCaseOnSqlite(): void
+    {
+        $database = Database::fromConfig($this->config([]));
+
+        $this->assertTrue($database->isSameTable('Users', 'users'));
+        $this->assertTrue($database->isSameTable('users', 'users'));
+        $this->assertFalse($database->isSameTable('users', 'roles'));
+    }
+
     public function testSchemaIsTheDefaultOfTheDialect(): void
     {
         $this->assertNull(Database::fromConfig($this->config([]))->schema);

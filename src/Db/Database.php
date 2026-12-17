@@ -47,4 +47,12 @@ final class Database
     {
         return new self(AdapterFactory::create(Connection::fromConfig($config)), $config);
     }
+
+    /**
+     * Two names of one table, as the dialect compares them on this adapter
+     */
+    public function isSameTable(string $first, string $second): bool
+    {
+        return $this->dialect->isSameTableName($this->adapter, $first, $second);
+    }
 }

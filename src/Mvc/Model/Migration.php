@@ -366,14 +366,7 @@ class Migration
 
         foreach (self::$database->adapter->listTables($schema ?? '') as $table) {
             foreach ($skipTables as $skipTable) {
-                if (
-                    self::isSameTable(
-                        self::$database->config,
-                        (string) $table,
-                        (string) $skipTable,
-                        self::$database->adapter
-                    )
-                ) {
+                if (self::$database->isSameTable((string) $table, (string) $skipTable)) {
                     continue 2;
                 }
             }
