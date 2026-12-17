@@ -158,8 +158,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 29. If a class of your code extends `Phalcon\Migrations\Db\Adapter\AbstractAdapter`, `Mysql`,
     `Postgresql`, `Sqlite` or `Phalcon\Migrations\Migration\Action\Generate`, examine its use of
     their protected members. They are not a public API: version 6.0 and each later 6.x version can
-    change or remove them with no upgrade step. The public methods and `AdapterInterface` are the
-    API ([#461](https://github.com/phalcon/migrations/issues/461)).
+    change or remove them with no upgrade step. A class of your code that overrides a removed
+    method, or sets a removed property, still loads with no PHP error, but the package does not call
+    that method or read that property. The public methods and `AdapterInterface` are the API
+    ([#461](https://github.com/phalcon/migrations/issues/461)).
 
 ### Changes you can see
 
