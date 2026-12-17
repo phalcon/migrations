@@ -671,6 +671,52 @@ final class AdapterTest extends AbstractTestCase
         }
     }
 
+    /**
+     * A name with a quote in it: the schema, the table, the index, the constraint and the
+     * referenced table
+     */
+    public function testReadsOfNamesWithAQuote(): void
+    {
+        $this->adapter->execute('ATTACH DATABASE \':memory:\' AS "o""ther"');
+        $this->adapter->execute(
+            'CREATE TABLE "o""ther"."p""q" ("id" INTEGER NOT NULL PRIMARY KEY, "c" INTEGER NOT NULL UNIQUE)'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "o""ther"."c""q" ("id" INTEGER NOT NULL, "pid" INTEGER NOT NULL,'
+            . ' CONSTRAINT "fk""q" FOREIGN KEY ("pid") REFERENCES "p""q" ("id"))'
+        );
+        $this->adapter->execute('CREATE INDEX "o""ther"."ix""q" ON "c""q" ("pid")');
+
+        $indexes    = $this->adapter->listIndexes('o"ther', 'c"q');
+        $references = array_values($this->adapter->listReferences('o"ther', 'c"q'));
+        $create     = $this->adapter->getCreateTableSql('c"q', '', [
+            'columns'    => [new Column('pid', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+            'references' => [
+                new Reference('fk"q', [
+                    'referencedTable'   => 'p"q',
+                    'columns'           => ['pid'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $this->assertTrue($this->adapter->tableExists('c"q', 'o"ther'));
+        $this->assertSame(['c"q', 'p"q'], $this->adapter->listTables('o"ther'));
+        $this->assertSame(['id', 'pid'], array_keys($this->adapter->listColumns('o"ther', 'c"q')));
+        $this->assertSame(['ix"q'], array_keys($indexes));
+        $this->assertSame(['pid'], $indexes['ix"q']->getColumns());
+        $this->assertCount(1, $references);
+        $this->assertSame('p"q', $references[0]->getReferencedTable());
+        $this->assertSame(['pid'], $references[0]->getColumns());
+        $this->assertSame(['id'], $references[0]->getReferencedColumns());
+        // The second id: the foreign key of c"q refers to it
+        $this->assertSame(['id', 'c', 'id'], $this->adapter->listKeyColumns('o"ther', 'p"q'));
+        $this->assertStringContainsString(
+            'CONSTRAINT "fk""q" FOREIGN KEY ("pid") REFERENCES "p""q" ("id")',
+            $create['tables'][0]
+        );
+    }
+
     public function testTableExists(): void
     {
         $this->adapter->createTable('lite_exists_test', '', [
