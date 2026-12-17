@@ -75,6 +75,18 @@ final class ConnectionTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The error of the connection comes when the adapter is made, not at the first query
+     */
+    public function testAdapterFactoryOfAFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig($this->config(['dbname' => 'no_such_database']));
+
+        $this->expectException(DatabaseError::class);
+
+        AdapterFactory::create($connection);
+    }
+
+    /**
      * The adapter and its connection have a dialect of the same database. No public method of the
      * adapter gives its dialect.
      */

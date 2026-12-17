@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\AbstractAdapter;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
+use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
@@ -51,6 +52,27 @@ final class ConnectionTest extends AbstractTestCase
         unset($this->connection);
         $this->removeDir($this->dir);
         parent::tearDown();
+    }
+
+    public function testAdapterFactoryCreatesSqliteAdapter(): void
+    {
+        $adapter = AdapterFactory::create($this->connection);
+
+        $this->assertInstanceOf(Sqlite::class, $adapter);
+    }
+
+    /**
+     * The error of the connection comes when the adapter is made, not at the first query
+     */
+    public function testAdapterFactoryOfAFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->dir . '/missing/db.sqlite'],
+        ]));
+
+        $this->expectException(DatabaseError::class);
+
+        AdapterFactory::create($connection);
     }
 
     /**
