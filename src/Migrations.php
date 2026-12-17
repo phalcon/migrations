@@ -1357,7 +1357,7 @@ class Migrations
      */
     private static function hasClassFile(ItemInterface $version): bool
     {
-        $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+        $folder = self::versionFolder($version);
         if (!is_dir($folder)) {
             return false;
         }
@@ -1448,8 +1448,7 @@ class Migrations
         foreach ($migrations as $table => $migration) {
             $newest = null;
             foreach ($versions as $version) {
-                $file = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()
-                    . DIRECTORY_SEPARATOR . $table . '.php';
+                $file = self::versionFolder($version) . DIRECTORY_SEPARATOR . $table . '.php';
                 if (is_file($file)) {
                     $newest = $file;
                     break;
@@ -1603,7 +1602,7 @@ class Migrations
     ): array {
         $tables = [];
         foreach ($versionItems as $versionItem) {
-            $folder = $versionItem->getPath() . DIRECTORY_SEPARATOR . $versionItem->getVersion();
+            $folder = self::versionFolder($versionItem);
             $names  = self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables);
 
             $tables[(string) $versionItem] = array_values(array_filter(
@@ -1756,7 +1755,7 @@ class Migrations
 
         return self::versionTableNames(
             $optionStack,
-            new DirectoryIterator($version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion()),
+            new DirectoryIterator(self::versionFolder($version)),
             $prefix,
             $listTables
         );
@@ -1783,7 +1782,7 @@ class Migrations
     {
         $tables = [];
         foreach ($versions as $version) {
-            $folder = $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
+            $folder = self::versionFolder($version);
             foreach (new DirectoryIterator($folder) as $file) {
                 if ($file->isFile() && strcasecmp($file->getExtension(), 'php') === 0) {
                     $tables[$file->getBasename('.php')] = true;
@@ -1841,6 +1840,14 @@ class Migrations
     private static function usesDatabaseLog(array $options): bool
     {
         return (bool) ($options['migrationsInDb'] ?? true);
+    }
+
+    /**
+     * The folder of the version in its migrations folder
+     */
+    private static function versionFolder(ItemInterface $version): string
+    {
+        return $version->getPath() . DIRECTORY_SEPARATOR . $version->getVersion();
     }
 
     /**
