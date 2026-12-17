@@ -354,42 +354,7 @@ abstract class AbstractAdapter implements AdapterInterface
         return "CREATE {$unique}INDEX {$exists}{$name} ON {$t} ({$cols})";
     }
 
-    protected function buildCreateTableSql(string $table, string $schema, array $definition): string
-    {
-        $t        = $this->qualifyTable($table, $schema);
-        $parts    = [];
-
-        foreach ($definition['columns'] ?? [] as $column) {
-            $parts[] = '    ' . $this->buildColumnDefinitionSql($column);
-        }
-
-        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
-        if ($primaryKey !== null) {
-            $parts[] = '    ' . $primaryKey;
-        }
-
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($index->isPrimary()) {
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    PRIMARY KEY ({$cols})";
-            } elseif ($index->isUnique()) {
-                $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    UNIQUE KEY {$name} ({$cols})";
-            } else {
-                $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    KEY {$name} ({$cols})";
-            }
-        }
-
-        $sql = "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
-
-        $options = $definition['options'] ?? [];
-        $sql    .= $this->buildTableOptionsSql($options);
-
-        return $sql;
-    }
+    abstract protected function buildCreateTableSql(string $table, string $schema, array $definition): string;
 
     /**
      * The foreign key clause. The caller gives the referenced table as it writes it.
@@ -432,11 +397,6 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return $sql . ')';
-    }
-
-    protected function buildTableOptionsSql(array $options): string
-    {
-        return '';
     }
 
     protected function fetchColumnRows(string $schema, string $table): array
