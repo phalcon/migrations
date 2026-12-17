@@ -62,6 +62,14 @@ final class GenerateTest extends AbstractTestCase
         ];
     }
 
+    public static function upExportDataProvider(): array
+    {
+        return [
+            'always'            => ['always', false],
+            'export from table' => [null, true],
+        ];
+    }
+
     public function testAddAfterCreateTableWithOnCreate(): void
     {
         $columns = [
@@ -287,6 +295,26 @@ final class GenerateTest extends AbstractTestCase
         $code = $class->getCode();
 
         $this->assertStringContainsString('batchInsert', $code);
+    }
+
+    #[DataProvider('upExportDataProvider')]
+    public function testAddUpWithExportDataWritesEachColumn(?string $exportData, bool $fromTable): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+        ];
+
+        $class = new Generate('mysql', $columns);
+        $class->createEntity();
+        foreach ($class->getColumns() as $name => $def) {
+        }
+        $class->addUp('test_table', $exportData, $fromTable);
+
+        $this->assertStringContainsString(
+            "\$this->batchInsert(self::TABLE_NAME, [\n            'id',\n            'name',\n        ]);",
+            $class->getCode()
+        );
     }
 
     public function testCheckEntityExistsThrowsWhenEntityNotCreated(): void
