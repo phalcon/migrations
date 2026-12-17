@@ -444,20 +444,11 @@ class Postgresql extends AbstractAdapter
         }
 
         if ($new->hasDefault()) {
-            $default = $new->getDefault();
-            if ($default === null) {
+            if ($new->getDefault() === null) {
                 $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
-            } elseif ($new->isDefaultExpression()) {
-                $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT " . $default);
-            } elseif ($this->isCurrentTimestampDefault($default)) {
-                $this->connection->execute(
-                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT "
-                    . $this->functionDefaultSql((string) $default)
-                );
             } else {
                 $this->connection->execute(
-                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT "
-                    . $this->connection->quote((string) $default)
+                    "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT " . $this->defaultValueSql($new)
                 );
             }
         } elseif ($current->hasDefault()) {
@@ -496,13 +487,7 @@ class Postgresql extends AbstractAdapter
         }
 
         if ($column->hasDefault()) {
-            $default = $column->getDefault();
-            $sql     .= ' DEFAULT ' . match (true) {
-                $default === null                          => 'NULL',
-                $column->isDefaultExpression()             => $default,
-                $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
-                default                                    => $this->connection->quote((string) $default),
-            };
+            $sql .= ' DEFAULT ' . ($column->getDefault() === null ? 'NULL' : $this->defaultValueSql($column));
         }
 
         return $sql;
@@ -668,6 +653,20 @@ class Postgresql extends AbstractAdapter
         }
 
         return $def;
+    }
+
+    /**
+     * The value of a default that is not null
+     */
+    private function defaultValueSql(Column $column): string
+    {
+        $default = $column->getDefault();
+
+        return match (true) {
+            $column->isDefaultExpression()             => (string) $default,
+            $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
+            default                                    => $this->connection->quote((string) $default),
+        };
     }
 
     private function functionDefaultSql(string $default): string
