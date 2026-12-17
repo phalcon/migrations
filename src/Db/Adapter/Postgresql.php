@@ -425,16 +425,7 @@ class Postgresql extends AbstractAdapter
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
-        $ddlType = $this->dialect->ddlType($new->getType());
-
-        if ($this->dialect->ddlHasSize($new->getType()) && $new->getSize() !== null) {
-            $ddlType .= sprintf('(%s', $new->getSize());
-            if ($new->getScale() !== null) {
-                $ddlType .= sprintf(',%d', $new->getScale());
-            }
-
-            $ddlType .= ')';
-        }
+        $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
 
         $this->connection->execute(
             "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
@@ -496,16 +487,7 @@ class Postgresql extends AbstractAdapter
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
         $type    = $column->getType();
-        $ddlType = $this->dialect->ddlType($type);
-
-        if ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
-            $ddlType .= sprintf('(%s', $column->getSize());
-            if ($column->getScale() !== null) {
-                $ddlType .= sprintf(',%d', $column->getScale());
-            }
-
-            $ddlType .= ')';
-        }
+        $ddlType = $this->dialect->ddlType($type) . $this->buildSizeSql($column);
 
         $sql = "{$name} {$ddlType}";
 

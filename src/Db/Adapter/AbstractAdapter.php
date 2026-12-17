@@ -24,6 +24,7 @@ use function implode;
 use function in_array;
 use function is_string;
 use function preg_match;
+use function sprintf;
 use function str_getcsv;
 use function strtolower;
 use function trim;
@@ -445,6 +446,24 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return $sql;
+    }
+
+    /**
+     * The size and the scale of the type of a column. Empty when the type or the column has no
+     * size.
+     */
+    protected function buildSizeSql(Column $column): string
+    {
+        if (!$this->dialect->ddlHasSize($column->getType()) || $column->getSize() === null) {
+            return '';
+        }
+
+        $sql = sprintf('(%s', $column->getSize());
+        if ($column->getScale() !== null) {
+            $sql .= sprintf(',%d', $column->getScale());
+        }
+
+        return $sql . ')';
     }
 
     protected function buildTableOptionsSql(array $options): string

@@ -23,7 +23,6 @@ use function array_map;
 use function implode;
 use function in_array;
 use function preg_match;
-use function sprintf;
 use function str_contains;
 use function strtolower;
 use function strtoupper;
@@ -263,13 +262,8 @@ class Mysql extends AbstractAdapter
                 $column->getOptions()
             ));
             $sql = "{$name} {$ddlType}({$values})";
-        } elseif ($this->dialect->ddlHasSize($type) && $column->getSize() !== null) {
-            $sql .= sprintf('(%s', $column->getSize());
-            if ($column->getScale() !== null) {
-                $sql .= sprintf(',%d', $column->getScale());
-            }
-
-            $sql .= ')';
+        } else {
+            $sql .= $this->buildSizeSql($column);
         }
 
         if ($column->isUnsigned()) {
