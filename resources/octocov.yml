@@ -3,7 +3,7 @@
 # Default config: used on pushes (also the default branch). The gate here is a
 # floor only, so a small change of the measured coverage on the default branch
 # does not stop the build. Pull requests use octocov.pr.yml, which adds the
-# no-regression check (diff >= 0). octocov cannot change `acceptable` for a
+# check of the drop (diff >= -0.1%). octocov cannot change `acceptable` for a
 # pull request, so the two gates are in two files that the workflow selects.
 #
 # The paths below are relative to the directory of THIS file (resources/), not
