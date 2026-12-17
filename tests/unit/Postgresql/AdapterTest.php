@@ -630,6 +630,44 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame($uuid, $this->adapter->fetchOne('SELECT id FROM pg_uuid_create_test')['id']);
     }
 
+    /**
+     * The drop of a foreign key that is not there gives no error
+     */
+    public function testDropForeignKeySql(): void
+    {
+        $this->adapter->createTable('pg_drop_fk_parent', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            ],
+        ]);
+        $this->adapter->createTable('pg_drop_fk_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pg_drop', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_drop_fk_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->dropForeignKey('pg_drop_fk_child', $this->schema, 'fk_pg_drop');
+        $this->adapter->dropForeignKey('pg_drop_fk_child', $this->schema, 'fk_pg_drop');
+        $this->connection->setLogger(null);
+
+        $drop = "ALTER TABLE \"{$this->schema}\".\"pg_drop_fk_child\" DROP CONSTRAINT IF EXISTS \"fk_pg_drop\"";
+        $this->assertSame([$drop, $drop], $logged);
+        $this->assertSame([], $this->adapter->listReferences($this->schema, 'pg_drop_fk_child'));
+    }
+
     public function testDropIndex(): void
     {
         $this->adapter->createTable('pg_dropidx_test', $this->schema, [

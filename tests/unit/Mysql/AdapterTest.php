@@ -689,6 +689,46 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertStringContainsString('UNIQUE KEY `ux` (`a`)', $sql['tables'][0]);
     }
 
+    public function testDropForeignKeySql(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_drop_fk_parent', $schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+            ],
+        ]);
+        $this->adapter->createTable('adapter_drop_fk_child', $schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'first' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_adapter_drop', [
+                    'referencedSchema'  => $schema,
+                    'referencedTable'   => 'adapter_drop_fk_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->dropForeignKey('adapter_drop_fk_child', $schema, 'fk_adapter_drop');
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            ["ALTER TABLE `{$schema}`.`adapter_drop_fk_child` DROP FOREIGN KEY `fk_adapter_drop`"],
+            $logged
+        );
+        $this->assertSame([], $this->adapter->listReferences($schema, 'adapter_drop_fk_child'));
+    }
+
     public function testDropIndex(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
