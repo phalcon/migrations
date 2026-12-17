@@ -19,6 +19,7 @@ use PDOException;
 use PDOStatement;
 use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
@@ -291,7 +292,7 @@ final class Connection
     {
         $this->log($sql);
 
-        $buffered = $this->getDriverName() === 'mysql' ? $this->bufferedQueryAttribute() : null;
+        $buffered = $this->dialect instanceof MysqlDialect ? $this->bufferedQueryAttribute() : null;
         $previous = $buffered === null ? null : $this->pdoCall(fn () => $this->pdo()->getAttribute($buffered));
         if ($buffered !== null) {
             $this->pdoCall(fn () => $this->pdo()->setAttribute($buffered, false));
