@@ -17,7 +17,6 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
-use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
 use function count;
@@ -360,30 +359,20 @@ class Postgresql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $columns = [];
         foreach ($rows as $row) {
-            $name = $row['constraint_name'];
-            if (!isset($groups[$name])) {
-                $groups[$name] = [
-                    'referencedSchema'  => $row['referenced_schema'],
-                    'referencedTable'   => $row['referenced_table'],
-                    'onUpdate'          => $row['update_rule'],
-                    'onDelete'          => $row['delete_rule'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$name]['columns'][]           = $row['column_name'];
-            $groups[$name]['referencedColumns'][] = $row['referenced_column'];
+            $columns[] = [
+                'name'             => $row['constraint_name'],
+                'column'           => $row['column_name'],
+                'referencedSchema' => $row['referenced_schema'],
+                'referencedTable'  => $row['referenced_table'],
+                'referencedColumn' => $row['referenced_column'],
+                'onUpdate'         => $row['update_rule'],
+                'onDelete'         => $row['delete_rule'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $name => $data) {
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array

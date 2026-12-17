@@ -16,7 +16,6 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\IndexExpression;
-use Phalcon\Migrations\Db\Reference;
 
 use function array_map;
 use function implode;
@@ -157,30 +156,20 @@ class Mysql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        $groups = [];
+        $columns = [];
         foreach ($rows as $row) {
-            $name = $row['constraint_name'];
-            if (!isset($groups[$name])) {
-                $groups[$name] = [
-                    'referencedSchema'  => $row['referenced_table_schema'],
-                    'referencedTable'   => $row['referenced_table_name'],
-                    'onUpdate'          => $row['update_rule'],
-                    'onDelete'          => $row['delete_rule'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$name]['columns'][]           = $row['column_name'];
-            $groups[$name]['referencedColumns'][] = $row['referenced_column_name'];
+            $columns[] = [
+                'name'             => $row['constraint_name'],
+                'column'           => $row['column_name'],
+                'referencedSchema' => $row['referenced_table_schema'],
+                'referencedTable'  => $row['referenced_table_name'],
+                'referencedColumn' => $row['referenced_column_name'],
+                'onUpdate'         => $row['update_rule'],
+                'onDelete'         => $row['delete_rule'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $name => $data) {
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array

@@ -669,6 +669,50 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
+     * The foreign keys of a read, from the columns of each foreign key in their order. The first
+     * column of a foreign key gives its referenced schema, its referenced table and its actions.
+     *
+     * @param list<array{
+     *     name: string,
+     *     column: string,
+     *     referencedSchema: string,
+     *     referencedTable: string,
+     *     referencedColumn: string,
+     *     onUpdate: string,
+     *     onDelete: string
+     * }> $columns
+     *
+     * @return array<string, Reference>
+     */
+    protected function referencesFromColumns(array $columns): array
+    {
+        $groups = [];
+        foreach ($columns as $column) {
+            $name = $column['name'];
+            if (!isset($groups[$name])) {
+                $groups[$name] = [
+                    'referencedSchema'  => $column['referencedSchema'],
+                    'referencedTable'   => $column['referencedTable'],
+                    'onUpdate'          => $column['onUpdate'],
+                    'onDelete'          => $column['onDelete'],
+                    'columns'           => [],
+                    'referencedColumns' => [],
+                ];
+            }
+
+            $groups[$name]['columns'][]           = $column['column'];
+            $groups[$name]['referencedColumns'][] = $column['referencedColumn'];
+        }
+
+        $references = [];
+        foreach ($groups as $name => $data) {
+            $references[$name] = new Reference($name, $data);
+        }
+
+        return $references;
+    }
+
+    /**
      * The indexes of the definition that are not the primary key, in their order
      *
      * @return list<Index>

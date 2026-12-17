@@ -385,31 +385,21 @@ class Sqlite extends AbstractAdapter
         $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll("PRAGMA {$s}.foreign_key_list({$t})");
 
-        $groups = [];
+        // SQLite gives a number and no name: the name comes from the number
+        $columns = [];
         foreach ($rows as $row) {
-            $id = (int) $row['id'];
-            if (!isset($groups[$id])) {
-                $groups[$id] = [
-                    'referencedSchema'  => '',
-                    'referencedTable'   => $row['table'],
-                    'onUpdate'          => $row['on_update'],
-                    'onDelete'          => $row['on_delete'],
-                    'columns'           => [],
-                    'referencedColumns' => [],
-                ];
-            }
-
-            $groups[$id]['columns'][]           = $row['from'];
-            $groups[$id]['referencedColumns'][] = $row['to'];
+            $columns[] = [
+                'name'             => 'fk_' . $table . '_' . (int) $row['id'],
+                'column'           => $row['from'],
+                'referencedSchema' => '',
+                'referencedTable'  => $row['table'],
+                'referencedColumn' => $row['to'],
+                'onUpdate'         => $row['on_update'],
+                'onDelete'         => $row['on_delete'],
+            ];
         }
 
-        $references = [];
-        foreach ($groups as $id => $data) {
-            $name              = 'fk_' . $table . '_' . $id;
-            $references[$name] = new Reference($name, $data);
-        }
-
-        return $references;
+        return $this->referencesFromColumns($columns);
     }
 
     public function listTables(string $schema): array
