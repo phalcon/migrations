@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
+use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToDropColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
@@ -22,6 +23,8 @@ use Phalcon\Migrations\Tests\Issue318Trait;
 use Throwable;
 
 use function count;
+use function strlen;
+use function strpos;
 use function substr_count;
 
 /**
@@ -286,9 +289,45 @@ final class Issue318Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The version drops the index a and then the primary key; the add of the new primary key fails
+     * (the column b has two equal values). The primary key comes back first, then the index.
+     */
+    public function testPrimaryKeyComesBackBeforeTheIndex(): void
+    {
+        foreach (['1.0.0', '1.1.0'] as $version) {
+            $this->writeTable($version, 'issue_318_users', ['id', 'a', 'b', 'c'], [], [], ['a']);
+        }
+
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_318_users',
+            "new Index('PRIMARY', ['id'], 'PRIMARY')",
+            "new Index('PRIMARY', ['b'], 'PRIMARY')"
+        );
+        $this->replaceInFile(
+            '1.1.0',
+            'issue_318_users',
+            "new Index('issue_318_users_a', ['a'], 'UNIQUE')",
+            "new Index('issue_318_users_a', ['c'], 'UNIQUE')"
+        );
+
+        $this->assertFailedVersionGivesTheKeys(
+            'issue_318_users',
+            'INSERT INTO issue_318_users (id, a, b, c) VALUES (1, 1, 7, 1), (2, 2, 7, 2)',
+            FailedToAddPrimaryKey::class,
+            [
+                'index PRIMARY'           => 'PRIMARY KEY (id)',
+                'index issue_318_users_a' => 'UNIQUE (a)',
+            ],
+            "The primary key of the table 'issue_318_users' came back",
+            "The index 'issue_318_users_a' of the table 'issue_318_users' came back"
+        );
+    }
+
+    /**
      * Runs 1.0.0, then the insert, then 1.1.0: the version fails with the error class, with no
      * error line of the put-back, and the table has the keys. The output has the info line of
-     * each key that came back, and no other.
+     * each key that came back, in the order of the put-back, and no other.
      *
      * @param class-string<Throwable> $errorClass
      * @param array<string, string>   $keys       As keysOf() gives them
@@ -315,8 +354,11 @@ final class Issue318Test extends AbstractMysqlTestCase
         $this->assertSame(['1.0.0'], $this->logged());
         $this->assertStringNotContainsString('did not come back', $output);
         $this->assertSame(count($cameBack), substr_count($output, ' came back'));
+        $offset = 0;
         foreach ($cameBack as $line) {
-            $this->assertStringContainsString($line, $output);
+            $position = strpos($output, $line, $offset);
+            $this->assertNotFalse($position, $line);
+            $offset = $position + strlen($line);
         }
     }
 }
