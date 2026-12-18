@@ -32,6 +32,7 @@ use function addcslashes;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function array_values;
 use function implode;
 use function method_exists;
 use function sprintf;
@@ -47,12 +48,6 @@ class Generate
      */
     private const RETURN_VOID = '@return void';
 
-    protected ?string $primaryColumnName = null;
-
-    /**
-     * Table columns wrapped with "'" single quote symbol
-     */
-    protected array $quoteWrappedColumns = [];
     protected array $supportedColumnTypes = [
         Column::TYPE_BIGINTEGER   => 'TYPE_BIGINTEGER',
         Column::TYPE_BIT          => 'TYPE_BIT',
@@ -370,7 +365,6 @@ class Generate
             // The normal form keeps the flag where the columns hold the primary key (#342)
             if ($column->isPrimary()) {
                 $definition[] = "'primary' => true";
-                $this->primaryColumnName = $column->getName();
             }
 
             if ($column->isUnsigned()) {
@@ -411,8 +405,6 @@ class Generate
             if ($column->getComment() !== '') {
                 $definition[] = "'comment' => " . $this->wrapWithQuotes($column->getComment(), '"');
             }
-
-            $this->quoteWrappedColumns[] = $this->wrapWithQuotes($column->getName());
 
             /**
              * Aggregate column definition
@@ -469,16 +461,31 @@ class Generate
     }
 
     /**
-     * Get Primary column name (if exists)
+     * Get Primary column name (if exists): the last column of the primary key
      */
     public function getPrimaryColumnName(): ?string
     {
-        return $this->primaryColumnName;
+        $name = null;
+        foreach ($this->columns as $column) {
+            if ($column->isPrimary()) {
+                $name = $column->getName();
+            }
+        }
+
+        return $name;
     }
 
+    /**
+     * The name of each column in single quotes, in the order of the columns
+     *
+     * @return list<string>
+     */
     public function getQuoteWrappedColumns(): array
     {
-        return $this->quoteWrappedColumns;
+        return array_values(array_map(
+            fn (Column $column): string => $this->wrapWithQuotes($column->getName()),
+            $this->columns
+        ));
     }
 
     public function getReferences(bool $skipRefSchema = false): Generator
@@ -538,7 +545,7 @@ class Generate
     private function batchInsertBody(string $table): string
     {
         $quoteWrappedColumns = "\n";
-        foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
+        foreach ($this->getQuoteWrappedColumns() as $quoteWrappedColumn) {
             $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
         }
 

@@ -267,6 +267,26 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringContainsString('$this->batchDelete(self::TABLE_NAME);', $code);
     }
 
+    /**
+     * The column list of batchInsert() does not depend on a read of the columns before it
+     */
+    public function testAddUpBeforeAddMorphListsEachColumn(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+        ];
+
+        $class = new Generate('mysql', $columns);
+        $class->createEntity();
+        $class->addUp('test_table', 'always');
+
+        $this->assertStringContainsString(
+            "\$this->batchInsert(self::TABLE_NAME, [\n            'id',\n            'name',\n        ]);",
+            $class->getCode()
+        );
+    }
+
     public function testAddUpGeneratesUpMethod(): void
     {
         $class = new Generate('mysql');
@@ -931,6 +951,33 @@ final class GenerateTest extends AbstractTestCase
     /**
      * @throws UnknownColumnTypeException
      */
+    public function testGetPrimaryColumnNameIsTheLastPrimaryColumn(): void
+    {
+        $columns = [
+            new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+        ];
+
+        $class = new Generate('mysql', $columns);
+        iterator_to_array($class->getColumns());
+
+        $this->assertSame('b', $class->getPrimaryColumnName());
+    }
+
+    public function testGetPrimaryColumnNameWithNoReadOfTheColumns(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
+        ];
+
+        $this->assertSame('id', (new Generate('mysql', $columns))->getPrimaryColumnName());
+    }
+
+    /**
+     * @throws UnknownColumnTypeException
+     */
     public function testGetQuoteWrappedColumns(): void
     {
         $columns = [
@@ -956,6 +1003,25 @@ final class GenerateTest extends AbstractTestCase
         $this->assertSame(count($columns), count($class->getQuoteWrappedColumns()));
         $this->assertSame("'column1'", $class->getQuoteWrappedColumns()[0]);
         $this->assertSame("'column2'", $class->getQuoteWrappedColumns()[1]);
+    }
+
+    /**
+     * A second read of the columns does not repeat the names (H2 of the refactoring)
+     *
+     * @throws UnknownColumnTypeException
+     */
+    public function testGetQuoteWrappedColumnsAfterTwoReadsHasEachColumnOneTime(): void
+    {
+        $columns = [
+            new Column('column1', ['type' => Column::TYPE_INTEGER, 'size' => 10, 'notNull' => true]),
+            new Column('column2', ['type' => Column::TYPE_VARCHAR, 'size' => 255, 'notNull' => true]),
+        ];
+
+        $class = new Generate('mysql', $columns);
+        iterator_to_array($class->getColumns());
+        iterator_to_array($class->getColumns());
+
+        $this->assertSame(["'column1'", "'column2'"], $class->getQuoteWrappedColumns());
     }
 
     public function testGetReferences(): void
