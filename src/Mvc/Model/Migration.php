@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\ColumnPlan;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\DataFile;
@@ -69,11 +70,9 @@ use function array_diff;
 use function array_filter;
 use function array_intersect;
 use function array_key_exists;
-use function array_keys;
 use function array_map;
 use function array_values;
 use function class_exists;
-use function count;
 use function file_exists;
 use function file_get_contents;
 use function implode;
@@ -1523,32 +1522,19 @@ class Migration
                 );
 
                 // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
-                $pairs          = $this->pairColumns($fields, $localFields);
-                $addedColumns   = [];
-                $droppedColumns = [];
-                foreach ($fields as $name => $fieldDefinition) {
-                    if ($pairs[$name] === null) {
-                        $addedColumns[] = $fieldDefinition->getName();
-                    }
-                }
+                $plan = ColumnPlan::between($fields, $localFields);
 
-                foreach ($localFields as $fieldDefinition) {
-                    if (!in_array($fieldDefinition, $pairs, true)) {
-                        $droppedColumns[] = $fieldDefinition->getName();
-                    }
-                }
-
-                $this->checkDroppedColumns($tableName, $tableSchema, $droppedColumns, $addedColumns);
-                $this->checkRenamedColumns($tableName, $tableSchema, $fields, $pairs, $droppedColumns);
+                $this->checkDroppedColumns($tableName, $tableSchema, $plan->dropped, $plan->added);
+                $this->checkRenamedColumns($tableName, $tableSchema, $fields, $plan->pairs, $plan->dropped);
                 // SQLite cannot drop a column of a key with ALTER TABLE (#439)
-                $this->checkDroppedKeyColumns($tableName, $tableSchema, $droppedColumns);
+                $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
                 $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
 
                 foreach ($fields as $name => $fieldDefinition) {
-                    $localFieldDefinition = $pairs[$name];
+                    $localFieldDefinition = $plan->pairs[$name];
                     if ($localFieldDefinition === null) {
                         try {
                             self::$database->adapter->addColumn(
@@ -1588,15 +1574,15 @@ class Migration
                 }
 
                 // A foreign key on a column stops the drop of the column (MySQL)
-                if ($droppedColumns !== []) {
+                if ($plan->dropped !== []) {
                     foreach (self::$database->adapter->listReferences($schema ?? '', $tableName) as $reference) {
-                        if (array_intersect($reference->getColumns(), $droppedColumns) !== []) {
+                        if (array_intersect($reference->getColumns(), $plan->dropped) !== []) {
                             $this->dropForeignKey($tableName, $tableSchema, $reference->getName());
                         }
                     }
                 }
 
-                foreach ($droppedColumns as $columnName) {
+                foreach ($plan->dropped as $columnName) {
                     try {
                         self::$database->adapter->dropColumn($tableName, $tableSchema, $columnName);
                     } catch (Throwable $e) {
@@ -1759,7 +1745,7 @@ class Migration
      * dropped column (#340)
      *
      * @param FieldDefinition[]                       $fields  The columns of the file, by name
-     * @param array<int|string, FieldDefinition|null> $pairs   The result of pairColumns()
+     * @param array<int|string, FieldDefinition|null> $pairs   The pairs of the column plan
      * @param string[]                                $dropped
      */
     private function checkRenamedColumns(
@@ -2034,31 +2020,6 @@ class Migration
     }
 
     /**
-     * The pair in the table of each column of the file, or null for an add.
-     * A column of the table that two columns of the file find has no pair:
-     * the morph cannot tell which of them is the rename (#340).
-     *
-     * @param FieldDefinition[] $fields      The columns of the file, by name
-     * @param FieldDefinition[] $localFields The columns of the table, by name
-     *
-     * @return array<int|string, FieldDefinition|null> By the name of the column of the file
-     */
-    private function pairColumns(array $fields, array $localFields): array
-    {
-        $pairs = [];
-        foreach ($fields as $name => $field) {
-            $pairs[$name] = $field->getPairedDefinition($localFields, $fields);
-        }
-
-        return array_map(
-            static fn (?FieldDefinition $pair): ?FieldDefinition => count(array_keys($pairs, $pair, true)) > 1
-                ? null
-                : $pair,
-            $pairs
-        );
-    }
-
-    /**
      * Adds the foreign key, or keeps it for the end of the version of run() (#344). A second morph
      * of the table in the version gives the add again, because the foreign key does not exist
      * yet: the list keeps one item for each table and foreign key name. All the tables of a run
@@ -2114,20 +2075,10 @@ class Migration
      */
     private function renamedColumns(DialectInterface $dialect, string $schema, string $tableName, array $columns): array
     {
-        $fields  = self::fieldDefinitions($dialect, $columns);
-        $pairs   = $this->pairColumns(
-            $fields,
+        return ColumnPlan::between(
+            self::fieldDefinitions($dialect, $columns),
             self::fieldDefinitions($dialect, self::$database->adapter->listColumns($schema, $tableName))
-        );
-        $renames = [];
-        foreach ($fields as $field) {
-            $pair = $pairs[$field->getName()];
-            if ($pair !== null && $pair->getName() !== $field->getName()) {
-                $renames[$pair->getName()] = $field->getName();
-            }
-        }
-
-        return $renames;
+        )->renames;
     }
 
     /**
