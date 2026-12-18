@@ -17,7 +17,7 @@
 # "run-tests". octocov collects the steps of this name from all the jobs of
 # the run, and counts the times that overlap one time.
 #
-# The floor is the measured value (99.0% on 2026-12-01, 3033 lines covered).
+# The floor is 99.0%, the value measured on 2026-12-01.
 coverage:
   paths:
     - ../tests/_output/coverage/clover.xml
