@@ -446,10 +446,7 @@ class Migrations
 
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them.
-            $listed = array_filter(
-                self::tableNames($tableList),
-                static fn (string $table): bool => !self::isAnyTable($database, $table, $dropped)
-            );
+            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped);
 
             $migrations = [];
             foreach ($listed as $table) {
@@ -1196,28 +1193,26 @@ class Migrations
         $database = ModelMigration::getDatabase();
         $logTable = self::getLogTable($options);
 
-        $inDatabase = $database->adapter->listTables($database->schema ?? '');
+        $inDatabase = $database->tableNames($database->adapter->listTables($database->schema ?? ''));
         $existing   = array_values(array_filter($dirs, 'is_dir'));
         $versions   = self::scanVersions($existing);
         $highest    = VersionCollection::maximum($versions);
-        $others     = array_filter(
-            $inDatabase,
-            static fn (string $table): bool => !self::isAnyTable($database, $table, [$logTable])
-        );
-        if ($highest === null || ($scope === '@' && $others === [])) {
+        $others     = $inDatabase->without([$logTable]);
+        if ($highest === null || ($scope === '@' && count($others) === 0)) {
             return [];
         }
 
         ModelMigration::setMigrationsDirs($existing);
-        $listed  = self::tableNames($scope);
+        $listed  = $database->tableNames(self::tableNames($scope));
+        $known   = $database->tableNames([...$inDatabase, $logTable]);
         $dropped = [];
         foreach (self::tablesOf($versions) as $table) {
             $inScope = $scope === '@'
                 || ($prefix !== '' && str_starts_with($table, $prefix))
-                || ($prefix === '' && self::isAnyTable($database, $table, $listed));
+                || ($prefix === '' && $listed->contains($table));
             if (
                 $inScope
-                && !self::isAnyTable($database, $table, [...$inDatabase, $logTable])
+                && !$known->contains($table)
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
                 $dropped[] = $table;
@@ -1306,19 +1301,6 @@ class Migrations
     {
         return is_file($fileName)
             && preg_match('/function\s+morph\s*\(/i', (string) file_get_contents($fileName)) === 1;
-    }
-
-    /**
-     * The table is one of the names, as the database compares the names of the tables (#347)
-     *
-     * @param string[] $names
-     */
-    private static function isAnyTable(Database $database, string $table, array $names): bool
-    {
-        return array_filter(
-            $names,
-            static fn (string $name): bool => $database->isSameTable($table, $name)
-        ) !== [];
     }
 
     /**
