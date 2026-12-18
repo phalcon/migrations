@@ -27,6 +27,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconDefinitionBridge;
@@ -73,6 +74,7 @@ use function array_key_exists;
 use function array_map;
 use function array_values;
 use function class_exists;
+use function count;
 use function file_exists;
 use function file_get_contents;
 use function implode;
@@ -971,16 +973,6 @@ class Migration
     }
 
     /**
-     * A key that an adapter read is the primary key by its type only: each adapter reads the
-     * primary key with the type PRIMARY KEY. The name PRIMARY does not count here, because
-     * PostgreSQL allows it for an index that is not the primary key.
-     */
-    private static function isReadPrimaryKey(Index $key): bool
-    {
-        return $key->getType() === Index::TYPE_PRIMARY;
-    }
-
-    /**
      * Keeps a key that the version of run() dropped, for the put-back (#318)
      */
     private static function keepDroppedKey(string $tableName, string $schemaName, Index|Reference|null $key): void
@@ -1156,22 +1148,6 @@ class Migration
     }
 
     /**
-     * The primary key in the indexes of listIndexes(), or null
-     *
-     * @param Index[] $indexes
-     */
-    private static function primaryIndexOf(array $indexes): ?Index
-    {
-        foreach ($indexes as $index) {
-            if (self::isReadPrimaryKey($index)) {
-                return $index;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Puts back each key that the failed version dropped and that the table does not have, when
      * the version has no transaction (#318). In the version transaction, the rollback gives back
      * the keys, and PostgreSQL refuses SQL in a transaction that has an error: the method sends no
@@ -1201,9 +1177,9 @@ class Migration
         foreach (self::$versionDroppedKeys as $item) {
             $key  = $item[2];
             $pass = match (true) {
-                $key instanceof Reference    => 2,
-                self::isReadPrimaryKey($key) => 0,
-                default                      => 1,
+                $key instanceof Reference       => 2,
+                Indexes::isReadPrimaryKey($key) => 0,
+                default                         => 1,
             };
 
             $passes[$pass][] = $item;
@@ -1227,9 +1203,9 @@ class Migration
     private static function putBackKey(string $tableName, string $schemaName, Index|Reference $key): void
     {
         $label = match (true) {
-            $key instanceof Reference    => "The foreign key '" . $key->getName() . "'",
-            self::isReadPrimaryKey($key) => 'The primary key',
-            default                      => "The index '" . $key->getName() . "'",
+            $key instanceof Reference       => "The foreign key '" . $key->getName() . "'",
+            Indexes::isReadPrimaryKey($key) => 'The primary key',
+            default                         => "The index '" . $key->getName() . "'",
         } . " of the table '" . $tableName . "'";
 
         try {
@@ -1250,15 +1226,16 @@ class Migration
                 }
 
                 self::$database->adapter->addForeignKey($tableName, $schemaName, $key);
-            } elseif (self::isReadPrimaryKey($key)) {
-                if (self::primaryIndexOf(self::$database->adapter->listIndexes($schemaName, $tableName)) !== null) {
+            } elseif (Indexes::isReadPrimaryKey($key)) {
+                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                if ($indexes->readPrimaryKey() !== null) {
                     return;
                 }
 
                 self::$database->adapter->addPrimaryKey($tableName, $schemaName, $key);
             } else {
-                $indexes = self::$database->adapter->listIndexes($schemaName, $tableName);
-                if (self::keyNamed($indexes, $key->getName()) !== null) {
+                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                if ($indexes->named($key->getName()) !== null) {
                     return;
                 }
 
@@ -1852,7 +1829,7 @@ class Migration
 
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            if (self::keyNamed($fileIndexes, $name) === null) {
+            if ((new Indexes($fileIndexes))->named($name) === null) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
                     . ' and is not in the migration file: the morph drops it'
@@ -1899,7 +1876,7 @@ class Migration
     {
         $index = null;
         if (self::$versionDroppedKeys !== null) {
-            $index = self::keyNamed(self::$database->adapter->listIndexes($schemaName, $tableName), $indexName);
+            $index = (new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName)))->named($indexName);
         }
 
         try {
@@ -1945,7 +1922,8 @@ class Migration
     {
         $primaryKey = null;
         if (self::$versionDroppedKeys !== null) {
-            $primaryKey = self::primaryIndexOf(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $indexes    = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $primaryKey = $indexes->readPrimaryKey();
         }
 
         try {
@@ -2090,14 +2068,14 @@ class Migration
      */
     private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
     {
-        $indexes = array_filter($indexes, static fn (Index $index): bool => $index->hasExpression());
-        if ($indexes === []) {
+        $expressions = (new Indexes($indexes))->withExpression();
+        if (count($expressions) === 0) {
             return;
         }
 
-        $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
-        foreach ($indexes as $index) {
-            $tableParts = self::keyNamed($tableIndexes, $index->getName())?->getColumns() ?? [];
+        $tableIndexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+        foreach ($expressions as $index) {
+            $tableParts = $tableIndexes->named($index->getName())?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
                 $tablePart = $tableParts[$position] ?? null;
                 if (

@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Throwable;
@@ -473,13 +474,7 @@ class Sqlite extends AbstractAdapter
         }
 
         if (!$hasColumnPk) {
-            $primaryColumns = [];
-            foreach ($definition['indexes'] ?? [] as $index) {
-                if ($index->isPrimary()) {
-                    $primaryColumns = $index->getColumns();
-                    break;
-                }
-            }
+            $primaryColumns = (new Indexes($definition['indexes'] ?? []))->primary()?->getColumns() ?? [];
 
             // No primary index: the primary key comes from the columns
             if ($primaryColumns === []) {

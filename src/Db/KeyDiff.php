@@ -15,7 +15,6 @@ namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 
-use function array_filter;
 use function array_intersect;
 use function array_map;
 use function array_values;
@@ -106,8 +105,8 @@ final class KeyDiff
         // foreign key can make its own index (#361)
         $dropForeignKeyIndexes = [];
         if ($dialect->keepsForeignKeyIndex()) {
-            $fileNames  = self::names($fileIndexes ?? []);
-            $tableNames = self::names($tableIndexes);
+            $fileNames  = (new Indexes($fileIndexes ?? []))->names();
+            $tableNames = (new Indexes($tableIndexes))->names();
             foreach ($dropForeignKeys as $name) {
                 if (in_array($name, $tableNames, true) && !in_array($name, $fileNames, true)) {
                     $dropForeignKeyIndexes[] = $name;
@@ -141,10 +140,9 @@ final class KeyDiff
         array $fileIndexes,
         array $tableIndexes
     ): array {
-        [$drop]      = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
-        $expressions = array_filter($tableIndexes, static fn (Index $index): bool => $index->hasExpression());
+        [$drop] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
 
-        return array_values(array_intersect($drop, self::names($expressions)));
+        return array_values(array_intersect($drop, (new Indexes($tableIndexes))->withExpression()->names()));
     }
 
     /**
