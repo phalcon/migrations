@@ -89,7 +89,8 @@ final class Connection
                     $config->dbname
                 );
                 if ($config->schema !== null) {
-                    $queries[] = 'SET search_path TO "' . $config->schema . '"';
+                    $queries[] = 'SET search_path TO '
+                        . DialectFactory::create($driver)->quoteIdentifier($config->schema);
                 }
 
                 break;

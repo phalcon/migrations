@@ -151,6 +151,23 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $this->assertSame('1', (string) $result);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/474
+     */
+    public function testFromConfigQuotesASchemaWithAQuote(): void
+    {
+        $this->connection->execute('DROP SCHEMA IF EXISTS "conn""quote" CASCADE');
+        $this->connection->execute('CREATE SCHEMA "conn""quote"');
+
+        try {
+            $connection = Connection::fromConfig($this->config(['schema' => 'conn"quote']));
+
+            $this->assertSame('conn"quote', $connection->fetchValue('SELECT current_schema()'));
+        } finally {
+            $this->connection->execute('DROP SCHEMA IF EXISTS "conn""quote" CASCADE');
+        }
+    }
+
     public function testFromConfigUsesDefaultPort(): void
     {
         // The test server listens on the default port 5432
