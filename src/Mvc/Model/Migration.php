@@ -117,6 +117,8 @@ class Migration
     /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
      * definitions here and changes nothing
+     *
+     * @var array<string, TableDefinition|null>|null
      */
     private static ?array $collected = null;
 
@@ -158,7 +160,7 @@ class Migration
      * The collect result of the morph() of each table in a version step of run(), by table name
      * (#347). With no step, null.
      *
-     * @var array<string, array|null>|null
+     * @var array<string, array<string, TableDefinition|null>|null>|null
      */
     private static ?array $stepCollected = null;
 
@@ -409,7 +411,7 @@ class Migration
         $definition = $migration === null ? null : self::collectDefinition($migration, $tableName);
 
         // A definition with no columns key gives no table (#438)
-        return isset($definition['columns']) ? $definition : null;
+        return $definition !== null && $definition->hasColumns() ? $definition->toArray() : null;
     }
 
     /**
@@ -632,7 +634,7 @@ class Migration
      * The definition that morphTable() of the morph() keeps for the table, also with no columns
      * key, or null (#438)
      */
-    private static function collectDefinition(Migration $migration, string $tableName): ?array
+    private static function collectDefinition(Migration $migration, string $tableName): ?TableDefinition
     {
         return self::collectMorph($migration)[$tableName] ?? null;
     }
@@ -641,6 +643,8 @@ class Migration
      * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
      * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
      * not change (#438).
+     *
+     * @return array<string, TableDefinition|null>|null
      */
     private static function collectMorph(Migration $migration): ?array
     {
@@ -772,7 +776,7 @@ class Migration
      */
     private static function definesTable(Migration $migration, string $tableName): bool
     {
-        return isset(self::collectDefinition($migration, $tableName)['columns']);
+        return self::collectDefinition($migration, $tableName)?->hasColumns() === true;
     }
 
     /**
@@ -892,7 +896,7 @@ class Migration
                 $dialect,
                 $schema,
                 $tableName,
-                $definition['columns'] ?? []
+                $definition->columns()
             );
         }
 
@@ -901,9 +905,9 @@ class Migration
             $diff = KeyDiff::between(
                 $dialect,
                 $schema,
-                $definition['indexes'] ?? null,
-                $definition['references'] ?? null,
-                $definition['columns'] ?? [],
+                $definition->changesIndexes() ? $definition->indexes() : null,
+                $definition->changesReferences() ? $definition->references() : null,
+                $definition->columns(),
                 self::$database->adapter->listIndexes($schema, $tableName),
                 array_map(
                     static fn (Reference $reference): Reference => self::referenceAfterRenames(
@@ -1314,6 +1318,8 @@ class Migration
      * the foreign key step and the drop check share one result for each table. The store keeps
      * the result by the table name only: each caller in a step gives the migration of
      * morphMigration() for the versions of the step.
+     *
+     * @return array<string, TableDefinition|null>|null
      */
     private static function stepCollect(string $tableName, Migration $migration): ?array
     {
@@ -1471,7 +1477,7 @@ class Migration
         // The collect mode keeps the definition after the checks and changes nothing, also with
         // no columns key (#438)
         if (self::$collected !== null) {
-            self::$collected[$tableName] = $table->toArray();
+            self::$collected[$tableName] = $table;
 
             return;
         }
