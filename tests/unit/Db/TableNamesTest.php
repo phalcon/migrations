@@ -21,13 +21,13 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 use function strcasecmp;
 
 /**
- * A set of table names, compared as the database compares them (#347)
+ * A list of table names, compared as the database compares them (#347)
  *
  * @see https://github.com/phalcon/migrations/issues/491
  */
 final class TableNamesTest extends AbstractTestCase
 {
-    public function testContainsUsesTheCompareOfTheSet(): void
+    public function testContainsUsesTheCompareOfTheList(): void
     {
         $same   = static fn (string $first, string $second): bool => $first === $second;
         $noCase = TableNames::fromIterable(['Users'], $this->noCase());
