@@ -29,7 +29,6 @@ use function ksort;
 use function preg_match;
 use function preg_replace;
 use function str_contains;
-use function str_ends_with;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -41,6 +40,13 @@ use function trim;
 
 class Sqlite extends AbstractAdapter
 {
+    /**
+     * A default that is one literal, but not a text in quotes: a number, or a name that SQLite
+     * takes as a text. TRUE, FALSE, CURRENT_DATE and CURRENT_TIME are not texts (#511).
+     */
+    private const LITERAL_DEFAULT = '/^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?'
+        . '|(?!(?:true|false|current_date|current_time)$)[a-z_]\w*)$/i';
+
     /**
      * The parts of the list of a CREATE INDEX. The package writes an
      * expression as (text): one pair of parentheses that encloses the whole
@@ -239,12 +245,16 @@ class Sqlite extends AbstractAdapter
             $defaultRaw = $row['dflt_value'];
             $default    = null;
             $hasDefault = false;
+            $expression = false;
             if ($defaultRaw !== null && strtolower($defaultRaw) !== 'null') {
                 $default    = $defaultRaw;
                 $hasDefault = true;
-                // A text in quotes, with a quote in it as two quotes: 'it''s'
-                if (strlen($default) >= 2 && str_starts_with($default, "'") && str_ends_with($default, "'")) {
-                    $default = str_replace("''", "'", substr($default, 1, -1));
+                if (preg_match("/^'((?:[^']|'')*)'$/", $default, $text) === 1) {
+                    // A text in quotes, with a quote in it as two quotes: 'it''s'
+                    $default = str_replace("''", "'", $text[1]);
+                } else {
+                    // dflt_value has no parentheses: a default that is not one literal is an expression (#511)
+                    $expression = preg_match(self::LITERAL_DEFAULT, $default) !== 1;
                 }
             }
 
@@ -262,10 +272,11 @@ class Sqlite extends AbstractAdapter
             ];
 
             if ($hasDefault) {
-                $definition['default'] = $default;
+                $definition['default']           = $default;
+                $definition['defaultExpression'] = $expression;
             }
 
-            $col                   = new Column((string) $row['name'], $definition);
+            $col                 = new Column((string) $row['name'], $definition);
             $columns[$col->getName()] = $col;
             $prev                  = $col->getName();
         }
@@ -451,6 +462,9 @@ class Sqlite extends AbstractAdapter
             } elseif ($this->isCurrentTimestampDefault($default)) {
                 // SQLite only accepts the bare keyword form of the function default
                 $sql .= ' DEFAULT CURRENT_TIMESTAMP';
+            } elseif ($column->isDefaultExpression()) {
+                // An expression default is in parentheses (#511)
+                $sql .= ' DEFAULT (' . $default . ')';
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }
