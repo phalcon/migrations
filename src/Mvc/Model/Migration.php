@@ -275,8 +275,8 @@ class Migration
         // The data mode of the table: no data (null), oncreate or always. A
         // partitioned table has no rows of its own: its partitions have the
         // rows (#443). A table in export-data-from-tables gets always, also
-        // with oncreate (#493). Only such a table needs the list of the
-        // partitions
+        // with oncreate (#493). The list of the partitions is read only when
+        // export-data-from-tables has tables
         if (isset($options[Postgresql::PARTITION_BY])) {
             $exportData = null;
         } elseif (

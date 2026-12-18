@@ -141,7 +141,7 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * Only a table in export-data-from-tables needs the list of the partitions
+     * The list of the partitions is read only when export-data-from-tables has tables
      */
     public function testGenerateListsThePartitionsOnlyForExportDataFromTables(): void
     {
