@@ -425,6 +425,10 @@ class Sqlite extends AbstractAdapter
         return $this->buildCreateIndexSql($table, $schema, $index, true);
     }
 
+    /**
+     * SQLite has no FIRST or AFTER: with no size, SQLite takes the words after the type as the
+     * type name
+     */
     protected function buildColumnDefinitionSql(Column $column): string
     {
         $name    = $this->connection->quoteIdentifier($column->getName());

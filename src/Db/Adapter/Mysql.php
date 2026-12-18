@@ -209,7 +209,7 @@ class Mysql extends AbstractAdapter
     }
 
     /**
-     * MySQL adds the column at its place: FIRST, else AFTER the column before it
+     * MySQL adds the column at its place: FIRST, else AFTER the column that the file names
      */
     protected function buildAddColumnSql(string $table, string $schema, Column $column): string
     {
