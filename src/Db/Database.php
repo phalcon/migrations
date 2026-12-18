@@ -55,4 +55,14 @@ final class Database
     {
         return $this->dialect->isSameTableName($this->adapter, $first, $second);
     }
+
+    /**
+     * A set of the names, compared as this database compares the names of tables
+     *
+     * @param array<int|string> $names
+     */
+    public function tableNames(array $names): TableNames
+    {
+        return new TableNames($names, $this->isSameTable(...));
+    }
 }

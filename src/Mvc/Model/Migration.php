@@ -362,14 +362,9 @@ class Migration
     ): array {
         $classDefinition = [];
         $schema          = self::$database->schema;
+        $tables          = self::$database->tableNames(self::$database->adapter->listTables($schema ?? ''));
 
-        foreach (self::$database->adapter->listTables($schema ?? '') as $table) {
-            foreach ($skipTables as $skipTable) {
-                if (self::$database->isSameTable((string) $table, (string) $skipTable)) {
-                    continue 2;
-                }
-            }
-
+        foreach ($tables->without($skipTables) as $table) {
             $classDefinition[$table] = self::generate(
                 $version,
                 $table,

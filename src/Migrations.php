@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\RunLock;
+use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
@@ -194,16 +195,9 @@ class Migrations
         $adapter   = $database->adapter;
         $schema    = (string) $database->schema;
         $tableName = (string) ($options['tableName'] ?? '@');
-        $tables    = array_filter(
-            $adapter->listTables($schema),
-            static fn (string $table): bool => !self::isLogTable($database, $table, $options)
-        );
+        $tables    = [...self::otherTables($database, $options)];
         if ($tableName !== '@') {
-            $names  = self::tableNames($tableName);
-            $tables = array_filter(
-                $tables,
-                static fn (string $table): bool => self::isAnyTable($database, $table, $names)
-            );
+            $tables = array_filter($tables, $database->tableNames(self::tableNames($tableName))->contains(...));
         }
 
         $tables = array_values($tables);
@@ -452,10 +446,7 @@ class Migrations
 
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them.
-            $listed = array_filter(
-                self::tableNames($tableList),
-                static fn (string $table): bool => !self::isAnyTable($database, $table, $dropped)
-            );
+            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped);
 
             $migrations = [];
             foreach ($listed as $table) {
@@ -590,7 +581,7 @@ class Migrations
             throw new LogTableNotEmpty($table);
         }
 
-        if (!self::hasOtherTables($options)) {
+        if (count(self::otherTables(ModelMigration::getDatabase(), $options)) === 0) {
             throw new LogImportNoTables($table);
         }
 
@@ -919,7 +910,7 @@ class Migrations
         }
 
         $versions = self::fileLogVersions($options);
-        if ($versions === [] || !self::hasOtherTables($options)) {
+        if ($versions === [] || count(self::otherTables(ModelMigration::getDatabase(), $options)) === 0) {
             return;
         }
 
@@ -1202,28 +1193,26 @@ class Migrations
         $database = ModelMigration::getDatabase();
         $logTable = self::getLogTable($options);
 
-        $inDatabase = $database->adapter->listTables($database->schema ?? '');
+        $inDatabase = $database->tableNames($database->adapter->listTables($database->schema ?? ''));
         $existing   = array_values(array_filter($dirs, 'is_dir'));
         $versions   = self::scanVersions($existing);
         $highest    = VersionCollection::maximum($versions);
-        $others     = array_filter(
-            $inDatabase,
-            static fn (string $table): bool => !self::isAnyTable($database, $table, [$logTable])
-        );
-        if ($highest === null || ($scope === '@' && $others === [])) {
+        $others     = $inDatabase->without([$logTable]);
+        if ($highest === null || ($scope === '@' && count($others) === 0)) {
             return [];
         }
 
         ModelMigration::setMigrationsDirs($existing);
-        $listed  = self::tableNames($scope);
+        $listed  = $database->tableNames(self::tableNames($scope));
+        $known   = $database->tableNames([...$inDatabase, $logTable]);
         $dropped = [];
         foreach (self::tablesOf($versions) as $table) {
             $inScope = $scope === '@'
                 || ($prefix !== '' && str_starts_with($table, $prefix))
-                || ($prefix === '' && self::isAnyTable($database, $table, $listed));
+                || ($prefix === '' && $listed->contains($table));
             if (
                 $inScope
-                && !self::isAnyTable($database, $table, [...$inDatabase, $logTable])
+                && !$known->contains($table)
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
                 $dropped[] = $table;
@@ -1312,45 +1301,6 @@ class Migrations
     {
         return is_file($fileName)
             && preg_match('/function\s+morph\s*\(/i', (string) file_get_contents($fileName)) === 1;
-    }
-
-    /**
-     * The database of the action, which is also the database of the log (decision D4.4), has a
-     * table that is not the log table and not an internal table of the database (SQLite:
-     * sqlite_sequence)
-     */
-    private static function hasOtherTables(array $options): bool
-    {
-        $database = ModelMigration::getDatabase();
-        foreach ($database->adapter->listTables($database->schema ?? '') as $table) {
-            // listTables() leaves out the internal tables of the database
-            if (!self::isLogTable($database, (string) $table, $options)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * The table is one of the names, as the database compares the names of the tables (#347)
-     *
-     * @param string[] $names
-     */
-    private static function isAnyTable(Database $database, string $table, array $names): bool
-    {
-        return array_filter(
-            $names,
-            static fn (string $name): bool => $database->isSameTable($table, $name)
-        ) !== [];
-    }
-
-    /**
-     * The table is the log table of the options
-     */
-    private static function isLogTable(Database $database, string $table, array $options): bool
-    {
-        return $database->isSameTable($table, self::getLogTable($options));
     }
 
     /**
@@ -1529,6 +1479,17 @@ class Migrations
     private static function normalizeMigration(string $migration): string
     {
         return (string) preg_replace("/'AUTO_INCREMENT' => '\d*'/", "'AUTO_INCREMENT' => ''", $migration);
+    }
+
+    /**
+     * The tables of the database of the action, which is also the database of the log (decision
+     * D4.4), with no log table. listTables() leaves out the internal tables of the database
+     * (SQLite: sqlite_sequence).
+     */
+    private static function otherTables(Database $database, array $options): TableNames
+    {
+        return $database->tableNames($database->adapter->listTables($database->schema ?? ''))
+            ->without([self::getLogTable($options)]);
     }
 
     /**
