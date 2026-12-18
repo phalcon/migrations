@@ -1816,9 +1816,10 @@ class Migration
         }
 
         $fileIndexes  = $file->indexes();
+        $fileSet      = Indexes::fromIterable($fileIndexes);
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            if (Indexes::fromIterable($fileIndexes)->named($name) === null) {
+            if ($fileSet->named($name) === null) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
                     . ' and is not in the migration file: the morph drops it'
