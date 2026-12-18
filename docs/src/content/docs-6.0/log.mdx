@@ -25,7 +25,7 @@ The file log and the database log are separate. Use the same log setting for all
 :::
 
 :::info[NOTE]
-On MySQL and SQLite, the package compares the name of the log table with no case. `clean`, `generate` and the table checks of `import-log` and `run` skip each table with the name of the log table in any case, for example `migrations_log` and `MIGRATIONS_LOG`. The log itself uses the exact name. On Linux, MySQL table names are case-sensitive by default (`lower_case_table_names = 0`), so `--log-table=MIGRATIONS_LOG` and `--log-table=migrations_log` are two log tables. Use the same case for the name of the log table in all the commands. PostgreSQL compares the exact name.
+The package compares the name of the log table as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` 1 or 2, the case of the letters does not count: `clean`, `generate` and the table checks of `import-log` and `run` skip each table with the name of the log table in any case, for example `migrations_log` and `MIGRATIONS_LOG`. On MySQL with `lower_case_table_names = 0` (the default on Linux) and on PostgreSQL, the package compares the exact name, so `--log-table=MIGRATIONS_LOG` and `--log-table=migrations_log` are two log tables. The log itself uses the exact name. Use the same case for the name of the log table in all the commands.
 :::
 
 ## The default log
