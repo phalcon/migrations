@@ -26,6 +26,7 @@ class Profiler
     {
         echo '  => ', $endTime, ' (', ($endTime - $startTime), ')', PHP_EOL;
     }
+
     public function start(string $sql, float $startTime): void
     {
         echo $startTime, ': ', str_replace(["\n", "\t"], ' ', $sql);

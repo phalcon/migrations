@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
+use Phalcon\Migrations\Observer\Profiler;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use ReflectionProperty;
@@ -28,9 +29,14 @@ use ReflectionProperty;
 use function array_column;
 use function array_map;
 use function iterator_to_array;
+use function ob_get_clean;
+use function ob_start;
+
+use const PHP_EOL;
 
 /**
- * The savepoints and the floor of the connection (#350)
+ * The connection: the savepoints and the floor (#350), the errors (#420) and the line of the
+ * profiler (#503)
  */
 final class ConnectionTest extends AbstractTestCase
 {
@@ -151,6 +157,31 @@ final class ConnectionTest extends AbstractTestCase
         $this->connection->commit();
     }
 
+    /**
+     * The connect fails in the first query: the line of that query ends before the error text
+     *
+     * @see https://github.com/phalcon/migrations/issues/503
+     */
+    public function testFailedConnectEndsItsProfilerLine(): void
+    {
+        $connection = Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->dir . '/missing/db.sqlite'],
+        ]));
+        $connection->setProfiler(new Profiler());
+
+        $failed = false;
+        ob_start();
+        try {
+            $connection->execute('SELECT 1');
+        } catch (DatabaseError) {
+            $failed = true;
+        }
+        $output = (string) ob_get_clean();
+
+        $this->assertTrue($failed);
+        $this->assertMatchesRegularExpression('/^' . $this->profilerLine('SELECT 1') . '\z/', $output);
+    }
+
     public function testFailedConnectionGivesDatabaseError(): void
     {
         $connection = Connection::fromConfig(Config::fromArray([
@@ -160,6 +191,33 @@ final class ConnectionTest extends AbstractTestCase
         $this->expectException(DatabaseError::class);
 
         $connection->connect();
+    }
+
+    /**
+     * The line of a failed query ends, so the next query starts a new line
+     *
+     * @see https://github.com/phalcon/migrations/issues/503
+     */
+    public function testFailedQueryEndsItsProfilerLine(): void
+    {
+        $this->connection->setProfiler(new Profiler());
+
+        $failed = false;
+        ob_start();
+        try {
+            $this->connection->execute('SELECT * FROM no_such_table');
+        } catch (DatabaseError) {
+            // A caller that goes on, as the put-back of the keys (#318)
+            $failed = true;
+        }
+        $this->connection->execute('SELECT 2');
+        $output = (string) ob_get_clean();
+
+        $this->assertTrue($failed);
+        $this->assertMatchesRegularExpression(
+            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . $this->profilerLine('SELECT 2') . '\z/',
+            $output
+        );
     }
 
     public function testFetchErrorGivesDatabaseError(): void
@@ -197,6 +255,29 @@ final class ConnectionTest extends AbstractTestCase
             $this->assertStringContainsString('integer overflow', $exception->getMessage());
             $this->assertCount(1, $rows);
         }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/503
+     */
+    public function testIterateOfAFailedQueryEndsItsProfilerLine(): void
+    {
+        $this->connection->setProfiler(new Profiler());
+
+        $failed = false;
+        ob_start();
+        try {
+            iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
+        } catch (DatabaseError) {
+            $failed = true;
+        }
+        $output = (string) ob_get_clean();
+
+        $this->assertTrue($failed);
+        $this->assertMatchesRegularExpression(
+            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . '\z/',
+            $output
+        );
     }
 
     public function testNestedCommitKeepsBothLevels(): void
@@ -271,6 +352,14 @@ final class ConnectionTest extends AbstractTestCase
             $this->assertInstanceOf(PDOException::class, $exception->getPrevious());
             $this->assertNotInstanceOf(DatabaseError::class, $exception->getPrevious());
         }
+    }
+
+    /**
+     * The pattern of one line of the profiler: the start, the SQL, the end and a new line
+     */
+    private function profilerLine(string $sql): string
+    {
+        return '[0-9.]+: ' . $sql . '  => [0-9.]+ \([0-9.E-]+\)' . PHP_EOL;
     }
 
     /**
