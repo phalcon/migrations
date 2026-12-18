@@ -41,12 +41,14 @@ class Postgresql extends AbstractAdapter
         . " WHEN 'nextval' THEN 1 ELSE 0 END";
 
     /**
-     * The comment of the column. pg_class also has a partitioned table (#443).
+     * The comment of the column. pg_class also has a partitioned table (#443). PostgreSQL 11 gives
+     * the names of information_schema as varchar: the CAST to name lets it use the name index.
      */
     protected const COMMENT_SQL = 'col_description('
         . '(SELECT pc.oid FROM pg_catalog.pg_class pc'
         . ' JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace'
-        . ' WHERE pn.nspname = c.table_schema AND pc.relname = c.table_name),'
+        . ' WHERE pn.nspname = CAST(c.table_schema AS name)'
+        . ' AND pc.relname = CAST(c.table_name AS name)),'
         . ' CAST(c.ordinal_position AS INTEGER))';
 
     protected const CURRENT_SCHEMA_SQL = 'SELECT CURRENT_SCHEMA';
