@@ -579,6 +579,6 @@ class Generate
             addcslashes($value, '\\"$')
         );
 
-        return '"' . (string) $escaped . '"';
+        return '"' . $escaped . '"';
     }
 }
