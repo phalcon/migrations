@@ -298,6 +298,9 @@ class Mysql extends AbstractAdapter
                 $sql .= ' DEFAULT NULL';
             } elseif ($this->isCurrentTimestampDefault($default)) {
                 $sql .= ' DEFAULT ' . strtoupper($default);
+            } elseif ($column->isDefaultExpression()) {
+                // An expression default is in parentheses (#511)
+                $sql .= ' DEFAULT (' . $default . ')';
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }
@@ -378,6 +381,17 @@ class Mysql extends AbstractAdapter
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
+
+        // An expression default: column_default has a backslash before each quote and each backslash (#511)
+        $default = $row['default_value'] ?? null;
+        if (
+            (bool) ($row['is_default_expression'] ?? false)
+            && is_string($default)
+            && !$this->isCurrentTimestampDefault($default)
+        ) {
+            $definition['default']           = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
+            $definition['defaultExpression'] = true;
+        }
 
         // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
         $onUpdate = $row['on_update'] ?? null;
