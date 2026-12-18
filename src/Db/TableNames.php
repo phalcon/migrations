@@ -22,6 +22,7 @@ use function array_filter;
 use function array_map;
 use function array_values;
 use function count;
+use function iterator_to_array;
 
 /**
  * A set of table names. Two names are one table when the compare of the set says so: the compare
@@ -44,9 +45,20 @@ final readonly class TableNames implements Countable, IteratorAggregate
      * @param array<int|string>             $names  A driver can give a name of digits as an int
      * @param Closure(string, string): bool $isSame The name of a table, then a name of the set
      */
-    public function __construct(array $names, private Closure $isSame)
+    private function __construct(array $names, private Closure $isSame)
     {
         $this->names = array_values(array_map('strval', $names));
+    }
+
+    /**
+     * The names in the order of the iterable; the keys do not count
+     *
+     * @param iterable<int|string>          $names  A driver can give a name of digits as an int
+     * @param Closure(string, string): bool $isSame The name of a table, then a name of the set
+     */
+    public static function fromIterable(iterable $names, Closure $isSame): self
+    {
+        return new self(iterator_to_array($names, false), $isSame);
     }
 
     /**

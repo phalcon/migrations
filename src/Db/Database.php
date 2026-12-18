@@ -63,6 +63,6 @@ final class Database
      */
     public function tableNames(array $names): TableNames
     {
-        return new TableNames($names, $this->isSameTable(...));
+        return TableNames::fromIterable($names, $this->isSameTable(...));
     }
 }

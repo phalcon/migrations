@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use ArrayObject;
 use Closure;
 use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -28,8 +29,9 @@ final class TableNamesTest extends AbstractTestCase
 {
     public function testContainsUsesTheCompareOfTheSet(): void
     {
-        $noCase = new TableNames(['Users'], $this->noCase());
-        $exact  = new TableNames(['Users'], static fn (string $first, string $second): bool => $first === $second);
+        $same   = static fn (string $first, string $second): bool => $first === $second;
+        $noCase = TableNames::fromIterable(['Users'], $this->noCase());
+        $exact  = TableNames::fromIterable(['Users'], $same);
 
         $this->assertTrue($noCase->contains('users'));
         $this->assertFalse($noCase->contains('orders'));
@@ -37,9 +39,19 @@ final class TableNamesTest extends AbstractTestCase
         $this->assertTrue($exact->contains('Users'));
     }
 
+    /**
+     * A Traversable gives the names in its order; the keys do not count
+     */
+    public function testFromIterableTakesATraversable(): void
+    {
+        $names = TableNames::fromIterable(new ArrayObject(['x' => 'b', 'y' => 'a', 'z' => 123]), $this->noCase());
+
+        $this->assertSame(['b', 'a', '123'], [...$names]);
+    }
+
     public function testNamesAreStringsInTheirOrder(): void
     {
-        $names = new TableNames(['b', 'a', 123], $this->noCase());
+        $names = TableNames::fromIterable(['b', 'a', 123], $this->noCase());
 
         $this->assertCount(3, $names);
         $this->assertSame(['b', 'a', '123'], [...$names]);
@@ -47,7 +59,7 @@ final class TableNamesTest extends AbstractTestCase
 
     public function testWithoutKeepsTheOtherNamesInTheirOrder(): void
     {
-        $names = new TableNames(['Users', 'orders', 'Items'], $this->noCase());
+        $names = TableNames::fromIterable(['Users', 'orders', 'Items'], $this->noCase());
 
         $this->assertSame(['orders'], [...$names->without(['ITEMS', 'users'])]);
         $this->assertSame(['Users', 'orders', 'Items'], [...$names->without([])]);
