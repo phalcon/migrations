@@ -58,7 +58,7 @@ final class DataFile
      */
     public static function exportQuery(Connection $connection, string $table, array $indexes, array $columns): string
     {
-        $primary = (new Indexes($indexes))->primary()?->getColumns() ?? [];
+        $primary = Indexes::fromIterable($indexes)->primary()?->getColumns() ?? [];
 
         // SQLite has no index for a primary key of one column
         if ($primary === []) {

@@ -103,8 +103,8 @@ final class KeyDiff
         // foreign key can make its own index (#361)
         $dropForeignKeyIndexes = [];
         if ($dialect->keepsForeignKeyIndex()) {
-            $fileNames  = (new Indexes($file->indexes()))->names();
-            $tableNames = (new Indexes($tableIndexes))->names();
+            $fileNames  = Indexes::fromIterable($file->indexes())->names();
+            $tableNames = Indexes::fromIterable($tableIndexes)->names();
             foreach ($dropForeignKeys as $name) {
                 if (in_array($name, $tableNames, true) && !in_array($name, $fileNames, true)) {
                     $dropForeignKeyIndexes[] = $name;
@@ -140,7 +140,7 @@ final class KeyDiff
     ): array {
         [$drop] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
 
-        return array_values(array_intersect($drop, (new Indexes($tableIndexes))->withExpression()->names()));
+        return array_values(array_intersect($drop, Indexes::fromIterable($tableIndexes)->withExpression()->names()));
     }
 
     /**

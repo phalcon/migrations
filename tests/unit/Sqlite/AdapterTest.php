@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use ArrayObject;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
@@ -318,6 +319,28 @@ final class AdapterTest extends AbstractTestCase
         $this->connection->setLogger(null);
 
         $this->assertSame([$table, ...$indexes], $logged);
+    }
+
+    /**
+     * A definition can give the indexes in a Traversable, as an ArrayObject: the SQL is the same as
+     * with an array
+     */
+    public function testCreateTableSqlTakesTraversableIndexes(): void
+    {
+        $columns = [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true])];
+        $indexes = [new Index('lite_traversable_id', ['id'], 'unique')];
+
+        $sql = $this->adapter->getCreateTableSql('lite_traversable', '', [
+            'columns' => $columns,
+            'indexes' => $indexes,
+        ]);
+
+        $this->assertSame($sql, $this->adapter->getCreateTableSql('lite_traversable', '', [
+            'columns' => $columns,
+            'indexes' => new ArrayObject($indexes),
+        ]));
+        $this->assertStringContainsString('PRIMARY KEY ("id")', $sql['tables'][0]);
+        $this->assertCount(1, $sql['indexes']);
     }
 
     /**

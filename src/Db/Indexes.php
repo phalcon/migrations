@@ -21,6 +21,7 @@ use function array_filter;
 use function array_map;
 use function array_values;
 use function count;
+use function iterator_to_array;
 
 /**
  * A set of indexes, with the rules about the set. It does not read the database.
@@ -34,8 +35,18 @@ final readonly class Indexes implements Countable, IteratorAggregate
     /**
      * @param array<int|string, Index> $indexes
      */
-    public function __construct(private array $indexes)
+    private function __construct(private array $indexes)
     {
+    }
+
+    /**
+     * The keys stay. A definition can give the indexes in a Traversable, as an ArrayObject.
+     *
+     * @param iterable<int|string, Index> $indexes
+     */
+    public static function fromIterable(iterable $indexes): self
+    {
+        return new self(iterator_to_array($indexes));
     }
 
     /**

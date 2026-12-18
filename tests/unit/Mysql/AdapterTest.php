@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use ArrayObject;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
@@ -529,6 +530,28 @@ final class AdapterTest extends AbstractMysqlTestCase
             ],
             $sql['tables']
         );
+    }
+
+    /**
+     * A definition can give the indexes in a Traversable, as an ArrayObject: the SQL is the same as
+     * with an array
+     */
+    public function testCreateTableSqlTakesTraversableIndexes(): void
+    {
+        $schema  = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $columns = [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true])];
+        $indexes = [new Index('id_unique', ['id'], 'unique')];
+
+        $sql = $this->adapter->getCreateTableSql('adapter_traversable', $schema, [
+            'columns' => $columns,
+            'indexes' => $indexes,
+        ]);
+
+        $this->assertSame($sql, $this->adapter->getCreateTableSql('adapter_traversable', $schema, [
+            'columns' => $columns,
+            'indexes' => new ArrayObject($indexes),
+        ]));
+        $this->assertStringContainsString('UNIQUE KEY `id_unique` (`id`)', $sql['tables'][0]);
     }
 
     /**

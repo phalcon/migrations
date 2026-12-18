@@ -1214,14 +1214,14 @@ class Migration
 
                 self::$database->adapter->addForeignKey($tableName, $schemaName, $key);
             } elseif (Indexes::isReadPrimaryKey($key)) {
-                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
                 if ($indexes->readPrimaryKey() !== null) {
                     return;
                 }
 
                 self::$database->adapter->addPrimaryKey($tableName, $schemaName, $key);
             } else {
-                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
                 if ($indexes->named($key->getName()) !== null) {
                     return;
                 }
@@ -1818,7 +1818,7 @@ class Migration
         $fileIndexes  = $file->indexes();
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            if ((new Indexes($fileIndexes))->named($name) === null) {
+            if (Indexes::fromIterable($fileIndexes)->named($name) === null) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
                     . ' and is not in the migration file: the morph drops it'
@@ -1863,7 +1863,8 @@ class Migration
     {
         $index = null;
         if (self::$versionDroppedKeys !== null) {
-            $index = (new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName)))->named($indexName);
+            $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $index   = $indexes->named($indexName);
         }
 
         try {
@@ -1909,7 +1910,7 @@ class Migration
     {
         $primaryKey = null;
         if (self::$versionDroppedKeys !== null) {
-            $indexes    = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $indexes    = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
             $primaryKey = $indexes->readPrimaryKey();
         }
 
@@ -2057,12 +2058,12 @@ class Migration
      */
     private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
     {
-        $expressions = (new Indexes($indexes))->withExpression();
+        $expressions = Indexes::fromIterable($indexes)->withExpression();
         if (count($expressions) === 0) {
             return;
         }
 
-        $tableIndexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+        $tableIndexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
         foreach ($expressions as $index) {
             $tableParts = $tableIndexes->named($index->getName())?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
