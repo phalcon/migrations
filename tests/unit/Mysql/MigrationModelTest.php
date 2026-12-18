@@ -1151,6 +1151,33 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
+     * The indexes are checked first, also when the references come first in the definition
+     */
+    public function testMorphTableChecksTheIndexesBeforeTheReferences(): void
+    {
+        $this->expectException(IndexNotValid::class);
+
+        (new MigrationFake())->morphTable('mm_check_order', [
+            'references' => ['not-a-reference'],
+            'indexes'    => ['not-an-index'],
+            'columns'    => [$this->intColumn('id')],
+        ]);
+    }
+
+    /**
+     * An item that is not valid stops the morph before the check of an empty column list
+     */
+    public function testMorphTableChecksTheReferencesBeforeTheCountOfTheColumns(): void
+    {
+        $this->expectException(ReferenceNotValid::class);
+
+        (new MigrationFake())->morphTable('mm_check_order', [
+            'columns'    => [],
+            'references' => ['not-a-reference'],
+        ]);
+    }
+
+    /**
      * An old Phalcon index changes to an Index when the definition has no columns key
      */
     public function testMorphTableConvertsOldPhalconIndexWithNoColumnsKey(): void
