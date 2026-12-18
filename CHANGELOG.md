@@ -99,6 +99,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `listAll()` with a `tsBased` that is not a `bool`, for example `1` or `'1'`: it listed the incremental versions, while `run` and `export` used the timestamped versions. Now a value that is not empty means timestamped versions in each action [#464](https://github.com/phalcon/migrations/issues/464)
 - Fixed the connection to a PostgreSQL schema with a `"` in its name: `SET search_path` did not double the quote and gave a syntax error. Now the schema has the quote of the dialect [#474](https://github.com/phalcon/migrations/issues/474)
 - Fixed the read of the columns of a PostgreSQL table with a column whose name has only digits, for example `"123"`, and that has a comment: the name became a number, and `listColumns()` stopped with a `TypeError`, so `generate` and `run` could not read the table [#485](https://github.com/phalcon/migrations/issues/485)
+- Fixed `clean --table` on SQLite, and on MySQL with `lower_case_table_names` other than 0: a name in another case than the table, for example `--table=users` for the table `Users`, dropped nothing and printed nothing. Now `clean` compares the names as the database does, as for the log table [#489](https://github.com/phalcon/migrations/issues/489)
 
 ### Changed
 
