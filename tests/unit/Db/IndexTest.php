@@ -86,7 +86,7 @@ final class IndexTest extends AbstractTestCase
     }
 
     /**
-     * The type UNIQUE, with no case
+     * The type UNIQUE, in upper case or lower case
      */
     public function testIsUnique(): void
     {

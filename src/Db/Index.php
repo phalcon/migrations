@@ -89,8 +89,8 @@ final class Index
     }
 
     /**
-     * The primary key of a table definition: the type PRIMARY KEY or PRIMARY,
-     * or the name PRIMARY, with the exact case
+     * The primary key by the broad rule: the type PRIMARY KEY or PRIMARY, or
+     * the name PRIMARY. The case must match.
      */
     public function isPrimary(): bool
     {
@@ -100,7 +100,7 @@ final class Index
     }
 
     /**
-     * The type UNIQUE, with no case
+     * The type UNIQUE, in upper case or lower case
      */
     public function isUnique(): bool
     {

@@ -199,7 +199,7 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
-     * The type of an index compares with no case
+     * The type of an index can be in upper case or lower case
      */
     public function testAddIndexSqlOfAUniqueTypeInLowerCase(): void
     {
@@ -738,7 +738,7 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
-     * The type of an index compares with no case, as in addIndex()
+     * The type of an index can be in upper case or lower case, as in addIndex()
      *
      * @see https://github.com/phalcon/migrations/issues/393
      */
