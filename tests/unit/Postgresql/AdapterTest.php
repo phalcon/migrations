@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use ReflectionProperty;
 
 use function array_filter;
 use function array_keys;
@@ -1052,6 +1053,60 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame('Not CURRENT_TIMESTAMP', $column->getDefault());
     }
 
+    public function testListColumnsReadsTheCommentOfATableNameWithAQuote(): void
+    {
+        $this->adapter->execute('CREATE TABLE "Pg ""Comment""" ("id" INTEGER)');
+        $this->adapter->execute('COMMENT ON COLUMN "Pg ""Comment"""."id" IS \'A "quoted" table\'');
+
+        $columns = $this->adapter->listColumns($this->schema, 'Pg "Comment"');
+
+        $this->assertSame('A "quoted" table', $columns['id']->getComment());
+    }
+
+    /**
+     * A partitioned table and its partition each have their own comments
+     *
+     * @see https://github.com/phalcon/migrations/issues/443
+     */
+    public function testListColumnsReadsTheCommentsOfAPartitionedTable(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE "pg_pt_comment" ("id" INT NOT NULL, "code" INT) PARTITION BY RANGE ("id")'
+        );
+        $this->adapter->execute(
+            'CREATE TABLE "pg_pt_comment_p1" PARTITION OF "pg_pt_comment" FOR VALUES FROM (0) TO (100)'
+        );
+        $this->adapter->execute('COMMENT ON COLUMN "pg_pt_comment"."code" IS \'The parent code\'');
+        $this->adapter->execute('COMMENT ON COLUMN "pg_pt_comment_p1"."code" IS \'The part code\'');
+
+        $parent = $this->adapter->listColumns($this->schema, 'pg_pt_comment');
+        $part   = $this->adapter->listColumns($this->schema, 'pg_pt_comment_p1');
+
+        $this->assertSame('', $parent['id']->getComment());
+        $this->assertSame('The parent code', $parent['code']->getComment());
+        $this->assertSame('The part code', $part['code']->getComment());
+    }
+
+    public function testListColumnsReadsTheCommentsOfItsSchemaOnly(): void
+    {
+        $this->adapter->execute('DROP SCHEMA IF EXISTS "mig_other_schema" CASCADE');
+        $this->adapter->execute('CREATE SCHEMA "mig_other_schema"');
+        try {
+            $this->adapter->execute('CREATE TABLE "pg_comment_schema" ("id" INTEGER)');
+            $this->adapter->execute('COMMENT ON COLUMN "pg_comment_schema"."id" IS \'Mine\'');
+            $this->adapter->execute('CREATE TABLE "mig_other_schema"."pg_comment_schema" ("id" INTEGER)');
+            $this->adapter->execute('COMMENT ON COLUMN "mig_other_schema"."pg_comment_schema"."id" IS \'Other\'');
+
+            $mine  = $this->adapter->listColumns($this->schema, 'pg_comment_schema');
+            $other = $this->adapter->listColumns('mig_other_schema', 'pg_comment_schema');
+
+            $this->assertSame('Mine', $mine['id']->getComment());
+            $this->assertSame('Other', $other['id']->getComment());
+        } finally {
+            $this->adapter->execute('DROP SCHEMA IF EXISTS "mig_other_schema" CASCADE');
+        }
+    }
+
     /**
      * @see https://github.com/phalcon/migrations/issues/105
      */
@@ -1066,6 +1121,41 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertTrue($columns['id']->isNotNull());
         $this->assertSame(Column::TYPE_UUID, $columns['ref']->getType());
         $this->assertNull($columns['ref']->getSize());
+    }
+
+    /**
+     * A comment changes only the comment of the column; a dropped column before it does not move
+     * the comment to another column
+     */
+    public function testListColumnsWithACommentChangesOnlyTheComment(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE pg_comment_only (id SERIAL PRIMARY KEY, gone INTEGER, amount NUMERIC(10,2) NULL,'
+            . ' token UUID NOT NULL DEFAULT gen_random_uuid(), label VARCHAR(20) NOT NULL DEFAULT \'it\'\'s\','
+            . ' changed TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6), plain INTEGER)'
+        );
+        $this->adapter->execute('ALTER TABLE pg_comment_only DROP COLUMN gone');
+        $expected = $this->adapter->listColumns($this->schema, 'pg_comment_only');
+
+        $comments = [
+            'id'      => 'The id',
+            'amount'  => 'The amount',
+            'token'   => 'The token',
+            'label'   => "It's\nthe label",
+            'changed' => 'The change',
+        ];
+        $property = new ReflectionProperty(Column::class, 'comment');
+        foreach ($comments as $name => $comment) {
+            $this->adapter->execute(
+                "COMMENT ON COLUMN pg_comment_only.{$name} IS " . $this->connection->quote($comment)
+            );
+            $property->setValue($expected[$name], $comment);
+        }
+
+        $columns = $this->adapter->listColumns($this->schema, 'pg_comment_only');
+
+        $this->assertEquals($expected, $columns);
+        $this->assertSame('', $columns['plain']->getComment());
     }
 
     /**
