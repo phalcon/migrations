@@ -508,35 +508,6 @@ class Postgresql extends AbstractAdapter
         return $this->dialect->readType(trim($infoType));
     }
 
-    /** @param Column[] $columns */
-    protected function processColumnInformation(string $schema, string $table, array $columns): array
-    {
-        // pg_class, not pg_statio_all_tables: the view does not list a partitioned table (#443)
-        $comments = $this->connection->fetchPairs(
-            "SELECT i.column_name, d.description
-             FROM pg_catalog.pg_class c
-             JOIN pg_catalog.pg_namespace n         ON n.oid        = c.relnamespace
-             JOIN pg_catalog.pg_description d       ON d.objoid     = c.oid
-             JOIN information_schema.columns i       ON d.objsubid  = i.ordinal_position
-                                                    AND i.table_schema = n.nspname
-                                                    AND i.table_name   = c.relname
-             WHERE i.table_schema = :schema
-             AND   i.table_name   = :table",
-            ['schema' => $schema, 'table' => $table]
-        );
-
-        foreach ($comments as $colName => $comment) {
-            if (isset($columns[$colName])) {
-                $old        = $columns[$colName];
-                $definition = $this->columnToDefinition($old);
-                $definition['comment'] = $comment;
-                $columns[$colName]     = new Column($colName, $definition);
-            }
-        }
-
-        return $columns;
-    }
-
     protected function processDefault(mixed $value, string $type): mixed
     {
         // A serial column: the auto increment flag covers nextval('...'::regclass)
@@ -573,30 +544,6 @@ class Postgresql extends AbstractAdapter
             $this->connection->quoteIdentifier($column->getName()),
             $comment
         );
-    }
-
-    private function columnToDefinition(Column $col): array
-    {
-        $def = [
-            'type'              => $col->getType(),
-            'size'              => $col->getSize(),
-            'scale'             => $col->getScale(),
-            'notNull'           => $col->isNotNull(),
-            'unsigned'          => $col->isUnsigned(),
-            'autoIncrement'     => $col->isAutoIncrement(),
-            'primary'           => $col->isPrimary(),
-            'first'             => $col->isFirst(),
-            'after'             => $col->getAfterPosition(),
-            'comment'           => $col->getComment(),
-            'options'           => $col->getOptions(),
-            'defaultExpression' => $col->isDefaultExpression(),
-        ];
-
-        if ($col->hasDefault()) {
-            $def['default'] = $col->getDefault();
-        }
-
-        return $def;
     }
 
     /**
