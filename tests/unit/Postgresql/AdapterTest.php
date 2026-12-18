@@ -1053,6 +1053,20 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertSame('Not CURRENT_TIMESTAMP', $column->getDefault());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/485
+     */
+    public function testListColumnsReadsTheCommentOfANumericColumnName(): void
+    {
+        $this->adapter->execute('CREATE TABLE "pg_comment_digits" ("123" INTEGER, "name" INTEGER)');
+        $this->adapter->execute('COMMENT ON COLUMN "pg_comment_digits"."123" IS \'The number\'');
+
+        $columns = $this->adapter->listColumns($this->schema, 'pg_comment_digits');
+
+        $this->assertSame('123', $columns['123']->getName());
+        $this->assertSame('The number', $columns['123']->getComment());
+    }
+
     public function testListColumnsReadsTheCommentOfATableNameWithAQuote(): void
     {
         $this->adapter->execute('CREATE TABLE "Pg ""Comment""" ("id" INTEGER)');
