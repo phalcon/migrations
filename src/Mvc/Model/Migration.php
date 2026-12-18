@@ -31,9 +31,9 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
-use Phalcon\Migrations\Db\PhalconDefinitionBridge;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Db\References;
+use Phalcon\Migrations\Db\TableDefinition;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -117,6 +117,8 @@ class Migration
     /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
      * definitions here and changes nothing
+     *
+     * @var array<string, TableDefinition|null>|null
      */
     private static ?array $collected = null;
 
@@ -158,7 +160,7 @@ class Migration
      * The collect result of the morph() of each table in a version step of run(), by table name
      * (#347). With no step, null.
      *
-     * @var array<string, array|null>|null
+     * @var array<string, array<string, TableDefinition|null>|null>|null
      */
     private static ?array $stepCollected = null;
 
@@ -307,7 +309,7 @@ class Migration
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
                 $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
-                (new Columns($columns))->numeric()
+                Columns::fromIterable($columns)->numeric()
             );
         }
 
@@ -409,7 +411,7 @@ class Migration
         $definition = $migration === null ? null : self::collectDefinition($migration, $tableName);
 
         // A definition with no columns key gives no table (#438)
-        return isset($definition['columns']) ? $definition : null;
+        return $definition !== null && $definition->hasColumns() ? $definition->toArray() : null;
     }
 
     /**
@@ -632,7 +634,7 @@ class Migration
      * The definition that morphTable() of the morph() keeps for the table, also with no columns
      * key, or null (#438)
      */
-    private static function collectDefinition(Migration $migration, string $tableName): ?array
+    private static function collectDefinition(Migration $migration, string $tableName): ?TableDefinition
     {
         return self::collectMorph($migration)[$tableName] ?? null;
     }
@@ -641,6 +643,8 @@ class Migration
      * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
      * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
      * not change (#438).
+     *
+     * @return array<string, TableDefinition|null>|null
      */
     private static function collectMorph(Migration $migration): ?array
     {
@@ -772,7 +776,7 @@ class Migration
      */
     private static function definesTable(Migration $migration, string $tableName): bool
     {
-        return isset(self::collectDefinition($migration, $tableName)['columns']);
+        return self::collectDefinition($migration, $tableName)?->hasColumns() === true;
     }
 
     /**
@@ -892,7 +896,7 @@ class Migration
                 $dialect,
                 $schema,
                 $tableName,
-                $definition['columns'] ?? []
+                $definition->columns()
             );
         }
 
@@ -901,9 +905,7 @@ class Migration
             $diff = KeyDiff::between(
                 $dialect,
                 $schema,
-                $definition['indexes'] ?? null,
-                $definition['references'] ?? null,
-                $definition['columns'] ?? [],
+                $definition,
                 self::$database->adapter->listIndexes($schema, $tableName),
                 array_map(
                     static fn (Reference $reference): Reference => self::referenceAfterRenames(
@@ -1195,8 +1197,8 @@ class Migration
 
         try {
             if ($key instanceof Reference) {
-                $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
-                if ($references->named($key->getName()) !== null) {
+                $listed = self::$database->adapter->listReferences($schemaName, $tableName);
+                if (References::fromIterable($listed)->named($key->getName()) !== null) {
                     return;
                 }
 
@@ -1212,14 +1214,14 @@ class Migration
 
                 self::$database->adapter->addForeignKey($tableName, $schemaName, $key);
             } elseif (Indexes::isReadPrimaryKey($key)) {
-                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
                 if ($indexes->readPrimaryKey() !== null) {
                     return;
                 }
 
                 self::$database->adapter->addPrimaryKey($tableName, $schemaName, $key);
             } else {
-                $indexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+                $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
                 if ($indexes->named($key->getName()) !== null) {
                     return;
                 }
@@ -1314,6 +1316,8 @@ class Migration
      * the foreign key step and the drop check share one result for each table. The store keeps
      * the result by the table name only: each caller in a step gives the migration of
      * morphMigration() for the versions of the step.
+     *
+     * @return array<string, TableDefinition|null>|null
      */
     private static function stepCollect(string $tableName, Migration $migration): ?array
     {
@@ -1461,22 +1465,22 @@ class Migration
         $dialect = self::$database->dialect;
 
         // Change the old Phalcon objects, and check each item, also with no columns key
-        $definition = PhalconDefinitionBridge::fromPhalcon($tableName, $definition);
+        $table = TableDefinition::fromFile($tableName, $definition);
 
         $fields = [];
-        if (isset($definition['columns'])) {
-            $fields = self::fieldDefinitions($dialect, $definition['columns']);
+        if ($table->hasColumns()) {
+            $fields = self::fieldDefinitions($dialect, $table->columns());
         }
 
         // The collect mode keeps the definition after the checks and changes nothing, also with
         // no columns key (#438)
         if (self::$collected !== null) {
-            self::$collected[$tableName] = $definition;
+            self::$collected[$tableName] = $table;
 
             return;
         }
 
-        if (isset($definition['columns'])) {
+        if ($table->hasColumns()) {
             if ($tableExists) {
                 $localFields = self::fieldDefinitions(
                     $dialect,
@@ -1493,7 +1497,7 @@ class Migration
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
-                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
+                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table);
 
                 foreach ($fields as $name => $fieldDefinition) {
                     $localFieldDefinition = $plan->pairs[$name];
@@ -1557,14 +1561,14 @@ class Migration
                     }
                 }
             } else {
-                $this->createNewTable($tableName, $tableSchema, $definition);
+                $this->createNewTable($tableName, $tableSchema, $table);
             }
         } elseif ($tableExists) {
-            $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $definition['indexes'] ?? null);
+            $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table);
         }
 
-        if ($tableExists && (isset($definition['indexes']) || isset($definition['references']))) {
-            $this->morphKeys($dialect, $tableName, $tableSchema, $definition);
+        if ($tableExists && ($table->changesIndexes() || $table->changesReferences())) {
+            $this->morphKeys($dialect, $tableName, $tableSchema, $table);
         }
     }
 
@@ -1759,11 +1763,12 @@ class Migration
      * keys of the table go to the end of the version (#344), only when the table is created. A
      * create that fails leaves no new table: the next run creates it again (#350).
      */
-    private function createNewTable(string $tableName, string $tableSchema, array $definition): void
+    private function createNewTable(string $tableName, string $tableSchema, TableDefinition $table): void
     {
+        $definition = $table->toArray();
         $references = [];
         if (self::$versionForeignKeys !== null) {
-            $references = $definition['references'] ?? [];
+            $references = $table->references();
             unset($definition['references']);
         }
 
@@ -1778,7 +1783,7 @@ class Migration
                 );
             }
 
-            $this->reportExpressionTexts($tableName, $tableSchema, $definition['indexes'] ?? []);
+            $this->reportExpressionTexts($tableName, $tableSchema, $table->indexes());
 
             if (method_exists($this, 'afterCreateTable')) {
                 $this->afterCreateTable();
@@ -1793,28 +1798,28 @@ class Migration
             $this->queueForeignKey($tableName, $tableSchema, $reference);
         }
 
-        $this->queuePartition($tableName, $tableSchema, $definition['options'] ?? []);
+        $this->queuePartition($tableName, $tableSchema, $table->options());
     }
 
     /**
      * Drops each table index on an expression that the morph drops (#410). An index that the
-     * file does not have prints a line.
-     *
-     * @param Index[]|null $fileIndexes Null: the file has no indexes, they do not change
+     * file does not have prints a line. When the file has no indexes, they do not change.
      */
     private function dropExpressionIndexes(
         DialectInterface $dialect,
         string $tableName,
         string $schemaName,
-        ?array $fileIndexes
+        TableDefinition $file
     ): void {
-        if ($fileIndexes === null) {
+        if (!$file->changesIndexes()) {
             return;
         }
 
+        $fileIndexes  = $file->indexes();
+        $fileSet      = Indexes::fromIterable($fileIndexes);
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            if ((new Indexes($fileIndexes))->named($name) === null) {
+            if ($fileSet->named($name) === null) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
                     . ' and is not in the migration file: the morph drops it'
@@ -1833,7 +1838,7 @@ class Migration
     {
         $reference = null;
         if (self::$versionDroppedKeys !== null) {
-            $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
+            $references = References::fromIterable(self::$database->adapter->listReferences($schemaName, $tableName));
             $reference  = $references->named($referenceName);
         }
 
@@ -1859,7 +1864,8 @@ class Migration
     {
         $index = null;
         if (self::$versionDroppedKeys !== null) {
-            $index = (new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName)))->named($indexName);
+            $indexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $index   = $indexes->named($indexName);
         }
 
         try {
@@ -1905,7 +1911,7 @@ class Migration
     {
         $primaryKey = null;
         if (self::$versionDroppedKeys !== null) {
-            $indexes    = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+            $indexes    = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
             $primaryKey = $indexes->readPrimaryKey();
         }
 
@@ -1937,14 +1943,16 @@ class Migration
      * The key steps of a table that exists, in the order of KeyDiff: the
      * foreign keys are dropped first and added last (#393)
      */
-    private function morphKeys(DialectInterface $dialect, string $tableName, string $schema, array $definition): void
-    {
+    private function morphKeys(
+        DialectInterface $dialect,
+        string $tableName,
+        string $schema,
+        TableDefinition $table
+    ): void {
         $diff = KeyDiff::between(
             $dialect,
             $schema,
-            $definition['indexes'] ?? null,
-            $definition['references'] ?? null,
-            $definition['columns'] ?? [],
+            $table,
             self::$database->adapter->listIndexes($schema, $tableName),
             self::$database->adapter->listReferences($schema, $tableName)
         );
@@ -2051,12 +2059,12 @@ class Migration
      */
     private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
     {
-        $expressions = (new Indexes($indexes))->withExpression();
+        $expressions = Indexes::fromIterable($indexes)->withExpression();
         if (count($expressions) === 0) {
             return;
         }
 
-        $tableIndexes = new Indexes(self::$database->adapter->listIndexes($schemaName, $tableName));
+        $tableIndexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
         foreach ($expressions as $index) {
             $tableParts = $tableIndexes->named($index->getName())?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {

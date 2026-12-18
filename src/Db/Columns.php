@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function in_array;
+use function iterator_to_array;
 
 /**
  * A set of columns, with the rules about the set. It does not read the database.
@@ -37,8 +38,19 @@ final readonly class Columns
     /**
      * @param array<int|string, Column> $columns
      */
-    public function __construct(private array $columns)
+    private function __construct(private array $columns)
     {
+    }
+
+    /**
+     * A definition can give the columns in a Traversable that can be read again, as an
+     * ArrayObject. The keys do not count: a Traversable can give a key two times.
+     *
+     * @param iterable<int|string, Column> $columns
+     */
+    public static function fromIterable(iterable $columns): self
+    {
+        return new self(iterator_to_array($columns, false));
     }
 
     /**

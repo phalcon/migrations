@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Db\TableDefinition;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -58,9 +59,7 @@ final class KeyDiffTest extends AbstractTestCase
         return KeyDiff::between(
             $dialect,
             'phalcon',
-            $fileIndexes,
-            $fileReferences,
-            [],
+            TableDefinition::fromFile('t', ['indexes' => $fileIndexes, 'references' => $fileReferences]),
             $tableIndexes,
             $tableReferences
         );
@@ -307,9 +306,9 @@ final class KeyDiffTest extends AbstractTestCase
         $diff = KeyDiff::between(
             $dialect,
             'phalcon',
-            null,
-            null,
-            [new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true])],
+            TableDefinition::fromFile('t', [
+                'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true])],
+            ]),
             [new Index('PRIMARY', ['b', 'c'], Index::TYPE_PRIMARY), new Index('ix_b', ['b'])],
             [self::reference('fk_a', ['a_id'])]
         );
@@ -331,9 +330,7 @@ final class KeyDiffTest extends AbstractTestCase
         $diff    = KeyDiff::between(
             $dialect,
             'phalcon',
-            [new Index('ix_b', ['b'])],
-            null,
-            $columns,
+            TableDefinition::fromFile('t', ['columns' => $columns, 'indexes' => [new Index('ix_b', ['b'])]]),
             [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY), new Index('ix_b', ['b'])],
             []
         );

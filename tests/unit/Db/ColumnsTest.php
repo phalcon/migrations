@@ -13,6 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use AppendIterator;
+use ArrayIterator;
+use ArrayObject;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -22,6 +25,32 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
  */
 final class ColumnsTest extends AbstractTestCase
 {
+    /**
+     * A Traversable can give a key two times: each item counts
+     */
+    public function testFromIterableKeepsEachItemOfRepeatedKeys(): void
+    {
+        $append = new AppendIterator();
+        $append->append(new ArrayIterator([new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true])]));
+        $append->append(new ArrayIterator([new Column('code', ['type' => Column::TYPE_INTEGER, 'primary' => true])]));
+
+        $this->assertSame(['id', 'code'], Columns::fromIterable($append)->primaryNames());
+    }
+
+    /**
+     * A definition can give the columns in a Traversable, as an ArrayObject
+     */
+    public function testFromIterableTakesATraversable(): void
+    {
+        $columns = Columns::fromIterable(new ArrayObject([
+            'x' => new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            'y' => new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+        ]));
+
+        $this->assertSame(['id'], $columns->primaryNames());
+        $this->assertSame(['id' => true], $columns->numeric());
+    }
+
     public function testNumericIsTheColumnsOfTheSixNumericTypes(): void
     {
         $columns = [
@@ -39,13 +68,13 @@ final class ColumnsTest extends AbstractTestCase
 
         $this->assertSame(
             ['b1' => true, 'b2' => true, 'b3' => true, 'b4' => true, 'b5' => true, 'b6' => true],
-            (new Columns($columns))->numeric()
+            Columns::fromIterable($columns)->numeric()
         );
     }
 
     public function testPrimaryNamesGivesTheColumnsWithThePrimaryFlagInTheirOrder(): void
     {
-        $columns = new Columns([
+        $columns = Columns::fromIterable([
             'x' => new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'primary' => true]),
             'y' => new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
             'z' => new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
@@ -56,7 +85,9 @@ final class ColumnsTest extends AbstractTestCase
 
     public function testPrimaryNamesOfNoPrimaryColumnIsEmpty(): void
     {
-        $this->assertSame([], (new Columns([new Column('name', ['type' => Column::TYPE_VARCHAR])]))->primaryNames());
-        $this->assertSame([], (new Columns([]))->primaryNames());
+        $name = new Column('name', ['type' => Column::TYPE_VARCHAR]);
+
+        $this->assertSame([], Columns::fromIterable([$name])->primaryNames());
+        $this->assertSame([], Columns::fromIterable([])->primaryNames());
     }
 }

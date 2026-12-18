@@ -54,28 +54,26 @@ final class KeyDiff
     }
 
     /**
-     * @param Index[]|null     $fileIndexes     Null: the file has no indexes, they do not change
-     * @param Reference[]|null $fileReferences  Null: the file has no references, they do not change
-     * @param Column[]         $fileColumns     For the primary key of the column flags
-     * @param Index[]          $tableIndexes    listIndexes() of the table
-     * @param Reference[]      $tableReferences listReferences() of the table
+     * @param TableDefinition $file            The definition of the file. With no indexes, the
+     *                                         indexes do not change; the same for the references.
+     *                                         The columns give the primary key of the column flags.
+     * @param Index[]         $tableIndexes    listIndexes() of the table
+     * @param Reference[]     $tableReferences listReferences() of the table
      */
     public static function between(
         DialectInterface $dialect,
         string $schema,
-        ?array $fileIndexes,
-        ?array $fileReferences,
-        array $fileColumns,
+        TableDefinition $file,
         array $tableIndexes,
         array $tableReferences
     ): self {
         $dropForeignKeys = [];
         $addForeignKeys  = [];
-        if ($fileReferences !== null && $dialect->changesKeys()) {
+        if ($file->changesReferences() && $dialect->changesKeys()) {
             [$dropForeignKeys, $addForeignKeys] = self::foreignKeySteps(
                 $dialect,
                 $schema,
-                $fileReferences,
+                $file->references(),
                 $tableReferences
             );
         }
@@ -84,8 +82,9 @@ final class KeyDiff
         $dropPrimaryKey = false;
         $addPrimaryKey  = null;
         $addIndexes     = [];
-        if ($fileIndexes !== null) {
-            $filePrimary  = self::filePrimaryKey($dialect, $fileIndexes, $fileColumns);
+        if ($file->changesIndexes()) {
+            $fileIndexes  = $file->indexes();
+            $filePrimary  = self::filePrimaryKey($dialect, $fileIndexes, $file->columns());
             $fileNormal   = $filePrimary === null ? null : $dialect->normalizeIndex($filePrimary);
             $tablePrimary = self::tablePrimaryKey($dialect, $tableIndexes);
             if ($dialect->changesKeys() && !self::sameIndex($fileNormal, $tablePrimary)) {
@@ -95,7 +94,7 @@ final class KeyDiff
 
             // MySQL needs the index of a foreign key (#405). The index of a
             // dropped foreign key goes below.
-            $keep = $dialect->keepsForeignKeyIndex() ? (new References($tableReferences))->names() : [];
+            $keep = $dialect->keepsForeignKeyIndex() ? References::fromIterable($tableReferences)->names() : [];
 
             [$dropIndexes, $addIndexes] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, $keep);
         }
@@ -104,8 +103,8 @@ final class KeyDiff
         // foreign key can make its own index (#361)
         $dropForeignKeyIndexes = [];
         if ($dialect->keepsForeignKeyIndex()) {
-            $fileNames  = (new Indexes($fileIndexes ?? []))->names();
-            $tableNames = (new Indexes($tableIndexes))->names();
+            $fileNames  = Indexes::fromIterable($file->indexes())->names();
+            $tableNames = Indexes::fromIterable($tableIndexes)->names();
             foreach ($dropForeignKeys as $name) {
                 if (in_array($name, $tableNames, true) && !in_array($name, $fileNames, true)) {
                     $dropForeignKeyIndexes[] = $name;
@@ -141,7 +140,7 @@ final class KeyDiff
     ): array {
         [$drop] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
 
-        return array_values(array_intersect($drop, (new Indexes($tableIndexes))->withExpression()->names()));
+        return array_values(array_intersect($drop, Indexes::fromIterable($tableIndexes)->withExpression()->names()));
     }
 
     /**
@@ -160,7 +159,7 @@ final class KeyDiff
             }
         }
 
-        $columns = (new Columns($fileColumns))->primaryNames();
+        $columns = Columns::fromIterable($fileColumns)->primaryNames();
 
         return $columns === [] ? null : new Index(self::PRIMARY, $columns, Index::TYPE_PRIMARY);
     }

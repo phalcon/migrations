@@ -152,7 +152,7 @@ final class DataFileTest extends AbstractTestCase
     {
         $data = require dirname(__DIR__, 2) . '/_data/issue-345/rows.php';
         $file = new DataFile($this->getOutputDir('data-file') . '/rows_345.dat');
-        $file->write($data['rows'], (new Columns($data['columns']))->numeric());
+        $file->write($data['rows'], Columns::fromIterable($data['columns'])->numeric());
 
         $this->assertSame(
             [
@@ -191,7 +191,7 @@ final class DataFileTest extends AbstractTestCase
         $data = require dirname(__DIR__, 2) . '/_data/issue-345/rows.php';
         $path = $this->getOutputDir('data-file') . '/rows_345.dat';
 
-        (new DataFile($path))->write($data['rows'], (new Columns($data['columns']))->numeric());
+        (new DataFile($path))->write($data['rows'], Columns::fromIterable($data['columns'])->numeric());
 
         $this->assertFileEquals(dirname(__DIR__, 2) . '/_data/issue-345/old-writer.dat', $path);
     }

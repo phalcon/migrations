@@ -287,11 +287,11 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected function buildColumnPrimaryKeySql(array $definition): ?string
     {
-        if ((new Indexes($definition['indexes'] ?? []))->primary() !== null) {
+        if (Indexes::fromIterable($definition['indexes'] ?? [])->primary() !== null) {
             return null;
         }
 
-        $names = (new Columns($definition['columns'] ?? []))->primaryNames();
+        $names = Columns::fromIterable($definition['columns'] ?? [])->primaryNames();
 
         return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
     }
