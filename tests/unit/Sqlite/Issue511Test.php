@@ -75,6 +75,16 @@ final class Issue511Test extends AbstractSqliteTestCase
         $this->assertStringContainsString("\"cmt\" INTEGER NOT NULL DEFAULT (1 -- one\n)", $sql['tables'][0]);
     }
 
+    public function testListColumnsKeepsATextWithANewLine(): void
+    {
+        $this->getPhalconDb()->execute("CREATE TABLE issue_511_nl (id INTEGER, nl TEXT DEFAULT 'a\nb')");
+
+        $column = $this->getPhalconDb()->listColumns('', 'issue_511_nl')['nl'];
+
+        $this->assertSame("a\nb", $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
+    }
+
     public function testListColumnsKeepsTheExpressionDefaults(): void
     {
         $columns = $this->getPhalconDb()->listColumns('', self::TABLE);

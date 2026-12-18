@@ -385,12 +385,13 @@ class Mysql extends AbstractAdapter
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
         // An expression default: column_default has a backslash before each quote and each backslash.
-        // MySQL shows CURRENT_TIMESTAMP as the plain default, but now() as an expression (#511).
+        // MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now() as an expression. The
+        // read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
         $default = $row['default_value'] ?? null;
         if (
             (bool) ($row['is_default_expression'] ?? false)
             && is_string($default)
-            && preg_match('/^CURRENT_TIMESTAMP(?:\(\d?\))?$/i', $default) !== 1
+            && !str_contains($default, 'CURRENT_TIMESTAMP')
         ) {
             $text = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
 
