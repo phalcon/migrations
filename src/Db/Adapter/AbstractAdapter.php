@@ -201,7 +201,7 @@ abstract class AbstractAdapter implements AdapterInterface
             $isFirst           = false;
         }
 
-        return $this->processColumnInformation($schema, $table, $columns);
+        return $columns;
     }
 
     /**
@@ -541,12 +541,6 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     abstract protected function mapType(string $infoType, string $extended): string;
-
-    /** @param Column[] $columns */
-    protected function processColumnInformation(string $schema, string $table, array $columns): array
-    {
-        return $columns;
-    }
 
     protected function processDefault(mixed $value, string $type): mixed
     {

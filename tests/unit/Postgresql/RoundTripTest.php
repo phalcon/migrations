@@ -41,7 +41,7 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 ['type' => Column::TYPE_VARCHAR, 'size' => 32, 'notNull' => true, 'comment' => 'The title'],
                 'abc'
             ),
-            // A comment and a default expression together (Postgresql::columnToDefinition())
+            // A comment and a default expression together (#398)
             'comment_default_expression' => RoundTripCase::column(
                 'comment_default_expression',
                 [
