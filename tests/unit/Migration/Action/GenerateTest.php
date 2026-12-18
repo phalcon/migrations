@@ -44,6 +44,7 @@ use function iterator_to_array;
 use function method_exists;
 use function mkdir;
 use function property_exists;
+use function str_replace;
 use function strpos;
 use function substr_count;
 use function token_get_all;
@@ -903,8 +904,9 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * A new line, a carriage return and a NUL of a value are escapes in double
-     * quotes: the printer indents each line of the code (#509)
+     * The printer of the file changes a control character, a tab, a new line and
+     * a Unicode line end, also in a string: such a byte of a value is an escape
+     * in double quotes (#509)
      */
     public function testGetColumnsWritesTheEscapesOfAnEnumValue(): void
     {
@@ -912,16 +914,29 @@ final class GenerateTest extends AbstractTestCase
             new Column('kind', [
                 'type'    => Column::TYPE_ENUM,
                 'notNull' => true,
-                // A digit after the NUL: the escape is \000, so that the digit stays
-                'options' => ["a\nb", "c\rd", "e\0" . '1', "f\n\"\$\\", 'h'],
+                // A digit after the NUL: the escape has two hex digits, so the digit stays
+                'options' => [
+                    "a\nb",
+                    "c\rd",
+                    "e\0" . '1',
+                    "f\n\"\$\\",
+                    "g\n{\$x}",
+                    "h\ti",
+                    "j\x1Ak\x7F",
+                    "l\u{0085}m",
+                    "n\u{2028}o",
+                    'p',
+                ],
             ]),
         ];
 
         $columns = iterator_to_array((new Generate('mysql', $columns))->getColumns());
 
-        $expected = <<<'PHP'
-            'options' => ["a\nb", "c\rd", "e\0001", "f\n\"\$\\", 'h']
-            PHP;
+        // One line in the file: the two lines here have a space between them
+        $expected = str_replace("\n", ' ', <<<'PHP'
+            'options' => ["a\nb", "c\rd", "e\x001", "f\n\"\$\\", "g\n{\$x}",
+            "h\ti", "j\x1Ak\x7F", "l\xC2\x85m", "n\xE2\x80\xA8o", 'p']
+            PHP);
         $this->assertContains($expected, $columns['kind']);
     }
 

@@ -65,7 +65,8 @@ final class Issue509Test extends AbstractMysqlTestCase
 
         $columns = $this->getPhalconDb()->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
 
-        $this->assertSame(["a\nb", 'c\\d', "it's", "e\rf"], $columns['kind']->getOptions());
+        // MySQL gives a tab with no escape
+        $this->assertSame(["a\nb", 'c\\d', "it's", "e\rf", "g\0h", "i\tj"], $columns['kind']->getOptions());
         $this->assertSame(["x\ny", 'z'], $columns['tags']->getOptions());
     }
 
@@ -130,7 +131,7 @@ final class Issue509Test extends AbstractMysqlTestCase
                 <<<'SQL'
                 CREATE TABLE %s (
                     id   INT NOT NULL PRIMARY KEY,
-                    kind ENUM('a\nb', 'c\\d', 'it''s', 'e\rf') NOT NULL,
+                    kind ENUM('a\nb', 'c\\d', 'it''s', 'e\rf', 'g\0h', 'i\tj') NOT NULL,
                     tags SET('x\ny', 'z') NULL
                 )
                 SQL,
