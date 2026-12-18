@@ -28,9 +28,8 @@ use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
-use Phalcon\Migrations\Db\PhalconColumnBridge;
+use Phalcon\Migrations\Db\PhalconDefinitionBridge;
 use Phalcon\Migrations\Db\Reference;
-use Phalcon\Migrations\Exception\ColumnNotValid;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -44,17 +43,14 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
-use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
-use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
-use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
@@ -114,43 +110,6 @@ class Migration
     public const DB_ADAPTER_SQLITE     = 'sqlite';
     public const DIRECTION_BACK    = -1;
     public const DIRECTION_FORWARD = 1;
-
-    /**
-     * The methods of an old Phalcon column that PhalconColumnBridge::fromPhalcon() calls (#420)
-     */
-    private const PHALCON_COLUMN_METHODS = [
-        'getAfterPosition',
-        'getComment',
-        'getDefault',
-        'getName',
-        'getScale',
-        'getSize',
-        'getType',
-        'hasDefault',
-        'isAutoIncrement',
-        'isFirst',
-        'isNotNull',
-        'isPrimary',
-        'isUnsigned',
-    ];
-
-    /**
-     * The methods of an old Phalcon index that morphTable() calls (#420)
-     */
-    private const PHALCON_INDEX_METHODS = ['getColumns', 'getName', 'getType'];
-
-    /**
-     * The methods of an old Phalcon reference that morphTable() calls (#420)
-     */
-    private const PHALCON_REFERENCE_METHODS = [
-        'getColumns',
-        'getName',
-        'getOnDelete',
-        'getOnUpdate',
-        'getReferencedColumns',
-        'getReferencedSchema',
-        'getReferencedTable',
-    ];
 
     /**
      * The collect mode of getTableDefinition(): morphTable() keeps the
@@ -992,26 +951,6 @@ class Migration
         return $fields;
     }
 
-    /**
-     * True for an object with each method: an old Phalcon object that the morph can change. An
-     * object of another package class (for example a Reference in the indexes) is not (#420)
-     *
-     * @param string[] $methods
-     */
-    private static function hasMethods(mixed $item, array $methods): bool
-    {
-        if (!is_object($item)) {
-            return false;
-        }
-
-        foreach ($methods as $method) {
-            if (!method_exists($item, $method)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     /**
      * The data of the table goes into the files when its name is in the list.
@@ -1561,60 +1500,10 @@ class Migration
         $dialect = self::$database->dialect;
 
         // Change the old Phalcon objects, and check each item, also with no columns key
-        foreach ($definition['indexes'] ?? [] as $key => $index) {
-            if ($index instanceof Index) {
-                continue;
-            }
-
-            if (!self::hasMethods($index, self::PHALCON_INDEX_METHODS)) {
-                throw new IndexNotValid($tableName, $key);
-            }
-
-            $definition['indexes'][$key] = new Index(
-                $index->getName(),
-                $index->getColumns(),
-                (string) $index->getType()
-            );
-        }
-
-        foreach ($definition['references'] ?? [] as $key => $ref) {
-            if ($ref instanceof Reference) {
-                continue;
-            }
-
-            if (!self::hasMethods($ref, self::PHALCON_REFERENCE_METHODS)) {
-                throw new ReferenceNotValid($tableName, $key);
-            }
-
-            $definition['references'][$key] = new Reference($ref->getName(), [
-                'referencedTable'   => $ref->getReferencedTable(),
-                'referencedSchema'  => $ref->getReferencedSchema(),
-                'columns'           => $ref->getColumns(),
-                'referencedColumns' => $ref->getReferencedColumns(),
-                'onUpdate'          => $ref->getOnUpdate(),
-                'onDelete'          => $ref->getOnDelete(),
-            ]);
-        }
+        $definition = PhalconDefinitionBridge::fromPhalcon($tableName, $definition);
 
         $fields = [];
         if (isset($definition['columns'])) {
-            if (count($definition['columns']) === 0) {
-                throw new TableHasNoColumns($tableName);
-            }
-
-            foreach ($definition['columns'] as $key => $tableColumn) {
-                if ($tableColumn instanceof Column) {
-                    continue;
-                }
-
-                // Transparently convert Phalcon\Db\Column objects from pre-upgrade migration files
-                if (!self::hasMethods($tableColumn, self::PHALCON_COLUMN_METHODS)) {
-                    throw new ColumnNotValid($tableName, $key);
-                }
-
-                $definition['columns'][$key] = PhalconColumnBridge::fromPhalcon($tableColumn);
-            }
-
             $fields = self::fieldDefinitions($dialect, $definition['columns']);
         }
 
