@@ -29,7 +29,8 @@ final class SqliteDialect extends AbstractDialect
     protected const AUTO_INCREMENT_NOT_NULL = true;
 
     /**
-     * SQLite cannot drop or add a foreign key of a table that exists
+     * SQLite cannot drop or add a foreign key or the primary key of a table
+     * that exists
      */
     protected const CHANGES_KEYS = false;
 

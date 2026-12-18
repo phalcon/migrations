@@ -27,8 +27,8 @@ use Phalcon\Migrations\Db\Reference;
 interface DialectInterface
 {
     /**
-     * True when the morph can drop and add a foreign key of a table that
-     * exists (#393)
+     * True when the morph can drop and add a foreign key or the primary key
+     * of a table that exists (#393)
      */
     public function changesKeys(): bool;
 

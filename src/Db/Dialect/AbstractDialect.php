@@ -42,7 +42,8 @@ abstract class AbstractDialect implements DialectInterface
     protected const AUTO_INCREMENT_NOT_NULL = false;
 
     /**
-     * The morph can drop and add a foreign key of a table that exists
+     * The morph can drop and add a foreign key or the primary key of a table
+     * that exists
      */
     protected const CHANGES_KEYS = true;
 

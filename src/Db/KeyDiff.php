@@ -90,7 +90,7 @@ final class KeyDiff
             $filePrimary  = self::filePrimaryKey($dialect, $fileIndexes, $fileColumns);
             $fileNormal   = $filePrimary === null ? null : $dialect->normalizeIndex($filePrimary);
             $tablePrimary = self::tablePrimaryKey($dialect, $tableIndexes);
-            if (!self::sameIndex($fileNormal, $tablePrimary)) {
+            if ($dialect->changesKeys() && !self::sameIndex($fileNormal, $tablePrimary)) {
                 $dropPrimaryKey = $tablePrimary !== null;
                 $addPrimaryKey  = $filePrimary;
             }
