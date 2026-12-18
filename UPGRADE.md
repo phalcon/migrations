@@ -165,7 +165,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     that sets the removed property `$currentSchemaSql`, and does not declare it, gets the
     deprecation "Creation of dynamic property" on PHP 8.2 and later. The public methods and
     `AdapterInterface` are the API ([#461](https://github.com/phalcon/migrations/issues/461)).
-30. Examine the files that `generate` of version 5.x made with `--data=oncreate` for a table in
+    `createTable()` does not call the public `addIndex()` or `addForeignKey()` of the adapter: an
+    override of them does not change a new table
+    ([#482](https://github.com/phalcon/migrations/issues/482)).
+30. Examine the files that `generate` of version 5.x or earlier made with `--data=oncreate` for a table in
     `export-data-from-tables`. Such a file calls `batchInsert()` in `afterCreateTable()` and in
     `up()`: a version that creates the table loads the rows two times, or stops on a primary key or
     a unique index. Remove `afterCreateTable()` from such a file. Now `generate` writes the code of
