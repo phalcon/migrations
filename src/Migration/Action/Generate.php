@@ -37,7 +37,9 @@ use function array_values;
 use function implode;
 use function method_exists;
 use function sprintf;
+use function strpbrk;
 use function strtoupper;
+use function strtr;
 
 /**
  * Action class to generate migration file contents
@@ -517,7 +519,7 @@ class Generate
 
         if ($column->getOptions() !== null) {
             $opts = implode(', ', array_map(
-                fn($v) => $this->wrapWithQuotes((string) $v),
+                fn($v) => $this->wrapOptionValue((string) $v),
                 $column->getOptions()
             ));
             $definition[] = "'options' => [{$opts}]";
@@ -548,5 +550,19 @@ class Generate
         }
 
         return 'self::TABLE_NAME';
+    }
+
+    /**
+     * A value of an ENUM or a SET, as a PHP string literal. The printer indents
+     * each line of the code, so a new line or a carriage return of the value is
+     * an escape in double quotes; a NUL also, so that the file stays a text (#509).
+     */
+    private function wrapOptionValue(string $value): string
+    {
+        if (strpbrk($value, "\0\n\r") === false) {
+            return $this->wrapWithQuotes($value);
+        }
+
+        return '"' . strtr(addcslashes($value, '\\"$'), ["\0" => '\000', "\n" => '\n', "\r" => '\r']) . '"';
     }
 }

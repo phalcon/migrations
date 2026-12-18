@@ -903,6 +903,29 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * A new line, a carriage return and a NUL of a value are escapes in double
+     * quotes: the printer indents each line of the code (#509)
+     */
+    public function testGetColumnsWritesTheEscapesOfAnEnumValue(): void
+    {
+        $columns = [
+            new Column('kind', [
+                'type'    => Column::TYPE_ENUM,
+                'notNull' => true,
+                // A digit after the NUL: the escape is \000, so that the digit stays
+                'options' => ["a\nb", "c\rd", "e\0" . '1', "f\n\"\$\\", 'h'],
+            ]),
+        ];
+
+        $columns = iterator_to_array((new Generate('mysql', $columns))->getColumns());
+
+        $expected = <<<'PHP'
+            'options' => ["a\nb", "c\rd", "e\0001", "f\n\"\$\\", 'h']
+            PHP;
+        $this->assertContains($expected, $columns['kind']);
+    }
+
+    /**
      * #304: on PostgreSQL the other indexes keep the primary key column
      */
     public function testGetIndexesKeepsPrimaryKeyColumnOnPostgresql(): void
