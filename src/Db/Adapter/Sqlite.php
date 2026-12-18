@@ -426,8 +426,8 @@ class Sqlite extends AbstractAdapter
     }
 
     /**
-     * SQLite has no FIRST or AFTER: with no size, SQLite takes the words after the type as the
-     * type name
+     * The definition has no FIRST or AFTER: SQLite adds a column at the end of the table. With no
+     * size, SQLite takes the words after the type as the type name (#284).
      */
     protected function buildColumnDefinitionSql(Column $column): string
     {
