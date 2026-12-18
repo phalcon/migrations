@@ -20,6 +20,7 @@ use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
@@ -277,32 +278,7 @@ class Generate
      */
     public function exportQuery(Connection $connection, string $table): string
     {
-        $primary = [];
-        foreach ($this->indexes as $index) {
-            if ($index->isPrimary()) {
-                $primary = $index->getColumns();
-                break;
-            }
-        }
-
-        // SQLite has no index for a primary key of one column
-        if ($primary === []) {
-            foreach ($this->columns as $column) {
-                if ($column->isPrimary()) {
-                    $primary[] = $column->getName();
-                }
-            }
-        }
-
-        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
-        if ($primary !== []) {
-            $sql .= ' ORDER BY ' . implode(', ', array_map(
-                static fn (string $column): string => $connection->quoteIdentifier($column),
-                $primary
-            ));
-        }
-
-        return $sql;
+        return DataFile::exportQuery($connection, $table, $this->indexes, $this->columns);
     }
 
     public function getAdapter(): string
