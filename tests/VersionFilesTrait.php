@@ -47,6 +47,8 @@ trait VersionFilesTrait
     {
         parent::setUp();
 
+        // A test that calls Migration before a run must not use the connection of the test before it
+        Migration::setup(static::getMigrationsConfig());
         $this->dir = $this->getOutputDir('version-files');
     }
 
