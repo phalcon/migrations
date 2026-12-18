@@ -99,7 +99,7 @@ final readonly class Indexes implements Countable, IteratorAggregate
     }
 
     /**
-     * The first index with the primary rule of a table definition (Index::isPrimary()), or null
+     * The first index that is the primary key by the broad rule (Index::isPrimary()), or null
      */
     public function primary(): ?Index
     {
