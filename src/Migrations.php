@@ -63,7 +63,6 @@ use Throwable;
 use function array_column;
 use function array_filter;
 use function array_flip;
-use function array_intersect;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -200,7 +199,11 @@ class Migrations
             static fn (string $table): bool => !self::isLogTable($database, $table, $options)
         );
         if ($tableName !== '@') {
-            $tables = array_intersect($tables, self::tableNames($tableName));
+            $names  = self::tableNames($tableName);
+            $tables = array_filter(
+                $tables,
+                static fn (string $table): bool => self::isAnyTable($database, $table, $names)
+            );
         }
 
         $tables = array_values($tables);
