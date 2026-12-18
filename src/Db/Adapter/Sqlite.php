@@ -335,12 +335,7 @@ class Sqlite extends AbstractAdapter
     {
         $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
         $t       = $this->connection->quoteIdentifier($table);
-        $columns = [];
-        foreach ($this->listColumns($schema, $table) as $column) {
-            if ($column->isPrimary()) {
-                $columns[] = $column->getName();
-            }
-        }
+        $columns = Columns::fromIterable($this->listColumns($schema, $table))->primaryNames();
 
         // listIndexes() does not give the index of a UNIQUE constraint of the CREATE TABLE
         foreach ($this->connection->fetchAll("PRAGMA {$s}.index_list({$t})") as $index) {
