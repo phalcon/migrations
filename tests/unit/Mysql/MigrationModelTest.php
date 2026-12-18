@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
@@ -303,6 +304,26 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $fake->batchInsert('mm_batch_skip', ['id']);
 
         $this->assertNumRecords(0, 'mm_batch_skip');
+    }
+
+    /**
+     * The test server has lower_case_table_names 0. With the connection of the model for the
+     * config, the case of a table name matters; with no connection for the config, it does not
+     * (#347, #478).
+     */
+    public function testDatabaseComparesTheTableNamesAsIsSameTable(): void
+    {
+        $config = static::getMigrationsConfig();
+        Migration::setup($config);
+        $other    = Config::fromArray(['database' => ['adapter' => 'mysql']]);
+        $database = new Database(Migration::getAdapter(), $config);
+
+        $this->assertFalse(Migration::isSameTable($config, 'Users', 'users'));
+        $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
+        $this->assertTrue(Migration::isSameTable($other, 'Users', 'users'));
+        $this->assertTrue(Migration::isSameTable($other, 'users', 'users'));
+        $this->assertFalse($database->isSameTable('Users', 'users'));
+        $this->assertTrue($database->isSameTable('users', 'users'));
     }
 
     /**
