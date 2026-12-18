@@ -23,8 +23,8 @@ use function ob_start;
 use const PHP_EOL;
 
 /**
- * SQLite compares the names of the tables with no case: clean --table drops a table with its name
- * in another case
+ * SQLite compares the names of the tables with the case of the letters not counted: clean --table
+ * drops a table with its name in another case
  *
  * @see https://github.com/phalcon/migrations/issues/489
  */

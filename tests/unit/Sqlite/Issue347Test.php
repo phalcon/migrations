@@ -34,8 +34,9 @@ final class Issue347Test extends AbstractSqliteTestCase
     use Issue347Trait;
 
     /**
-     * SQLite compares the names of the tables with no case: a listed name in another case than
-     * the file of the table gets only the drop file, not a file of a table that does not exist
+     * SQLite compares the names of the tables with the case of the letters not counted: a listed
+     * name in another case than the file of the table gets only the drop file, not a file of a
+     * table that does not exist
      */
     public function testGenerateWithAListedNameInAnotherCaseWritesOnlyTheDrop(): void
     {

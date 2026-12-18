@@ -223,8 +223,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   file ([#410](https://github.com/phalcon/migrations/issues/410)).
 - `generate` with a `migrationsDir` list that has a folder that does not exist finds the next
   version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).
-- A key of the `application` block that is 2 changes or fewer from a known key, with no case, `-`
-  or `_`, stops the action with an error, for example
+- A key of the `application` block that is 2 changes or fewer from a known key, when the case of
+  the letters, `-` and `_` do not count, stops the action with an error, for example
   `Unknown option 'migratons'. Did you mean 'migrations'?`. A key near an old name gives the new
   name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package
   ignores the other keys, as before. If a key of your application is near an option, rename the

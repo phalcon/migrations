@@ -198,8 +198,8 @@ final class Config
     }
 
     /**
-     * The known key 2 changes or fewer from the key, with no case, '-' or '_'.
-     * An old name gives its new name. On a tie, the first known key in
+     * The known key 2 changes or fewer from the key, when the case of the letters, '-' and '_' do
+     * not count. An old name gives its new name. On a tie, the first known key in
      * alphabetical order, then the old names.
      */
     private static function nearest(string $key): ?string
