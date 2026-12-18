@@ -114,6 +114,16 @@ interface DialectInterface
     public function readType(string $databaseType): string;
 
     /**
+     * The columns of $columns that the database cannot drop with ALTER TABLE,
+     * because a key uses them (#439). Only SQLite has such columns.
+     *
+     * @param string[] $columns
+     *
+     * @return list<string>
+     */
+    public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array;
+
+    /**
      * Runs $callback with the foreign key checks off, then puts back the
      * value of before, also after an error (#343)
      */

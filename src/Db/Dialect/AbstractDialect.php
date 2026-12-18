@@ -273,6 +273,11 @@ abstract class AbstractDialect implements DialectInterface
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
 
+    public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array
+    {
+        return [];
+    }
+
     /**
      * When the callback throws, an error of the put-back is ignored: the caller gets the first
      * error (#350)

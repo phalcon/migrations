@@ -14,8 +14,11 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Dialect;
 
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 
+use function array_intersect;
+use function array_values;
 use function strcasecmp;
 
 /**
@@ -154,6 +157,18 @@ final class SqliteDialect extends AbstractDialect
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
         return strcasecmp($first, $second) === 0;
+    }
+
+    /**
+     * An adapter of another class gets no check and no read
+     */
+    public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array
+    {
+        if ($columns === [] || !$adapter instanceof Sqlite) {
+            return [];
+        }
+
+        return array_values(array_intersect($columns, $adapter->listKeyColumns($schema, $table)));
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
