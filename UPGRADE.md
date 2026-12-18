@@ -174,6 +174,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     key or a unique index. Remove `afterCreateTable()` from such a file. Now `generate` writes the
     code of `always` for such a table
     ([#493](https://github.com/phalcon/migrations/issues/493)).
+31. PostgreSQL: examine the files that `generate` of an earlier version made for a column with a
+    function default. In such a file, the column has `'defaultExpression' => true` and a wrong
+    default: `"0"` for a number column (for example `INTEGER DEFAULT pg_backend_pid()`), or the
+    text before the cast when the server shows the function with one cast (for example
+    `"timezone('utc"` for `timezone('utc'::text, now())`). The read now keeps the function. Thus a
+    `run` of such a file changes the default of a number column to `0`, and stops with an SQL error
+    for the text before the cast. Generate the files of such tables again, or write the function in
+    the default of the file ([#508](https://github.com/phalcon/migrations/issues/508)).
 
 ### Changes you can see
 
@@ -194,9 +202,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `CURRENT_TIMESTAMP(n)` default or a MySQL `ON UPDATE CURRENT_TIMESTAMP(n)` is in the file
     ([#339](https://github.com/phalcon/migrations/issues/339));
   - PostgreSQL: a column with a comment and a default that is an expression has
-    `'defaultExpression' => true` ([#398](https://github.com/phalcon/migrations/issues/398)).
+    `'defaultExpression' => true` ([#398](https://github.com/phalcon/migrations/issues/398));
   - MySQL and PostgreSQL: a text default with `CURRENT_TIMESTAMP` in it (for example
-    `'Not CURRENT_TIMESTAMP'`) is in the file ([#402](https://github.com/phalcon/migrations/issues/402)).
+    `'Not CURRENT_TIMESTAMP'`) is in the file
+    ([#402](https://github.com/phalcon/migrations/issues/402));
+  - PostgreSQL: a column with a function default has the function, for example
+    `'default' => "pg_backend_pid()"` (was `"0"` for a number column, or the text before the cast,
+    for example `"timezone('utc"`) ([#508](https://github.com/phalcon/migrations/issues/508)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
