@@ -296,11 +296,11 @@ class Mysql extends AbstractAdapter
             $default = $column->getDefault();
             if ($default === null) {
                 $sql .= ' DEFAULT NULL';
+            } elseif ($column->isDefaultExpression()) {
+                // An expression default is in parentheses, also now() (#511)
+                $sql .= ' DEFAULT (' . $default . ')';
             } elseif ($this->isCurrentTimestampDefault($default)) {
                 $sql .= ' DEFAULT ' . strtoupper($default);
-            } elseif ($column->isDefaultExpression()) {
-                // An expression default is in parentheses (#511)
-                $sql .= ' DEFAULT (' . $default . ')';
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }
@@ -382,12 +382,13 @@ class Mysql extends AbstractAdapter
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
-        // An expression default: column_default has a backslash before each quote and each backslash (#511)
+        // An expression default: column_default has a backslash before each quote and each backslash.
+        // MySQL shows CURRENT_TIMESTAMP as the plain default, but now() as an expression (#511).
         $default = $row['default_value'] ?? null;
         if (
             (bool) ($row['is_default_expression'] ?? false)
             && is_string($default)
-            && !$this->isCurrentTimestampDefault($default)
+            && preg_match('/^CURRENT_TIMESTAMP(?:\(\d?\))?$/i', $default) !== 1
         ) {
             $definition['default']           = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
             $definition['defaultExpression'] = true;

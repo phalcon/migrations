@@ -75,6 +75,8 @@ final class Issue511Test extends AbstractMysqlTestCase
             'day'   => ['curdate()', true],
             'lit'   => ['floor(1)', false],
             'stamp' => ['CURRENT_TIMESTAMP', false],
+            'dnow'  => ['now()', true],
+            'bnow'  => ['now()', true],
         ];
         foreach ($expected as $name => [$default, $isExpression]) {
             $this->assertSame($default, $columns[$name]->getDefault(), $name);
@@ -157,7 +159,9 @@ final class Issue511Test extends AbstractMysqlTestCase
                     blb   TEXT DEFAULT ('abc'),
                     day   DATE DEFAULT (CURRENT_DATE),
                     lit   VARCHAR(20) DEFAULT 'floor(1)',
-                    stamp TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
+                    stamp TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                    dnow  DATE DEFAULT (NOW()),
+                    bnow  BIGINT DEFAULT (NOW())
                 )
                 SQL,
                 self::TABLE
