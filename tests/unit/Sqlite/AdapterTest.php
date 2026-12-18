@@ -47,6 +47,42 @@ final class AdapterTest extends AbstractTestCase
         $this->adapter = new Sqlite($this->connection);
     }
 
+    /**
+     * SQLite adds a column at the end of the table: it has no FIRST or AFTER
+     */
+    public function testAddColumnSqlHasNoPlace(): void
+    {
+        $this->adapter->createTable('lite_add_col_place', '', [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addColumn('lite_add_col_place', '', new Column('a', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'first'   => true,
+        ]));
+        $this->adapter->addColumn('lite_add_col_place', '', new Column('b', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'after'   => 'id',
+        ]));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                'ALTER TABLE "lite_add_col_place" ADD COLUMN "a" TEXT',
+                'ALTER TABLE "lite_add_col_place" ADD COLUMN "b" TEXT',
+            ],
+            $logged
+        );
+    }
+
     public function testAddForeignKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_addfk_parent', '', [

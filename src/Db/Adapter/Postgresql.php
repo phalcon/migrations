@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
@@ -117,6 +116,13 @@ class Postgresql extends AbstractAdapter
         foreach ($definition['references'] ?? [] as $reference) {
             $this->addForeignKey($table, $schema, $reference);
         }
+    }
+
+    public function dropForeignKey(string $table, string $schema, string $name): void
+    {
+        $t = $this->qualifyTable($table, $schema);
+        $n = $this->connection->quoteIdentifier($name);
+        $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}");
     }
 
     public function dropIndex(string $table, string $schema, string $name): void
@@ -436,19 +442,6 @@ class Postgresql extends AbstractAdapter
         }
     }
 
-    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
-    {
-        $t   = $this->qualifyTable($table, $schema);
-        $def = $this->buildColumnDefinitionSql($column);
-
-        return "ALTER TABLE {$t} ADD COLUMN {$def}";
-    }
-
-    protected function buildAddIndexSql(string $table, string $schema, Index $index): string
-    {
-        return $this->buildCreateIndexSql($table, $schema, $index);
-    }
-
     protected function buildColumnDefinitionSql(Column $column): string
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
@@ -499,14 +492,6 @@ class Postgresql extends AbstractAdapter
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)"
             . $this->buildTableOptionsSql($definition['options'] ?? []);
-    }
-
-    protected function buildDropForeignKeySql(string $table, string $schema, string $name): string
-    {
-        $t = $this->qualifyTable($table, $schema);
-        $n = $this->connection->quoteIdentifier($name);
-
-        return "ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}";
     }
 
     /**

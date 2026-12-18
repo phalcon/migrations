@@ -436,16 +436,6 @@ class Sqlite extends AbstractAdapter
         );
     }
 
-    /**
-     * SQLite adds a column at the end of the table: it has no FIRST or AFTER.
-     * With no size, SQLite takes the words after the type as the type name.
-     */
-    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
-    {
-        return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
-            . ' ADD COLUMN ' . $this->buildColumnDefinitionSql($column);
-    }
-
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
         return $this->buildCreateIndexSql($table, $schema, $index, true);

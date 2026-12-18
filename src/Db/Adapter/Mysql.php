@@ -14,16 +14,20 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
 use function implode;
 use function in_array;
+use function is_string;
 use function preg_match;
 use function str_contains;
+use function str_getcsv;
 use function strtolower;
 use function strtoupper;
 use function strtr;
+use function trim;
 
 class Mysql extends AbstractAdapter
 {
@@ -60,6 +64,13 @@ class Mysql extends AbstractAdapter
      * Null until the first read of the indexes
      */
     private ?bool $statisticsExpression = null;
+
+    public function dropForeignKey(string $table, string $schema, string $name): void
+    {
+        $t = $this->qualifyTable($table, $schema);
+        $n = $this->connection->quoteIdentifier($name);
+        $this->connection->execute("ALTER TABLE {$t} DROP FOREIGN KEY {$n}");
+    }
 
     public function dropIndex(string $table, string $schema, string $name): void
     {
@@ -198,6 +209,33 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * MySQL adds the column at its place: FIRST, else AFTER the column before it
+     */
+    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
+    {
+        $sql = parent::buildAddColumnSql($table, $schema, $column);
+
+        if ($column->isFirst()) {
+            $sql .= ' FIRST';
+        } elseif ($column->getAfterPosition() !== null) {
+            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
+        }
+
+        return $sql;
+    }
+
+    protected function buildAddIndexSql(string $table, string $schema, Index $index): string
+    {
+        $t    = $this->qualifyTable($table, $schema);
+        $name = $this->connection->quoteIdentifier($index->getName());
+        $cols = $this->quoteColumns($index->getColumns());
+
+        $unique = $index->isUnique() ? 'UNIQUE ' : '';
+
+        return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
+    }
+
+    /**
      * information_schema gives the numeric precision as the size of an
      * integer. Use the display width in column_type (int(11)) for the size.
      * MySQL 8.0.19+ gives no display width (int), so the size is null.
@@ -277,6 +315,43 @@ class Mysql extends AbstractAdapter
         return $sql;
     }
 
+    protected function buildCreateTableSql(string $table, string $schema, array $definition): string
+    {
+        $t        = $this->qualifyTable($table, $schema);
+        $parts    = [];
+
+        foreach ($definition['columns'] ?? [] as $column) {
+            $parts[] = '    ' . $this->buildColumnDefinitionSql($column);
+        }
+
+        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
+        if ($primaryKey !== null) {
+            $parts[] = '    ' . $primaryKey;
+        }
+
+        foreach ($definition['indexes'] ?? [] as $index) {
+            if ($index->isPrimary()) {
+                $cols    = $this->quoteColumns($index->getColumns());
+                $parts[] = "    PRIMARY KEY ({$cols})";
+            } elseif ($index->isUnique()) {
+                $name    = $this->connection->quoteIdentifier($index->getName());
+                $cols    = $this->quoteColumns($index->getColumns());
+                $parts[] = "    UNIQUE KEY {$name} ({$cols})";
+            } else {
+                $name    = $this->connection->quoteIdentifier($index->getName());
+                $cols    = $this->quoteColumns($index->getColumns());
+                $parts[] = "    KEY {$name} ({$cols})";
+            }
+        }
+
+        $sql = "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
+
+        $options = $definition['options'] ?? [];
+        $sql    .= $this->buildTableOptionsSql($options);
+
+        return $sql;
+    }
+
     protected function buildTableOptionsSql(array $options): string
     {
         $parts = [];
@@ -295,6 +370,25 @@ class Mysql extends AbstractAdapter
         }
 
         return $parts !== [] ? ' ' . implode(' ', $parts) : '';
+    }
+
+    protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
+    {
+        $definition = parent::columnDefinition($row, $isFirst, $previous);
+
+        // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
+        $onUpdate = $row['on_update'] ?? null;
+        if (is_string($onUpdate) && $this->isCurrentTimestampDefault($onUpdate)) {
+            $definition['onUpdate'] = $onUpdate;
+        }
+
+        // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
+        $extended = trim((string) ($row['extended'] ?? ''));
+        if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
+            $definition['options'] = str_getcsv($matches[1], ',', "'", '');
+        }
+
+        return $definition;
     }
 
     protected function mapType(string $infoType, string $extended): string

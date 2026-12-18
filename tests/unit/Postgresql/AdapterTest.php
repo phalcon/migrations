@@ -104,6 +104,74 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL adds a column at the end of the table: it has no FIRST or AFTER
+     */
+    public function testAddColumnSqlHasNoPlace(): void
+    {
+        $this->adapter->createTable('pg_add_col_place', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addColumn('pg_add_col_place', $this->schema, new Column('a', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'first'   => true,
+        ]));
+        $this->adapter->addColumn('pg_add_col_place', $this->schema, new Column('b', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 10,
+            'notNull' => false,
+            'after'   => 'id',
+        ]));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "ALTER TABLE \"{$this->schema}\".\"pg_add_col_place\" ADD COLUMN \"a\" CHARACTER VARYING(10)",
+                "ALTER TABLE \"{$this->schema}\".\"pg_add_col_place\" ADD COLUMN \"b\" CHARACTER VARYING(10)",
+            ],
+            $logged
+        );
+    }
+
+    public function testAddIndexSql(): void
+    {
+        $this->adapter->createTable('pg_add_index_sql', $this->schema, [
+            'columns' => [
+                new Column('name', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('code', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addIndex('pg_add_index_sql', $this->schema, new Index('pg_ix_name', ['name']));
+        $this->adapter->addIndex(
+            'pg_add_index_sql',
+            $this->schema,
+            new Index('pg_ux_code', ['code'], Index::TYPE_UNIQUE)
+        );
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "CREATE INDEX \"pg_ix_name\" ON \"{$this->schema}\".\"pg_add_index_sql\" (\"name\")",
+                "CREATE UNIQUE INDEX \"pg_ux_code\" ON \"{$this->schema}\".\"pg_add_index_sql\" (\"code\")",
+            ],
+            $logged
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/410
      */
     public function testAddIndexWithAnExpressionPart(): void
@@ -560,6 +628,44 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $this->assertSame('uuid', $row['data_type']);
         $this->assertSame($uuid, $this->adapter->fetchOne('SELECT id FROM pg_uuid_create_test')['id']);
+    }
+
+    /**
+     * The drop of a foreign key that is not there gives no error
+     */
+    public function testDropForeignKeySql(): void
+    {
+        $this->adapter->createTable('pg_drop_fk_parent', $this->schema, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            ],
+        ]);
+        $this->adapter->createTable('pg_drop_fk_child', $this->schema, [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'references' => [
+                new Reference('fk_pg_drop', [
+                    'referencedSchema'  => $this->schema,
+                    'referencedTable'   => 'pg_drop_fk_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->dropForeignKey('pg_drop_fk_child', $this->schema, 'fk_pg_drop');
+        $this->adapter->dropForeignKey('pg_drop_fk_child', $this->schema, 'fk_pg_drop');
+        $this->connection->setLogger(null);
+
+        $drop = "ALTER TABLE \"{$this->schema}\".\"pg_drop_fk_child\" DROP CONSTRAINT IF EXISTS \"fk_pg_drop\"";
+        $this->assertSame([$drop, $drop], $logged);
+        $this->assertSame([], $this->adapter->listReferences($this->schema, 'pg_drop_fk_child'));
     }
 
     public function testDropIndex(): void

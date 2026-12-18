@@ -25,9 +25,7 @@ use function in_array;
 use function is_string;
 use function preg_match;
 use function sprintf;
-use function str_getcsv;
 use function strtolower;
-use function trim;
 
 abstract class AbstractAdapter implements AdapterInterface
 {
@@ -122,11 +120,6 @@ abstract class AbstractAdapter implements AdapterInterface
         $t = $this->qualifyTable($table, $schema);
         $c = $this->connection->quoteIdentifier($column);
         $this->connection->execute("ALTER TABLE {$t} DROP COLUMN {$c}");
-    }
-
-    public function dropForeignKey(string $table, string $schema, string $name): void
-    {
-        $this->connection->execute($this->buildDropForeignKeySql($table, $schema, $name));
     }
 
     public function dropTable(string $table, string $schema = ''): void
@@ -243,15 +236,8 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $t   = $this->qualifyTable($table, $schema);
         $def = $this->buildColumnDefinitionSql($column);
-        $sql = "ALTER TABLE {$t} ADD COLUMN {$def}";
 
-        if ($column->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($column->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
-        }
-
-        return $sql;
+        return "ALTER TABLE {$t} ADD COLUMN {$def}";
     }
 
     protected function buildAddForeignKeySql(string $table, string $schema, Reference $reference): string
@@ -267,13 +253,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        $t    = $this->qualifyTable($table, $schema);
-        $name = $this->connection->quoteIdentifier($index->getName());
-        $cols = $this->quoteColumns($index->getColumns());
-
-        $unique = $index->isUnique() ? 'UNIQUE ' : '';
-
-        return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
+        return $this->buildCreateIndexSql($table, $schema, $index);
     }
 
     protected function buildAddPrimaryKeySql(string $table, string $schema, Index $index): string
@@ -293,42 +273,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildColumn(array $row, bool $isFirst, ?string $previous): Column
     {
-        $type    = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
-        $default = $this->processDefault($row['default_value'] ?? null, $row['type']);
-
-        $definition = [
-            'type'          => $type,
-            'size'          => isset($row['size'])          ? (int) $row['size']          : null,
-            'scale'         => isset($row['numeric_scale']) ? (int) $row['numeric_scale'] : null,
-            'notNull'       => (bool) ($row['is_not_null']       ?? false),
-            'unsigned'      => (bool) ($row['is_unsigned']       ?? false),
-            'autoIncrement' => (bool) ($row['is_auto_increment'] ?? false),
-            'primary'       => (bool) ($row['is_primary']        ?? false),
-            'first'         => $isFirst,
-            'after'         => $previous,
-            'comment'       => (string) ($row['comment'] ?? ''),
-        ];
-
-        if ($default !== null) {
-            $definition['default'] = $default;
-            if ($this->isDefaultExpression($row['default_value'] ?? null)) {
-                $definition['defaultExpression'] = true;
-            }
-        }
-
-        // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
-        $onUpdate = $row['on_update'] ?? null;
-        if (is_string($onUpdate) && $this->isCurrentTimestampDefault($onUpdate)) {
-            $definition['onUpdate'] = $onUpdate;
-        }
-
-        // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
-        $extended = trim((string) ($row['extended'] ?? ''));
-        if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
-            $definition['options'] = str_getcsv($matches[1], ',', "'", '');
-        }
-
-        return new Column((string) $row['name'], $definition);
+        return new Column((string) $row['name'], $this->columnDefinition($row, $isFirst, $previous));
     }
 
     abstract protected function buildColumnDefinitionSql(Column $column): string;
@@ -372,50 +317,7 @@ abstract class AbstractAdapter implements AdapterInterface
         return "CREATE {$unique}INDEX {$exists}{$name} ON {$t} ({$cols})";
     }
 
-    protected function buildCreateTableSql(string $table, string $schema, array $definition): string
-    {
-        $t        = $this->qualifyTable($table, $schema);
-        $parts    = [];
-
-        foreach ($definition['columns'] ?? [] as $column) {
-            $parts[] = '    ' . $this->buildColumnDefinitionSql($column);
-        }
-
-        $primaryKey = $this->buildColumnPrimaryKeySql($definition);
-        if ($primaryKey !== null) {
-            $parts[] = '    ' . $primaryKey;
-        }
-
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($index->isPrimary()) {
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    PRIMARY KEY ({$cols})";
-            } elseif ($index->isUnique()) {
-                $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    UNIQUE KEY {$name} ({$cols})";
-            } else {
-                $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
-                $parts[] = "    KEY {$name} ({$cols})";
-            }
-        }
-
-        $sql = "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)";
-
-        $options = $definition['options'] ?? [];
-        $sql    .= $this->buildTableOptionsSql($options);
-
-        return $sql;
-    }
-
-    protected function buildDropForeignKeySql(string $table, string $schema, string $name): string
-    {
-        $t    = $this->qualifyTable($table, $schema);
-        $cname = $this->connection->quoteIdentifier($name);
-
-        return "ALTER TABLE {$t} DROP FOREIGN KEY {$cname}";
-    }
+    abstract protected function buildCreateTableSql(string $table, string $schema, array $definition): string;
 
     /**
      * The foreign key clause. The caller gives the referenced table as it writes it.
@@ -460,9 +362,35 @@ abstract class AbstractAdapter implements AdapterInterface
         return $sql . ')';
     }
 
-    protected function buildTableOptionsSql(array $options): string
+    /**
+     * The definition of a column from a row of the column read, for the constructor of Column
+     */
+    protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
-        return '';
+        $type    = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
+        $default = $this->processDefault($row['default_value'] ?? null, $row['type']);
+
+        $definition = [
+            'type'          => $type,
+            'size'          => isset($row['size'])          ? (int) $row['size']          : null,
+            'scale'         => isset($row['numeric_scale']) ? (int) $row['numeric_scale'] : null,
+            'notNull'       => (bool) ($row['is_not_null']       ?? false),
+            'unsigned'      => (bool) ($row['is_unsigned']       ?? false),
+            'autoIncrement' => (bool) ($row['is_auto_increment'] ?? false),
+            'primary'       => (bool) ($row['is_primary']        ?? false),
+            'first'         => $isFirst,
+            'after'         => $previous,
+            'comment'       => (string) ($row['comment'] ?? ''),
+        ];
+
+        if ($default !== null) {
+            $definition['default'] = $default;
+            if ($this->isDefaultExpression($row['default_value'] ?? null)) {
+                $definition['defaultExpression'] = true;
+            }
+        }
+
+        return $definition;
     }
 
     protected function fetchColumnRows(string $schema, string $table): array
