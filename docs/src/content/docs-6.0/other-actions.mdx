@@ -17,7 +17,7 @@ vendor/bin/phalcon-migrations clean --force
 | `clean --force --table=users,roles` | Drops only these tables. The log does not change                                       |
 | `clean --force --data-only`         | Deletes the rows of all the tables, and keeps the tables. The log does not change      |
 
-`--table` accepts table names, separated with commas. Tables that refer to each other work.
+`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact.
 
 ## Export the schema
 

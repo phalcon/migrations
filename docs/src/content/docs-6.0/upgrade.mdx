@@ -53,6 +53,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of the primary key, a boolean is `1` or `0`, and the text `NULL` is `\NULL`. The older files load as before.
 - With `--verbose`, the SQL of the database log is also printed.
 - MySQL with `lower_case_table_names=0` (the default on Linux): the compare of two table names keeps the case. A table `Phalcon_Migrations` is not the log table `phalcon_migrations`.
+- SQLite, and MySQL with `lower_case_table_names` other than 0: `clean --table` compares the names with no case, as the database does. `--table=users` drops the table `Users`. Before, a name in another case dropped nothing and printed nothing.
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then puts back the value of before.
 - The morph applies a change of the column order or the type of an index, and of the actions or the referenced schema of a foreign key. It drops the foreign keys first and adds them last, so the order of the statements with `--verbose` changes.
 - PostgreSQL: a primary key index with the name `PRIMARY` in the file is the primary key `<table>_pkey` of the table. A second morph changes nothing.
