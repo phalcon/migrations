@@ -161,6 +161,26 @@ final class MigrationModelTest extends AbstractTestCase
         $this->assertFalse(Migration::getAdapter()->tableExists('mm_collect'));
     }
 
+    /**
+     * The definition of the file comes back as it is: each key in its order, also a key that the
+     * package does not read
+     */
+    public function testGetTableDefinitionGivesTheArrayOfTheFile(): void
+    {
+        $this->writeFile('1.0.0', 'mm_collect_keys', "return new class extends Migration {\n"
+            . "    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('mm_collect_keys', [\n"
+            . "            'options' => ['engine' => 'x'],\n"
+            . "            'note'    => 'kept',\n"
+            . "            'columns' => [new \\Phalcon\\Migrations\\Db\\Column('id', ['type' => 'integer'])],\n"
+            . "        ]);\n    }\n};");
+
+        $definition = Migration::getTableDefinition(new IncrementalItem('1.0.0'), 'mm_collect_keys');
+
+        $this->assertSame(['options', 'note', 'columns'], array_keys((array) $definition));
+        $this->assertSame('kept', $definition['note'] ?? null);
+    }
+
     public function testGetTableDefinitionStopsCollectingAfterError(): void
     {
         $this->writeFile('1.0.0', 'mm_collect_error', "return new class extends Migration {\n"
