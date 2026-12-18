@@ -205,17 +205,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 34. MySQL and SQLite: examine the files that `generate` of an earlier version made for a column
     with an expression default (for example `DEFAULT (FLOOR(RAND() * 10))`). In such a file, the
     column has no `'defaultExpression' => true` and a wrong default. On MySQL, the default is `"0"`
-    for a number column, or the text that MySQL shows, with a backslash before each quote (for
-    example `"_utf8mb4\\'abc\\'"` for `DEFAULT ('abc')`). On SQLite, the default is the expression
-    as a text, with no first and last quote when the expression starts and ends with a quote (for
-    example `"a' || 'b"` for `DEFAULT ('a' || 'b')`). The read now keeps the expression. Thus on
-    MySQL, a `run` of such a file changes the default of the column to the value of the file, or
-    stops with an SQL error when MySQL does not accept this value (for example for a `TEXT`,
-    `BLOB` or `JSON` column). On SQLite, a `run` changes no column of a table, but a table that a
-    `run` creates has the value of the file as a text default. Generate the files of such tables
-    again. If a `run` of such a file changed the column or made the table, the column has the
-    default of the file, and the new files keep it: change the column first if the default must be
-    the expression ([#511](https://github.com/phalcon/migrations/issues/511)).
+    for a number column, or the text that MySQL shows for another column: with a backslash before
+    each quote (for example `"_utf8mb4\\'abc\\'"` for `DEFAULT ('abc')`), and with each byte of a
+    non-ASCII character as one character (for example `Ã©` for `é`). On SQLite, the default is the
+    expression as a text, with no first and last quote when the expression starts and ends with a
+    quote (for example `"a' || 'b"` for `DEFAULT ('a' || 'b')`). The read now keeps the
+    expression. Thus on MySQL, a `run` of such a file changes the default of the column to the
+    value of the file, or stops with an SQL error when MySQL does not accept this value (for
+    example for a `TEXT`, `BLOB` or `JSON` column). When the value of the file is the text of the
+    expression (for example `"uuid()"`), a `run` does not change the column. On SQLite, a `run`
+    changes no column of a table. On both, a table that a `run` creates has the value of the file
+    as a text default, and on MySQL the create can stop with an SQL error. Generate the files of
+    such tables again. If a `run` of such a file changed the column or made the table, the column
+    has the default of the file, and the new files keep it: change the column first if the default
+    must be the expression ([#511](https://github.com/phalcon/migrations/issues/511)).
 
 ### Changes you can see
 
@@ -253,7 +256,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#510](https://github.com/phalcon/migrations/issues/510));
   - MySQL and SQLite: a column with an expression default has the expression and
     `'defaultExpression' => true`, for example `'default' => "floor((rand() * 10))"` (was `"0"` for
-    a number column, or the expression as a text with no flag)
+    a number column, or the expression as a text with no flag). On MySQL, this is also a `now()`
+    default of a column that is not `DATETIME` or `TIMESTAMP`, and a non-ASCII character in the
+    expression is correct ([#511](https://github.com/phalcon/migrations/issues/511));
+  - SQLite: a default that is a name in double quotes, back quotes or brackets (for example
+    `DEFAULT "abc"`) is the text with no quotes (was the name with its quotes)
     ([#511](https://github.com/phalcon/migrations/issues/511)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or

@@ -315,11 +315,13 @@ These rules apply to the column definitions of a generated file:
 | `Column::TYPE_UUID`                 | PostgreSQL `UUID`. No `size`. MySQL and SQLite have no mapping for this type                                                                                                                                                                        |
 | `Column::TYPE_SET`                  | MySQL `SET`. The values are in `'options' => [...]`, as for `Column::TYPE_ENUM`                                                                                                                                                                     |
 | `'comment'`                         | Part of the column. The morph applies a change of only the comment. If the file has no comment for a column, the morph clears the comment of the live column. PostgreSQL writes the comment with `COMMENT ON COLUMN`. SQLite has no column comments |
-| `'default' => "CURRENT_TIMESTAMP"`  | `generate` writes a `CURRENT_TIMESTAMP` default, also with a precision, for example `CURRENT_TIMESTAMP(6)` (MySQL and PostgreSQL). PostgreSQL: it does not write a different expression with `CURRENT_TIMESTAMP` in it                              |
+| `'default' => "CURRENT_TIMESTAMP"`  | `generate` writes a `CURRENT_TIMESTAMP` default, also with a precision, for example `CURRENT_TIMESTAMP(6)` (MySQL and PostgreSQL). It does not write an expression that the server shows with `CURRENT_TIMESTAMP` in it (MySQL shows `now()`)       |
 | `'onUpdate' => "CURRENT_TIMESTAMP"` | MySQL `ON UPDATE CURRENT_TIMESTAMP`, also with a precision, for example `ON UPDATE CURRENT_TIMESTAMP(6)`. The morph compares it                                                                                                                     |
 | `'defaultExpression' => true`       | The `default` is an expression, for example `gen_random_uuid()`. The SQL has it with no quotes on PostgreSQL, and in parentheses on MySQL and SQLite. `generate` sets it (on PostgreSQL, only for a function call). The morph does not compare it   |
 | `'primary' => true`                 | Written on the primary key columns on PostgreSQL and SQLite                                                                                                                                                                                         |
 | `'autoIncrement' => true`           | On SQLite, written for an `AUTOINCREMENT` column                                                                                                                                                                                                    |
+
+The morph compares the text of an expression default. The database can keep an expression in another form: for example, MySQL keeps `FLOOR(RAND() * 10)` as `floor((rand() * 10))`. Write an expression as `generate` writes it. If not, each run sends a change of the column.
 
 ## Renamed columns
 
