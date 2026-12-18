@@ -308,18 +308,22 @@ class Migration
         $references = self::$database->adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$database->adapter->getTableOptions($defaultSchema ?? '', $table);
 
-        // A partitioned table has no rows of its own: its partitions have the
-        // rows (#443)
-        $shouldExportDataFromTable = false;
+        // The data mode of the table: no data (null), oncreate or always. A
+        // partitioned table has no rows of its own: its partitions have the
+        // rows (#443). A table in export-data-from-tables gets always, also
+        // with oncreate (#493). Only such a table needs the list of the
+        // partitions
         if (isset($options[Postgresql::PARTITION_BY])) {
             $exportData = null;
-        } elseif ($exportTables !== []) {
-            // Only a table in export-data-from-tables needs the list of the partitions
-            $shouldExportDataFromTable = self::isExportedTable(
+        } elseif (
+            $exportTables !== []
+            && self::isExportedTable(
                 $table,
                 $exportTables,
                 self::$database->adapter->listPartitions($defaultSchema ?? '')
-            );
+            )
+        ) {
+            $exportData = 'always';
         }
 
         $generateAction = new GenerateAction(
@@ -332,11 +336,11 @@ class Migration
 
         $generateAction->createEntity(false, self::$namespace)
                        ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
-                       ->addUp($table, $exportData, $shouldExportDataFromTable)
-                       ->addDown($table, $exportData, $shouldExportDataFromTable)
+                       ->addUp($table, $exportData)
+                       ->addDown($table, $exportData)
                        ->addAfterCreateTable($table, $exportData);
 
-        if ($exportData === 'always' || $exportData === 'oncreate' || $shouldExportDataFromTable) {
+        if ($exportData === 'always' || $exportData === 'oncreate') {
             // The numeric columns come from the columns of the table (#345)
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
