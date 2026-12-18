@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use AppendIterator;
+use ArrayIterator;
 use ArrayObject;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Db\References;
@@ -23,6 +25,18 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
  */
 final class ReferencesTest extends AbstractTestCase
 {
+    /**
+     * A Traversable can give a key two times: each item counts
+     */
+    public function testFromIterableKeepsEachItemOfRepeatedKeys(): void
+    {
+        $append = new AppendIterator();
+        $append->append(new ArrayIterator([new Reference('fk_users', ['referencedTable' => 'users'])]));
+        $append->append(new ArrayIterator([new Reference('fk_groups', ['referencedTable' => 'groups'])]));
+
+        $this->assertSame(['fk_users', 'fk_groups'], References::fromIterable($append)->names());
+    }
+
     /**
      * A definition can give the foreign keys in a Traversable, as an ArrayObject
      */

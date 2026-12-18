@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use AppendIterator;
+use ArrayIterator;
 use ArrayObject;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
@@ -38,15 +40,22 @@ final class IndexesTest extends AbstractTestCase
     }
 
     /**
-     * A definition can give the indexes in a Traversable, as an ArrayObject
+     * A definition can give the indexes in a Traversable, as an ArrayObject. A Traversable can
+     * give a key two times, so its items become a list.
      */
-    public function testFromIterableKeepsTheKeysOfATraversable(): void
+    public function testFromIterableGivesEachItemOfATraversableAsAList(): void
     {
-        $code    = new Index('users_code', ['code']);
-        $name    = new Index('users_name', ['name']);
-        $indexes = Indexes::fromIterable(new ArrayObject(['a' => $code, 'b' => $name]));
+        $code   = new Index('users_code', ['code']);
+        $name   = new Index('users_name', ['name']);
+        $append = new AppendIterator();
+        $append->append(new ArrayIterator([$code]));
+        $append->append(new ArrayIterator([$name]));
 
-        $this->assertSame(['a' => $code, 'b' => $name], iterator_to_array($indexes));
+        $this->assertSame([$code, $name], iterator_to_array(Indexes::fromIterable($append)));
+        $this->assertSame(
+            [$code, $name],
+            iterator_to_array(Indexes::fromIterable(new ArrayObject(['a' => $code, 'b' => $name])))
+        );
     }
 
     public function testIsReadPrimaryKeyIsTheTypeOnly(): void

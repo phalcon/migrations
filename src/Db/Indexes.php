@@ -21,6 +21,7 @@ use function array_filter;
 use function array_map;
 use function array_values;
 use function count;
+use function is_array;
 use function iterator_to_array;
 
 /**
@@ -40,13 +41,15 @@ final readonly class Indexes implements Countable, IteratorAggregate
     }
 
     /**
-     * The keys stay. A definition can give the indexes in a Traversable, as an ArrayObject.
+     * An array keeps its keys. A definition can also give the indexes in a Traversable that can
+     * be read again, as an ArrayObject: its items become a list, because it can give a key two
+     * times.
      *
      * @param iterable<int|string, Index> $indexes
      */
     public static function fromIterable(iterable $indexes): self
     {
-        return new self(iterator_to_array($indexes));
+        return new self(is_array($indexes) ? $indexes : iterator_to_array($indexes, false));
     }
 
     /**

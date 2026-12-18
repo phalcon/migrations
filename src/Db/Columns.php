@@ -43,13 +43,14 @@ final readonly class Columns
     }
 
     /**
-     * The keys stay. A definition can give the columns in a Traversable, as an ArrayObject.
+     * A definition can give the columns in a Traversable that can be read again, as an
+     * ArrayObject. The keys do not count: a Traversable can give a key two times.
      *
      * @param iterable<int|string, Column> $columns
      */
     public static function fromIterable(iterable $columns): self
     {
-        return new self(iterator_to_array($columns));
+        return new self(iterator_to_array($columns, false));
     }
 
     /**
