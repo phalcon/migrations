@@ -23,7 +23,9 @@ use function in_array;
  * The key steps of the morph of a table that exists: the foreign keys, the
  * indexes and the primary key of the file against the keys of the table,
  * compared in their normal forms. The steps run in the order of the
- * properties: the foreign keys are dropped first and added last.
+ * properties: the foreign keys are dropped first and added last. When the
+ * dialect does not change keys (changesKeys()), there is no foreign key step
+ * and no primary key step.
  *
  * @internal
  *
