@@ -33,6 +33,7 @@ use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\PhalconDefinitionBridge;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Db\References;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -986,23 +987,6 @@ class Migration
     }
 
     /**
-     * The key with the name, or null. The adapters give the keys by name, but AdapterInterface
-     * does not promise it.
-     *
-     * @param array<Index|Reference> $keys
-     */
-    private static function keyNamed(array $keys, string $name): Index|Reference|null
-    {
-        foreach ($keys as $key) {
-            if ($key->getName() === $name) {
-                return $key;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Migrates the table between the versions, with no rows check: the step of run() reads the
      * rows of its tables before (#347)
      *
@@ -1211,8 +1195,8 @@ class Migration
 
         try {
             if ($key instanceof Reference) {
-                $references = self::$database->adapter->listReferences($schemaName, $tableName);
-                if (self::keyNamed($references, $key->getName()) !== null) {
+                $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
+                if ($references->named($key->getName()) !== null) {
                     return;
                 }
 
@@ -1849,10 +1833,8 @@ class Migration
     {
         $reference = null;
         if (self::$versionDroppedKeys !== null) {
-            $reference = self::keyNamed(
-                self::$database->adapter->listReferences($schemaName, $tableName),
-                $referenceName
-            );
+            $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
+            $reference  = $references->named($referenceName);
         }
 
         try {

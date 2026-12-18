@@ -16,7 +16,6 @@ namespace Phalcon\Migrations\Db;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 
 use function array_intersect;
-use function array_map;
 use function array_values;
 use function in_array;
 
@@ -96,7 +95,7 @@ final class KeyDiff
 
             // MySQL needs the index of a foreign key (#405). The index of a
             // dropped foreign key goes below.
-            $keep = $dialect->keepsForeignKeyIndex() ? self::names($tableReferences) : [];
+            $keep = $dialect->keepsForeignKeyIndex() ? (new References($tableReferences))->names() : [];
 
             [$dropIndexes, $addIndexes] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, $keep);
         }
@@ -264,16 +263,6 @@ final class KeyDiff
         }
 
         return [$drop, $add];
-    }
-
-    /**
-     * @param array<Index|Reference> $keys
-     *
-     * @return string[]
-     */
-    private static function names(array $keys): array
-    {
-        return array_map(static fn (Index|Reference $key): string => $key->getName(), $keys);
     }
 
     private static function sameIndex(?Index $first, ?Index $second): bool
