@@ -38,6 +38,19 @@ final class ReferencesTest extends AbstractTestCase
         $this->assertSame($users, $references->named('fk_users'));
     }
 
+    /**
+     * PHP makes the key '1' an int; named() compares the name of the foreign key, so it still
+     * finds it
+     */
+    public function testNamedFindsANameOfDigits(): void
+    {
+        $reference  = new Reference('1', ['referencedTable' => 'users']);
+        $references = References::fromIterable(['1' => $reference]);
+
+        $this->assertSame($reference, $references->named('1'));
+        $this->assertNull($references->named('2'));
+    }
+
     public function testNamedGivesTheFirstReferenceWithTheName(): void
     {
         $first      = new Reference('fk_users', ['referencedTable' => 'users']);

@@ -56,6 +56,18 @@ final class IndexesTest extends AbstractTestCase
         $this->assertFalse(Indexes::isReadPrimaryKey(new Index('users_pkey', ['id'], Index::TYPE_PRIMARY_ALT)));
     }
 
+    /**
+     * PHP makes the key '1' an int; named() compares the name of the index, so it still finds it
+     */
+    public function testNamedFindsANameOfDigits(): void
+    {
+        $index   = new Index('1', ['code']);
+        $indexes = Indexes::fromIterable(['1' => $index]);
+
+        $this->assertSame($index, $indexes->named('1'));
+        $this->assertNull($indexes->named('2'));
+    }
+
     public function testNamedGivesTheFirstIndexWithTheName(): void
     {
         $first   = new Index('users_code', ['code']);
