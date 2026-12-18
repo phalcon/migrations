@@ -174,6 +174,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     key or a unique index. Remove `afterCreateTable()` from such a file. Now `generate` writes the
     code of `always` for such a table
     ([#493](https://github.com/phalcon/migrations/issues/493)).
+31. PostgreSQL: examine the files that `generate` of an earlier version made for a number column
+    with a function default, for example `INTEGER DEFAULT pg_backend_pid()`. Such a file has the
+    default `0`. The read now keeps the function, so a `run` of such a file changes the default of
+    the column to `0`. Generate the files of such tables again, or change the default in the file
+    ([#508](https://github.com/phalcon/migrations/issues/508)).
 
 ### Changes you can see
 
