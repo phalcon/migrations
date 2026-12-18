@@ -16,18 +16,48 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function array_column;
+use function file_get_contents;
+use function file_put_contents;
 use function ob_end_clean;
+use function ob_get_clean;
 use function ob_start;
 use function sprintf;
+use function str_replace;
 
 /**
- * A function default of a number column, for example pg_backend_pid()
+ * A function default, for example pg_backend_pid(): the read keeps its text
  *
  * @see https://github.com/phalcon/migrations/issues/508
  */
 final class Issue508Test extends AbstractPostgresqlTestCase
 {
-    public function testListColumnsKeepsTheFunctionDefaultOfANumberColumn(): void
+    public function testListColumnsKeepsAFunctionDefaultWithACast(): void
+    {
+        $table = 'issue_508_cast';
+        $this->createTable($table);
+
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), $table);
+
+        // The server shows each function with a cast
+        $this->assertSame("abs('-5'::integer)", $columns['neg']->getDefault());
+        $this->assertTrue($columns['neg']->isDefaultExpression());
+        $this->assertSame("timezone('utc'::text, now())", $columns['stamp']->getDefault());
+        $this->assertTrue($columns['stamp']->isDefaultExpression());
+    }
+
+    public function testListColumnsKeepsTheFunctionDefaultOfAFloatColumn(): void
+    {
+        $table = 'issue_508_float';
+        $this->createTable($table);
+
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), $table);
+
+        $this->assertSame('random()', $columns['rate']->getDefault());
+        $this->assertTrue($columns['rate']->isDefaultExpression());
+    }
+
+    public function testListColumnsKeepsTheFunctionDefaultOfAnIntegerColumn(): void
     {
         $table = 'issue_508_read';
         $this->createTable($table);
@@ -36,8 +66,6 @@ final class Issue508Test extends AbstractPostgresqlTestCase
 
         $this->assertSame('pg_backend_pid()', $columns['pid']->getDefault());
         $this->assertTrue($columns['pid']->isDefaultExpression());
-        $this->assertSame('random()', $columns['rate']->getDefault());
-        $this->assertTrue($columns['rate']->isDefaultExpression());
         // A plain number is not an expression, and a serial column has no default
         $this->assertSame(5, $columns['qty']->getDefault());
         $this->assertFalse($columns['qty']->isDefaultExpression());
@@ -45,22 +73,28 @@ final class Issue508Test extends AbstractPostgresqlTestCase
         $this->assertTrue($columns['id']->isAutoIncrement());
     }
 
-    public function testRunAppliesTheFunctionDefaultOfANumberColumn(): void
+    public function testRunAppliesTheFunctionDefaults(): void
     {
         $table = 'issue_508_change';
         $this->createTable($table);
         $expected = $this->describeTable($table);
         $this->generate($table);
 
-        // The database at another version: no default
-        $this->getPhalconDb()->execute(sprintf('ALTER TABLE %s ALTER COLUMN pid DROP DEFAULT', $table));
+        // The database at another version: no defaults
+        $this->getPhalconDb()->execute(
+            sprintf(
+                'ALTER TABLE %s ALTER COLUMN pid DROP DEFAULT, ALTER COLUMN neg DROP DEFAULT,
+                 ALTER COLUMN stamp DROP DEFAULT',
+                $table
+            )
+        );
 
         $this->runMigration($table);
 
         $this->assertSame($expected, $this->describeTable($table));
     }
 
-    public function testRunCreatesTableWithTheFunctionDefaultOfANumberColumn(): void
+    public function testRunCreatesTableWithTheFunctionDefaults(): void
     {
         $table = 'issue_508_create';
         $this->createTable($table);
@@ -73,16 +107,50 @@ final class Issue508Test extends AbstractPostgresqlTestCase
         $this->assertSame($expected, $this->describeTable($table));
     }
 
+    /**
+     * A file of an earlier version has the default "0" for the column: the
+     * file wins (upgrade step 31)
+     */
+    public function testRunOfAnOlderFileChangesTheFunctionDefaultToZero(): void
+    {
+        $table = 'issue_508_older';
+        $this->createTable($table);
+        $this->generate($table);
+
+        $file = $this->getOutputPath($table) . '/1.0.0/' . $table . '.php';
+        file_put_contents(
+            $file,
+            str_replace("'default' => \"pg_backend_pid()\"", "'default' => \"0\"", (string) file_get_contents($file))
+        );
+
+        $this->runMigration($table);
+
+        $this->assertSame('0', array_column($this->describeTable($table), 'def', 'name')['pid']);
+    }
+
+    public function testRunOfTheGeneratedFileChangesNoColumn(): void
+    {
+        $table = 'issue_508_same';
+        $this->createTable($table);
+        $this->generate($table);
+
+        $output = $this->runMigration($table);
+
+        $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
     private function createTable(string $table): void
     {
         $this->getPhalconDb()->execute(
             sprintf(
-                'CREATE TABLE %s (
-                    id   SERIAL PRIMARY KEY,
-                    pid  INTEGER NOT NULL DEFAULT pg_backend_pid(),
-                    rate DOUBLE PRECISION DEFAULT random(),
-                    qty  INTEGER DEFAULT 5
-                )',
+                "CREATE TABLE %s (
+                    id    SERIAL PRIMARY KEY,
+                    pid   INTEGER NOT NULL DEFAULT pg_backend_pid(),
+                    rate  REAL DEFAULT random(),
+                    qty   INTEGER DEFAULT 5,
+                    neg   INTEGER DEFAULT abs(-5),
+                    stamp TIMESTAMP DEFAULT timezone('utc', now())
+                )",
                 $table
             )
         );
@@ -124,7 +192,10 @@ final class Issue508Test extends AbstractPostgresqlTestCase
         }
     }
 
-    private function runMigration(string $table): void
+    /**
+     * The output of the run, with the SQL that it sends
+     */
+    private function runMigration(string $table): string
     {
         ob_start();
         try {
@@ -132,9 +203,12 @@ final class Issue508Test extends AbstractPostgresqlTestCase
                 'config'         => static::getMigrationsConfig(),
                 'migrationsDir'  => $this->getOutputPath($table),
                 'migrationsInDb' => true,
+                'verbose'        => true,
             ]);
         } finally {
-            ob_end_clean();
+            $output = (string) ob_get_clean();
         }
+
+        return $output;
     }
 }
