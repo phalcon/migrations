@@ -14,21 +14,26 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
+use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Exception\UnsupportedDatabaseDriver;
-
-use function strtolower;
 
 final class AdapterFactory
 {
     public static function create(Connection $connection): AdapterInterface
     {
-        $driver = strtolower($connection->getDriverName());
+        // An error of the connection (for example a wrong password) stops the setup, not the first query
+        $connection->connect();
+        $dialect = $connection->getDialect();
 
-        $adapterClass = match ($driver) {
-            'mysql'  => Mysql::class,
-            'pgsql'  => Postgresql::class,
-            'sqlite' => Sqlite::class,
-            default  => throw new UnsupportedDatabaseDriver($driver),
+        $adapterClass = match (true) {
+            $dialect instanceof MysqlDialect      => Mysql::class,
+            $dialect instanceof PostgresqlDialect => Postgresql::class,
+            $dialect instanceof SqliteDialect     => Sqlite::class,
+            default                               => throw new UnsupportedDatabaseDriver(
+                $connection->getDriverName()
+            ),
         };
 
         return new $adapterClass($connection);

@@ -14,15 +14,18 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use PDOException;
+use Phalcon\Migrations\Db\Adapter\AbstractAdapter;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 
 use function array_column;
 use function array_map;
@@ -67,6 +70,33 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $adapter = AdapterFactory::create($this->connection);
 
         $this->assertInstanceOf(Postgresql::class, $adapter);
+    }
+
+    /**
+     * The error of the connection comes when the adapter is made, not at the first query
+     */
+    public function testAdapterFactoryOfAFailedConnectionGivesDatabaseError(): void
+    {
+        $connection = Connection::fromConfig($this->config(['dbname' => 'no_such_database']));
+
+        $this->expectException(DatabaseError::class);
+
+        AdapterFactory::create($connection);
+    }
+
+    /**
+     * The adapter and its connection have a dialect of the same database. No public method of the
+     * adapter gives its dialect.
+     */
+    public function testAdapterHasTheDialectOfItsConnection(): void
+    {
+        $adapter = AdapterFactory::create($this->connection);
+
+        $this->assertInstanceOf(
+            PostgresqlDialect::class,
+            (new ReflectionProperty(AbstractAdapter::class, 'dialect'))->getValue($adapter)
+        );
+        $this->assertInstanceOf(PostgresqlDialect::class, $this->connection->getDialect());
     }
 
     /**

@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
@@ -38,8 +37,6 @@ class Mysql extends AbstractAdapter
      * MySQL 8 marks an expression default with DEFAULT_GENERATED (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "LOCATE('DEFAULT_GENERATED', c.extra) > 0";
-
-    protected const DIALECT = MysqlDialect::class;
 
     protected const EXTENDED_SQL = 'c.column_type';
 

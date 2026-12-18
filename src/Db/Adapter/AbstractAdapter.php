@@ -43,11 +43,6 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected const DEFAULT_IS_EXPRESSION = '1';
 
-    /**
-     * @var class-string<DialectInterface> The dialect of the adapter: each adapter sets it
-     */
-    protected const DIALECT = DialectInterface::class;
-
     protected const EXTENDED_SQL = "''";
 
     protected const ON_UPDATE_SQL = 'NULL';
@@ -69,8 +64,7 @@ abstract class AbstractAdapter implements AdapterInterface
     public function __construct(
         protected readonly Connection $connection
     ) {
-        $dialect       = static::DIALECT;
-        $this->dialect = new $dialect();
+        $this->dialect = $connection->getDialect();
     }
 
     public function addColumn(string $table, string $schema, Column $column): void

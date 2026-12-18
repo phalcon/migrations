@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
@@ -40,8 +39,6 @@ use function trim;
 
 class Sqlite extends AbstractAdapter
 {
-    protected const DIALECT = SqliteDialect::class;
-
     /**
      * The parts of the list of a CREATE INDEX. The package writes an
      * expression as (text): one pair of parentheses that encloses the whole

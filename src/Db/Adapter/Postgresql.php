@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 
@@ -49,8 +48,6 @@ class Postgresql extends AbstractAdapter
      * A text default starts with a quote: 'text'::character varying (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
-
-    protected const DIALECT = PostgresqlDialect::class;
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.
