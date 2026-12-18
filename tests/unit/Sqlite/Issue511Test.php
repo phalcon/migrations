@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 
@@ -50,10 +51,28 @@ final class Issue511Test extends AbstractSqliteTestCase
                 bq    TEXT DEFAULT `abc`,
                 br    TEXT DEFAULT [abc],
                 utf   TEXT DEFAULT café,
-                dol   TEXT DEFAULT a$b
+                dol   TEXT DEFAULT a$b,
+                cmt   INTEGER DEFAULT (1 + 2 -- end
+                )
             )
             SQL
         );
+    }
+
+    /**
+     * A line comment at the end of an expression must not hide the parenthesis
+     */
+    public function testCreateTableSqlHasTheExpressionInParentheses(): void
+    {
+        $columns = [
+            new Column('num', ['type' => Column::TYPE_INTEGER, 'default' => 'abs(1)', 'defaultExpression' => true]),
+            new Column('cmt', ['type' => Column::TYPE_INTEGER, 'default' => '1 -- one', 'defaultExpression' => true]),
+        ];
+
+        $sql = $this->getPhalconDb()->getCreateTableSql('issue_511_sql', '', ['columns' => $columns]);
+
+        $this->assertStringContainsString('"num" INTEGER NOT NULL DEFAULT (abs(1)),', $sql['tables'][0]);
+        $this->assertStringContainsString("\"cmt\" INTEGER NOT NULL DEFAULT (1 -- one\n)", $sql['tables'][0]);
     }
 
     public function testListColumnsKeepsTheExpressionDefaults(): void
@@ -75,6 +94,7 @@ final class Issue511Test extends AbstractSqliteTestCase
             'br'    => ['abc', false],
             'utf'   => ['café', false],
             'dol'   => ['a$b', false],
+            'cmt'   => ['1 + 2 -- end', true],
         ];
         foreach ($expected as $name => [$default, $isExpression]) {
             $this->assertSame($default, $columns[$name]->getDefault(), $name);
@@ -141,7 +161,8 @@ final class Issue511Test extends AbstractSqliteTestCase
                     quote(bq)   AS bq,
                     quote(br)   AS br,
                     quote(utf)  AS utf,
-                    quote(dol)  AS dol
+                    quote(dol)  AS dol,
+                    quote(cmt)  AS cmt
              FROM " . self::TABLE
         );
     }

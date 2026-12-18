@@ -468,8 +468,8 @@ class Sqlite extends AbstractAdapter
                 // SQLite only accepts the bare keyword form of the function default
                 $sql .= ' DEFAULT CURRENT_TIMESTAMP';
             } elseif ($column->isDefaultExpression()) {
-                // An expression default is in parentheses (#511)
-                $sql .= ' DEFAULT (' . $default . ')';
+                // An expression default is in parentheses. A line comment at its end must not hide the ")" (#511).
+                $sql .= ' DEFAULT (' . $default . (str_contains((string) $default, '--') ? "\n)" : ')');
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }
