@@ -193,12 +193,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     such tables again. If a `run` of such a file made the table, the table has the text of the
     escape as its value, and the new files keep it: change the column first if the value must have
     the real character ([#509](https://github.com/phalcon/migrations/issues/509)).
-33. MySQL: examine the files that `generate` of an earlier version made for an `INVISIBLE` column
-    with `ON UPDATE` (MySQL 8.0.23 and later). Such a file has no `onUpdate` for the column. The
-    read now gives the `ON UPDATE`. Thus a `run` of such a file removes the `ON UPDATE` of the
-    column, and the column becomes visible, because the package does not support `INVISIBLE`.
-    Generate the files of such tables again
-    ([#510](https://github.com/phalcon/migrations/issues/510)).
+33. MySQL: examine the files that `generate` of an earlier version made for a column with
+    `ON UPDATE` and `INVISIBLE` (MySQL 8.0.23 and later) or `NOT SECONDARY`. Such a file has no
+    `onUpdate` for the column. The read now gives the `ON UPDATE`. Thus a `run` of such a file
+    removes the `ON UPDATE` of the column, and the column also loses `INVISIBLE` or
+    `NOT SECONDARY`, because the package does not support them. A visible column is in the result
+    of `SELECT *`, and an `INSERT` with no list of columns must give a value for it. Generate the
+    files of such tables again. The new files also do not have `INVISIBLE` or `NOT SECONDARY`: a
+    `run` of them changes no column of a table, but a table that a `run` creates has the column
+    with neither of them ([#510](https://github.com/phalcon/migrations/issues/510)).
 
 ### Changes you can see
 
@@ -231,8 +234,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (for example a new line or a tab) or a Unicode line end is an escape in double quotes, for
     example `"a\nb"`
     ([#509](https://github.com/phalcon/migrations/issues/509));
-  - MySQL: an `INVISIBLE` column with `ON UPDATE` has its `onUpdate`, for example
-    `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
+  - MySQL: a column with `ON UPDATE` and `INVISIBLE` or `NOT SECONDARY` has its `onUpdate`, for
+    example `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
     ([#510](https://github.com/phalcon/migrations/issues/510)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
