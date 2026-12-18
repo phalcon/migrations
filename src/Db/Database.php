@@ -57,7 +57,7 @@ final class Database
     }
 
     /**
-     * A set of the names, compared as this database compares the names of tables
+     * A list of the names, compared as this database compares the names of tables
      *
      * @param array<int|string> $names
      */
