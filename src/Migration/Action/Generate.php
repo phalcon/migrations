@@ -20,6 +20,7 @@ use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
@@ -32,6 +33,7 @@ use function addcslashes;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function array_values;
 use function implode;
 use function method_exists;
 use function sprintf;
@@ -47,12 +49,6 @@ class Generate
      */
     private const RETURN_VOID = '@return void';
 
-    protected ?string $primaryColumnName = null;
-
-    /**
-     * Table columns wrapped with "'" single quote symbol
-     */
-    protected array $quoteWrappedColumns = [];
     protected array $supportedColumnTypes = [
         Column::TYPE_BIGINTEGER   => 'TYPE_BIGINTEGER',
         Column::TYPE_BIT          => 'TYPE_BIT',
@@ -282,32 +278,7 @@ class Generate
      */
     public function exportQuery(Connection $connection, string $table): string
     {
-        $primary = [];
-        foreach ($this->indexes as $index) {
-            if ($index->isPrimary()) {
-                $primary = $index->getColumns();
-                break;
-            }
-        }
-
-        // SQLite has no index for a primary key of one column
-        if ($primary === []) {
-            foreach ($this->columns as $column) {
-                if ($column->isPrimary()) {
-                    $primary[] = $column->getName();
-                }
-            }
-        }
-
-        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
-        if ($primary !== []) {
-            $sql .= ' ORDER BY ' . implode(', ', array_map(
-                static fn (string $column): string => $connection->quoteIdentifier($column),
-                $primary
-            ));
-        }
-
-        return $sql;
+        return DataFile::exportQuery($connection, $table, $this->indexes, $this->columns);
     }
 
     public function getAdapter(): string
@@ -340,89 +311,12 @@ class Generate
      */
     public function getColumns(): Generator
     {
-        $currentColumnName    = null;
-        $supportedColumnTypes = $this->supportedColumnTypes;
+        $currentColumnName = null;
 
         foreach ($this->columns as $column) {
             /** @var Column $column */
-
-            $columnType = $column->getType();
-            if (!isset($supportedColumnTypes[$columnType])) {
-                throw new UnknownColumnTypeException($column);
-            }
-
-            $definition = [
-                "'type' => Column::" . $supportedColumnTypes[$columnType],
-            ];
-
-            if ($column->hasDefault() && !$column->isAutoIncrement()) {
-                $definition[] = "'default' => " . $this->wrapWithQuotes((string) $column->getDefault(), '"');
-            }
-
-            if ($column->isDefaultExpression()) {
-                $definition[] = "'defaultExpression' => true";
-            }
-
-            if ($column->getOnUpdate() !== null) {
-                $definition[] = "'onUpdate' => " . $this->wrapWithQuotes($column->getOnUpdate(), '"');
-            }
-
-            // The normal form keeps the flag where the columns hold the primary key (#342)
-            if ($column->isPrimary()) {
-                $definition[] = "'primary' => true";
-                $this->primaryColumnName = $column->getName();
-            }
-
-            if ($column->isUnsigned()) {
-                $definition[] = "'unsigned' => true";
-            }
-
-            if ($column->isNotNull()) {
-                $definition[] = "'notNull' => true";
-            } elseif (!$column->isPrimary()) {
-                // A primary key column cannot have NULL values.
-                $definition[] = "'notNull' => false";
-            }
-
-            if ($column->isAutoIncrement()) {
-                $definition[] = "'autoIncrement' => true";
-            }
-
-            /**
-             * Define column size
-             */
-            $columnSize = $this->getColumnSize($column);
-            if ($columnSize !== null) {
-                $definition[] = "'size' => $columnSize";
-            }
-
-            if ($column->getScale()) {
-                $definition[] = "'scale' => " . $column->getScale();
-            }
-
-            if ($column->getOptions() !== null) {
-                $opts = implode(', ', array_map(
-                    fn($v) => $this->wrapWithQuotes((string) $v),
-                    $column->getOptions()
-                ));
-                $definition[] = "'options' => [{$opts}]";
-            }
-
-            if ($column->getComment() !== '') {
-                $definition[] = "'comment' => " . $this->wrapWithQuotes($column->getComment(), '"');
-            }
-
-            $this->quoteWrappedColumns[] = $this->wrapWithQuotes($column->getName());
-
-            /**
-             * Aggregate column definition
-             */
-            $definition[] = $currentColumnName === null ?
-                "'first' => true" :
-                "'after' => " . $this->wrapWithQuotes($currentColumnName);
+            yield $column->getName() => $this->columnDefinition($column, $currentColumnName);
             $currentColumnName = $column->getName();
-
-            yield $column->getName() => $definition;
         }
     }
 
@@ -469,16 +363,31 @@ class Generate
     }
 
     /**
-     * Get Primary column name (if exists)
+     * Get Primary column name (if exists): the last column of the primary key
      */
     public function getPrimaryColumnName(): ?string
     {
-        return $this->primaryColumnName;
+        $name = null;
+        foreach ($this->columns as $column) {
+            if ($column->isPrimary()) {
+                $name = $column->getName();
+            }
+        }
+
+        return $name;
     }
 
+    /**
+     * The name of each column in single quotes, in the order of the columns
+     *
+     * @return list<string>
+     */
     public function getQuoteWrappedColumns(): array
     {
-        return $this->quoteWrappedColumns;
+        return array_values(array_map(
+            fn (Column $column): string => $this->wrapWithQuotes($column->getName()),
+            $this->columns
+        ));
     }
 
     public function getReferences(bool $skipRefSchema = false): Generator
@@ -538,11 +447,94 @@ class Generate
     private function batchInsertBody(string $table): string
     {
         $quoteWrappedColumns = "\n";
-        foreach ($this->quoteWrappedColumns as $quoteWrappedColumn) {
+        foreach ($this->getQuoteWrappedColumns() as $quoteWrappedColumn) {
             $quoteWrappedColumns .= "    $quoteWrappedColumn,\n";
         }
 
         return "\$this->batchInsert({$this->getTableNameConstant($table)}, [{$quoteWrappedColumns}]);";
+    }
+
+    /**
+     * The lines of the definition of one column. The column before it gives the place of the
+     * column ('after'); the first column has no column before it.
+     *
+     * @throws UnknownColumnTypeException
+     */
+    private function columnDefinition(Column $column, ?string $previous): array
+    {
+        $columnType = $column->getType();
+        if (!isset($this->supportedColumnTypes[$columnType])) {
+            throw new UnknownColumnTypeException($column);
+        }
+
+        $definition = [
+            "'type' => Column::" . $this->supportedColumnTypes[$columnType],
+        ];
+
+        if ($column->hasDefault() && !$column->isAutoIncrement()) {
+            $definition[] = "'default' => " . $this->wrapWithQuotes((string) $column->getDefault(), '"');
+        }
+
+        if ($column->isDefaultExpression()) {
+            $definition[] = "'defaultExpression' => true";
+        }
+
+        if ($column->getOnUpdate() !== null) {
+            $definition[] = "'onUpdate' => " . $this->wrapWithQuotes($column->getOnUpdate(), '"');
+        }
+
+        // The normal form keeps the flag where the columns hold the primary key (#342)
+        if ($column->isPrimary()) {
+            $definition[] = "'primary' => true";
+        }
+
+        if ($column->isUnsigned()) {
+            $definition[] = "'unsigned' => true";
+        }
+
+        if ($column->isNotNull()) {
+            $definition[] = "'notNull' => true";
+        } elseif (!$column->isPrimary()) {
+            // A primary key column cannot have NULL values.
+            $definition[] = "'notNull' => false";
+        }
+
+        if ($column->isAutoIncrement()) {
+            $definition[] = "'autoIncrement' => true";
+        }
+
+        /**
+         * Define column size
+         */
+        $columnSize = $this->getColumnSize($column);
+        if ($columnSize !== null) {
+            $definition[] = "'size' => $columnSize";
+        }
+
+        if ($column->getScale()) {
+            $definition[] = "'scale' => " . $column->getScale();
+        }
+
+        if ($column->getOptions() !== null) {
+            $opts = implode(', ', array_map(
+                fn($v) => $this->wrapWithQuotes((string) $v),
+                $column->getOptions()
+            ));
+            $definition[] = "'options' => [{$opts}]";
+        }
+
+        if ($column->getComment() !== '') {
+            $definition[] = "'comment' => " . $this->wrapWithQuotes($column->getComment(), '"');
+        }
+
+        /**
+         * Aggregate column definition
+         */
+        $definition[] = $previous === null ?
+            "'first' => true" :
+            "'after' => " . $this->wrapWithQuotes($previous);
+
+        return $definition;
     }
 
     /**

@@ -14,10 +14,13 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Utils\Config;
 
 use function count;
 use function dirname;
@@ -27,7 +30,8 @@ use function get_resources;
 use function iterator_to_array;
 
 /**
- * The format and the path of the data files (#345). No database.
+ * The format and the path of the data files, and the query of the export (#345). The query tests
+ * use an SQLite connection in memory for its quotes only.
  */
 final class DataFileTest extends AbstractTestCase
 {
@@ -40,6 +44,48 @@ final class DataFileTest extends AbstractTestCase
         $file->write([], []);
 
         $this->assertTrue($file->exists());
+    }
+
+    public function testExportQueryOfATableWithNoPrimaryKeyHasNoOrder(): void
+    {
+        $columns = [new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false])];
+
+        $this->assertSame(
+            'SELECT * FROM "dump_order"',
+            DataFile::exportQuery($this->connection(), 'dump_order', [new Index('idx_n', ['n'], '')], $columns)
+        );
+    }
+
+    /**
+     * The columns of the primary index, not of an index before it, in quotes
+     */
+    public function testExportQueryOrdersByTheColumnsOfThePrimaryIndex(): void
+    {
+        $indexes = [
+            new Index('idx_n', ['n'], ''),
+            new Index('pk_order', ['code', 'n'], Index::TYPE_PRIMARY),
+        ];
+
+        $this->assertSame(
+            'SELECT * FROM "dump_order" ORDER BY "code", "n"',
+            DataFile::exportQuery($this->connection(), 'dump_order', $indexes, [])
+        );
+    }
+
+    /**
+     * SQLite has no index for a primary key of one column: the primary columns give the order
+     */
+    public function testExportQueryOrdersByThePrimaryColumnsWithNoPrimaryIndex(): void
+    {
+        $columns = [
+            new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true, 'primary' => true]),
+            new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
+        ];
+
+        $this->assertSame(
+            'SELECT * FROM "dump_order" ORDER BY "code"',
+            DataFile::exportQuery($this->connection(), 'dump_order', [], $columns)
+        );
     }
 
     public function testNumericColumnsAreTheColumnsOfTheSixNumericTypes(): void
@@ -204,5 +250,15 @@ final class DataFileTest extends AbstractTestCase
         $this->expectExceptionMessage("Unable to write '" . $path . "' file. No such file or directory");
 
         (new DataFile($path))->write([], []);
+    }
+
+    /**
+     * An SQLite connection in memory: the export query gets the quotes of its dialect
+     */
+    private function connection(): Connection
+    {
+        return Connection::fromConfig(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
+        ]));
     }
 }

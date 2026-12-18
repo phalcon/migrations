@@ -344,7 +344,7 @@ class Migration
             // The numeric columns come from the columns of the table (#345)
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
-                $connection->iterate($generateAction->exportQuery($connection, $table)),
+                $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
                 DataFile::numericColumns($columns)
             );
         }

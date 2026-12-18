@@ -18,11 +18,13 @@ use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 
 use function addslashes;
+use function array_map;
 use function fclose;
 use function fgetcsv;
 use function file_exists;
 use function fopen;
 use function fputcsv;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
@@ -58,6 +60,43 @@ final class DataFile
 
     public function __construct(private readonly string $path)
     {
+    }
+
+    /**
+     * The query of the data export: in the order of the primary key, when the
+     * table has one, so that two exports of the same data give the same file
+     *
+     * @param array<Index>  $indexes
+     * @param array<Column> $columns
+     */
+    public static function exportQuery(Connection $connection, string $table, array $indexes, array $columns): string
+    {
+        $primary = [];
+        foreach ($indexes as $index) {
+            if ($index->isPrimary()) {
+                $primary = $index->getColumns();
+                break;
+            }
+        }
+
+        // SQLite has no index for a primary key of one column
+        if ($primary === []) {
+            foreach ($columns as $column) {
+                if ($column->isPrimary()) {
+                    $primary[] = $column->getName();
+                }
+            }
+        }
+
+        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
+        if ($primary !== []) {
+            $sql .= ' ORDER BY ' . implode(', ', array_map(
+                static fn (string $column): string => $connection->quoteIdentifier($column),
+                $primary
+            ));
+        }
+
+        return $sql;
     }
 
     /**
