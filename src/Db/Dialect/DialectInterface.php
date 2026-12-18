@@ -27,10 +27,10 @@ use Phalcon\Migrations\Db\Reference;
 interface DialectInterface
 {
     /**
-     * True when the morph can drop and add a foreign key of a table that
-     * exists (#393)
+     * True when the morph can drop and add a foreign key or the primary key
+     * of a table that exists (#393)
      */
-    public function changesForeignKeys(): bool;
+    public function changesKeys(): bool;
 
     /**
      * True when the DDL of the type has a size
@@ -112,6 +112,16 @@ interface DialectInterface
      * gives
      */
     public function readType(string $databaseType): string;
+
+    /**
+     * The columns of $columns that the database cannot drop with ALTER TABLE,
+     * because a key uses them (#439). Only SQLite has such columns.
+     *
+     * @param string[] $columns
+     *
+     * @return list<string>
+     */
+    public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array;
 
     /**
      * Runs $callback with the foreign key checks off, then puts back the

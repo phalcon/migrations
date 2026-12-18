@@ -42,9 +42,10 @@ abstract class AbstractDialect implements DialectInterface
     protected const AUTO_INCREMENT_NOT_NULL = false;
 
     /**
-     * The morph can drop and add a foreign key of a table that exists
+     * The morph can drop and add a foreign key or the primary key of a table
+     * that exists
      */
-    protected const CHANGES_FOREIGN_KEYS = true;
+    protected const CHANGES_KEYS = true;
 
     /**
      * @var list<string> The types for which the DDL writes no size
@@ -136,9 +137,9 @@ abstract class AbstractDialect implements DialectInterface
 
     protected const STORES_SIZE = true;
 
-    public function changesForeignKeys(): bool
+    public function changesKeys(): bool
     {
-        return static::CHANGES_FOREIGN_KEYS;
+        return static::CHANGES_KEYS;
     }
 
     public function ddlHasSize(string $type): bool
@@ -270,6 +271,11 @@ abstract class AbstractDialect implements DialectInterface
     public function readType(string $databaseType): string
     {
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
+    }
+
+    public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array
+    {
+        return [];
     }
 
     /**

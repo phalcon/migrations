@@ -277,7 +277,7 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             'oneColumnPrimaryKey'  => true,
             'foreignKeyName'       => true,
             'referencedSchema'     => true,
-            'changesForeignKeys'   => true,
+            'changesKeys'          => true,
             'keepsForeignKeyIndex' => false,
         ];
     }

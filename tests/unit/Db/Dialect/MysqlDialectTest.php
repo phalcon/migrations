@@ -251,7 +251,7 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             'oneColumnPrimaryKey'  => true,
             'foreignKeyName'       => true,
             'referencedSchema'     => true,
-            'changesForeignKeys'   => true,
+            'changesKeys'          => true,
             'keepsForeignKeyIndex' => true,
         ];
     }

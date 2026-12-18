@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
@@ -192,6 +193,37 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
     }
 
+    /**
+     * SQLite cannot drop a column of a key with ALTER TABLE: the dropped columns that are key
+     * columns of the table, in the order of the drops
+     *
+     * @see https://github.com/phalcon/migrations/issues/439
+     */
+    public function testUndroppableColumnsAreTheKeyColumnsOfTheList(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->once())
+            ->method('listKeyColumns')
+            ->with('main', 'users')
+            ->willReturn(['id', 'parent_id', 'id']);
+
+        $this->assertSame(
+            ['parent_id', 'id'],
+            $this->dialect()->undroppableColumns($adapter, 'main', 'users', ['name', 'parent_id', 'id'])
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/439
+     */
+    public function testUndroppableColumnsOfNoColumnsNeedNoRead(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method('listKeyColumns');
+
+        $this->assertSame([], $this->dialect()->undroppableColumns($adapter, 'main', 'users', []));
+    }
+
     protected function dialect(): DialectInterface
     {
         return new SqliteDialect();
@@ -213,7 +245,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
             'oneColumnPrimaryKey'  => false,
             'foreignKeyName'       => false,
             'referencedSchema'     => false,
-            'changesForeignKeys'   => false,
+            'changesKeys'          => false,
             'keepsForeignKeyIndex' => false,
         ];
     }

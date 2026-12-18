@@ -65,7 +65,7 @@ trait VersionFilesTrait
      */
     private function changesForeignKeys(): bool
     {
-        return DialectFactory::create((string) static::getMigrationsConfig()->adapter)->changesForeignKeys();
+        return DialectFactory::create((string) static::getMigrationsConfig()->adapter)->changesKeys();
     }
 
     /**

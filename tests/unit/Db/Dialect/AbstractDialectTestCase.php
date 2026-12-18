@@ -98,7 +98,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $dialect = $this->dialect();
         $rules   = $this->keyRules();
 
-        $this->assertSame($rules['changesForeignKeys'], $dialect->changesForeignKeys());
+        $this->assertSame($rules['changesKeys'], $dialect->changesKeys());
         $this->assertSame($rules['keepsForeignKeyIndex'], $dialect->keepsForeignKeyIndex());
     }
 
@@ -316,6 +316,20 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame(['id'], $dialect->normalizeIndex(new Index('idx_id', ['id'], 'UNIQUE'))?->getColumns());
     }
 
+    /**
+     * Only the SQLite adapter has columns that a key keeps: another adapter gets no check and no
+     * read
+     *
+     * @see https://github.com/phalcon/migrations/issues/439
+     */
+    public function testUndroppableColumnsOfAnAdapterThatIsNotSqlite(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->assertSame([], $this->dialect()->undroppableColumns($adapter, 'main', 'users', ['id', 'a']));
+    }
+
     public function testUnknownTypes(): void
     {
         $dialect = $this->dialect();
@@ -385,7 +399,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      *     oneColumnPrimaryKey: bool,
      *     foreignKeyName: bool,
      *     referencedSchema: bool,
-     *     changesForeignKeys: bool,
+     *     changesKeys: bool,
      *     keepsForeignKeyIndex: bool
      * }
      */
