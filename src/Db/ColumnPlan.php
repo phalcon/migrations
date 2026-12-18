@@ -31,8 +31,9 @@ final readonly class ColumnPlan
      * @param array<int|string, FieldDefinition|null> $pairs   By the name of the column of the file
      * @param list<string>                            $added   The columns of the file with no pair
      * @param list<string>                            $dropped The columns of the table with no pair
-     * @param array<string, string>                   $renames The new name of each column by its old
-     *                                                         name (#438)
+     * @param array<int|string, string>               $renames The new name of each column by its old
+     *                                                         name (#438); an old name of digits is
+     *                                                         an int key
      */
     private function __construct(
         public array $pairs,
