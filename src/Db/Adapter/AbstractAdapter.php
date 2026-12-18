@@ -364,8 +364,10 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
-        $type    = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
-        $default = $this->processDefault($row['default_value'] ?? null, $row['type']);
+        $type         = $this->mapType($row['type'], (string) ($row['extended'] ?? ''));
+        $rawDefault   = $row['default_value'] ?? null;
+        $isExpression = $this->isDefaultExpression($rawDefault);
+        $default      = $this->processDefault($rawDefault, $row['type']);
 
         $definition = [
             'type'          => $type,
@@ -381,8 +383,9 @@ abstract class AbstractAdapter implements AdapterInterface
         ];
 
         if ($default !== null) {
-            $definition['default'] = $default;
-            if ($this->isDefaultExpression($row['default_value'] ?? null)) {
+            // An expression keeps its text: processDefault() casts the default of a number type (#508)
+            $definition['default'] = $isExpression ? $rawDefault : $default;
+            if ($isExpression) {
                 $definition['defaultExpression'] = true;
             }
         }
