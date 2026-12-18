@@ -467,21 +467,22 @@ final class Connection
         $start = microtime(true);
         $this->profiler?->start($sql, $start);
 
-        $sth = $this->pdoCall(function () use ($sql, $values): PDOStatement {
-            $sth = $this->pdo()->prepare($sql);
-            foreach ($values as $key => $value) {
-                $placeholder = is_int($key) ? $key + 1 : $key;
-                $sth->bindValue($placeholder, $value);
-            }
+        // A failed query (or connect) also ends its line of the profiler (#503)
+        try {
+            return $this->pdoCall(function () use ($sql, $values): PDOStatement {
+                $sth = $this->pdo()->prepare($sql);
+                foreach ($values as $key => $value) {
+                    $placeholder = is_int($key) ? $key + 1 : $key;
+                    $sth->bindValue($placeholder, $value);
+                }
 
-            $sth->execute();
+                $sth->execute();
 
-            return $sth;
-        });
-
-        $this->profiler?->end($start, microtime(true));
-
-        return $sth;
+                return $sth;
+            });
+        } finally {
+            $this->profiler?->end($start, microtime(true));
+        }
     }
 
     private function savepointName(int $level): string
