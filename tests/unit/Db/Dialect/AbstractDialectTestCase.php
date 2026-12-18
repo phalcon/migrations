@@ -98,7 +98,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $dialect = $this->dialect();
         $rules   = $this->keyRules();
 
-        $this->assertSame($rules['changesForeignKeys'], $dialect->changesForeignKeys());
+        $this->assertSame($rules['changesKeys'], $dialect->changesKeys());
         $this->assertSame($rules['keepsForeignKeyIndex'], $dialect->keepsForeignKeyIndex());
     }
 
@@ -385,7 +385,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      *     oneColumnPrimaryKey: bool,
      *     foreignKeyName: bool,
      *     referencedSchema: bool,
-     *     changesForeignKeys: bool,
+     *     changesKeys: bool,
      *     keepsForeignKeyIndex: bool
      * }
      */

@@ -31,7 +31,7 @@ final class SqliteDialect extends AbstractDialect
     /**
      * SQLite cannot drop or add a foreign key of a table that exists
      */
-    protected const CHANGES_FOREIGN_KEYS = false;
+    protected const CHANGES_KEYS = false;
 
     protected const DDL_TYPES = [
         Column::TYPE_BIGINTEGER   => 'INTEGER',

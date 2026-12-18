@@ -380,7 +380,7 @@ final class KeyDiffTest extends AbstractTestCase
             [self::reference('fk_a', ['a_id'])]
         );
 
-        $this->assertSame($dialect->changesForeignKeys() ? ['fk_a'] : [], $diff->dropForeignKeys);
+        $this->assertSame($dialect->changesKeys() ? ['fk_a'] : [], $diff->dropForeignKeys);
         $this->assertSame(['ix_b'], $diff->dropIndexes);
         $this->assertTrue($diff->dropPrimaryKey);
         $this->assertNull($diff->addPrimaryKey);
@@ -416,7 +416,7 @@ final class KeyDiffTest extends AbstractTestCase
      */
     private function assertForeignKeyChange(DialectInterface $dialect, KeyDiff $diff, Reference $file): void
     {
-        $changes = $dialect->changesForeignKeys();
+        $changes = $dialect->changesKeys();
 
         $this->assertSame($changes ? ['fk_a'] : [], $diff->dropForeignKeys);
         $this->assertSame($changes ? [$file] : [], $diff->addForeignKeys);

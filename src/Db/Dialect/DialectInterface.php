@@ -30,7 +30,7 @@ interface DialectInterface
      * True when the morph can drop and add a foreign key of a table that
      * exists (#393)
      */
-    public function changesForeignKeys(): bool;
+    public function changesKeys(): bool;
 
     /**
      * True when the DDL of the type has a size

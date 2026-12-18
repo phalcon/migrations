@@ -73,7 +73,7 @@ final class KeyDiff
     ): self {
         $dropForeignKeys = [];
         $addForeignKeys  = [];
-        if ($fileReferences !== null && $dialect->changesForeignKeys()) {
+        if ($fileReferences !== null && $dialect->changesKeys()) {
             [$dropForeignKeys, $addForeignKeys] = self::foreignKeySteps(
                 $dialect,
                 $schema,

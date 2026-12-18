@@ -44,7 +44,7 @@ abstract class AbstractDialect implements DialectInterface
     /**
      * The morph can drop and add a foreign key of a table that exists
      */
-    protected const CHANGES_FOREIGN_KEYS = true;
+    protected const CHANGES_KEYS = true;
 
     /**
      * @var list<string> The types for which the DDL writes no size
@@ -136,9 +136,9 @@ abstract class AbstractDialect implements DialectInterface
 
     protected const STORES_SIZE = true;
 
-    public function changesForeignKeys(): bool
+    public function changesKeys(): bool
     {
-        return static::CHANGES_FOREIGN_KEYS;
+        return static::CHANGES_KEYS;
     }
 
     public function ddlHasSize(string $type): bool

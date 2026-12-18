@@ -532,7 +532,7 @@ class Migration
         ?ItemInterface $fromVersion,
         ?ItemInterface $toVersion
     ): void {
-        if (self::$database->dialect->changesForeignKeys()) {
+        if (self::$database->dialect->changesKeys()) {
             self::$versionForeignKeys = [];
         }
 

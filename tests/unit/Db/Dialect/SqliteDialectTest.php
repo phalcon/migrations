@@ -213,7 +213,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
             'oneColumnPrimaryKey'  => false,
             'foreignKeyName'       => false,
             'referencedSchema'     => false,
-            'changesForeignKeys'   => false,
+            'changesKeys'          => false,
             'keepsForeignKeyIndex' => false,
         ];
     }
