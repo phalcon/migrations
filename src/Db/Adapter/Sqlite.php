@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
@@ -478,11 +479,7 @@ class Sqlite extends AbstractAdapter
 
             // No primary index: the primary key comes from the columns
             if ($primaryColumns === []) {
-                foreach ($definition['columns'] ?? [] as $column) {
-                    if ($column->isPrimary()) {
-                        $primaryColumns[] = $column->getName();
-                    }
-                }
+                $primaryColumns = (new Columns($definition['columns'] ?? []))->primaryNames();
             }
 
             if ($primaryColumns !== []) {

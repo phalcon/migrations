@@ -1,0 +1,77 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Db;
+
+use function in_array;
+
+/**
+ * A set of columns, with the rules about the set. It does not read the database.
+ *
+ * @internal
+ */
+final readonly class Columns
+{
+    /**
+     * The column types that the data file writes as numbers: an empty value is NULL
+     */
+    private const NUMERIC_TYPES = [
+        Column::TYPE_BIGINTEGER,
+        Column::TYPE_DECIMAL,
+        Column::TYPE_INTEGER,
+        Column::TYPE_MEDIUMINTEGER,
+        Column::TYPE_SMALLINTEGER,
+        Column::TYPE_TINYINTEGER,
+    ];
+
+    /**
+     * @param array<int|string, Column> $columns
+     */
+    public function __construct(private array $columns)
+    {
+    }
+
+    /**
+     * The names of the numeric columns, as keys
+     *
+     * @return array<string, true>
+     */
+    public function numeric(): array
+    {
+        $numeric = [];
+        foreach ($this->columns as $column) {
+            if (in_array($column->getType(), self::NUMERIC_TYPES, true)) {
+                $numeric[$column->getName()] = true;
+            }
+        }
+
+        return $numeric;
+    }
+
+    /**
+     * The names of the columns with the primary flag, in the order of the columns
+     *
+     * @return list<string>
+     */
+    public function primaryNames(): array
+    {
+        $names = [];
+        foreach ($this->columns as $column) {
+            if ($column->isPrimary()) {
+                $names[] = $column->getName();
+            }
+        }
+
+        return $names;
+    }
+}

@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\ColumnPlan;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\DataFile;
@@ -305,7 +306,7 @@ class Migration
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
                 $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
-                DataFile::numericColumns($columns)
+                (new Columns($columns))->numeric()
             );
         }
 

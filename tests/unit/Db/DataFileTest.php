@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
@@ -88,27 +89,6 @@ final class DataFileTest extends AbstractTestCase
         );
     }
 
-    public function testNumericColumnsAreTheColumnsOfTheSixNumericTypes(): void
-    {
-        $columns = [
-            new Column('b1', ['type' => Column::TYPE_BIGINTEGER]),
-            new Column('b2', ['type' => Column::TYPE_DECIMAL]),
-            new Column('b3', ['type' => Column::TYPE_INTEGER]),
-            new Column('b4', ['type' => Column::TYPE_MEDIUMINTEGER]),
-            new Column('b5', ['type' => Column::TYPE_SMALLINTEGER]),
-            new Column('b6', ['type' => Column::TYPE_TINYINTEGER]),
-            new Column('f1', ['type' => Column::TYPE_FLOAT]),
-            new Column('f2', ['type' => Column::TYPE_DOUBLE]),
-            new Column('f3', ['type' => Column::TYPE_BOOLEAN]),
-            new Column('f4', ['type' => Column::TYPE_VARCHAR]),
-        ];
-
-        $this->assertSame(
-            ['b1' => true, 'b2' => true, 'b3' => true, 'b4' => true, 'b5' => true, 'b6' => true],
-            DataFile::numericColumns($columns)
-        );
-    }
-
     public function testPathOfTheTable(): void
     {
         $this->assertSame('/m/1.0.0/users.dat', DataFile::path('/m/', '1.0.0', 'users'));
@@ -172,7 +152,7 @@ final class DataFileTest extends AbstractTestCase
     {
         $data = require dirname(__DIR__, 2) . '/_data/issue-345/rows.php';
         $file = new DataFile($this->getOutputDir('data-file') . '/rows_345.dat');
-        $file->write($data['rows'], DataFile::numericColumns($data['columns']));
+        $file->write($data['rows'], (new Columns($data['columns']))->numeric());
 
         $this->assertSame(
             [
@@ -211,7 +191,7 @@ final class DataFileTest extends AbstractTestCase
         $data = require dirname(__DIR__, 2) . '/_data/issue-345/rows.php';
         $path = $this->getOutputDir('data-file') . '/rows_345.dat';
 
-        (new DataFile($path))->write($data['rows'], DataFile::numericColumns($data['columns']));
+        (new DataFile($path))->write($data['rows'], (new Columns($data['columns']))->numeric());
 
         $this->assertFileEquals(dirname(__DIR__, 2) . '/_data/issue-345/old-writer.dat', $path);
     }

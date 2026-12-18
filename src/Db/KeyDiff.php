@@ -161,12 +161,7 @@ final class KeyDiff
             }
         }
 
-        $columns = [];
-        foreach ($fileColumns as $column) {
-            if ($column->isPrimary()) {
-                $columns[] = $column->getName();
-            }
-        }
+        $columns = (new Columns($fileColumns))->primaryNames();
 
         return $columns === [] ? null : new Index(self::PRIMARY, $columns, Index::TYPE_PRIMARY);
     }

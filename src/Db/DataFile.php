@@ -25,7 +25,6 @@ use function file_exists;
 use function fopen;
 use function fputcsv;
 use function implode;
-use function in_array;
 use function is_array;
 use function is_bool;
 use function is_string;
@@ -46,18 +45,6 @@ use function substr;
  */
 final class DataFile
 {
-    /**
-     * The column types that the file writes as numbers: an empty value is NULL
-     */
-    private const NUMERIC_TYPES = [
-        Column::TYPE_BIGINTEGER,
-        Column::TYPE_DECIMAL,
-        Column::TYPE_INTEGER,
-        Column::TYPE_MEDIUMINTEGER,
-        Column::TYPE_SMALLINTEGER,
-        Column::TYPE_TINYINTEGER,
-    ];
-
     public function __construct(private readonly string $path)
     {
     }
@@ -75,11 +62,7 @@ final class DataFile
 
         // SQLite has no index for a primary key of one column
         if ($primary === []) {
-            foreach ($columns as $column) {
-                if ($column->isPrimary()) {
-                    $primary[] = $column->getName();
-                }
-            }
+            $primary = (new Columns($columns))->primaryNames();
         }
 
         $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
@@ -91,25 +74,6 @@ final class DataFile
         }
 
         return $sql;
-    }
-
-    /**
-     * The names of the numeric columns, as keys
-     *
-     * @param array<Column> $columns
-     *
-     * @return array<string, true>
-     */
-    public static function numericColumns(array $columns): array
-    {
-        $numeric = [];
-        foreach ($columns as $column) {
-            if (in_array($column->getType(), self::NUMERIC_TYPES, true)) {
-                $numeric[$column->getName()] = true;
-            }
-        }
-
-        return $numeric;
     }
 
     /**

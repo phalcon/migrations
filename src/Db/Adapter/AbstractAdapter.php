@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
@@ -290,12 +291,7 @@ abstract class AbstractAdapter implements AdapterInterface
             return null;
         }
 
-        $names = [];
-        foreach ($definition['columns'] ?? [] as $column) {
-            if ($column->isPrimary()) {
-                $names[] = $column->getName();
-            }
-        }
+        $names = (new Columns($definition['columns'] ?? []))->primaryNames();
 
         return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
     }
