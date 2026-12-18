@@ -38,6 +38,27 @@ final class Issue511Test extends AbstractMysqlTestCase
     private const TABLE = 'issue_511';
 
     /**
+     * A text that is correct UTF-8, for example from another version of
+     * MySQL, does not change
+     */
+    public function testBuildColumnKeepsAnExpressionInCorrectUtf8(): void
+    {
+        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+
+        foreach (["_utf8mb4\\'日本\\'" => "_utf8mb4'日本'", "_utf8mb4\\'é\\'" => "_utf8mb4'é'"] as $raw => $expected) {
+            /** @var Column $column */
+            $column = $method->invoke(
+                $this->getPhalconDb(),
+                ['name' => 'txt', 'type' => 'varchar', 'default_value' => $raw, 'is_default_expression' => 1],
+                true,
+                null
+            );
+
+            $this->assertSame($expected, $column->getDefault());
+        }
+    }
+
+    /**
      * A row with no flag, for example from an override of getListColumnSql(),
      * keeps the text of its default
      */
@@ -77,6 +98,7 @@ final class Issue511Test extends AbstractMysqlTestCase
             'stamp' => ['CURRENT_TIMESTAMP', false],
             'dnow'  => ['now()', true],
             'bnow'  => ['now()', true],
+            'uni'   => ["_utf8mb4'é€日本'", true],
         ];
         foreach ($expected as $name => [$default, $isExpression]) {
             $this->assertSame($default, $columns[$name]->getDefault(), $name);
@@ -161,7 +183,8 @@ final class Issue511Test extends AbstractMysqlTestCase
                     lit   VARCHAR(20) DEFAULT 'floor(1)',
                     stamp TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                     dnow  DATE DEFAULT (NOW()),
-                    bnow  BIGINT DEFAULT (NOW())
+                    bnow  BIGINT DEFAULT (NOW()),
+                    uni   VARCHAR(20) DEFAULT ('é€日本')
                 )
                 SQL,
                 self::TABLE

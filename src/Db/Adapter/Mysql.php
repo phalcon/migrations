@@ -21,6 +21,8 @@ use function array_map;
 use function implode;
 use function in_array;
 use function is_string;
+use function mb_check_encoding;
+use function mb_convert_encoding;
 use function preg_match;
 use function str_contains;
 use function str_getcsv;
@@ -390,7 +392,15 @@ class Mysql extends AbstractAdapter
             && is_string($default)
             && preg_match('/^CURRENT_TIMESTAMP(?:\(\d?\))?$/i', $default) !== 1
         ) {
-            $definition['default']           = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
+            $text = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
+
+            // column_default shows each byte of a non-ASCII character as an ISO-8859-1 character
+            $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
+            if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
+                $text = $bytes;
+            }
+
+            $definition['default']           = $text;
             $definition['defaultExpression'] = true;
         }
 
