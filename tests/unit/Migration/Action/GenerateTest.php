@@ -380,8 +380,7 @@ final class GenerateTest extends AbstractTestCase
 
     /**
      * @throws UnknownColumnTypeException
-     */
-    /**
+     *
      * @see https://github.com/phalcon/migrations/issues/113
      */
     public function testColumnHasDefaultExpression(): void

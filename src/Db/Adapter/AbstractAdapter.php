@@ -590,7 +590,7 @@ abstract class AbstractAdapter implements AdapterInterface
      *     column: string,
      *     referencedSchema: string,
      *     referencedTable: string,
-     *     referencedColumn: string,
+     *     referencedColumn: string|null,
      *     onUpdate: string,
      *     onDelete: string
      * }> $columns

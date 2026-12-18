@@ -123,9 +123,6 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
-     * The action that reads the version folders, and its other options
-     */
-    /**
      * @return array<string, array{0: string, 1: mixed, 2: string}>
      */
     public static function notBoolProvider(): array
@@ -921,11 +918,6 @@ final class MigrationsTest extends AbstractTestCase
     }
 
     /**
-     * A folder as a text, as in run
-     *
-     * @see https://github.com/phalcon/migrations/issues/334
-     */
-    /**
      * A folder with no versions gives its message, and the list continues
      *
      * @see https://github.com/phalcon/migrations/issues/335
@@ -947,6 +939,11 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertStringContainsString('│ 1.0.0                     │            N │', $output);
     }
 
+    /**
+     * A folder as a text, as in run
+     *
+     * @see https://github.com/phalcon/migrations/issues/334
+     */
     public function testListAllOfFolderAsText(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -1450,6 +1447,12 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertContains('mig_inc', $this->db()->listTables(''));
     }
 
+    /**
+     * One connection for each action: on SQLite :memory:, the tables and the
+     * log are in the one database of the connection
+     *
+     * @see https://github.com/phalcon/migrations/issues/332
+     */
     public function testRunInMemoryDatabaseKeepsTablesAndLogTogether(): void
     {
         $migrations = $this->dir . '/migrations';
@@ -1468,12 +1471,6 @@ final class MigrationsTest extends AbstractTestCase
         $this->assertSame(['1.0.0'], array_column($logged, 'version'));
     }
 
-    /**
-     * One connection for each action: on SQLite :memory:, the tables and the
-     * log are in the one database of the connection
-     *
-     * @see https://github.com/phalcon/migrations/issues/332
-     */
     /**
      * The same number of logged versions and folders is not up to date when
      * the two sets are not the same (decision D6.1)

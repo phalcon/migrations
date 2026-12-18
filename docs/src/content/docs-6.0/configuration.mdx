@@ -47,7 +47,7 @@ To turn off a boolean key of the configuration from the CLI, give the option the
 
 Other values stop the command with an error. `--force=false` is the same as no `--force`.
 
-In the configuration, a boolean key can have a text value, for example a quoted INI value (`truncate = "false"`) or a value from an environment variable. A text uses the same words, with no case: `false`, `no`, `n`, `off`, `0` and an empty text are `false`. Other texts are `true`.
+In the configuration, a boolean key can have a text value, for example a quoted INI value (`truncate = "false"`) or a value from an environment variable. A text uses the same words, and the case of the letters does not count: `false`, `no`, `n`, `off`, `0` and an empty text are `false`. Other texts are `true`.
 
 :::warning[WARNING]
 Version 6.0 removes the old names of four keys. An old name stops the action with an error that names the new name, for example `The 'migrationsDir' option was removed in 6.0. Use 'migrations'.`
@@ -62,7 +62,7 @@ Version 6.0 removes the old names of four keys. An old name stops the action wit
 The CLI option `--exportDataFromTables` is also an old name. Use `--export-data-from-tables`. The keys of the PHP API, for example `migrationsDir` in `Migrations::run()`, do not change.
 :::
 
-A key of the `application` block that is near an application option stops the action with an error, for example `Unknown option 'migratons'. Did you mean 'migrations'?`. A key is near when it is 2 changes (a letter added, removed or replaced) or fewer from the option, with no case, `-` or `_`. For example, `log_in_db` and `tsBased` are near `log-in-db` and `ts-based`. A key near an old name gives the new name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package ignores the other keys, so the `application` block can have the keys of your application. A key with more than 2 changes, for example `description` in place of `descr`, gives no error. If a key of your application is near an option, rename the key, or give the migrations their own configuration file with `--config`.
+A key of the `application` block that is near an application option stops the action with an error, for example `Unknown option 'migratons'. Did you mean 'migrations'?`. A key is near when it is 2 changes (a letter added, removed or replaced) or fewer from the option, when the case of the letters, `-` and `_` do not count. For example, `log_in_db` and `tsBased` are near `log-in-db` and `ts-based`. A key near an old name gives the new name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package ignores the other keys, so the `application` block can have the keys of your application. A key with more than 2 changes, for example `description` in place of `descr`, gives no error. If a key of your application is near an option, rename the key, or give the migrations their own configuration file with `--config`.
 
 ## Other configuration formats
 

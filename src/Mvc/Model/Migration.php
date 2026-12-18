@@ -275,8 +275,8 @@ class Migration
         // The data mode of the table: no data (null), oncreate or always. A
         // partitioned table has no rows of its own: its partitions have the
         // rows (#443). A table in export-data-from-tables gets always, also
-        // with oncreate (#493). Only such a table needs the list of the
-        // partitions
+        // with oncreate (#493). The list of the partitions is read only when
+        // export-data-from-tables has tables
         if (isset($options[Postgresql::PARTITION_BY])) {
             $exportData = null;
         } elseif (
@@ -1256,8 +1256,9 @@ class Migration
      * foreign key (#438). The renames are by table name: all the tables of a run have the schema
      * of the config. A foreign key to a table of another schema keeps its referenced columns.
      *
-     * @param array<string, array<string, string>> $renames The new name of each column by its old
-     *                                                      name, by table
+     * @param array<int|string, array<int|string, string>> $renames The new name of each column by
+     *                                                              its old name, by table; a name of
+     *                                                              digits is an int key
      */
     private static function referenceAfterRenames(
         Reference $reference,
@@ -2040,7 +2041,7 @@ class Migration
      *
      * @param Column[] $columns The columns of the file
      *
-     * @return array<string, string>
+     * @return array<int|string, string>
      */
     private function renamedColumns(DialectInterface $dialect, string $schema, string $tableName, array $columns): array
     {

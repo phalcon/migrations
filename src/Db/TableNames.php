@@ -25,8 +25,9 @@ use function count;
 use function iterator_to_array;
 
 /**
- * A set of table names. Two names are one table when the compare of the set says so: the compare
- * of the database (#347).
+ * The table names, in their order. The same name can be in the list two times (for example
+ * `--table a,a`). Two names are one table when the compare of the list says so: the compare of
+ * the database (#347).
  *
  * @internal
  *
@@ -42,8 +43,8 @@ final readonly class TableNames implements Countable, IteratorAggregate
     private array $names;
 
     /**
-     * @param array<int|string>             $names  A driver can give a name of digits as an int
-     * @param Closure(string, string): bool $isSame The name of a table, then a name of the set
+     * @param array<int|string>             $names  A name of digits that was an array key is an int
+     * @param Closure(string, string): bool $isSame The name of a table, then a name of the list
      */
     private function __construct(array $names, private Closure $isSame)
     {
@@ -53,8 +54,8 @@ final readonly class TableNames implements Countable, IteratorAggregate
     /**
      * The names in the order of the iterable; the keys do not count
      *
-     * @param iterable<int|string>          $names  A driver can give a name of digits as an int
-     * @param Closure(string, string): bool $isSame The name of a table, then a name of the set
+     * @param iterable<int|string>          $names  A name of digits that was an array key is an int
+     * @param Closure(string, string): bool $isSame The name of a table, then a name of the list
      */
     public static function fromIterable(iterable $names, Closure $isSame): self
     {
@@ -62,7 +63,7 @@ final readonly class TableNames implements Countable, IteratorAggregate
     }
 
     /**
-     * The table is one of the names of the set
+     * The table is one of the names of the list
      */
     public function contains(string $table): bool
     {
@@ -89,7 +90,7 @@ final readonly class TableNames implements Countable, IteratorAggregate
     }
 
     /**
-     * The names of the set that are none of the names, in their order
+     * The names of the list that are none of the names, in their order
      *
      * @param array<int|string> $names
      */

@@ -269,9 +269,6 @@ final class FieldDefinitionTest extends AbstractTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/258
-     */
-    /**
      * The file has a default as a text, the read of a numeric column gives a
      * number: the same value is no change
      *
@@ -295,6 +292,9 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertTrue($column(Column::TYPE_VARCHAR, null)->isChangedData($column(Column::TYPE_VARCHAR, '')));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/258
+     */
     public function testIsChangedDataComparesOnUpdate(): void
     {
         $file     = new FieldDefinition(

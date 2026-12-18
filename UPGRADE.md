@@ -165,11 +165,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     that sets the removed property `$currentSchemaSql`, and does not declare it, gets the
     deprecation "Creation of dynamic property" on PHP 8.2 and later. The public methods and
     `AdapterInterface` are the API ([#461](https://github.com/phalcon/migrations/issues/461)).
-30. Examine the files that `generate` of version 5.x made with `--data=oncreate` for a table in
-    `export-data-from-tables`. Such a file calls `batchInsert()` in `afterCreateTable()` and in
-    `up()`: a version that creates the table loads the rows two times, or stops on a primary key or
-    a unique index. Remove `afterCreateTable()` from such a file. Now `generate` writes the code of
-    `always` for such a table
+    `createTable()` does not call the public `addIndex()` or `addForeignKey()` of the adapter: an
+    override of them does not change a new table
+    ([#482](https://github.com/phalcon/migrations/issues/482)).
+30. Examine the files that `generate` of version 5.x or earlier made with `--data=oncreate` for a
+    table in `export-data-from-tables`. Such a file calls `batchInsert()` in `afterCreateTable()`
+    and in `up()`: a version that creates the table loads the rows two times, or stops on a primary
+    key or a unique index. Remove `afterCreateTable()` from such a file. Now `generate` writes the
+    code of `always` for such a table
     ([#493](https://github.com/phalcon/migrations/issues/493)).
 
 ### Changes you can see
@@ -220,8 +223,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   file ([#410](https://github.com/phalcon/migrations/issues/410)).
 - `generate` with a `migrationsDir` list that has a folder that does not exist finds the next
   version in the other folders. Before, it stopped with an error ([#364](https://github.com/phalcon/migrations/issues/364)).
-- A key of the `application` block that is 2 changes or fewer from a known key, with no case, `-`
-  or `_`, stops the action with an error, for example
+- A key of the `application` block that is 2 changes or fewer from a known key, when the case of
+  the letters, `-` and `_` do not count, stops the action with an error, for example
   `Unknown option 'migratons'. Did you mean 'migrations'?`. A key near an old name gives the new
   name, for example `Unknown option 'migrations-dir'. Did you mean 'migrations'?`. The package
   ignores the other keys, as before. If a key of your application is near an option, rename the

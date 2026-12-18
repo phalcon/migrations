@@ -103,6 +103,8 @@ final class PhalconDefinitionBridge
                     throw new $exception($tableName, $key);
                 }
 
+                // A migration file from before the upgrade can have old Phalcon objects: each one
+                // becomes the object of the package
                 $definition[$kind][$key] = self::change($kind, $item);
             }
         }

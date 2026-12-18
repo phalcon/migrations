@@ -5,8 +5,9 @@
 # the base branch by 0.1 points at most. `diff` is `current - prev` in points.
 # A pull request that removes covered lines, and adds no uncovered line, lowers
 # the ratio a little, and passes. One uncovered line is about 0.023 points, so a
-# pull request that adds five uncovered lines fails. Keep the rest of this file
-# the same as octocov.yml, which also has the notes on the paths and the floor.
+# pull request that adds only five uncovered lines fails, and one that adds four
+# passes. Keep the rest of this file the same as octocov.yml, which also has the
+# notes on the paths and the floor.
 coverage:
   paths:
     - ../tests/_output/coverage/clover.xml
