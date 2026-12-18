@@ -66,6 +66,14 @@ final class DatabaseTest extends AbstractTestCase
         $this->assertSame('main', Database::fromConfig($this->config(['schema' => 'main']))->schema);
     }
 
+    public function testTableNamesCompareAsTheDatabase(): void
+    {
+        $names = Database::fromConfig($this->config([]))->tableNames(['Users']);
+
+        $this->assertTrue($names->contains('users'));
+        $this->assertFalse($names->contains('roles'));
+    }
+
     /**
      * The config of a SQLite database in the output folder, with other values for the keys of the
      * database block
