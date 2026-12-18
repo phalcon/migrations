@@ -35,7 +35,8 @@ use function ob_start;
 use const PHP_EOL;
 
 /**
- * The savepoints and the floor of the connection (#350)
+ * The connection: the savepoints and the floor (#350), the errors (#420) and the line of the
+ * profiler (#503)
  */
 final class ConnectionTest extends AbstractTestCase
 {
@@ -168,15 +169,17 @@ final class ConnectionTest extends AbstractTestCase
         ]));
         $connection->setProfiler(new Profiler());
 
+        $failed = false;
         ob_start();
         try {
             $connection->execute('SELECT 1');
         } catch (DatabaseError) {
-            // The error text comes after the line of the query
+            $failed = true;
         }
         $output = (string) ob_get_clean();
 
-        $this->assertMatchesRegularExpression('/^' . $this->profilerLine('SELECT 1') . '$/', $output);
+        $this->assertTrue($failed);
+        $this->assertMatchesRegularExpression('/^' . $this->profilerLine('SELECT 1') . '\z/', $output);
     }
 
     public function testFailedConnectionGivesDatabaseError(): void
@@ -199,17 +202,20 @@ final class ConnectionTest extends AbstractTestCase
     {
         $this->connection->setProfiler(new Profiler());
 
+        $failed = false;
         ob_start();
         try {
             $this->connection->execute('SELECT * FROM no_such_table');
         } catch (DatabaseError) {
             // A caller that goes on, as the put-back of the keys (#318)
+            $failed = true;
         }
         $this->connection->execute('SELECT 2');
         $output = (string) ob_get_clean();
 
+        $this->assertTrue($failed);
         $this->assertMatchesRegularExpression(
-            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . $this->profilerLine('SELECT 2') . '$/',
+            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . $this->profilerLine('SELECT 2') . '\z/',
             $output
         );
     }
@@ -258,16 +264,18 @@ final class ConnectionTest extends AbstractTestCase
     {
         $this->connection->setProfiler(new Profiler());
 
+        $failed = false;
         ob_start();
         try {
             iterator_to_array($this->connection->iterate('SELECT * FROM no_such_table'));
         } catch (DatabaseError) {
-            // The error text comes after the line of the query
+            $failed = true;
         }
         $output = (string) ob_get_clean();
 
+        $this->assertTrue($failed);
         $this->assertMatchesRegularExpression(
-            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . '$/',
+            '/^' . $this->profilerLine('SELECT \* FROM no_such_table') . '\z/',
             $output
         );
     }
