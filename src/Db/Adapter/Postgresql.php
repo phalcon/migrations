@@ -41,6 +41,15 @@ class Postgresql extends AbstractAdapter
     protected const AUTO_INC_SQL = "CASE SUBSTRING(c.column_default FROM 1 FOR 7)"
         . " WHEN 'nextval' THEN 1 ELSE 0 END";
 
+    /**
+     * The comment of the column. pg_class also has a partitioned table (#443).
+     */
+    protected const COMMENT_SQL = 'col_description('
+        . '(SELECT pc.oid FROM pg_catalog.pg_class pc'
+        . ' JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace'
+        . ' WHERE pn.nspname = c.table_schema AND pc.relname = c.table_name),'
+        . ' CAST(c.ordinal_position AS INTEGER))';
+
     protected const CURRENT_SCHEMA_SQL = 'SELECT CURRENT_SCHEMA';
 
     /**
