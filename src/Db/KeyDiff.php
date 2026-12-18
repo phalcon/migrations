@@ -159,7 +159,7 @@ final class KeyDiff
             }
         }
 
-        $columns = (new Columns($fileColumns))->primaryNames();
+        $columns = Columns::fromIterable($fileColumns)->primaryNames();
 
         return $columns === [] ? null : new Index(self::PRIMARY, $columns, Index::TYPE_PRIMARY);
     }

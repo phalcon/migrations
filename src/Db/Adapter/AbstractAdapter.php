@@ -291,7 +291,7 @@ abstract class AbstractAdapter implements AdapterInterface
             return null;
         }
 
-        $names = (new Columns($definition['columns'] ?? []))->primaryNames();
+        $names = Columns::fromIterable($definition['columns'] ?? [])->primaryNames();
 
         return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
     }

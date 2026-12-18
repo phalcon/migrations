@@ -322,6 +322,25 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * A definition can give the columns in a Traversable, as an ArrayObject: the SQL is the same as
+     * with an array, also for the primary key of the column flags
+     */
+    public function testCreateTableSqlTakesTraversableColumns(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('name', ['type' => Column::TYPE_INTEGER]),
+        ];
+
+        $sql = $this->adapter->getCreateTableSql('lite_traversable', '', ['columns' => $columns]);
+
+        $this->assertSame($sql, $this->adapter->getCreateTableSql('lite_traversable', '', [
+            'columns' => new ArrayObject($columns),
+        ]));
+        $this->assertStringContainsString('PRIMARY KEY ("id")', $sql['tables'][0]);
+    }
+
+    /**
      * A definition can give the indexes in a Traversable, as an ArrayObject: the SQL is the same as
      * with an array
      */

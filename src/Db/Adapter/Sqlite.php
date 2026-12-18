@@ -479,7 +479,7 @@ class Sqlite extends AbstractAdapter
 
             // No primary index: the primary key comes from the columns
             if ($primaryColumns === []) {
-                $primaryColumns = (new Columns($definition['columns'] ?? []))->primaryNames();
+                $primaryColumns = Columns::fromIterable($definition['columns'] ?? [])->primaryNames();
             }
 
             if ($primaryColumns !== []) {

@@ -309,7 +309,7 @@ class Migration
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
                 $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
-                (new Columns($columns))->numeric()
+                Columns::fromIterable($columns)->numeric()
             );
         }
 
