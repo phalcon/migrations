@@ -1197,8 +1197,8 @@ class Migration
 
         try {
             if ($key instanceof Reference) {
-                $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
-                if ($references->named($key->getName()) !== null) {
+                $listed = self::$database->adapter->listReferences($schemaName, $tableName);
+                if (References::fromIterable($listed)->named($key->getName()) !== null) {
                     return;
                 }
 
@@ -1837,7 +1837,7 @@ class Migration
     {
         $reference = null;
         if (self::$versionDroppedKeys !== null) {
-            $references = new References(self::$database->adapter->listReferences($schemaName, $tableName));
+            $references = References::fromIterable(self::$database->adapter->listReferences($schemaName, $tableName));
             $reference  = $references->named($referenceName);
         }
 

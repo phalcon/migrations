@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use ArrayObject;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Db\References;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -22,27 +23,42 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
  */
 final class ReferencesTest extends AbstractTestCase
 {
+    /**
+     * A definition can give the foreign keys in a Traversable, as an ArrayObject
+     */
+    public function testFromIterableTakesATraversable(): void
+    {
+        $users      = new Reference('fk_users', ['referencedTable' => 'users']);
+        $references = References::fromIterable(new ArrayObject([
+            'x' => $users,
+            'y' => new Reference('fk_groups', ['referencedTable' => 'groups']),
+        ]));
+
+        $this->assertSame(['fk_users', 'fk_groups'], $references->names());
+        $this->assertSame($users, $references->named('fk_users'));
+    }
+
     public function testNamedGivesTheFirstReferenceWithTheName(): void
     {
         $first      = new Reference('fk_users', ['referencedTable' => 'users']);
-        $references = new References([
+        $references = References::fromIterable([
             'a' => $first,
             'b' => new Reference('fk_users', ['referencedTable' => 'groups']),
         ]);
 
         $this->assertSame($first, $references->named('fk_users'));
         $this->assertNull($references->named('a'));
-        $this->assertNull((new References([]))->named('fk_users'));
+        $this->assertNull(References::fromIterable([])->named('fk_users'));
     }
 
     public function testNamesGivesTheNamesInTheOrder(): void
     {
-        $references = new References([
+        $references = References::fromIterable([
             'x' => new Reference('fk_users', ['referencedTable' => 'users']),
             'y' => new Reference('fk_groups', ['referencedTable' => 'groups']),
         ]);
 
         $this->assertSame(['fk_users', 'fk_groups'], $references->names());
-        $this->assertSame([], (new References([]))->names());
+        $this->assertSame([], References::fromIterable([])->names());
     }
 }

@@ -94,7 +94,7 @@ final class KeyDiff
 
             // MySQL needs the index of a foreign key (#405). The index of a
             // dropped foreign key goes below.
-            $keep = $dialect->keepsForeignKeyIndex() ? (new References($tableReferences))->names() : [];
+            $keep = $dialect->keepsForeignKeyIndex() ? References::fromIterable($tableReferences)->names() : [];
 
             [$dropIndexes, $addIndexes] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, $keep);
         }

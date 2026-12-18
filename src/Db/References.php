@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db;
 
 use function array_map;
 use function array_values;
+use function iterator_to_array;
 
 /**
  * A set of foreign keys, with the rules about the set. It does not read the database.
@@ -26,8 +27,18 @@ final readonly class References
     /**
      * @param array<int|string, Reference> $references
      */
-    public function __construct(private array $references)
+    private function __construct(private array $references)
     {
+    }
+
+    /**
+     * The keys stay. A definition can give the foreign keys in a Traversable, as an ArrayObject.
+     *
+     * @param iterable<int|string, Reference> $references
+     */
+    public static function fromIterable(iterable $references): self
+    {
+        return new self(iterator_to_array($references));
     }
 
     /**
