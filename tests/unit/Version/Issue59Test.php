@@ -124,6 +124,47 @@ final class Issue59Test extends AbstractTestCase
         $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
     }
 
+    /**
+     * SQLite does not see the case of a table name: --table with the name of the log table in
+     * another case does not drop the log table
+     */
+    public function testCleanWithTheLogTableOfOtherCaseKeepsTheLogTable(): void
+    {
+        $migrations = $this->writeVersions('issue_59_case_list');
+        $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
+
+        $this->quiet(fn () => Migrations::clean($this->options($migrations, [
+            'migrationsInDb' => true,
+            'tableName'      => 'PHALCON_MIGRATIONS',
+        ])));
+
+        $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
+        $this->assertSame(['id', 'b', 'c'], $this->columns('issue_59_case_list'));
+    }
+
+    /**
+     * SQLite does not see the case of a table name: a database with only the log table, in
+     * another case, has no other table, so a dry run ignores the file log. A dry run makes no
+     * log table, so it gets to this check.
+     */
+    public function testDryRunWithOnlyTheLogTableOfOtherCaseIgnoresFileLog(): void
+    {
+        $migrations = $this->writeVersions('issue_59_log_case');
+        $upper      = $this->options($migrations, ['log-table' => 'PHALCON_MIGRATIONS', 'migrationsInDb' => true]);
+        $this->quiet(fn () => Migrations::run($upper));
+        $this->quiet(fn () => Migrations::clean($upper));
+        $this->assertSame(['PHALCON_MIGRATIONS'], $this->db()->listTables(''));
+        $this->writeFileLog("1.0.0\n");
+
+        $output = $this->quiet(
+            fn () => Migrations::run($this->options($migrations, ['dry' => true, 'migrationsInDb' => true]))
+        );
+
+        $this->assertStringContainsString('Version 1.0.2 will be migrated', $output);
+        $this->assertStringContainsString('Dry run: no change to the database or the log', $output);
+        $this->assertSame(['PHALCON_MIGRATIONS'], $this->db()->listTables(''));
+    }
+
     public function testGenerateSkipsLogTableOfOtherCase(): void
     {
         $migrations = $this->writeVersions('issue_59_generate');
