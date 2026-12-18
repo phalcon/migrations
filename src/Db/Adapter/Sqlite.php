@@ -42,10 +42,11 @@ class Sqlite extends AbstractAdapter
 {
     /**
      * A default that is one literal, but not a text in quotes: a number, or a name that SQLite
-     * takes as a text. TRUE, FALSE, CURRENT_DATE and CURRENT_TIME are not texts (#511).
+     * takes as a text. A name can have $ and the bytes of a non-ASCII character. TRUE, FALSE,
+     * CURRENT_DATE and CURRENT_TIME are not texts (#511).
      */
     private const LITERAL_DEFAULT = '/^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?'
-        . '|(?!(?:true|false|current_date|current_time)$)[a-z_]\w*)$/i';
+        . '|(?!(?:true|false|current_date|current_time)$)[a-z_\x80-\xFF][\w$\x80-\xFF]*)$/i';
 
     /**
      * The parts of the list of a CREATE INDEX. The package writes an
@@ -249,9 +250,13 @@ class Sqlite extends AbstractAdapter
             if ($defaultRaw !== null && strtolower($defaultRaw) !== 'null') {
                 $default    = $defaultRaw;
                 $hasDefault = true;
-                if (preg_match("/^'((?:[^']|'')*)'$/", $default, $text) === 1) {
-                    // A text in quotes, with a quote in it as two quotes: 'it''s'
-                    $default = str_replace("''", "'", $text[1]);
+                if (preg_match('/^([\'"`])((?:(?!\1).|\1\1)*)\1$/s', $default, $text) === 1) {
+                    // A text in quotes, with a quote in it as two quotes: 'it''s'. SQLite also
+                    // takes a name in "" or `` as a text (#511).
+                    $default = str_replace($text[1] . $text[1], $text[1], $text[2]);
+                } elseif (preg_match('/^\[([^\]]*)\]$/', $default, $text) === 1) {
+                    // A name in [] is a text too (#511)
+                    $default = $text[1];
                 } else {
                     // dflt_value has no parentheses: a default that is not one literal is an expression (#511)
                     $expression = preg_match(self::LITERAL_DEFAULT, $default) !== 1;

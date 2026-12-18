@@ -34,7 +34,8 @@ final class Issue511Test extends AbstractSqliteTestCase
         parent::setUp();
 
         $this->getPhalconDb()->execute(
-            "CREATE TABLE issue_511 (
+            <<<'SQL'
+            CREATE TABLE issue_511 (
                 id    INTEGER PRIMARY KEY,
                 num   INTEGER DEFAULT (abs(random()) % 10),
                 cat   TEXT DEFAULT ('a' || 'b'),
@@ -44,8 +45,14 @@ final class Issue511Test extends AbstractSqliteTestCase
                 txt   TEXT DEFAULT 'it''s',
                 name  TEXT DEFAULT abc,
                 neg   INTEGER DEFAULT -5,
-                stamp TEXT DEFAULT CURRENT_TIMESTAMP
-            )"
+                stamp TEXT DEFAULT CURRENT_TIMESTAMP,
+                dq    TEXT DEFAULT "a""b",
+                bq    TEXT DEFAULT `abc`,
+                br    TEXT DEFAULT [abc],
+                utf   TEXT DEFAULT café,
+                dol   TEXT DEFAULT a$b
+            )
+            SQL
         );
     }
 
@@ -63,6 +70,11 @@ final class Issue511Test extends AbstractSqliteTestCase
             'name'  => ['abc', false],
             'neg'   => ['-5', false],
             'stamp' => ['CURRENT_TIMESTAMP', false],
+            'dq'    => ['a"b', false],
+            'bq'    => ['abc', false],
+            'br'    => ['abc', false],
+            'utf'   => ['café', false],
+            'dol'   => ['a$b', false],
         ];
         foreach ($expected as $name => [$default, $isExpression]) {
             $this->assertSame($default, $columns[$name]->getDefault(), $name);
@@ -124,7 +136,12 @@ final class Issue511Test extends AbstractSqliteTestCase
                     quote(txt)  AS txt,
                     quote(name) AS name,
                     quote(neg)  AS neg,
-                    stamp LIKE '____-__-__ __:__:__' AS stamp
+                    stamp LIKE '____-__-__ __:__:__' AS stamp,
+                    quote(dq)   AS dq,
+                    quote(bq)   AS bq,
+                    quote(br)   AS br,
+                    quote(utf)  AS utf,
+                    quote(dol)  AS dol
              FROM " . self::TABLE
         );
     }
