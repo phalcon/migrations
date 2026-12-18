@@ -905,9 +905,7 @@ class Migration
             $diff = KeyDiff::between(
                 $dialect,
                 $schema,
-                $definition->changesIndexes() ? $definition->indexes() : null,
-                $definition->changesReferences() ? $definition->references() : null,
-                $definition->columns(),
+                $definition,
                 self::$database->adapter->listIndexes($schema, $tableName),
                 array_map(
                     static fn (Reference $reference): Reference => self::referenceAfterRenames(
@@ -1952,9 +1950,7 @@ class Migration
         $diff = KeyDiff::between(
             $dialect,
             $schema,
-            $table->changesIndexes() ? $table->indexes() : null,
-            $table->changesReferences() ? $table->references() : null,
-            $table->columns(),
+            $table,
             self::$database->adapter->listIndexes($schema, $tableName),
             self::$database->adapter->listReferences($schema, $tableName)
         );
