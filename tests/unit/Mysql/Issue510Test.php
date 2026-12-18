@@ -26,8 +26,8 @@ use function sprintf;
 use function str_replace;
 
 /**
- * The ON UPDATE of an INVISIBLE column: INVISIBLE follows it in the extra of
- * the column
+ * The ON UPDATE of an INVISIBLE or a NOT SECONDARY column: these words follow
+ * it in the extra of the column
  *
  * @see https://github.com/phalcon/migrations/issues/510
  */
@@ -43,6 +43,8 @@ final class Issue510Test extends AbstractMysqlTestCase
 
         $this->assertSame('CURRENT_TIMESTAMP', $columns['hidden']->getOnUpdate());
         $this->assertSame('CURRENT_TIMESTAMP(3)', $columns['precise']->getOnUpdate());
+        $this->assertSame('CURRENT_TIMESTAMP', $columns['no_second']->getOnUpdate());
+        $this->assertSame('CURRENT_TIMESTAMP(3)', $columns['both_words']->getOnUpdate());
         $this->assertNull($columns['plain']->getOnUpdate());
     }
 
@@ -57,11 +59,17 @@ final class Issue510Test extends AbstractMysqlTestCase
         $extra = $this->describeTable();
         $this->assertStringContainsString('on update CURRENT_TIMESTAMP', $extra['hidden']);
         $this->assertStringContainsString('on update CURRENT_TIMESTAMP(3)', $extra['precise']);
+        $this->assertStringContainsString('on update CURRENT_TIMESTAMP', $extra['no_second']);
+        $this->assertStringContainsString('on update CURRENT_TIMESTAMP(3)', $extra['both_words']);
+
+        // The package does not support INVISIBLE and NOT SECONDARY (upgrade step 33)
+        $this->assertStringNotContainsString('INVISIBLE', $extra['hidden']);
+        $this->assertStringNotContainsString('NOT SECONDARY', $extra['no_second']);
     }
 
     /**
      * A file of an earlier version has no ON UPDATE for the column: the file
-     * wins, and the column also becomes visible (upgrade step 33)
+     * wins, and the column also loses INVISIBLE or NOT SECONDARY (upgrade step 33)
      */
     public function testRunOfAnOlderFileRemovesTheOnUpdate(): void
     {
@@ -74,6 +82,8 @@ final class Issue510Test extends AbstractMysqlTestCase
         $extra = $this->describeTable();
         $this->assertStringNotContainsString('on update', $extra['hidden']);
         $this->assertStringNotContainsString('INVISIBLE', $extra['hidden']);
+        $this->assertStringNotContainsString('on update', $extra['no_second']);
+        $this->assertStringNotContainsString('NOT SECONDARY', $extra['no_second']);
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
@@ -91,10 +101,12 @@ final class Issue510Test extends AbstractMysqlTestCase
         $this->getPhalconDb()->execute(
             sprintf(
                 'CREATE TABLE %s (
-                    id      INT NOT NULL PRIMARY KEY,
-                    hidden  TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP INVISIBLE,
-                    precise TIMESTAMP(3) NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) INVISIBLE,
-                    plain   INT NULL INVISIBLE
+                    id         INT NOT NULL PRIMARY KEY,
+                    hidden     TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP INVISIBLE,
+                    precise    TIMESTAMP(3) NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) INVISIBLE,
+                    no_second  TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT SECONDARY,
+                    both_words TIMESTAMP(3) NULL ON UPDATE CURRENT_TIMESTAMP(3) NOT SECONDARY INVISIBLE,
+                    plain      INT NULL INVISIBLE
                 )',
                 self::TABLE
             )
@@ -153,18 +165,15 @@ final class Issue510Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The column hidden in the form of an earlier version: no ON UPDATE
+     * The columns hidden and no_second in the form of an earlier version: no
+     * onUpdate key
      */
     private function writeOlderFile(string $name): void
     {
         $file = $this->getOutputPath($name) . '/1.0.0/' . self::TABLE . '.php';
         file_put_contents(
             $file,
-            str_replace(
-                '\'onUpdate\' => "CURRENT_TIMESTAMP"',
-                '\'onUpdate\' => null',
-                (string) file_get_contents($file)
-            )
+            str_replace('\'onUpdate\' => "CURRENT_TIMESTAMP",', '', (string) file_get_contents($file))
         );
     }
 }

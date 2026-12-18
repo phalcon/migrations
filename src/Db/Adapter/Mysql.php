@@ -45,7 +45,7 @@ class Mysql extends AbstractAdapter
     protected const EXTENDED_SQL = 'c.column_type';
 
     /**
-     * The first word after "on update ": INVISIBLE can follow it (#510)
+     * The first word after "on update ": INVISIBLE or NOT SECONDARY can follow it (#510)
      */
     protected const ON_UPDATE_SQL = "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
         . " SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1), NULL)";
