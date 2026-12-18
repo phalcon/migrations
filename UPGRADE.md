@@ -202,6 +202,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     files of such tables again. The new files also do not have `INVISIBLE` or `NOT SECONDARY`: a
     `run` of them changes no column of a table, but a table that a `run` creates has the column
     with neither of them ([#510](https://github.com/phalcon/migrations/issues/510)).
+34. MySQL and SQLite: examine the files that `generate` of an earlier version made for a column
+    with an expression default (for example `DEFAULT (FLOOR(RAND() * 10))`). In such a file, the
+    column has no `'defaultExpression' => true` and a wrong default. On MySQL, the default is `"0"`
+    for a number column, or the text that MySQL shows, with a backslash before each quote (for
+    example `"_utf8mb4\\'abc\\'"` for `DEFAULT ('abc')`). On SQLite, the default is the expression
+    as a text, with no first and last quote when the expression starts and ends with a quote (for
+    example `"a' || 'b"` for `DEFAULT ('a' || 'b')`). The read now keeps the expression. Thus on
+    MySQL, a `run` of such a file changes the default of the column to the value of the file, or
+    stops with an SQL error when MySQL does not accept this value (for example for a `TEXT`,
+    `BLOB` or `JSON` column). On SQLite, a `run` changes no column of a table, but a table that a
+    `run` creates has the value of the file as a text default. Generate the files of such tables
+    again. If a `run` of such a file changed the column or made the table, the column has the
+    default of the file, and the new files keep it: change the column first if the default must be
+    the expression ([#511](https://github.com/phalcon/migrations/issues/511)).
 
 ### Changes you can see
 
@@ -236,7 +250,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#509](https://github.com/phalcon/migrations/issues/509));
   - MySQL: a column with `ON UPDATE` and `INVISIBLE` or `NOT SECONDARY` has its `onUpdate`, for
     example `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
-    ([#510](https://github.com/phalcon/migrations/issues/510)).
+    ([#510](https://github.com/phalcon/migrations/issues/510));
+  - MySQL and SQLite: a column with an expression default has the expression and
+    `'defaultExpression' => true`, for example `'default' => "floor((rand() * 10))"` (was `"0"` for
+    a number column, or the expression as a text with no flag)
+    ([#511](https://github.com/phalcon/migrations/issues/511)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
