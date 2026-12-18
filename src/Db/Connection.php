@@ -237,6 +237,11 @@ final class Connection
         return $this->pdoCall(fn () => $this->perform($sql, $values)->fetchColumn(0));
     }
 
+    /**
+     * The dialect of the database of this connection
+     *
+     * @internal
+     */
     public function getDialect(): DialectInterface
     {
         return $this->dialect;
