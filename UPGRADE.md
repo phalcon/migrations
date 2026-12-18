@@ -182,6 +182,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `run` of such a file changes the default of a number column to `0`, and stops with an SQL error
     for the text before the cast. Generate the files of such tables again, or write the function in
     the default of the file ([#508](https://github.com/phalcon/migrations/issues/508)).
+32. MySQL: examine the files that `generate` of an earlier version made for an `ENUM` or `SET`
+    column with a new line, a carriage return, a NUL or a backslash in a value. In such a file, the
+    value has the escape of MySQL in place of the character: a backslash and the letter `n` in place
+    of a new line (`'a\\nb'` in the file), or two backslashes in place of one (`'c\\\\d'` in the
+    file, where the correct text is `'c\\d'`). The read now gives the real value. Thus a `run` of
+    such a file changes the values of the column to the text of the escape. With the default SQL
+    mode of MySQL, the version stops when a row has such a value. With an SQL mode that is not
+    strict, the version does not stop, and such a row gets an empty value. Generate the files of
+    such tables again. If a `run` of such a file made the table, the table has the text of the
+    escape as its value, and the new files keep it: change the column first if the value must have
+    the real character ([#509](https://github.com/phalcon/migrations/issues/509)).
 
 ### Changes you can see
 
@@ -208,7 +219,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#402](https://github.com/phalcon/migrations/issues/402));
   - PostgreSQL: a column with a function default has the function, for example
     `'default' => "pg_backend_pid()"` (was `"0"` for a number column, or the text before the cast,
-    for example `"timezone('utc"`) ([#508](https://github.com/phalcon/migrations/issues/508)).
+    for example `"timezone('utc"`) ([#508](https://github.com/phalcon/migrations/issues/508));
+  - MySQL: a value of an `ENUM` or `SET` with a new line, a carriage return, a NUL or a backslash
+    has the real character (was the escape of MySQL, for example `'a\\nb'`). A control character
+    (for example a new line or a tab) or a Unicode line end is an escape in double quotes, for
+    example `"a\nb"`
+    ([#509](https://github.com/phalcon/migrations/issues/509)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`

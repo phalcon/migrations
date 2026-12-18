@@ -34,9 +34,13 @@ use function array_map;
 use function array_merge;
 use function array_unique;
 use function array_values;
+use function bin2hex;
 use function implode;
 use function method_exists;
+use function preg_match;
+use function preg_replace_callback;
 use function sprintf;
+use function str_split;
 use function strtoupper;
 
 /**
@@ -517,7 +521,7 @@ class Generate
 
         if ($column->getOptions() !== null) {
             $opts = implode(', ', array_map(
-                fn($v) => $this->wrapWithQuotes((string) $v),
+                fn($v) => $this->wrapOptionValue((string) $v),
                 $column->getOptions()
             ));
             $definition[] = "'options' => [{$opts}]";
@@ -548,5 +552,33 @@ class Generate
         }
 
         return 'self::TABLE_NAME';
+    }
+
+    /**
+     * A value of an ENUM or a SET, as a PHP string literal. The printer of the
+     * file changes some bytes, also in a string: it removes a control character,
+     * and it changes a tab, a new line and a Unicode line end. A value with such
+     * a byte is in double quotes, with an escape for each such byte (#509).
+     */
+    private function wrapOptionValue(string $value): string
+    {
+        // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
+        $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
+        if (preg_match($pattern, $value) !== 1) {
+            return $this->wrapWithQuotes($value);
+        }
+
+        $escaped = preg_replace_callback(
+            $pattern,
+            static fn(array $match): string => match ($match[0]) {
+                "\n"    => '\n',
+                "\r"    => '\r',
+                "\t"    => '\t',
+                default => '\x' . implode('\x', str_split(strtoupper(bin2hex($match[0])), 2)),
+            },
+            addcslashes($value, '\\"$')
+        );
+
+        return '"' . $escaped . '"';
     }
 }

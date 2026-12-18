@@ -385,7 +385,14 @@ class Mysql extends AbstractAdapter
         // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
         $extended = trim((string) ($row['extended'] ?? ''));
         if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
-            $definition['options'] = str_getcsv($matches[1], ',', "'", '');
+            // column_type escapes a NUL, a new line, a carriage return and a backslash (#509)
+            $definition['options'] = array_map(
+                fn(string $value): string => strtr(
+                    $value,
+                    ['\\0' => "\0", '\\n' => "\n", '\\r' => "\r", '\\\\' => '\\']
+                ),
+                str_getcsv($matches[1], ',', "'", '')
+            );
         }
 
         return $definition;
