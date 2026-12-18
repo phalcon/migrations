@@ -13,11 +13,12 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use ReflectionMethod;
 
-use function array_column;
 use function file_get_contents;
 use function file_put_contents;
 use function ob_end_clean;
@@ -35,6 +36,26 @@ use function sprintf;
 final class Issue511Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_511';
+
+    /**
+     * A row with no flag, for example from an override of getListColumnSql(),
+     * keeps the text of its default
+     */
+    public function testBuildColumnOfARowWithNoFlagKeepsTheText(): void
+    {
+        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+
+        /** @var Column $column */
+        $column = $method->invoke(
+            $this->getPhalconDb(),
+            ['name' => 'txt', 'type' => 'varchar', 'default_value' => "it\\'s"],
+            true,
+            null
+        );
+
+        $this->assertSame("it\\'s", $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
+    }
 
     public function testListColumnsKeepsTheExpressionDefaults(): void
     {
