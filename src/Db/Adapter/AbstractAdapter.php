@@ -14,9 +14,11 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 
@@ -285,18 +287,11 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected function buildColumnPrimaryKeySql(array $definition): ?string
     {
-        foreach ($definition['indexes'] ?? [] as $index) {
-            if ($index->isPrimary()) {
-                return null;
-            }
+        if ((new Indexes($definition['indexes'] ?? []))->primary() !== null) {
+            return null;
         }
 
-        $names = [];
-        foreach ($definition['columns'] ?? [] as $column) {
-            if ($column->isPrimary()) {
-                $names[] = $column->getName();
-            }
-        }
+        $names = (new Columns($definition['columns'] ?? []))->primaryNames();
 
         return $names === [] ? null : 'PRIMARY KEY (' . $this->quoteColumns($names) . ')';
     }

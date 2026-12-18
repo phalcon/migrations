@@ -1,0 +1,62 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Db;
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
+use Phalcon\Migrations\Tests\AbstractTestCase;
+
+/**
+ * The rules about a set of columns. No database.
+ */
+final class ColumnsTest extends AbstractTestCase
+{
+    public function testNumericIsTheColumnsOfTheSixNumericTypes(): void
+    {
+        $columns = [
+            new Column('b1', ['type' => Column::TYPE_BIGINTEGER]),
+            new Column('b2', ['type' => Column::TYPE_DECIMAL]),
+            new Column('b3', ['type' => Column::TYPE_INTEGER]),
+            new Column('b4', ['type' => Column::TYPE_MEDIUMINTEGER]),
+            new Column('b5', ['type' => Column::TYPE_SMALLINTEGER]),
+            new Column('b6', ['type' => Column::TYPE_TINYINTEGER]),
+            new Column('f1', ['type' => Column::TYPE_FLOAT]),
+            new Column('f2', ['type' => Column::TYPE_DOUBLE]),
+            new Column('f3', ['type' => Column::TYPE_BOOLEAN]),
+            new Column('f4', ['type' => Column::TYPE_VARCHAR]),
+        ];
+
+        $this->assertSame(
+            ['b1' => true, 'b2' => true, 'b3' => true, 'b4' => true, 'b5' => true, 'b6' => true],
+            (new Columns($columns))->numeric()
+        );
+    }
+
+    public function testPrimaryNamesGivesTheColumnsWithThePrimaryFlagInTheirOrder(): void
+    {
+        $columns = new Columns([
+            'x' => new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'primary' => true]),
+            'y' => new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+            'z' => new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+        ]);
+
+        $this->assertSame(['code', 'id'], $columns->primaryNames());
+    }
+
+    public function testPrimaryNamesOfNoPrimaryColumnIsEmpty(): void
+    {
+        $this->assertSame([], (new Columns([new Column('name', ['type' => Column::TYPE_VARCHAR])]))->primaryNames());
+        $this->assertSame([], (new Columns([]))->primaryNames());
+    }
+}

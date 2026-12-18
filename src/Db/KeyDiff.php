@@ -15,9 +15,7 @@ namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 
-use function array_filter;
 use function array_intersect;
-use function array_map;
 use function array_values;
 use function in_array;
 
@@ -97,7 +95,7 @@ final class KeyDiff
 
             // MySQL needs the index of a foreign key (#405). The index of a
             // dropped foreign key goes below.
-            $keep = $dialect->keepsForeignKeyIndex() ? self::names($tableReferences) : [];
+            $keep = $dialect->keepsForeignKeyIndex() ? (new References($tableReferences))->names() : [];
 
             [$dropIndexes, $addIndexes] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, $keep);
         }
@@ -106,8 +104,8 @@ final class KeyDiff
         // foreign key can make its own index (#361)
         $dropForeignKeyIndexes = [];
         if ($dialect->keepsForeignKeyIndex()) {
-            $fileNames  = self::names($fileIndexes ?? []);
-            $tableNames = self::names($tableIndexes);
+            $fileNames  = (new Indexes($fileIndexes ?? []))->names();
+            $tableNames = (new Indexes($tableIndexes))->names();
             foreach ($dropForeignKeys as $name) {
                 if (in_array($name, $tableNames, true) && !in_array($name, $fileNames, true)) {
                     $dropForeignKeyIndexes[] = $name;
@@ -141,10 +139,9 @@ final class KeyDiff
         array $fileIndexes,
         array $tableIndexes
     ): array {
-        [$drop]      = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
-        $expressions = array_filter($tableIndexes, static fn (Index $index): bool => $index->hasExpression());
+        [$drop] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
 
-        return array_values(array_intersect($drop, self::names($expressions)));
+        return array_values(array_intersect($drop, (new Indexes($tableIndexes))->withExpression()->names()));
     }
 
     /**
@@ -163,12 +160,7 @@ final class KeyDiff
             }
         }
 
-        $columns = [];
-        foreach ($fileColumns as $column) {
-            if ($column->isPrimary()) {
-                $columns[] = $column->getName();
-            }
-        }
+        $columns = (new Columns($fileColumns))->primaryNames();
 
         return $columns === [] ? null : new Index(self::PRIMARY, $columns, Index::TYPE_PRIMARY);
     }
@@ -271,16 +263,6 @@ final class KeyDiff
         }
 
         return [$drop, $add];
-    }
-
-    /**
-     * @param array<Index|Reference> $keys
-     *
-     * @return string[]
-     */
-    private static function names(array $keys): array
-    {
-        return array_map(static fn (Index|Reference $key): string => $key->getName(), $keys);
     }
 
     private static function sameIndex(?Index $first, ?Index $second): bool
