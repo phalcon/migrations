@@ -125,19 +125,6 @@ class Sqlite extends AbstractAdapter
     }
 
     /**
-     * The CREATE TABLE has only the primary key. Create the other indexes
-     * after the table.
-     */
-    public function createTable(string $table, string $schema, array $definition): void
-    {
-        parent::createTable($table, $schema, $definition);
-
-        foreach ($this->secondaryIndexes($definition) as $index) {
-            $this->addIndex($table, $schema, $index);
-        }
-    }
-
-    /**
      * SQLite cannot drop a column that an index has: drop these indexes first. The morph adds
      * again the indexes of the file. An index on an expression stays (#391, #439). The drops are
      * in one transaction (a savepoint in the transaction of the version): when the drop of the

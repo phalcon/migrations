@@ -233,6 +233,50 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
+     * The foreign keys are in the CREATE TABLE and give no other statement; the other indexes come
+     * after the table
+     */
+    public function testCreateTableSqlOfIndexesAndReferences(): void
+    {
+        $logged = [];
+        $this->connection->setLogger(function (string $statement) use (&$logged): void {
+            $logged[] = $statement;
+        });
+        $this->adapter->createTable('lite_create_child', '', [
+            'columns'    => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                new Column('parent_id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            ],
+            'indexes'    => [
+                new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
+                new Index('lite_create_child_parent', ['parent_id'], ''),
+            ],
+            'references' => [
+                new Reference('fk_lite_create', [
+                    'referencedTable'   => 'lite_create_parent',
+                    'columns'           => ['parent_id'],
+                    'referencedColumns' => ['id'],
+                ]),
+            ],
+        ]);
+        $this->connection->setLogger(null);
+
+        $this->assertSame(
+            [
+                "CREATE TABLE \"lite_create_child\" (\n"
+                . "    \"id\" INTEGER NOT NULL,\n"
+                . "    \"parent_id\" INTEGER NOT NULL,\n"
+                . "    PRIMARY KEY (\"id\"),\n"
+                . "    CONSTRAINT \"fk_lite_create\" FOREIGN KEY (\"parent_id\")"
+                . " REFERENCES \"lite_create_parent\" (\"id\")\n"
+                . ')',
+                'CREATE INDEX IF NOT EXISTS "lite_create_child_parent" ON "lite_create_child" ("parent_id")',
+            ],
+            $logged
+        );
+    }
+
+    /**
      * The primary key from the primary index; the other indexes come after the table, a type in
      * lower case too
      */

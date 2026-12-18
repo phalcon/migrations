@@ -104,14 +104,16 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * The CREATE TABLE has no foreign keys: they come after the table (#344)
+     * Runs the statements of getCreateTableSql(). The foreign keys come last:
+     * a foreign key can refer to a unique index of the same table (#344). No
+     * attach of a partition: the model attaches it at the end of the version
+     * (#443).
      */
     public function createTable(string $table, string $schema, array $definition): void
     {
-        $this->connection->execute($this->buildCreateTableSql($table, $schema, $definition));
-
-        foreach ($definition['references'] ?? [] as $reference) {
-            $this->addForeignKey($table, $schema, $reference);
+        $sql = $this->getCreateTableSql($table, $schema, $definition);
+        foreach ([...$sql['tables'], ...$sql['indexes'], ...$sql['references']] as $statement) {
+            $this->connection->execute($statement);
         }
     }
 
