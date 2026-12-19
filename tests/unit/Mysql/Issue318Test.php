@@ -154,8 +154,8 @@ final class Issue318Test extends AbstractMysqlTestCase
 
     /**
      * The file of 1.1.0 drops the column parent_id and has no references: morphTable() drops the
-     * foreign key of the column before the column. The generated column g needs parent_id, so the
-     * drop of the column fails: the column stays, and its foreign key comes back.
+     * foreign key of the column before the column. A check constraint uses parent_id and id, so the
+     * drop of the column fails (MySQL error 3959): the column stays, and its foreign key comes back.
      */
     public function testForeignKeyOfAColumnThatStaysComesBack(): void
     {
@@ -172,7 +172,7 @@ final class Issue318Test extends AbstractMysqlTestCase
 
         $this->assertFailedVersionGivesTheKeys(
             'issue_318_b_child',
-            'ALTER TABLE issue_318_b_child ADD COLUMN g INT AS (parent_id + 1)',
+            'ALTER TABLE issue_318_b_child ADD CONSTRAINT issue_318_b_child_c CHECK (parent_id + id > 0)',
             FailedToDropColumn::class,
             [
                 'foreign key fk_issue_318_b_child_parent_id' => '(parent_id) -> issue_318_a_parent (id)',
