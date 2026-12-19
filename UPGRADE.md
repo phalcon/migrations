@@ -319,6 +319,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (MySQL error 3106, MariaDB error 1907). Generate the files and the data files of such tables
     again ([#525](https://github.com/phalcon/migrations/issues/525),
     [#543](https://github.com/phalcon/migrations/issues/543)).
+44. MySQL and MariaDB: examine the data files that `generate` of an earlier version made for a
+    table with an `INVISIBLE` column (MySQL 8.0.23 and later, MariaDB 10.3.3 and later). Such a
+    data file has no value for the column. Generate the data files of such tables again
+    ([#545](https://github.com/phalcon/migrations/issues/545)).
 
 ### Changes you can see
 
@@ -397,6 +401,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
   ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before.
+  A MySQL or MariaDB table with an `INVISIBLE` column also has the field of that column (see
+  step 44, [#545](https://github.com/phalcon/migrations/issues/545)).
 - With `--verbose`, the SQL of the database log is also printed
   ([#332](https://github.com/phalcon/migrations/issues/332)).
 - MySQL with `lower_case_table_names=0` (the default on Linux): the compare of two table names keeps
