@@ -42,7 +42,8 @@
         "vlucas/phpdotenv": "^5.6",
         "phpstan/phpstan": "^2.1",
         "vimeo/psalm": "^7.1",
-        "infection/infection": "^0.32.6"
+        "infection/infection": "^0.32.6",
+        "symfony/polyfill-intl-normalizer": "^1.43"
     },
     "autoload": {
         "psr-4": {

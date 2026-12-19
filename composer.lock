@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "759728859e44b3572222ea22a9c37580",
+    "content-hash": "0bc70eac94cab06b3b3fc08554bef7f0",
     "packages": [
         {
             "name": "nette/php-generator",
