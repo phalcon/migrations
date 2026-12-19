@@ -279,7 +279,7 @@ The tables in `export-data-from-tables` (or `--export-data-from-tables`) get the
 
 A PostgreSQL partitioned table has no rows of its own: its partitions have the rows. `generate` writes no `.dat` file and no `batchInsert()` for a partitioned table. The name of a partitioned table in `export-data-from-tables` exports the data of its partitions, also of the partitions of a partition.
 
-On MySQL, the database calculates the value of a generated column, and does not accept a value for it. The `.dat` file has no field for such a column, and `batchInsert()` does not list it.
+On MySQL and MariaDB, the database calculates the value of a generated column, and does not accept a value for it. The `.dat` file has no field for such a column, and `batchInsert()` does not list it.
 
 `generate` writes the rows in the order of the primary key, if the table has one. Thus two exports of the same data give the same file. On MySQL, `generate` reads the rows one at a time, so a large table does not have to fit in the memory of PHP.
 

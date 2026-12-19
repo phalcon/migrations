@@ -229,7 +229,7 @@ The second argument of `new Column()` is an array of options:
 | `default`           | `mixed`  | None                   | Default value. `null` gives `DEFAULT NULL`. `CURRENT_TIMESTAMP` (also with `()` or `(6)`) and `NOW()` have no quotes. Other values are texts in quotes          |
 | `defaultExpression` | `bool`   | `false`                | `true` - the `default` is an expression. PostgreSQL writes it with no quotes, MySQL and SQLite in parentheses                                                   |
 | `onUpdate`          | `string` | None                   | `CURRENT_TIMESTAMP` gives `ON UPDATE CURRENT_TIMESTAMP` (MySQL only)                                                                                            |
-| `generated`         | `string` | None                   | The expression of a generated column: `GENERATED ALWAYS AS (expression)`. The database calculates the value (MySQL only)                                        |
+| `generated`         | `string` | None                   | The expression of a generated column: `GENERATED ALWAYS AS (expression)`. The database calculates the value (MySQL and MariaDB)                                 |
 | `stored`            | `bool`   | `false`                | `true` - `STORED`: the database keeps the value. `false` - `VIRTUAL`: it calculates the value at each read. Use it with `generated`                             |
 | `autoIncrement`     | `bool`   | `false`                | MySQL: `AUTO_INCREMENT`. PostgreSQL: `SMALLSERIAL`, `SERIAL` or `BIGSERIAL` by the type. SQLite: `INTEGER PRIMARY KEY AUTOINCREMENT`, with `primary`            |
 | `primary`           | `bool`   | `false`                | The column is part of the primary key. When the morph creates the table and the `indexes` have no primary key, the primary key has the columns with this option |
@@ -241,6 +241,10 @@ The second argument of `new Column()` is an array of options:
 :::warning[WARNING]
 The default of `notNull` is `true`. A column with no `notNull` option is `NOT NULL`. To accept `NULL`, set `'notNull' => false`.
 :::
+
+For a `generated` column, the SQL of the package has no `default`, `onUpdate` or `autoIncrement`. In a file that you write, do not use these options with `generated`. MariaDB does not accept `NOT NULL` on a generated column (error 1064): on MariaDB, set `'notNull' => false`. A file that `generate` wrote has the correct options.
+
+The morph adds the new columns of a table in the order of the file. Put a new generated column after the new columns that it uses. If not, the run stops (MySQL error 1054).
 
 The morph compares the `default` of each column with the default of the live column. It compares a numeric default by its value, so `'default' => '0'` and the default `0` of the table are the same. If the file has no `default` for a column, the morph removes the default of the live column (MySQL and PostgreSQL). SQLite ignores a change of a column. See [Supported databases](/6.0/introduction#supported-databases).
 
