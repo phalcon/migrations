@@ -17,12 +17,11 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
-use function count;
-use function explode;
 use function implode;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function str_replace;
 use function str_starts_with;
 use function strtolower;
 use function strtoupper;
@@ -62,7 +61,13 @@ class Postgresql extends AbstractAdapter
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
      * or a type in quotes), a number, true or false (#512)
      */
-    private const LITERAL_DEFAULT = "/^(?:'(?:[^']|'')*'::[^']+|\d+(?:\.\d+)?|true|false)$/i";
+    private const LITERAL_DEFAULT = '/^(?:' . self::TEXT_LITERAL . '|\d+(?:\.\d+)?|true|false)$/i';
+
+    /**
+     * A text with a cast, with the text in group 1. In the text, two quotes are one quote, and the
+     * text can have :: in it (#517).
+     */
+    private const TEXT_LITERAL = "'((?:[^']|'')*)'::[^']+";
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.
@@ -523,15 +528,13 @@ class Postgresql extends AbstractAdapter
         }
 
         if (is_string($value)) {
-            $parts = explode('::', $value);
-            if (count($parts) === 2) {
-                // A NULL with a cast (NULL::character varying) is no default. The
-                // text 'NULL' has quotes.
-                if (strtoupper($parts[0]) === 'NULL') {
-                    return null;
-                }
-
-                $value = trim($parts[0], "'");
+            if (preg_match('/^' . self::TEXT_LITERAL . '$/', $value, $matches) === 1) {
+                // The text of the literal: two quotes are one quote (#517)
+                $value = str_replace("''", "'", $matches[1]);
+            } elseif (str_starts_with($value, 'NULL::')) {
+                // A NULL with a cast (NULL::character varying) is no default. PostgreSQL
+                // shows NULL in capitals. The text 'NULL' has quotes.
+                return null;
             }
         }
 
