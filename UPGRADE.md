@@ -267,6 +267,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the default of a `DECIMAL` or `NUMERIC` column from `listColumns()`, expect the text of the
     database (a string, for example `'1.50'`), not a float
     ([#528](https://github.com/phalcon/migrations/issues/528)).
+39. PostgreSQL and SQLite: examine the files that `generate` of an earlier version made for a
+    column with a text default that is the name of the time function, for example
+    `'CURRENT_TIMESTAMP'`, `'now()'` or `'CURRENT_TIMESTAMP(3)'`. In such a file, the default has
+    no `defaultExpression`, and with no flag the default is the function. Thus a `run` of such a
+    file makes the function the default of the column (on SQLite, when the `run` makes the table),
+    and a new row gets the time. Generate the files of such tables again: the new file has the
+    text in quotes with the flag, for example `'default' => "'CURRENT_TIMESTAMP'::text"`
+    (PostgreSQL) or `"'CURRENT_TIMESTAMP'"` (SQLite). MySQL: the files do not change, and a `run`
+    of such a file now makes the text (before, the `run` stopped)
+    ([#526](https://github.com/phalcon/migrations/issues/526)).
 
 ### Changes you can see
 
@@ -323,7 +333,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL and PostgreSQL: the default of a `DECIMAL` or `NUMERIC` column is the text of the
     database, with each digit, for example `'default' => "1.50"` on MySQL (was `"1.5"`) or
     `"12345678901234567890.123456789"` (was `"1.2345678901235E+19"`)
-    ([#528](https://github.com/phalcon/migrations/issues/528)).
+    ([#528](https://github.com/phalcon/migrations/issues/528));
+  - PostgreSQL and SQLite: a text default that is the name of the time function is the text in
+    quotes with `defaultExpression`, for example `'default' => "'CURRENT_TIMESTAMP'::text"` (was
+    `"CURRENT_TIMESTAMP"`) ([#526](https://github.com/phalcon/migrations/issues/526)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
