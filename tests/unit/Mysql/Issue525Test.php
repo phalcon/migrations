@@ -14,10 +14,17 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
 use function array_keys;
 use function array_slice;
+use function file_get_contents;
+use function file_put_contents;
+use function ob_end_clean;
+use function ob_get_clean;
+use function ob_start;
+use function preg_replace;
 use function sprintf;
 
 /**
@@ -134,6 +141,75 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->assertSame('VIRTUAL', $columns['b']['kind']);
     }
 
+    /**
+     * The file does not keep INVISIBLE (UPGRADE.md, step 33): the column h stays generated
+     */
+    public function testRunCreatesTableWithTheSameGeneratedColumns(): void
+    {
+        $this->createTable();
+        $before = $this->describeTable();
+        $this->generate(__FUNCTION__);
+
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE ' . self::TABLE);
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame($before, $this->describeTable());
+
+        $db->execute('INSERT INTO ' . self::TABLE . " (id, a, s) VALUES (1, 5, 'x')");
+        $this->assertEquals(
+            ['b' => 10, 'c' => 6, 'q' => "xit's\\é", 'h' => 15],
+            $db->fetchOne('SELECT b, c, q, h FROM ' . self::TABLE)
+        );
+    }
+
+    /**
+     * A file of an earlier version has a plain column: MySQL changes a STORED column to a plain
+     * column, and the column keeps its values
+     */
+    public function testRunOfAnOlderFileChangesAStoredColumnToAPlainColumn(): void
+    {
+        $table = 'issue_525_stored';
+        $db    = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, c INT AS (a + 1) STORED)');
+        $db->execute('INSERT INTO ' . $table . ' (id, a) VALUES (1, 5)');
+        $this->generate(__FUNCTION__, $table);
+        $this->writeOlderFile(__FUNCTION__, $table);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame('', $this->describeTable($table)['c']['kind']);
+        $this->assertEquals(['c' => 6], $db->fetchOne('SELECT c FROM ' . $table));
+    }
+
+    /**
+     * A file of an earlier version has a plain column: MySQL does not change a VIRTUAL column to a
+     * plain column
+     */
+    public function testRunOfAnOlderFileStopsOnAVirtualColumn(): void
+    {
+        $table = 'issue_525_virtual';
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, b INT AS (a * 2) VIRTUAL)'
+        );
+        $this->generate(__FUNCTION__, $table);
+        $this->writeOlderFile(__FUNCTION__, $table);
+
+        $this->expectExceptionMessage('3106');
+
+        $this->runMigration(__FUNCTION__);
+    }
+
+    public function testRunOfTheGeneratedFileChangesNoColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('CHANGE COLUMN', $output);
+    }
+
     private function createTable(): void
     {
         $this->getPhalconDb()->execute(
@@ -161,7 +237,7 @@ final class Issue525Test extends AbstractMysqlTestCase
      *
      * @return array<string, array{expression: string, kind: string, nullable: string, comment: string}>
      */
-    private function describeTable(): array
+    private function describeTable(string $table = self::TABLE): array
     {
         $rows = $this->getPhalconDb()->fetchAll(
             "SELECT column_name AS name,
@@ -174,7 +250,7 @@ final class Issue525Test extends AbstractMysqlTestCase
                     is_nullable AS nullable,
                     column_comment AS comment
              FROM information_schema.columns
-             WHERE table_schema = DATABASE() AND table_name = '" . self::TABLE . "'
+             WHERE table_schema = DATABASE() AND table_name = '" . $table . "'
              ORDER BY ordinal_position"
         );
 
@@ -189,5 +265,52 @@ final class Issue525Test extends AbstractMysqlTestCase
         }
 
         return $columns;
+    }
+
+    private function generate(string $name, string $table = self::TABLE): void
+    {
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $this->getOutputDir($name),
+                'tableName'     => $table,
+                'version'       => '1.0.0',
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    /**
+     * The output of the run, with the SQL that it sends
+     */
+    private function runMigration(string $name): string
+    {
+        ob_start();
+        try {
+            Migrations::run([
+                'config'         => static::getMigrationsConfig(),
+                'migrationsDir'  => $this->getOutputPath($name),
+                'migrationsInDb' => true,
+                'verbose'        => true,
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
+    }
+
+    /**
+     * The file in the form of an earlier version: no generated and no stored option
+     */
+    private function writeOlderFile(string $name, string $table): void
+    {
+        $file = $this->getOutputPath($name) . '/1.0.0/' . $table . '.php';
+        $code = (string) file_get_contents($file);
+        $this->assertStringContainsString("'generated' => ", $code);
+
+        file_put_contents($file, (string) preg_replace("/^\s*'(?:generated|stored)' => .*\n/m", '', $code));
     }
 }

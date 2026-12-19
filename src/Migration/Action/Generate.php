@@ -490,6 +490,14 @@ class Generate
             $definition[] = "'onUpdate' => " . $this->wrapWithQuotes($column->getOnUpdate(), '"');
         }
 
+        // A generated column: its expression, and STORED (#525)
+        if ($column->getGenerated() !== null) {
+            $definition[] = "'generated' => " . $this->wrapText($column->getGenerated(), '"');
+            if ($column->isStored()) {
+                $definition[] = "'stored' => true";
+            }
+        }
+
         // The normal form keeps the flag where the columns hold the primary key (#342)
         if ($column->isPrimary()) {
             $definition[] = "'primary' => true";
