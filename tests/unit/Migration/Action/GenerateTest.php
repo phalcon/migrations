@@ -665,6 +665,25 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * With no ext-intl, the printer of the file does not compose a text: a text
+     * that is not in NFC keeps its form (#523)
+     */
+    public function testGetCodeKeepsATextThatIsNotNfcWithNoIntl(): void
+    {
+        if (class_exists(Normalizer::class, false)) {
+            $this->markTestSkipped('The printer composes a text with ext-intl');
+        }
+
+        $columns = [new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"])];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString("'comment' => \"e\u{0301}\"", $code);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/87
      */
     public function testGetCodeReturnsAnonymousClass(): void
@@ -734,6 +753,9 @@ final class GenerateTest extends AbstractTestCase
         $columns = [
             new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"]),
             new Column('composed', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+            new Column('mixed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}\nb"]),
+            // The text is NFC, but the "n" of the escape composes with the mark
+            new Column('mark', ['type' => Column::TYPE_TEXT, 'comment' => "a\n\u{0301}b"]),
         ];
 
         $class = new Generate('postgresql', $columns);
@@ -742,6 +764,8 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertStringContainsString('\'comment\' => "e\xCC\x81"', $code);
         $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
+        $this->assertStringContainsString('\'comment\' => "e\xCC\x81\nb"', $code);
+        $this->assertStringContainsString('\'comment\' => "a\n\xCC\x81b"', $code);
     }
 
     /**
@@ -753,6 +777,7 @@ final class GenerateTest extends AbstractTestCase
         $columns = [
             new Column('bad', ['type' => Column::TYPE_TEXT, 'comment' => "a\xFFb"]),
             new Column('good', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+            new Column('mixed', ['type' => Column::TYPE_TEXT, 'comment' => "a\xFF\nb"]),
         ];
 
         $class = new Generate('postgresql', $columns);
@@ -761,6 +786,7 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertStringContainsString('\'comment\' => "a\xFFb"', $code);
         $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
+        $this->assertStringContainsString('\'comment\' => "a\xFF\nb"', $code);
     }
 
     /**

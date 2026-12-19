@@ -545,6 +545,31 @@ class Generate
     }
 
     /**
+     * The text as a PHP string literal: in double quotes, with an escape for
+     * each byte that the pattern finds. A text with no such byte is in the
+     * quote that the caller gives.
+     */
+    private function escapeText(string $value, string $pattern, string $quote): string
+    {
+        if (preg_match($pattern, $value) !== 1) {
+            return $this->wrapWithQuotes($value, $quote);
+        }
+
+        $escaped = preg_replace_callback(
+            $pattern,
+            static fn(array $match): string => match ($match[0]) {
+                "\n"    => '\n',
+                "\r"    => '\r',
+                "\t"    => '\t',
+                default => '\x' . implode('\x', str_split(strtoupper(bin2hex($match[0])), 2)),
+            },
+            addcslashes($value, '\\"$')
+        );
+
+        return '"' . $escaped . '"';
+    }
+
+    /**
      * Add the TABLE_NAME constant to the class one time, and give the
      * expression that the generated code uses for the table name.
      */
@@ -563,36 +588,22 @@ class Generate
      * it changes a tab, a new line and a Unicode line end. A text with such a
      * byte is in double quotes, with an escape for each such byte (#509, #523).
      * The printer stops on a text that is not UTF-8, and with ext-intl it
-     * composes a text that is not in NFC: such a text also has an escape for
-     * each byte from 0x80. A text with no such byte is in the quote that the
-     * caller gives.
+     * composes a literal that is not in NFC (also an escape before a combining
+     * mark): such a literal has an escape for each byte from 0x80. A text with
+     * no such byte is in the quote that the caller gives.
      */
     private function wrapText(string $value, string $quote = "'"): string
     {
         // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
         $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
+        $literal = $this->escapeText($value, $pattern, $quote);
         if (
             preg_match('//u', $value) !== 1
-            || (class_exists(Normalizer::class, false) && !normalizer_is_normalized($value))
+            || (class_exists(Normalizer::class, false) && !normalizer_is_normalized($literal))
         ) {
-            $pattern = '/[\x00-\x1F\x7F-\xFF]/';
+            $literal = $this->escapeText($value, '/[\x00-\x1F\x7F-\xFF]/', $quote);
         }
 
-        if (preg_match($pattern, $value) !== 1) {
-            return $this->wrapWithQuotes($value, $quote);
-        }
-
-        $escaped = preg_replace_callback(
-            $pattern,
-            static fn(array $match): string => match ($match[0]) {
-                "\n"    => '\n',
-                "\r"    => '\r',
-                "\t"    => '\t',
-                default => '\x' . implode('\x', str_split(strtoupper(bin2hex($match[0])), 2)),
-            },
-            addcslashes($value, '\\"$')
-        );
-
-        return '"' . $escaped . '"';
+        return $literal;
     }
 }
