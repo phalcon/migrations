@@ -247,6 +247,7 @@ class Sqlite extends AbstractAdapter
             $default    = null;
             $hasDefault = false;
             $expression = false;
+            $isText     = false;
             if ($defaultRaw !== null && strtolower($defaultRaw) !== 'null') {
                 $default    = $defaultRaw;
                 $hasDefault = true;
@@ -254,15 +255,17 @@ class Sqlite extends AbstractAdapter
                     // A text in quotes, with a quote in it as two quotes: 'it''s'. SQLite also
                     // takes a name in "" or `` as a text (#511).
                     $default = str_replace($text[1] . $text[1], $text[1], $text[2]);
+                    $isText  = true;
                 } elseif (preg_match('/^\[([^\]]*)\]$/', $default, $text) === 1) {
                     // A name in [] is a text too (#511)
                     $default = $text[1];
+                    $isText  = true;
                 } else {
                     // dflt_value has no parentheses: a default that is not one literal is an expression (#511)
                     $expression = preg_match(self::LITERAL_DEFAULT, $default) !== 1;
                 }
 
-                if ($default !== $defaultRaw && $this->isCurrentTimestampDefault($default)) {
+                if ($isText && $this->isCurrentTimestampDefault($default)) {
                     // A text in quotes or in [] with the name of the time function keeps the quotes:
                     // with no flag, the default is the function (#526)
                     $default    = "'" . $default . "'";

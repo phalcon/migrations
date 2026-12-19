@@ -72,6 +72,11 @@ class Postgresql extends AbstractAdapter
     private const TEXT_LITERAL = "'((?:[^']++|'')*+)'::[^']+";
 
     /**
+     * A default that is one text with a cast, with the text in group 1
+     */
+    private const TEXT_LITERAL_DEFAULT = '/^' . self::TEXT_LITERAL . '$/';
+
+    /**
      * The ADD COLUMN has no comment. Set the comment after the column.
      */
     public function addColumn(string $table, string $schema, Column $column): void
@@ -517,7 +522,7 @@ class Postgresql extends AbstractAdapter
             return false;
         }
 
-        if (preg_match('/^' . self::TEXT_LITERAL . '$/', $default, $matches) === 1) {
+        if (preg_match(self::TEXT_LITERAL_DEFAULT, $default, $matches) === 1) {
             return $this->isCurrentTimestampDefault($matches[1]);
         }
 
@@ -538,7 +543,7 @@ class Postgresql extends AbstractAdapter
         }
 
         if (is_string($value)) {
-            if (preg_match('/^' . self::TEXT_LITERAL . '$/', $value, $matches) === 1) {
+            if (preg_match(self::TEXT_LITERAL_DEFAULT, $value, $matches) === 1) {
                 // The text of the literal: two quotes are one quote (#517)
                 $value = str_replace("''", "'", $matches[1]);
                 if (!is_numeric($value)) {
