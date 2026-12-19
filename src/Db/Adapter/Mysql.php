@@ -75,6 +75,14 @@ class Mysql extends AbstractAdapter
         END";
 
     /**
+     * A MariaDB literal: one text in quotes, with '' for a quote and a backslash before a
+     * backslash, a new line, a carriage return or a NUL (#549)
+     */
+    private const MARIADB_LITERAL = "/^'((?:[^'\\\\]|''|\\\\.)*)'$/s";
+
+    private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i';
+
+    /**
      * The session reads the live statistics of information_schema.tables
      */
     private bool $liveStatistics = false;
@@ -450,6 +458,19 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * MariaDB has no DEFAULT_GENERATED: a default that is not a literal, a number or the time
+     * function is an expression, in its plain text (#544). MySQL uses the flag of the read.
+     */
+    protected function isDefaultExpression(mixed $default): bool
+    {
+        return is_string($default)
+            && $this->mariadbText($default) === null
+            && preg_match(self::NUMBER_DEFAULT, $default) !== 1
+            && !$this->isCurrentTimestampDefault($default)
+            && $this->isMariadb();
+    }
+
+    /**
      * The server is MariaDB: its information_schema has the plain text of an expression (#525)
      */
     protected function isMariadb(): bool
@@ -470,6 +491,21 @@ class Mysql extends AbstractAdapter
         }
 
         return $this->dialect->readType($infoType);
+    }
+
+    /**
+     * MariaDB gives a literal in quotes and with escapes; the default is the text (#549)
+     */
+    protected function processDefault(mixed $value, string $type): mixed
+    {
+        if (is_string($value)) {
+            $text = $this->mariadbText($value);
+            if ($text !== null && $this->isMariadb()) {
+                $value = $text;
+            }
+        }
+
+        return parent::processDefault($value, $type);
     }
 
     /**
@@ -521,6 +557,18 @@ class Mysql extends AbstractAdapter
         // PHP 8 gives false from mb_convert_encoding() only for an encoding that is not valid
         /** @psalm-suppress FalsableReturnStatement */
         return $text;
+    }
+
+    /**
+     * The text of a MariaDB literal, with no quotes and no escapes; null for another default
+     */
+    private function mariadbText(string $default): ?string
+    {
+        if (preg_match(self::MARIADB_LITERAL, $default, $matches) !== 1) {
+            return null;
+        }
+
+        return strtr($matches[1], ["''" => "'", '\\\\' => '\\', '\\n' => "\n", '\\r' => "\r", '\\0' => "\0"]);
     }
 
     /**
