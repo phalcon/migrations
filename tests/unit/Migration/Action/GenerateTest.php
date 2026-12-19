@@ -31,6 +31,8 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionMethod;
 use ReflectionParameter;
 
@@ -666,8 +668,11 @@ final class GenerateTest extends AbstractTestCase
 
     /**
      * With no ext-intl, the printer of the file does not compose a text: a text
-     * that is not in NFC keeps its form (#523)
+     * that is not in NFC keeps its form (#523). A new process has no Normalizer
+     * class that an earlier test loaded.
      */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testGetCodeKeepsATextThatIsNotNfcWithNoIntl(): void
     {
         if (class_exists(Normalizer::class, false)) {
