@@ -81,11 +81,6 @@ final class SqliteDialect extends AbstractDialect
      */
     protected const KEEPS_FOREIGN_KEY_NAMES = false;
 
-    /**
-     * Not yet: #542
-     */
-    protected const KEEPS_GENERATED = false;
-
     protected const KEEPS_ON_UPDATE = false;
 
     protected const KEEPS_UNSIGNED = false;

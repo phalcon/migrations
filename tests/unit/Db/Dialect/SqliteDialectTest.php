@@ -152,15 +152,11 @@ final class SqliteDialectTest extends AbstractDialectTestCase
             'comment'   => 'The count',
             'onUpdate'  => 'CURRENT_TIMESTAMP',
             'primary'   => true,
-            'generated' => 'a * 2',
-            'stored'    => true,
         ]));
 
         $this->assertFalse($column->isUnsigned());
         $this->assertSame('', $column->getComment());
         $this->assertNull($column->getOnUpdate());
-        $this->assertNull($column->getGenerated());
-        $this->assertFalse($column->isStored());
         $this->assertTrue($column->isPrimary());
     }
 
@@ -187,6 +183,21 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertSame(true, $dialect->isSameTableName(null, 'Users', 'users'));
         $this->assertTrue($dialect->isSameTableName(null, 'users', 'users'));
         $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
+    }
+
+    /**
+     * SQLite keeps a generated column and its kind (#542)
+     */
+    public function testKeepsTheGeneratedColumn(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'      => Column::TYPE_INTEGER,
+            'generated' => 'a * 2',
+            'stored'    => true,
+        ]));
+
+        $this->assertSame('a * 2', $column->getGenerated());
+        $this->assertTrue($column->isStored());
     }
 
     public function testQuoteIdentifier(): void

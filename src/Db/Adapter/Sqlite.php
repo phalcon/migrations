@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Throwable;
 
+use function array_filter;
 use function array_values;
 use function count;
 use function implode;
@@ -28,7 +29,9 @@ use function in_array;
 use function ksort;
 use function preg_match;
 use function preg_replace;
+use function preg_replace_callback;
 use function str_contains;
+use function str_repeat;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -47,6 +50,28 @@ class Sqlite extends AbstractAdapter
      */
     private const LITERAL_DEFAULT = '/^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?'
         . '|(?!(?:true|false|current_date|current_time)$)[a-z_\x80-\xFF][\w$\x80-\xFF]*)$/i';
+
+    /**
+     * The expression of a generated column in its part of the CREATE TABLE: the text in the
+     * parentheses after AS. A text in quotes can have AS in it. The part has no comment:
+     * listParts() makes each comment one space (#542).
+     */
+    private static function generatedExpression(string $definition): ?string
+    {
+        $plain = (string) preg_replace_callback(
+            '~\'(?:[^\']|\'\')*\'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]~',
+            static fn (array $match): string => str_repeat(' ', strlen($match[0])),
+            $definition
+        );
+        if (preg_match('/\bAS\s*\(/i', $plain, $match, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+
+        $start = $match[0][1] + strlen($match[0][0]) - 1;
+        $end   = self::listParts(substr($definition, $start))[1];
+
+        return trim(substr($definition, $start + 1, $end - 1));
+    }
 
     /**
      * The parts of the list of a CREATE INDEX. The package writes an
@@ -211,8 +236,16 @@ class Sqlite extends AbstractAdapter
     {
         $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
         $t       = $this->connection->quoteIdentifier($table);
-        $rows    = $this->connection->fetchAll("PRAGMA {$s}.table_info({$t})");
+        // table_xinfo also gives a generated column. A hidden column of a virtual table stays
+        // out, as with table_info (#542).
+        $rows      = array_values(array_filter(
+            $this->connection->fetchAll("PRAGMA {$s}.table_xinfo({$t})"),
+            static fn (array $row): bool => (int) $row['hidden'] !== 1
+        ));
         $createSql = $this->getTableSql($this->schemaName($schema), $table);
+        // The part of a column in the CREATE TABLE is at the place of its cid: ADD COLUMN puts
+        // the column before the table constraints (#542)
+        $parts     = self::listParts($createSql)[0];
 
         // SQLite allows AUTOINCREMENT only on the INTEGER PRIMARY KEY column, so
         // the keyword marks the one primary key column. Text in quotes does not count.
@@ -291,7 +324,14 @@ class Sqlite extends AbstractAdapter
                 $definition['defaultExpression'] = $expression;
             }
 
-            $col                 = new Column((string) $row['name'], $definition);
+            // A generated column: hidden 2 is VIRTUAL, 3 is STORED (#542)
+            $hidden = (int) $row['hidden'];
+            if ($hidden > 1) {
+                $definition['generated'] = self::generatedExpression($parts[(int) $row['cid']] ?? '');
+                $definition['stored']    = $hidden === 3;
+            }
+
+            $col                = new Column((string) $row['name'], $definition);
             $columns[$col->getName()] = $col;
             $prev                  = $col->getName();
         }
@@ -468,6 +508,14 @@ class Sqlite extends AbstractAdapter
 
         if ($column->isNotNull()) {
             $sql .= ' NOT NULL';
+        }
+
+        // A generated column has no default (#542). A line comment at the end of the expression
+        // must not hide the ")" (#511).
+        $generated = $column->getGenerated();
+        if ($generated !== null) {
+            return $sql . ' GENERATED ALWAYS AS (' . $generated . (str_contains($generated, '--') ? "\n)" : ')')
+                . ($column->isStored() ? ' STORED' : ' VIRTUAL');
         }
 
         if ($column->hasDefault()) {
