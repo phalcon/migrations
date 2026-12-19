@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Migration\Action;
 
 use Generator;
 use Nette\PhpGenerator\ClassType;
+use Nette\PhpGenerator\Literal;
 use Nette\PhpGenerator\PhpFile;
 use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
@@ -55,6 +56,12 @@ class Generate
      * The return tag of the methods of a generated migration
      */
     private const RETURN_VOID = '@return void';
+
+    /**
+     * A PCRE part for the first "*" of the tag of a name of the printer (nette
+     * Helpers::tagName()): a slash, "*(", the letter n, c or f, "*" and a slash
+     */
+    private const TAG = '(?<=\/)\*(?=\([cfn]\*\/)';
 
     protected array $supportedColumnTypes = [
         Column::TYPE_BIGINTEGER   => 'TYPE_BIGINTEGER',
@@ -582,12 +589,17 @@ class Generate
 
     /**
      * Add the TABLE_NAME constant to the class one time, and give the
-     * expression that the generated code uses for the table name.
+     * expression that the generated code uses for the table name. The printer
+     * also removes the tag of a name in a constant: a table name with a tag is
+     * the literal of wrapText() (#554).
      */
     private function getTableNameConstant(string $table): string
     {
         if ($this->class !== null && !isset($this->class->getConstants()['TABLE_NAME'])) {
-            $this->class->addConstant('TABLE_NAME', $table);
+            $this->class->addConstant(
+                'TABLE_NAME',
+                preg_match('/' . self::TAG . '/', $table) === 1 ? new Literal($this->wrapText($table)) : $table
+            );
         }
 
         return 'self::TABLE_NAME';
@@ -596,9 +608,10 @@ class Generate
     /**
      * A text or a name from the database, as a PHP string literal. The printer of
      * a method body changes some bytes, also in a string: it removes a control
-     * character, and it changes a tab, a new line and a Unicode line end. A text
-     * with such a byte is in double quotes, with an escape for each such byte
-     * (#509, #523, #539).
+     * character and the tag of a name (with the backslashes after it), and it
+     * changes a tab, a new line and a Unicode line end. A text with such a byte
+     * is in double quotes, with an escape for each such byte; for a tag, the
+     * escape of its first "*" (#509, #523, #539, #554).
      * The printer stops on a text that is not UTF-8, and with a Normalizer class
      * (ext-intl, or a polyfill that the application loads) it composes a
      * literal that is not in NFC (also an escape before a combining
@@ -607,14 +620,14 @@ class Generate
      */
     private function wrapText(string $value, string $quote = "'"): string
     {
-        // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
-        $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
+        // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029; a tag
+        $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]|' . self::TAG . '/';
         $literal = $this->escapeText($value, $pattern, $quote);
         if (
             preg_match('//u', $value) !== 1
             || (class_exists(Normalizer::class, false) && !normalizer_is_normalized($literal))
         ) {
-            $literal = $this->escapeText($value, '/[\x00-\x1F\x7F-\xFF]/', $quote);
+            $literal = $this->escapeText($value, '/[\x00-\x1F\x7F-\xFF]|' . self::TAG . '/', $quote);
         }
 
         return $literal;
