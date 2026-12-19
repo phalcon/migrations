@@ -239,12 +239,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 36. PostgreSQL: examine the files that `generate` of an earlier version made for a column with a
     text default with a quote or with `::` in it (for example `DEFAULT 'it''s'` or
     `DEFAULT 'a::b'`). In such a file, the default has two quotes for each quote (`"it''s"`), or is
-    the full literal of the server (`"'a::b'::text"`). The read now gives the real text. Thus a
-    `run` of such a file changes the default of the column to the text of the file: `it''s` or
-    `'a::b'::text`. Generate the files of such tables again. If a `run` of such a file changed the
-    column or made the table, the column has the default of the file, and the new files keep it:
-    change the column first if the default must be the real text
-    ([#517](https://github.com/phalcon/migrations/issues/517)).
+    the full literal of the server (`"'a::b'::text"`). A quote at the start or at the end of the
+    text is not in the file (for example `""` for `DEFAULT ''''`, the text `'`). The read now gives
+    the real text. Thus a `run` of such a file changes the default of the column to the text of
+    the file: `it''s`, `'a::b'::text`, or the text with no quote at its start and end. Generate the
+    files of such tables again. If a `run` of such a file changed the column or made the table, the
+    column has the default of the file, and the new files keep it: change the column first if the
+    default must be the real text ([#517](https://github.com/phalcon/migrations/issues/517)).
 
 ### Changes you can see
 
