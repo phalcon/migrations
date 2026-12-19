@@ -353,6 +353,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     stops for a `VIRTUAL` column (PostgreSQL error 0A000). A `run` of a new file stops on such a
     plain column: drop the column, then run again. Generate the files and the data files of such
     tables again ([#541](https://github.com/phalcon/migrations/issues/541)).
+48. Examine the files that `generate` of an earlier version made for a table with a name that has
+    a tab, a new line or a control character, or, with ext-intl, a name that is not in the normal
+    form NFC: the name of a column, an index or a reference, or the schema, the table or a column
+    that a reference uses. In such a file the name is not the name of the database. Thus a `run`
+    of such a file renames the column, drops the index or the reference and makes it again with
+    the changed name. A name that is not UTF-8 stopped `generate` with an error. Generate the
+    files of such tables again ([#539](https://github.com/phalcon/migrations/issues/539)).
 
 ### Changes you can see
 
@@ -391,6 +398,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     an error) and, with ext-intl, a text that is not in NFC have an escape for each byte from
     `0x80`, for example `"e\xCC\x81"`
     ([#523](https://github.com/phalcon/migrations/issues/523));
+  - The same for a name: the name of a column (also in `'after'`, in an index, in a reference
+    and in the call of `batchInsert()`), of an index or of a reference, and the schema, the table
+    and the columns that a reference uses, for example `new Column("cafe\xCC\x81", [...])`. Each
+    other name stays in single quotes
+    ([#539](https://github.com/phalcon/migrations/issues/539));
   - MySQL: a column with `ON UPDATE` and `INVISIBLE` or `NOT SECONDARY` has its `onUpdate`, for
     example `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
     ([#510](https://github.com/phalcon/migrations/issues/510));
