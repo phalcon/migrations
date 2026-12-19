@@ -362,15 +362,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     name that is not UTF-8 stopped `generate` with an error. Generate the files of such tables
     again ([#539](https://github.com/phalcon/migrations/issues/539)).
 49. Examine the files that `generate` of an earlier version made for a table with `/*(n*/`,
-    `/*(c*/` or `/*(f*/` (the tag of a name of the printer of `nette/php-generator`) in a name or
-    a text: the name of a column, an index or a reference, the schema, the table or a column that
-    a reference uses, a default, a comment, a generated expression, an index expression, a value
-    of an `ENUM` or `SET`, or a table option. In such a file the tag and the backslashes after it
-    are not there. Thus a `run` of such a file renames the column, changes the text, or drops the
-    index or the reference and makes it again with the changed name. When a quote came after such
-    a backslash, a part of the name or of the text is PHP code in the file, and a `run` of the
-    file runs this code. Generate the files of such tables again
-    ([#554](https://github.com/phalcon/migrations/issues/554)).
+    `/*(c*/` or `/*(f*/` (the tag of a name of the printer of `nette/php-generator`) before a
+    letter, a digit, `_`, a backslash or a byte from `0x7F`, in a name or a text: the name of the
+    table, of a column, an index or a reference, the schema, the table or a column that a
+    reference uses, a default, a comment, a generated expression, an index expression, a value of
+    an `ENUM` or `SET`, or a table option. In such a file the tag and the backslashes after it are
+    not there, and a class name after it can be shorter (for example `Column` for
+    `Phalcon\Migrations\Db\Column`). Thus a `run` of such a file uses another table, renames the
+    column, changes the text, or drops the index or the reference and makes it again with the
+    changed name. When a quote came after such a backslash, a part of the name or of the text is
+    PHP code in the file, and a `run` of the file runs this code. Generate the files of such
+    tables again ([#554](https://github.com/phalcon/migrations/issues/554)).
 
 ### Changes you can see
 

@@ -790,6 +790,22 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * With a Normalizer class, a name with the tag of a name that is not in NFC has the two
+     * escapes (#539, #554). The test loads the class in a new process: ext-intl, or the Symfony
+     * polyfill.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testGetCodeWritesTheBytesOfANameWithATagThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
+        }
+
+        $this->assertTheNames('/\x2A(n*/Fooe\xCC\x81', $this->codeWithNames("/*(n*/Fooe\u{0301}"));
+    }
+
+    /**
      * A name with the tag of a name and a byte that is not UTF-8 has the two escapes (#539, #554)
      */
     public function testGetCodeWritesTheBytesOfANameWithATagThatIsNotUtf8(): void

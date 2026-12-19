@@ -608,8 +608,9 @@ class Generate
     /**
      * A text or a name from the database, as a PHP string literal. The printer of
      * a method body changes some bytes, also in a string: it removes a control
-     * character and the tag of a name (with the backslashes after it), and it
-     * changes a tab, a new line and a Unicode line end. A text with such a byte
+     * character and the tag of a name (also the backslashes after it, and it can
+     * make a class name after it shorter), and it changes a tab, a new line and
+     * a Unicode line end. A text with such a byte
      * is in double quotes, with an escape for each such byte; for a tag, the
      * escape of its first "*" (#509, #523, #539, #554).
      * The printer stops on a text that is not UTF-8, and with a Normalizer class
