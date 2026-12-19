@@ -514,7 +514,11 @@ class Mysql extends AbstractAdapter
     {
         $text  = strtr($text, ['\\\\' => '\\', "\\'" => "'"]);
         $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
-        if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
+        if (
+            is_string($bytes)
+            && mb_check_encoding($bytes, 'UTF-8')
+            && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text
+        ) {
             $text = $bytes;
         }
 
