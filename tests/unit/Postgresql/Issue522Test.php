@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
@@ -34,6 +36,41 @@ use function sprintf;
 final class Issue522Test extends AbstractPostgresqlTestCase
 {
     private const TABLE = 'issue_522';
+
+    public function testAddColumnSqlHasTheSerialType(): void
+    {
+        $schema     = $this->getDefaultSchema();
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+        $connection->connect();
+        $adapter = new Postgresql($connection);
+        $adapter->execute(sprintf('CREATE TABLE %s (id SERIAL PRIMARY KEY)', self::TABLE));
+
+        $logged = [];
+        $connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $adapter->addColumn(
+                self::TABLE,
+                $schema,
+                new Column('n_null', [
+                    'type'          => Column::TYPE_BIGINTEGER,
+                    'notNull'       => false,
+                    'autoIncrement' => true,
+                ])
+            );
+        } finally {
+            $connection->setLogger(null);
+        }
+
+        $this->assertSame(
+            [
+                sprintf('ALTER TABLE "%s"."issue_522" ADD COLUMN "n_null" BIGSERIAL', $schema),
+                sprintf('ALTER TABLE "%s"."issue_522" ALTER COLUMN "n_null" DROP NOT NULL', $schema),
+            ],
+            $logged
+        );
+    }
 
     public function testCreateTableSqlHasTheSerialTypes(): void
     {
