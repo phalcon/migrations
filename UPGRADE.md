@@ -295,6 +295,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     each sequence column with a sequence of its own, also for a column that uses a shared
     sequence ([#522](https://github.com/phalcon/migrations/issues/522),
     [#534](https://github.com/phalcon/migrations/issues/534)).
+41. MariaDB: step 33 is also true for a column with `ON UPDATE` and `INVISIBLE` (MariaDB 10.3.3
+    and later). Such a file has no `onUpdate` for the column, and the read now gives the
+    `ON UPDATE`: a `run` of the file removes it, and the column also loses `INVISIBLE`. Generate
+    the files of such tables again
+    ([#524](https://github.com/phalcon/migrations/issues/524)).
 
 ### Changes you can see
 
@@ -330,6 +335,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL: a column with `ON UPDATE` and `INVISIBLE` or `NOT SECONDARY` has its `onUpdate`, for
     example `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
     ([#510](https://github.com/phalcon/migrations/issues/510));
+  - MariaDB: a column with `ON UPDATE` and `INVISIBLE` has its `onUpdate`, for example
+    `'onUpdate' => "current_timestamp()"` (was none)
+    ([#524](https://github.com/phalcon/migrations/issues/524));
   - MySQL and SQLite: a column with an expression default has the expression and
     `'defaultExpression' => true`, for example `'default' => "floor((rand() * 10))"` (was `"0"` for
     a number column, or the expression as a text with no flag). On MySQL, this is also a `now()`
