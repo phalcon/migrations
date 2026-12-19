@@ -175,7 +175,7 @@ class Generate
             $definitions = implode(",\n                ", $columnDefinition);
             $columns[] = sprintf(
                 $snippet->getColumnTemplate(),
-                $this->wrapWithQuotes((string) $columnName),
+                $this->wrapText((string) $columnName),
                 $definitions
             );
         }
@@ -186,7 +186,7 @@ class Generate
             $definitions = implode(", ", $fields);
             $indexes[] = sprintf(
                 $snippet->getIndexTemplate(),
-                $this->wrapWithQuotes((string) $indexName),
+                $this->wrapText((string) $indexName),
                 $definitions,
                 $this->wrapWithQuotes((string) $indexType)
             );
@@ -205,7 +205,7 @@ class Generate
             $definitions = implode(",\n                ", $referenceDefinition);
             $references[] = sprintf(
                 $snippet->getReferenceTemplate(),
-                $this->wrapWithQuotes((string) $constraintName),
+                $this->wrapText((string) $constraintName),
                 $definitions
             );
         }
@@ -342,7 +342,7 @@ class Generate
             foreach ($index->getColumns() as $column) {
                 $definition[] = $column instanceof IndexExpression
                     ? 'new IndexExpression(' . $this->wrapText($column->getText()) . ')'
-                    : $this->wrapWithQuotes($column);
+                    : $this->wrapText($column);
             }
 
             if (!empty($definition)) {
@@ -385,15 +385,15 @@ class Generate
     }
 
     /**
-     * The name of each column of the data file in single quotes, in the order of the columns:
-     * no generated column (#543)
+     * The name of each column of the data file as a PHP string literal (#539), in the order of
+     * the columns: no generated column (#543)
      *
      * @return list<string>
      */
     public function getQuoteWrappedColumns(): array
     {
         return array_map(
-            fn (string $name): string => $this->wrapWithQuotes($name),
+            fn (string $name): string => $this->wrapText($name),
             Columns::fromIterable($this->columns)->dataNames()
         );
     }
@@ -403,12 +403,12 @@ class Generate
         foreach ($this->references as $constraintName => $reference) {
             $referenceColumns = [];
             foreach ($reference->getColumns() as $column) {
-                $referenceColumns[] = $this->wrapWithQuotes($column);
+                $referenceColumns[] = $this->wrapText($column);
             }
 
             $referencedColumns = [];
             foreach ($reference->getReferencedColumns() as $referencedColumn) {
-                $referencedColumns[] = $this->wrapWithQuotes($referencedColumn);
+                $referencedColumns[] = $this->wrapText($referencedColumn);
             }
 
             $referencesOptions = [];
@@ -416,12 +416,12 @@ class Generate
             if ($skipRefSchema === false && $referencedSchema !== null) {
                 $referencesOptions[] = sprintf(
                     "'referencedSchema' => %s",
-                    $this->wrapWithQuotes($referencedSchema)
+                    $this->wrapText($referencedSchema)
                 );
             }
 
             yield $constraintName => array_merge($referencesOptions, [
-                sprintf("'referencedTable' => %s", $this->wrapWithQuotes($reference->getReferencedTable())),
+                sprintf("'referencedTable' => %s", $this->wrapText($reference->getReferencedTable())),
                 "'columns' => [" . implode(',', array_unique($referenceColumns)) . "]",
                 "'referencedColumns' => [" . implode(',', array_unique($referencedColumns)) . "]",
                 "'onUpdate' => " . $this->wrapWithQuotes((string) $reference->getOnUpdate()),
@@ -548,7 +548,7 @@ class Generate
          */
         $definition[] = $previous === null ?
             "'first' => true" :
-            "'after' => " . $this->wrapWithQuotes($previous);
+            "'after' => " . $this->wrapText($previous);
 
         return $definition;
     }
@@ -594,12 +594,14 @@ class Generate
     }
 
     /**
-     * A text from the database, as a PHP string literal. The printer of the file
-     * changes some bytes, also in a string: it removes a control character, and
-     * it changes a tab, a new line and a Unicode line end. A text with such a
-     * byte is in double quotes, with an escape for each such byte (#509, #523).
-     * The printer stops on a text that is not UTF-8, and with ext-intl it
-     * composes a literal that is not in NFC (also an escape before a combining
+     * A text or a name from the database, as a PHP string literal. The printer of
+     * a method body changes some bytes, also in a string: it removes a control
+     * character, and it changes a tab, a new line and a Unicode line end. A text
+     * with such a byte is in double quotes, with an escape for each such byte
+     * (#509, #523, #539).
+     * The printer stops on a text that is not UTF-8, and with a Normalizer class
+     * (ext-intl, or a polyfill that the application loads) it composes a
+     * literal that is not in NFC (also an escape before a combining
      * mark): such a literal has an escape for each byte from 0x80. A text with
      * no such byte is in the quote that the caller gives.
      */

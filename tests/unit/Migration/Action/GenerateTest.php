@@ -746,6 +746,34 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * With a Normalizer class, the printer of the file composes a name that is
+     * not in NFC: such a name has an escape for each byte from 0x80 (#539). The
+     * test loads the class in a new process: ext-intl, or the Symfony polyfill.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testGetCodeWritesTheBytesOfANameThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
+        }
+
+        $code = $this->codeWithNames("e\u{0301}");
+
+        $this->assertTheNames('e\xCC\x81', $code);
+        $this->assertStringNotContainsString("c\u{00E9}", $code);
+    }
+
+    /**
+     * The printer of the file stops on a name that is not UTF-8: such a name has
+     * an escape for each byte from 0x80 (#539)
+     */
+    public function testGetCodeWritesTheBytesOfANameThatIsNotUtf8(): void
+    {
+        $this->assertTheNames('\xFF', $this->codeWithNames("\xFF"));
+    }
+
+    /**
      * With a Normalizer class, the printer of the file composes a text that is
      * not in NFC: such a text has an escape for each byte from 0x80 (#523). The
      * test loads the class in a new process: ext-intl, or the Symfony polyfill.
@@ -1429,5 +1457,57 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame("'o\\'brien\\\\x'", $class->wrapWithQuotes("o'brien\\x"));
         $this->assertSame('"say \\"hi\\" \\$x"', $class->wrapWithQuotes('say "hi" $x', '"'));
+    }
+
+    /**
+     * Each name of the code of codeWithNames() has the escape of the mark. The
+     * column "c" is in five places: its definition, the 'after' of the next
+     * column, the index, the reference and the call of batchInsert().
+     */
+    private function assertTheNames(string $escaped, string $code): void
+    {
+        // Throws a ParseError when the generated code is not valid PHP
+        token_get_all($code, TOKEN_PARSE);
+
+        $this->assertSame(5, substr_count($code, '"c' . $escaped . '"'));
+        $this->assertStringContainsString('new Index("i' . $escaped . '", ["c' . $escaped . '"], \'\')', $code);
+        $this->assertStringContainsString('"f' . $escaped . '"', $code);
+        $this->assertStringContainsString("'referencedSchema' => \"s{$escaped}\"", $code);
+        $this->assertStringContainsString("'referencedTable' => \"t{$escaped}\"", $code);
+        $this->assertStringContainsString("'referencedColumns' => [\"r{$escaped}\"]", $code);
+        // A name in NFC stays as it is; a tab has an escape (the printer changes a tab)
+        $this->assertStringContainsString("'caf\u{00E9}'", $code);
+        $this->assertStringContainsString('"a\tb"', $code);
+    }
+
+    /**
+     * The code of a table with the mark in the names of a column, an index, a
+     * reference, its schema, its table and its column, and with the data
+     */
+    private function codeWithNames(string $mark): string
+    {
+        $columns    = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+            new Column("c{$mark}", ['type' => Column::TYPE_TEXT]),
+            new Column('z', ['type' => Column::TYPE_TEXT]),
+            new Column("caf\u{00E9}", ['type' => Column::TYPE_TEXT]),
+            new Column("a\tb", ['type' => Column::TYPE_TEXT]),
+        ];
+        $indexes    = ["i{$mark}" => new Index("i{$mark}", ["c{$mark}"], '')];
+        $references = [
+            "f{$mark}" => new Reference("f{$mark}", [
+                'referencedSchema'  => "s{$mark}",
+                'referencedTable'   => "t{$mark}",
+                'columns'           => ["c{$mark}"],
+                'referencedColumns' => ["r{$mark}"],
+            ]),
+        ];
+
+        $class = new Generate('postgresql', $columns, $indexes, $references);
+        $class->createEntity();
+
+        return $class->addMorph(new Snippet(), 'test_table')
+                     ->addUp('test_table', 'always')
+                     ->getCode();
     }
 }
