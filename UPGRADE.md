@@ -261,9 +261,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     rounded value (PostgreSQL makes `INF` the value `Infinity`; on MySQL the `run` stops when the
     column cannot hold the value). Generate the files of such tables again. If a `run` of such a
     file changed the column or made the table, the column has the rounded default, and the new
-    files keep it: change the column first if the default must have each digit. Also, if your PHP
-    code reads the default of a `DECIMAL` or `NUMERIC` column from `listColumns()`, expect the
-    text of the database (a string, for example `'1.50'`), not a float
+    files keep it: change the column first if the default must have each digit. In a file that you
+    write yourself, write such a default as a text (for example `"123456789012.3456"`): a float
+    keeps only 14 significant digits, and the `run` sets that value. Also, if your PHP code reads
+    the default of a `DECIMAL` or `NUMERIC` column from `listColumns()`, expect the text of the
+    database (a string, for example `'1.50'`), not a float
     ([#528](https://github.com/phalcon/migrations/issues/528)).
 
 ### Changes you can see
