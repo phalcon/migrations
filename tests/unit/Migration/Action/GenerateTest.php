@@ -904,6 +904,34 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * The printer of the file changes the text of a default and a comment in the
+     * same way as an ENUM value: such a byte is an escape (#523). The printer also
+     * removes the spaces before a new line.
+     */
+    public function testGetColumnsWritesTheEscapesOfADefaultAndAComment(): void
+    {
+        $columns = [
+            new Column('t', [
+                'type'    => Column::TYPE_TEXT,
+                'default' => "a\nb\tc\x1Ad",
+                'comment' => "x  \ny",
+            ]),
+            new Column('p', [
+                'type'    => Column::TYPE_TEXT,
+                'default' => 'plain',
+                'comment' => 'note',
+            ]),
+        ];
+
+        $columns = iterator_to_array((new Generate('postgresql', $columns))->getColumns());
+
+        $this->assertContains('\'default\' => "a\nb\tc\x1Ad"', $columns['t']);
+        $this->assertContains('\'comment\' => "x  \ny"', $columns['t']);
+        $this->assertContains('\'default\' => "plain"', $columns['p']);
+        $this->assertContains('\'comment\' => "note"', $columns['p']);
+    }
+
+    /**
      * The printer of the file changes a control character, a tab, a new line and
      * a Unicode line end, also in a string: such a byte of a value is an escape
      * in double quotes (#509)

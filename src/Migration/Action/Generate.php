@@ -476,7 +476,7 @@ class Generate
         ];
 
         if ($column->hasDefault() && !$column->isAutoIncrement()) {
-            $definition[] = "'default' => " . $this->wrapWithQuotes((string) $column->getDefault(), '"');
+            $definition[] = "'default' => " . $this->wrapText((string) $column->getDefault(), '"');
         }
 
         if ($column->isDefaultExpression()) {
@@ -521,14 +521,14 @@ class Generate
 
         if ($column->getOptions() !== null) {
             $opts = implode(', ', array_map(
-                fn($v) => $this->wrapOptionValue((string) $v),
+                fn($v) => $this->wrapText((string) $v),
                 $column->getOptions()
             ));
             $definition[] = "'options' => [{$opts}]";
         }
 
         if ($column->getComment() !== '') {
-            $definition[] = "'comment' => " . $this->wrapWithQuotes($column->getComment(), '"');
+            $definition[] = "'comment' => " . $this->wrapText($column->getComment(), '"');
         }
 
         /**
@@ -555,17 +555,18 @@ class Generate
     }
 
     /**
-     * A value of an ENUM or a SET, as a PHP string literal. The printer of the
-     * file changes some bytes, also in a string: it removes a control character,
-     * and it changes a tab, a new line and a Unicode line end. A value with such
-     * a byte is in double quotes, with an escape for each such byte (#509).
+     * A text from the database, as a PHP string literal. The printer of the file
+     * changes some bytes, also in a string: it removes a control character, and
+     * it changes a tab, a new line and a Unicode line end. A text with such a
+     * byte is in double quotes, with an escape for each such byte (#509, #523).
+     * A text with no such byte is in the quote that the caller gives.
      */
-    private function wrapOptionValue(string $value): string
+    private function wrapText(string $value, string $quote = "'"): string
     {
         // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
         $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
         if (preg_match($pattern, $value) !== 1) {
-            return $this->wrapWithQuotes($value);
+            return $this->wrapWithQuotes($value, $quote);
         }
 
         $escaped = preg_replace_callback(
