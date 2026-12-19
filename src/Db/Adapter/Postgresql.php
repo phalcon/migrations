@@ -445,6 +445,20 @@ class Postgresql extends AbstractAdapter
         }
     }
 
+    /**
+     * An auto increment column gets the serial type of its size: a sequence of its own (#522)
+     */
+    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
+    {
+        $serialType = $this->serialType($column);
+        if ($serialType === null) {
+            return parent::buildAddColumnSql($table, $schema, $column);
+        }
+
+        return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+            . ' ADD COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' ' . $serialType;
+    }
+
     protected function buildColumnDefinitionSql(Column $column): string
     {
         $name    = $this->connection->quoteIdentifier($column->getName());

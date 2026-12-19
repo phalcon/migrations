@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function array_column;
 use function array_values;
 use function ob_end_clean;
 use function ob_get_clean;
@@ -74,6 +75,28 @@ final class Issue522Test extends AbstractPostgresqlTestCase
         )['tables'][0];
 
         $this->assertStringContainsString('"amount" NUMERIC(10) NOT NULL', $sql);
+    }
+
+    public function testRunAddsTheSequenceColumns(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $db = $this->getPhalconDb();
+        $db->dropTable(self::TABLE, $this->getDefaultSchema());
+        $db->execute(sprintf('CREATE TABLE %s (id BIGSERIAL PRIMARY KEY, n_plain INTEGER DEFAULT 5)', self::TABLE));
+        $db->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
+
+        $this->runMigration(__FUNCTION__);
+
+        $owned = array_column($this->describeTable(), 'owned', 'name');
+        $this->assertTrue($owned['n_serial']);
+        $this->assertTrue($owned['n_small']);
+        $this->assertTrue($owned['n_shared']);
+        $db->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
+        $this->assertSame(
+            [['id' => 1, 'n_serial' => 1], ['id' => 2, 'n_serial' => 2]],
+            $db->fetchAll(sprintf('SELECT id, n_serial FROM %s ORDER BY id', self::TABLE))
+        );
     }
 
     public function testRunCreatesTableWithTheSequences(): void
