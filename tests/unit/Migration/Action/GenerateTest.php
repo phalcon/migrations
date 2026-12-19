@@ -720,6 +720,25 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * The printer of the file stops on a text that is not UTF-8: such a text has
+     * an escape for each byte from 0x80 (#523)
+     */
+    public function testGetCodeWritesTheBytesOfATextThatIsNotUtf8(): void
+    {
+        $columns = [
+            new Column('bad', ['type' => Column::TYPE_TEXT, 'comment' => "a\xFFb"]),
+            new Column('good', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+        ];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString('\'comment\' => "a\xFFb"', $code);
+        $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
+    }
+
+    /**
      * A column with no size has no size in the file (#390: was the size 1)
      */
     public function testGetColumnSizeOfColumnWithNoSize(): void

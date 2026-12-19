@@ -559,12 +559,18 @@ class Generate
      * changes some bytes, also in a string: it removes a control character, and
      * it changes a tab, a new line and a Unicode line end. A text with such a
      * byte is in double quotes, with an escape for each such byte (#509, #523).
-     * A text with no such byte is in the quote that the caller gives.
+     * The printer stops on a text that is not UTF-8: such a text also has an
+     * escape for each byte from 0x80. A text with no such byte is in the quote
+     * that the caller gives.
      */
     private function wrapText(string $value, string $quote = "'"): string
     {
         // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
         $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
+        if (preg_match('//u', $value) !== 1) {
+            $pattern = '/[\x00-\x1F\x7F-\xFF]/';
+        }
+
         if (preg_match($pattern, $value) !== 1) {
             return $this->wrapWithQuotes($value, $quote);
         }
