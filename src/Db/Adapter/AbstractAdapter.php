@@ -405,7 +405,7 @@ abstract class AbstractAdapter implements AdapterInterface
         $generated = $row['generation_expression'] ?? null;
         if (is_string($generated)) {
             $definition['generated'] = $generated;
-            $definition['stored']    = (bool) ($row['is_stored'] ?? false);
+            $definition['stored']    = $row['is_stored'] ?? false;
         }
 
         return $definition;

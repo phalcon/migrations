@@ -28,6 +28,7 @@ use function ob_get_clean;
 use function ob_start;
 use function preg_replace;
 use function sprintf;
+use function str_replace;
 
 /**
  * A generated column (GENERATED ALWAYS AS (...) STORED, and VIRTUAL on PostgreSQL 18): the read
@@ -155,6 +156,49 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A change of the comment and of NOT NULL of a generated column sends no SET EXPRESSION
+     */
+    public function testRunChangesTheCommentAndNotNullOfAGeneratedColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT NOT NULL GENERATED ALWAYS AS (a * 2) STORED)'
+        );
+        $db->execute("COMMENT ON COLUMN issue_541.b IS 'twice'");
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('SET EXPRESSION', $output);
+        $column = $db->listColumns($this->getDefaultSchema(), self::TABLE)['b'];
+        $this->assertTrue($column->isNotNull());
+        $this->assertSame('twice', $column->getComment());
+        $this->assertSame('(a * 2)', $column->getGenerated());
+    }
+
+    /**
+     * PostgreSQL refuses ALTER COLUMN TYPE on a column that a generated column uses. The file has
+     * the time column with no size, and the read gives the size 6: the type is the same.
+     */
+    public function testRunChangesTheCommentOfAUsedTimeColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, ts TIMESTAMP, d DATE GENERATED ALWAYS AS (ts::date) STORED)'
+        );
+        $db->execute("COMMENT ON COLUMN issue_541.ts IS 'when'");
+        $this->generate(__FUNCTION__);
+        $db->execute('COMMENT ON COLUMN issue_541.ts IS NULL');
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString(' TYPE ', $output);
+        $this->assertSame('when', $db->listColumns($this->getDefaultSchema(), self::TABLE)['ts']->getComment());
+    }
+
+    /**
      * The same kind and another expression: SET EXPRESSION (PostgreSQL 17 and later)
      */
     public function testRunChangesTheExpression(): void
@@ -180,6 +224,24 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $this->assertSame('(a + 4)', $columns['v']->getGenerated());
         $this->assertSame(['id' => '', 'a' => '', 'b' => 's', 'v' => 'v'], $this->kinds());
         $this->assertEquals(['b' => 15, 'v' => 9], $db->fetchOne('SELECT b, v FROM issue_541'));
+    }
+
+    /**
+     * A line comment at the end of the new expression must not hide the ")" of SET EXPRESSION
+     */
+    public function testRunChangesTheExpressionWithALineComment(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $this->generate(__FUNCTION__);
+        $file = $this->getOutputPath(self::DIR . '/' . __FUNCTION__) . '/1.0.0/' . self::TABLE . '.php';
+        $code = (string) file_get_contents($file);
+        $this->assertStringContainsString('"(a * 2)"', $code);
+        file_put_contents($file, str_replace('"(a * 2)"', '"a * 3 -- x"', $code));
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame('(a * 3)', $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->getGenerated());
     }
 
     public function testRunCreatesTableWithTheSameGeneratedColumns(): void
@@ -288,6 +350,28 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A partition is a table of its own with the generated columns, then the attach: PostgreSQL
+     * accepts the columns of the read
+     */
+    public function testRunMakesAPartitionWithGeneratedColumns(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE issue_541_parts (id INT NOT NULL, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED,'
+            . ' v INT GENERATED ALWAYS AS (a + 1) VIRTUAL) PARTITION BY RANGE (id)'
+        );
+        $db->execute('CREATE TABLE issue_541_parts_p1 PARTITION OF issue_541_parts FOR VALUES FROM (0) TO (100)');
+        $this->generate(__FUNCTION__, '@');
+        $db->execute('DROP TABLE issue_541_parts');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id' => '', 'a' => '', 'b' => 's', 'v' => 'v'], $this->kinds('issue_541_parts_p1'));
+        $db->execute('INSERT INTO issue_541_parts (id, a) VALUES (1, 5)');
+        $this->assertEquals(['b' => 10, 'v' => 6], $db->fetchOne('SELECT b, v FROM issue_541_parts_p1'));
+    }
+
+    /**
      * A file of an earlier version has a plain column: DROP EXPRESSION changes a STORED column to
      * a plain column, and the column keeps its values
      */
@@ -344,10 +428,47 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $db->execute('DROP TABLE issue_541');
         $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
 
-        $this->runMigration(__FUNCTION__);
+        $output = $this->runMigration(__FUNCTION__);
 
+        // PostgreSQL changes the expression with the rename: SET EXPRESSION is not necessary
+        $this->assertStringNotContainsString('SET EXPRESSION', $output);
         $this->assertSame('(a2 * 2)', $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->getGenerated());
         $this->assertStringContainsString('Nothing to generate', $this->generate(__FUNCTION__, self::TABLE, '1.0.1'));
+    }
+
+    /**
+     * The generated column is before the column that it uses, and the morph renames that column:
+     * the expression gets the new name before the morph compares the generated column
+     */
+    public function testRunRenamesTheColumnInTheExpressionOfAnEarlierColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, b INT GENERATED ALWAYS AS (a2 * 2) STORED, a2 INT)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, b INT GENERATED ALWAYS AS (a * 2) STORED, a INT)');
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('SET EXPRESSION', $output);
+        $this->assertSame('(a2 * 2)', $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->getGenerated());
+    }
+
+    public function testRunRenamesTheGeneratedColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b2 INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5)');
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringContainsString('RENAME COLUMN', $output);
+        $this->assertStringNotContainsString('SET EXPRESSION', $output);
+        $this->assertSame(['id' => '', 'a' => '', 'b2' => 's'], $this->kinds());
+        $this->assertEquals(['b2' => 10], $db->fetchOne('SELECT b2 FROM issue_541'));
     }
 
     /**

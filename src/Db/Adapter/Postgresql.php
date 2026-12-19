@@ -457,8 +457,9 @@ class Postgresql extends AbstractAdapter
         $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
 
         // PostgreSQL refuses ALTER COLUMN TYPE on a column that a generated column uses, also with
-        // the same type: send it only for a new type (#541)
-        if ($ddlType !== $this->dialect->ddlType($current->getType()) . $this->buildSizeSql($current)) {
+        // the same type: send it only for a new type. Compare the normal forms, as the morph does:
+        // the read gives TIMESTAMP(6) for a TIMESTAMP of the file (#541).
+        if ($this->normalTypeSql($new) !== $this->normalTypeSql($current)) {
             $this->connection->execute(
                 "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
             );
@@ -472,10 +473,14 @@ class Postgresql extends AbstractAdapter
         }
 
         // A STORED column keeps its values as a plain column. PostgreSQL refuses DROP EXPRESSION
-        // for a VIRTUAL column (#541).
+        // for a VIRTUAL column. A rename of a column that the expression uses also changes the
+        // expression: compare with the expression of the table now (#541).
         if ($generated === null && $current->getGenerated() !== null) {
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP EXPRESSION");
-        } elseif ($generated !== null && $generated !== $current->getGenerated()) {
+        } elseif (
+            $generated !== null
+            && $generated !== $this->listColumns($schema, $table)[$new->getName()]->getGenerated()
+        ) {
             $this->connection->execute(
                 "ALTER TABLE {$t} ALTER COLUMN {$newName} SET EXPRESSION AS " . $this->expressionSql($generated)
             );
@@ -710,6 +715,16 @@ class Postgresql extends AbstractAdapter
         }
 
         return 'CURRENT_TIMESTAMP';
+    }
+
+    /**
+     * The type and the size of the normal form of a column, as the morph compares them (#541)
+     */
+    private function normalTypeSql(Column $column): string
+    {
+        $normal = $this->dialect->normalizeColumn($column);
+
+        return $this->dialect->ddlType($normal->getType()) . $this->buildSizeSql($normal);
     }
 
     private function qualifyTables(array $tables, string $schema): string

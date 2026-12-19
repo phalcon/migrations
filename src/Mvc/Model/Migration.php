@@ -70,6 +70,7 @@ use ReflectionClass;
 use Throwable;
 
 use function array_diff;
+use function array_diff_key;
 use function array_filter;
 use function array_intersect;
 use function array_key_exists;
@@ -1500,7 +1501,15 @@ class Migration
                 // refuses to drop or to rename a column that such an index uses (#410)
                 $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table);
 
-                foreach ($fields as $name => $fieldDefinition) {
+                // A generated column of the table changes after the other columns: its expression
+                // in the file can use the new name of a column that the loop renames (#541)
+                $late = array_filter(
+                    $fields,
+                    static fn (FieldDefinition $field): bool => $field->getColumn()->getGenerated() !== null
+                        && $plan->pairs[$field->getName()] !== null
+                );
+
+                foreach (array_diff_key($fields, $late) + $late as $name => $fieldDefinition) {
                     $localFieldDefinition = $plan->pairs[$name];
                     if ($localFieldDefinition === null) {
                         try {
