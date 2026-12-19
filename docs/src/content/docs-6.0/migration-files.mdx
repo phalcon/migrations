@@ -242,6 +242,8 @@ The default of `notNull` is `true`. A column with no `notNull` option is `NOT NU
 
 The morph compares the `default` of each column with the default of the live column. It compares a numeric default by its value, so `'default' => '0'` and the default `0` of the table are the same. If the file has no `default` for a column, the morph removes the default of the live column (MySQL and PostgreSQL). SQLite ignores a change of a column. See [Supported databases](/6.0/introduction#supported-databases).
 
+On MySQL, `CURRENT_TIMESTAMP` and `NOW()` are the function only on a `TIMESTAMP` or `DATETIME` column. On another column, they are a text. PostgreSQL and SQLite can have the function on each column, so a text with this name is a literal with `defaultExpression`, for example `'default' => "'CURRENT_TIMESTAMP'::text"` (PostgreSQL) or `"'CURRENT_TIMESTAMP'"` (SQLite). On PostgreSQL, write the literal with its cast, as the server shows it: with no cast, each `run` changes the column again.
+
 ```php
 <?php
 
@@ -603,6 +605,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a PostgreSQL text default with a quote or with `::` in it, for example `'it''s'`. The old file has a wrong default. See step 36 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a PostgreSQL `NUMERIC` or `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. The old file has `"0"`. See step 37 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a MySQL `DECIMAL` or a PostgreSQL `NUMERIC` column with a default. The old file has the default as a float: a rounded value for 15 or more significant digits, no zeros at the end (for example `"1.5"` for `1.50`), or the exponent form (for example `"1.0E-5"` for `0.00001`). See step 38 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
+* The table has a PostgreSQL or SQLite column with a text default that is the name of the time function, for example `'CURRENT_TIMESTAMP'` or `'now()'`. The old file has the name with no `defaultExpression`, which is the function. See step 39 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 
 For these tables, the first `generate` after the update creates a version, also when no table changed.
 

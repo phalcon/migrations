@@ -72,6 +72,11 @@ class Postgresql extends AbstractAdapter
     private const TEXT_LITERAL = "'((?:[^']++|'')*+)'::[^']+";
 
     /**
+     * A default that is one text with a cast, with the text in group 1
+     */
+    private const TEXT_LITERAL_DEFAULT = '/^' . self::TEXT_LITERAL . '$/';
+
+    /**
      * The ADD COLUMN has no comment. Set the comment after the column.
      */
     public function addColumn(string $table, string $schema, Column $column): void
@@ -508,12 +513,20 @@ class Postgresql extends AbstractAdapter
     /**
      * A default that is not one literal is an expression, for example gen_random_uuid(), (1 + 2) or
      * CURRENT_DATE (#512). CURRENT_TIMESTAMP has its own handling. nextval() and NULL with a cast
-     * give no default (processDefault()).
+     * give no default (processDefault()). A text literal with the name of the time function, for
+     * example 'now()'::text, is an expression too: with no flag, the default is the function (#526).
      */
     protected function isDefaultExpression(mixed $default): bool
     {
-        return is_string($default)
-            && preg_match(self::LITERAL_DEFAULT, $default) !== 1
+        if (!is_string($default)) {
+            return false;
+        }
+
+        if (preg_match(self::TEXT_LITERAL_DEFAULT, $default, $matches) === 1) {
+            return $this->isCurrentTimestampDefault($matches[1]);
+        }
+
+        return preg_match(self::LITERAL_DEFAULT, $default) !== 1
             && !$this->isCurrentTimestampDefault($default);
     }
 
@@ -530,7 +543,7 @@ class Postgresql extends AbstractAdapter
         }
 
         if (is_string($value)) {
-            if (preg_match('/^' . self::TEXT_LITERAL . '$/', $value, $matches) === 1) {
+            if (preg_match(self::TEXT_LITERAL_DEFAULT, $value, $matches) === 1) {
                 // The text of the literal: two quotes are one quote (#517)
                 $value = str_replace("''", "'", $matches[1]);
                 if (!is_numeric($value)) {
