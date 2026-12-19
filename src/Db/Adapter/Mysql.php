@@ -424,7 +424,7 @@ class Mysql extends AbstractAdapter
         $generated = $row['generation_expression'] ?? null;
         if (is_string($generated)) {
             $definition['generated'] = $this->isMariadb() ? $generated : $this->expressionText($generated);
-            $definition['stored']    = (bool) ($row['is_stored'] ?? false);
+            $definition['stored']    = $row['is_stored'] ?? false;
         }
 
         // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)

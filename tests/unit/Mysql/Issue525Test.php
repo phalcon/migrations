@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use ReflectionMethod;
 
 use function array_keys;
 use function array_slice;
@@ -92,6 +93,25 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->assertFalse($column->isStored());
     }
 
+    /**
+     * A row with no kind, for example from an override of getListColumnSql(), is VIRTUAL
+     */
+    public function testBuildColumnOfARowWithNoKindIsVirtual(): void
+    {
+        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+
+        /** @var Column $column */
+        $column = $method->invoke(
+            $this->getPhalconDb(),
+            ['name' => 'b', 'type' => 'int', 'generation_expression' => '(`a` * 2)'],
+            true,
+            null
+        );
+
+        $this->assertSame('(`a` * 2)', $column->getGenerated());
+        $this->assertFalse($column->isStored());
+    }
+
     public function testCreateTableMakesTheGeneratedColumns(): void
     {
         $db = $this->getPhalconDb();
@@ -123,6 +143,42 @@ final class Issue525Test extends AbstractMysqlTestCase
         $db->execute('INSERT INTO ' . self::TABLE . ' (id, a) VALUES (1, 5)');
         $row = $db->fetchOne('SELECT b, c FROM ' . self::TABLE);
         $this->assertEquals(['b' => 10, 'c' => 6], $row);
+    }
+
+    /**
+     * The version of the server tells MariaDB; the adapter reads it one time
+     */
+    public function testIsMariadbReadsTheVersionOneTime(): void
+    {
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+        $versions   = ['11.4.14-MariaDB-ubu2404' => true, '8.4.5' => false, '' => false];
+
+        foreach ($versions as $version => $expected) {
+            $adapter = new class ($connection, $version === '' ? null : (string) $version) extends Mysql {
+                public int $reads = 0;
+
+                public function __construct(Connection $connection, private readonly ?string $version)
+                {
+                    parent::__construct($connection);
+                }
+
+                public function fetchOne(string $sql, array $values = []): array
+                {
+                    $this->reads++;
+
+                    return $this->version === null ? [] : ['version' => $this->version];
+                }
+
+                public function mariadb(): bool
+                {
+                    return $this->isMariadb();
+                }
+            };
+
+            $this->assertSame($expected, $adapter->mariadb());
+            $this->assertSame($expected, $adapter->mariadb());
+            $this->assertSame(1, $adapter->reads);
+        }
     }
 
     public function testListColumnsReadsTheGeneratedColumns(): void
