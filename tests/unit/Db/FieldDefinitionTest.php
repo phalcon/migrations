@@ -249,7 +249,9 @@ final class FieldDefinitionTest extends AbstractTestCase
 
         $this->assertFalse($column(Column::TYPE_DECIMAL, '1.50')->isChangedData($column(Column::TYPE_DECIMAL, '1.5')));
         $this->assertFalse($column(Column::TYPE_DECIMAL, '0.00')->isChangedData($column(Column::TYPE_DECIMAL, '-0')));
-        $this->assertFalse($column(Column::TYPE_DECIMAL, '100000')->isChangedData($column(Column::TYPE_DECIMAL, '1e5')));
+        $this->assertFalse(
+            $column(Column::TYPE_DECIMAL, '100000')->isChangedData($column(Column::TYPE_DECIMAL, '1e5'))
+        );
         $this->assertFalse(
             $column(Column::TYPE_DECIMAL, '-0.000001')->isChangedData($column(Column::TYPE_DECIMAL, '-1.0E-6'))
         );
