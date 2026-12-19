@@ -1004,7 +1004,8 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $this->assertSame(5, $columns['c_big']->getDefault());
         $this->assertSame(6, $columns['c_int']->getDefault());
-        $this->assertSame(1.5, $columns['c_dec']->getDefault());
+        // A DECIMAL default is the text of the database: a float does not keep each digit (#528)
+        $this->assertSame('1.50', $columns['c_dec']->getDefault());
         $this->assertSame(2.5, $columns['c_dbl']->getDefault());
     }
 

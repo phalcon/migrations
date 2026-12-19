@@ -94,7 +94,8 @@ final class Issue512Test extends AbstractPostgresqlTestCase
             'quoted' => ['(1 + 2)', false],
             'num'    => [5, false],
             'neg'    => [-5, false],
-            'dec'    => [1.5, false],
+            // A NUMERIC default is the text of the database (#528)
+            'dec'    => ['1.5', false],
             'yes'    => ['true', false],
             'no'     => ['false', false],
             'bits'   => ['101', false],

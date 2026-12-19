@@ -67,8 +67,9 @@ final class Issue518Test extends AbstractPostgresqlTestCase
             'ninf' => ['-Infinity', false],
             'nanp' => ['NaN', false],
             'dnan' => ['NaN', false],
-            'num'  => [100000.0, false],
-            'neg'  => [-1.5, false],
+            // A NUMERIC default is the text of the database (#528)
+            'num'  => ['100000', false],
+            'neg'  => ['-1.5', false],
         ];
         foreach ($expected as $name => [$default, $isExpression]) {
             $this->assertSame($default, $columns[$name]->getDefault(), $name);

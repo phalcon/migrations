@@ -602,6 +602,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a PostgreSQL default that is an expression but not one function call, for example `(1 + 2)` or `CURRENT_DATE`. The old file has no `defaultExpression` and a wrong default. See step 35 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a PostgreSQL text default with a quote or with `::` in it, for example `'it''s'`. The old file has a wrong default. See step 36 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a PostgreSQL `NUMERIC` or `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. The old file has `"0"`. See step 37 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
+* The table has a MySQL `DECIMAL` or a PostgreSQL `NUMERIC` column with a default. The old file has the default as a float: a rounded value for 15 or more significant digits, no zeros at the end (for example `"1.5"` for `1.50`), or the exponent form (for example `"1.0E-5"` for `0.00001`). See step 38 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 
 For these tables, the first `generate` after the update creates a version, also when no table changed.
 

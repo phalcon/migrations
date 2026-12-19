@@ -17,6 +17,10 @@ use function in_array;
 use function is_float;
 use function is_int;
 use function is_numeric;
+use function ltrim;
+use function preg_match;
+use function rtrim;
+use function strlen;
 
 class FieldDefinition
 {
@@ -118,7 +122,7 @@ class FieldDefinition
             || $a->isUnsigned()       !== $b->isUnsigned()
             || $a->isAutoIncrement()  !== $b->isAutoIncrement()
             || $a->hasDefault()       !== $b->hasDefault()
-            || !$this->isSameDefault($a->getDefault(), $b->getDefault())
+            || !$this->isSameDefault($a, $b)
             || $a->getComment()       !== $b->getComment()
             || $a->getOnUpdate()      !== $b->getOnUpdate()
             || $a->getOptions()       !== $b->getOptions();
@@ -148,11 +152,42 @@ class FieldDefinition
     }
 
     /**
-     * A migration file has a default as a text. The read of a numeric column
-     * gives a number. A number and a text with the same value are the same.
+     * The exact value of a number text: the sign, the digits with no zero at the start and at
+     * the end, and the exponent of the last digit. Thus "1.50", "1.5" and "15e-1" give the same
+     * text. A text that is not in this form (INF) is the value.
      */
-    private function isSameDefault(mixed $first, mixed $second): bool
+    private function exactNumber(string $number): string
     {
+        if (preg_match('/^\s*([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?\s*$/i', $number, $matches) !== 1) {
+            return $number;
+        }
+
+        $fraction = $matches[3] ?? '';
+        $digits   = $matches[2] . $fraction;
+        $trimmed  = rtrim($digits, '0');
+        $exponent = (int) ($matches[4] ?? 0) - strlen($fraction) + strlen($digits) - strlen($trimmed);
+        $trimmed  = ltrim($trimmed, '0');
+        if ($trimmed === '') {
+            return '0';
+        }
+
+        return $matches[1] === '-' ? '-' . $trimmed . 'e' . $exponent : $trimmed . 'e' . $exponent;
+    }
+
+    /**
+     * A migration file has a default as a text. The read of an integer or float
+     * column gives a number. A number and a text with the same value are the same.
+     * The read of a DECIMAL column gives the text of the database: its value
+     * is exact, so the compare is exact (#528).
+     */
+    private function isSameDefault(Column $firstColumn, Column $secondColumn): bool
+    {
+        $first  = $firstColumn->getDefault();
+        $second = $secondColumn->getDefault();
+        if ($firstColumn->getType() === Column::TYPE_DECIMAL && is_numeric($first) && is_numeric($second)) {
+            return $this->exactNumber((string) $first) === $this->exactNumber((string) $second);
+        }
+
         $isNumber = is_int($first) || is_float($first) || is_int($second) || is_float($second);
         if ($isNumber && is_numeric($first) && is_numeric($second)) {
             return (float) $first === (float) $second;

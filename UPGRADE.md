@@ -253,6 +253,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the files of such tables again. If a `run` of such a file changed the column or made the table,
     the column has the default `0`, and the new files keep it: change the column first if the
     default must be the special value ([#518](https://github.com/phalcon/migrations/issues/518)).
+38. MySQL and PostgreSQL: examine the files that `generate` of an earlier version made for a
+    `DECIMAL` or `NUMERIC` column with a default of 15 or more significant digits. In such a file,
+    the default is rounded, for example `"1.2345678901235E+19"` for
+    `12345678901234567890.123456789`, or `"INF"` for a default over the range of a float. The read
+    now gives each digit. Thus a `run` of such a file changes the default of the column to the
+    rounded value (PostgreSQL makes `INF` the value `Infinity`; on MySQL the `run` stops when the
+    column cannot hold the value). Generate the files of such tables again. If a `run` of such a
+    file changed the column or made the table, the column has the rounded default, and the new
+    files keep it: change the column first if the default must have each digit. In a file that you
+    write yourself, write such a default as a text (for example `"123456789012.3456"`): a float
+    keeps only 14 significant digits, and the `run` sets that value. Also, if your PHP code reads
+    the default of a `DECIMAL` or `NUMERIC` column from `listColumns()`, expect the text of the
+    database (a string, for example `'1.50'`), not a float
+    ([#528](https://github.com/phalcon/migrations/issues/528)).
 
 ### Changes you can see
 
@@ -305,7 +319,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#517](https://github.com/phalcon/migrations/issues/517));
   - PostgreSQL: the default `NaN`, `Infinity` or `-Infinity` of a `NUMERIC` or `REAL` column is
     the value of the server, for example `'default' => "NaN"` (was `"0"`)
-    ([#518](https://github.com/phalcon/migrations/issues/518)).
+    ([#518](https://github.com/phalcon/migrations/issues/518));
+  - MySQL and PostgreSQL: the default of a `DECIMAL` or `NUMERIC` column is the text of the
+    database, with each digit, for example `'default' => "1.50"` on MySQL (was `"1.5"`) or
+    `"12345678901234567890.123456789"` (was `"1.2345678901235E+19"`)
+    ([#528](https://github.com/phalcon/migrations/issues/528)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`

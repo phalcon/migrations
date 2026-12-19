@@ -549,9 +549,11 @@ abstract class AbstractAdapter implements AdapterInterface
             return null;
         }
 
+        // A decimal or numeric default stays the text of the database: a float does not keep
+        // each digit (#528)
         $type       = strtolower($type);
         $intTypes   = ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'];
-        $floatTypes = ['decimal', 'double', 'float', 'numeric', 'real'];
+        $floatTypes = ['double', 'float', 'real'];
 
         return match (true) {
             in_array($type, $intTypes, true)   => (int) $value,
