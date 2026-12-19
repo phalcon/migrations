@@ -253,6 +253,9 @@ final class FieldDefinitionTest extends AbstractTestCase
             $column(Column::TYPE_DECIMAL, '100000')->isChangedData($column(Column::TYPE_DECIMAL, '1e5'))
         );
         $this->assertFalse(
+            $column(Column::TYPE_DECIMAL, '1.5e3')->isChangedData($column(Column::TYPE_DECIMAL, '1500'))
+        );
+        $this->assertFalse(
             $column(Column::TYPE_DECIMAL, '-0.000001')->isChangedData($column(Column::TYPE_DECIMAL, '-1.0E-6'))
         );
         $this->assertFalse($column(Column::TYPE_DECIMAL, '1.5')->isChangedData($column(Column::TYPE_DECIMAL, 1.5)));
@@ -264,6 +267,24 @@ final class FieldDefinitionTest extends AbstractTestCase
             $column(Column::TYPE_DECIMAL, '12345678901234567890.123456789')
                 ->isChangedData($column(Column::TYPE_DECIMAL, '12345678901234567890.123456780'))
         );
+        // Each part of the value counts: the sign, the digits and the exponent
+        $changes = [
+            ['1.5', '-1.5'],
+            ['1.5', '2.5'],
+            ['-1.5', '-2.5'],
+            ['1.5', '15'],
+            ['-1.5', '-15'],
+            ['1500', '1e52'],
+            ['-1500', '-1e52'],
+        ];
+        foreach ($changes as [$first, $second]) {
+            $this->assertTrue(
+                $column(Column::TYPE_DECIMAL, $first)->isChangedData($column(Column::TYPE_DECIMAL, $second)),
+                $first . ' ' . $second
+            );
+        }
+        // A float with no digits (INF) is not the value 0
+        $this->assertTrue($column(Column::TYPE_DECIMAL, INF)->isChangedData($column(Column::TYPE_DECIMAL, '0')));
         // A text compares as a text
         $this->assertTrue($column(Column::TYPE_VARCHAR, '1.50')->isChangedData($column(Column::TYPE_VARCHAR, '1.5')));
     }
