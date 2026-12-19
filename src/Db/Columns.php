@@ -43,6 +43,17 @@ final readonly class Columns
     }
 
     /**
+     * A definition can give the columns in a Traversable that can be read again, as an
+     * ArrayObject. The keys do not count: a Traversable can give a key two times.
+     *
+     * @param iterable<int|string, Column> $columns
+     */
+    public static function fromIterable(iterable $columns): self
+    {
+        return new self(iterator_to_array($columns, false));
+    }
+
+    /**
      * The names of the columns that the data file has, in the order of the columns. The database
      * calculates the value of a generated column, and does not accept a value for it (#543).
      *
@@ -58,17 +69,6 @@ final readonly class Columns
         }
 
         return $names;
-    }
-
-    /**
-     * A definition can give the columns in a Traversable that can be read again, as an
-     * ArrayObject. The keys do not count: a Traversable can give a key two times.
-     *
-     * @param iterable<int|string, Column> $columns
-     */
-    public static function fromIterable(iterable $columns): self
-    {
-        return new self(iterator_to_array($columns, false));
     }
 
     /**
