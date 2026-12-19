@@ -59,6 +59,12 @@ class Postgresql extends AbstractAdapter
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
 
     /**
+     * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
+     * or a type in quotes), a number, true or false (#512)
+     */
+    private const LITERAL_DEFAULT = "/^(?:'(?:[^']|'')*'::[^']+|\d+(?:\.\d+)?|true|false)$/i";
+
+    /**
      * The ADD COLUMN has no comment. Set the comment after the column.
      */
     public function addColumn(string $table, string $schema, Column $column): void
@@ -493,14 +499,14 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * A function call with no quotes, for example gen_random_uuid(). A text
-     * has quotes ('foo()'::character varying). CURRENT_TIMESTAMP has its own
-     * handling.
+     * A default that is not one literal is an expression, for example gen_random_uuid(), (1 + 2) or
+     * CURRENT_DATE (#512). CURRENT_TIMESTAMP has its own handling. nextval() and NULL with a cast
+     * give no default (processDefault()).
      */
     protected function isDefaultExpression(mixed $default): bool
     {
         return is_string($default)
-            && preg_match('/^[a-z_][a-z0-9_.]*\(.*\)$/is', $default) === 1
+            && preg_match(self::LITERAL_DEFAULT, $default) !== 1
             && !$this->isCurrentTimestampDefault($default);
     }
 
