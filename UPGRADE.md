@@ -249,10 +249,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 37. PostgreSQL: examine the files that `generate` of an earlier version made for a `NUMERIC` or
     `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. In such a file, the default is
     `"0"`. The read now gives the value of the server. Thus a `run` of such a file changes the
-    default of the column to `0`. Generate the files of such tables again. If a `run` of such a
-    file changed the column or made the table, the column has the default `0`, and the new files
-    keep it: change the column first if the default must be the special value
-    ([#518](https://github.com/phalcon/migrations/issues/518)).
+    default of the column to `0`, and a `REAL` column also becomes `DOUBLE PRECISION`. Generate
+    the files of such tables again. If a `run` of such a file changed the column or made the table,
+    the column has the default `0`, and the new files keep it: change the column first if the
+    default must be the special value ([#518](https://github.com/phalcon/migrations/issues/518)).
 
 ### Changes you can see
 
