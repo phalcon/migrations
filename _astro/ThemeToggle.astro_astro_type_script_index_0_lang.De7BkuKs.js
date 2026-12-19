@@ -1,0 +1,1 @@
+import{t as e}from"./url-param-O-Ivxm52.CpSvOf4J.js";function t(e){function t(){let e=document.documentElement.getAttribute(`data-mode`)===`dark`;try{localStorage.setItem(`ui-mode`,e?`light`:`dark`)}catch{}window.__nbApplyTheme?.()}return window.__nbApplyTheme?.(),e.addEventListener(`click`,t),()=>e.removeEventListener(`click`,t)}e(`[data-nb-theme-toggle]`,t);

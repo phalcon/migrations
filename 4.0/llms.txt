@@ -1,0 +1,16 @@
+# 4.0
+
+## Pages
+
+- [Changelog](https://migrations.phalcon.io/4.0/changelog/index.md) — The changes of each release of Phalcon Migrations 4.0.
+- [CLI Arguments and Options](https://migrations.phalcon.io/4.0/cli/index.md) — The arguments and the options of the command line.
+- [Configuration](https://migrations.phalcon.io/4.0/configuration/index.md) — The options of the configuration file, the project folder and the migrations folder.
+- [Introduction](https://migrations.phalcon.io/4.0/introduction/index.md) — What Phalcon Migrations is, what it needs, and how to install it.
+- [Migrations Log](https://migrations.phalcon.io/4.0/log/index.md) — How the package records the versions that it applies: the file log and the database log.
+- [Migration Files](https://migrations.phalcon.io/4.0/migration-files/index.md) — The format of the migration files: the columns, the indexes, the foreign keys and the table options.
+- [Migration Methods](https://migrations.phalcon.io/4.0/migration-methods/index.md) — The methods of a migration class: drop a table, the helper methods, custom SQL and the data.
+- [Other Actions](https://migrations.phalcon.io/4.0/other-actions/index.md) — Clean the database and export the schema.
+- [PHP API](https://migrations.phalcon.io/4.0/php-api/index.md) — Run the actions of the package from PHP code, with the options of each method.
+- [Quick Start](https://migrations.phalcon.io/4.0/quick-start/index.md) — Create the configuration, then generate, run, roll back and list the migrations.
+- [Upgrade](https://migrations.phalcon.io/4.0/upgrade/index.md) — The steps to upgrade from an earlier version of the package.
+- [Versions](https://migrations.phalcon.io/4.0/versions/index.md) — Incremental versions and timestamp based versions.
