@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
 use function array_map;
 use function implode;
@@ -443,6 +444,13 @@ class Postgresql extends AbstractAdapter
 
     public function modifyColumn(string $table, string $schema, Column $new, Column $current): void
     {
+        // PostgreSQL has no ALTER TABLE for a plain column to a generated column, or for a change
+        // of the kind: stop before the first statement (#541)
+        $generated = $new->getGenerated();
+        if ($generated !== null && ($current->getGenerated() === null || $new->isStored() !== $current->isStored())) {
+            throw new GeneratedColumnChangeNotSupported($new->getName(), $table);
+        }
+
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
@@ -460,6 +468,16 @@ class Postgresql extends AbstractAdapter
         if ($new->getName() !== $current->getName()) {
             $this->connection->execute(
                 "ALTER TABLE {$t} RENAME COLUMN {$oldName} TO {$newName}"
+            );
+        }
+
+        // A STORED column keeps its values as a plain column. PostgreSQL refuses DROP EXPRESSION
+        // for a VIRTUAL column (#541).
+        if ($generated === null && $current->getGenerated() !== null) {
+            $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP EXPRESSION");
+        } elseif ($generated !== null && $generated !== $current->getGenerated()) {
+            $this->connection->execute(
+                "ALTER TABLE {$t} ALTER COLUMN {$newName} SET EXPRESSION AS " . $this->expressionSql($generated)
             );
         }
 
@@ -512,11 +530,10 @@ class Postgresql extends AbstractAdapter
             $sql .= ' NOT NULL';
         }
 
-        // A generated column has no default (#541). A line comment at the end of the expression
-        // must not hide the ")" (#511).
+        // A generated column has no default (#541)
         $generated = $column->getGenerated();
         if ($generated !== null) {
-            return $sql . ' GENERATED ALWAYS AS (' . $generated . (str_contains($generated, '--') ? "\n)" : ')')
+            return $sql . ' GENERATED ALWAYS AS ' . $this->expressionSql($generated)
                 . ($column->isStored() ? ' STORED' : ' VIRTUAL');
         }
 
@@ -672,6 +689,15 @@ class Postgresql extends AbstractAdapter
 
         return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
             . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' DROP NOT NULL';
+    }
+
+    /**
+     * The expression of a generated column in parentheses. A line comment at the end of the
+     * expression must not hide the ")" (#511).
+     */
+    private function expressionSql(string $expression): string
+    {
+        return '(' . $expression . (str_contains($expression, '--') ? "\n)" : ')');
     }
 
     private function functionDefaultSql(string $default): string

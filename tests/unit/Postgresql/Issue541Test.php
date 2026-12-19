@@ -14,6 +14,8 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
@@ -21,8 +23,10 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function file_get_contents;
+use function file_put_contents;
 use function ob_get_clean;
 use function ob_start;
+use function preg_replace;
 use function sprintf;
 
 /**
@@ -150,6 +154,34 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $this->assertEquals(['b' => 10, 'v' => 6, 'n' => 7], $db->fetchOne('SELECT b, v, n FROM issue_541'));
     }
 
+    /**
+     * The same kind and another expression: SET EXPRESSION (PostgreSQL 17 and later)
+     */
+    public function testRunChangesTheExpression(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 3) STORED,'
+            . ' v INT GENERATED ALWAYS AS (a + 4) VIRTUAL)'
+        );
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED,'
+            . ' v INT GENERATED ALWAYS AS (a + 1) VIRTUAL)'
+        );
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5)');
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringContainsString('SET EXPRESSION', $output);
+        $columns = $db->listColumns($this->getDefaultSchema(), self::TABLE);
+        $this->assertSame('(a * 3)', $columns['b']->getGenerated());
+        $this->assertSame('(a + 4)', $columns['v']->getGenerated());
+        $this->assertSame(['id' => '', 'a' => '', 'b' => 's', 'v' => 'v'], $this->kinds());
+        $this->assertEquals(['b' => 15, 'v' => 9], $db->fetchOne('SELECT b, v FROM issue_541'));
+    }
+
     public function testRunCreatesTableWithTheSameGeneratedColumns(): void
     {
         $this->createTable();
@@ -255,6 +287,42 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         );
     }
 
+    /**
+     * A file of an earlier version has a plain column: DROP EXPRESSION changes a STORED column to
+     * a plain column, and the column keeps its values
+     */
+    public function testRunOfAnOlderFileChangesAStoredColumnToAPlainColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5)');
+        $this->generate(__FUNCTION__);
+        $this->writeOlderFile(__FUNCTION__);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id' => '', 'a' => '', 'b' => ''], $this->kinds());
+        $this->assertEquals(['b' => 10], $db->fetchOne('SELECT b FROM issue_541'));
+    }
+
+    /**
+     * A file of an earlier version has a plain column: PostgreSQL does not change a VIRTUAL column
+     * to a plain column
+     */
+    public function testRunOfAnOlderFileStopsOnAVirtualColumn(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, v INT GENERATED ALWAYS AS (a + 1) VIRTUAL)'
+        );
+        $this->generate(__FUNCTION__);
+        $this->writeOlderFile(__FUNCTION__);
+
+        $this->expectException(FailedToModifyColumn::class);
+        $this->expectExceptionMessage('DROP EXPRESSION is not supported for virtual generated columns');
+
+        $this->runMigration(__FUNCTION__);
+    }
+
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
     {
         $this->createTable();
@@ -280,6 +348,50 @@ final class Issue541Test extends AbstractPostgresqlTestCase
 
         $this->assertSame('(a2 * 2)', $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->getGenerated());
         $this->assertStringContainsString('Nothing to generate', $this->generate(__FUNCTION__, self::TABLE, '1.0.1'));
+    }
+
+    /**
+     * PostgreSQL cannot change the kind of a column with ALTER TABLE: the run stops before the
+     * first statement of the column
+     */
+    public function testRunStopsOnAChangeOfTheKind(): void
+    {
+        $this->assertRunStopsOnTheChange(
+            __FUNCTION__,
+            'b INT GENERATED ALWAYS AS (a * 2) STORED',
+            'b INT GENERATED ALWAYS AS (a * 2) VIRTUAL',
+            'v'
+        );
+    }
+
+    public function testRunStopsOnAPlainColumnToAGeneratedColumn(): void
+    {
+        $this->assertRunStopsOnTheChange(__FUNCTION__, 'b INT GENERATED ALWAYS AS (a * 2) STORED', 'b INT', '');
+    }
+
+    /**
+     * The file has the column $file, the table has the column $table: the run stops, and the
+     * column keeps its kind $kind
+     */
+    private function assertRunStopsOnTheChange(string $name, string $file, string $table, string $kind): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, ' . $file . ')');
+        $this->generate($name);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, ' . $table . ')');
+
+        try {
+            $this->runMigration($name);
+            $this->fail('The run must stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
+            $this->assertStringContainsString(
+                "PostgreSQL cannot change the column 'b' of the table 'issue_541'",
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame(['id' => '', 'a' => '', 'b' => $kind], $this->kinds());
     }
 
     private function createFormsTable(): void
@@ -375,5 +487,17 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * The file in the form of an earlier version: no generated and no stored option
+     */
+    private function writeOlderFile(string $name): void
+    {
+        $file = $this->getOutputPath(self::DIR . '/' . $name) . '/1.0.0/' . self::TABLE . '.php';
+        $code = (string) file_get_contents($file);
+        $this->assertStringContainsString("'generated' => ", $code);
+
+        file_put_contents($file, (string) preg_replace("/^\s*'(?:generated|stored)' => .*\n/m", '', $code));
     }
 }
