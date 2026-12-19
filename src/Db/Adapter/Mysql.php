@@ -21,6 +21,8 @@ use function array_map;
 use function implode;
 use function in_array;
 use function is_string;
+use function mb_check_encoding;
+use function mb_convert_encoding;
 use function preg_match;
 use function str_contains;
 use function str_getcsv;
@@ -296,6 +298,9 @@ class Mysql extends AbstractAdapter
             $default = $column->getDefault();
             if ($default === null) {
                 $sql .= ' DEFAULT NULL';
+            } elseif ($column->isDefaultExpression()) {
+                // An expression default is in parentheses, also now() (#511)
+                $sql .= ' DEFAULT (' . $default . ')';
             } elseif ($this->isCurrentTimestampDefault($default)) {
                 $sql .= ' DEFAULT ' . strtoupper($default);
             } else {
@@ -378,6 +383,27 @@ class Mysql extends AbstractAdapter
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
+
+        // An expression default: column_default has a backslash before each quote and each backslash.
+        // MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now() as an expression. The
+        // read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
+        $default = $row['default_value'] ?? null;
+        if (
+            (bool) ($row['is_default_expression'] ?? false)
+            && is_string($default)
+            && !str_contains($default, 'CURRENT_TIMESTAMP')
+        ) {
+            $text = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
+
+            // column_default shows each byte of a non-ASCII character as an ISO-8859-1 character
+            $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
+            if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
+                $text = $bytes;
+            }
+
+            $definition['default']           = $text;
+            $definition['defaultExpression'] = true;
+        }
 
         // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
         $onUpdate = $row['on_update'] ?? null;

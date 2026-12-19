@@ -414,6 +414,8 @@ abstract class AbstractAdapter implements AdapterInterface
         // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
         // CURRENT_TIMESTAMP in it needs more than the default, so it stays out.
         // A text with CURRENT_TIMESTAMP in it is a default (#402).
+        // The flag of an expression default is for an adapter that cannot see it
+        // in the text (#511).
         // The size of a time type is its precision (D1.4).
         // The join "pk" has only the columns of the primary key: a column in
         // other keys too must give one row.
@@ -443,6 +445,7 @@ abstract class AbstractAdapter implements AdapterInterface
                     ) THEN NULL
                     ELSE c.column_default
                 END              AS default_value,
+                $expression      AS is_default_expression,
                 CASE c.data_type
                     WHEN 'bigint'    THEN 1
                     WHEN 'decimal'   THEN 1
