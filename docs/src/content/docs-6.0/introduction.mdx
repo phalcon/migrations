@@ -37,7 +37,7 @@ For SQLite, the `dbname` value `:memory:` gives a database in memory, for exampl
 :::warning[WARNING]
 SQLite cannot do some changes with `ALTER TABLE`. When a migration changes an existing SQLite table, the package ignores these changes:
 
-* Modify a column, for example its type, its size, `NOT NULL` or its default. A rename of a column works. See [Renamed columns](/6.0/migration-files#renamed-columns).
+* Modify a column, for example its type, its size, `NOT NULL`, its default or the expression of a generated column. A rename of a column works. See [Renamed columns](/6.0/migration-files#renamed-columns).
 * Add or drop a primary key
 * Add or drop a foreign key
 
