@@ -219,6 +219,22 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     such tables again. If a `run` of such a file changed the column or made the table, the column
     has the default of the file, and the new files keep it: change the column first if the default
     must be the expression ([#511](https://github.com/phalcon/migrations/issues/511)).
+35. PostgreSQL: examine the files that `generate` of an earlier version made for a column with an
+    expression default that is not one function call (for example `DEFAULT (1 + 2)`,
+    `DEFAULT now()::date` or `DEFAULT CURRENT_DATE`). In such a file, the column has no
+    `'defaultExpression' => true`, and the default is `"0"` for a number column, the text before
+    the cast when the server shows the expression with one cast (for example `"(now())"` for
+    `(now())::date`), or else the expression as a text (for example `"CURRENT_DATE"`). The read
+    now keeps the expression. Thus a `run` of such a file changes the default of the column to the
+    value of the file: `0` for a number column, and the date of the run for `"(now())"`, because
+    PostgreSQL reads this text as the date of today. When PostgreSQL does not accept the value for
+    the type of the column, the `run` stops with an SQL error. When the value of the file is the
+    text of the expression (for example `"CURRENT_DATE"`), a `run` does not change the column, but
+    a table that a `run` creates has the value as a text default, or the create stops with an SQL
+    error (for example `"CURRENT_DATE"` for a `DATE` column). Generate the files of such tables
+    again. If a `run` of such a file changed the column or made the table, the column has the
+    default of the file, and the new files keep it: change the column first if the default must be
+    the expression ([#512](https://github.com/phalcon/migrations/issues/512)).
 
 ### Changes you can see
 
@@ -261,7 +277,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     expression is correct ([#511](https://github.com/phalcon/migrations/issues/511));
   - SQLite: a default that is a name in double quotes, back quotes or brackets (for example
     `DEFAULT "abc"`) is the text with no quotes (was the name with its quotes)
-    ([#511](https://github.com/phalcon/migrations/issues/511)).
+    ([#511](https://github.com/phalcon/migrations/issues/511));
+  - PostgreSQL: a column with an expression default that is not one function call has the
+    expression and `'defaultExpression' => true`, for example `'default' => "(1 + 2)"` or
+    `"CURRENT_DATE"` (was `"0"` for a number column, or a text with no flag)
+    ([#512](https://github.com/phalcon/migrations/issues/512)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
