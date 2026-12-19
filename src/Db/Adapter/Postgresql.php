@@ -508,12 +508,20 @@ class Postgresql extends AbstractAdapter
     /**
      * A default that is not one literal is an expression, for example gen_random_uuid(), (1 + 2) or
      * CURRENT_DATE (#512). CURRENT_TIMESTAMP has its own handling. nextval() and NULL with a cast
-     * give no default (processDefault()).
+     * give no default (processDefault()). A text literal with the name of the time function, for
+     * example 'now()'::text, is an expression too: with no flag, the default is the function (#526).
      */
     protected function isDefaultExpression(mixed $default): bool
     {
-        return is_string($default)
-            && preg_match(self::LITERAL_DEFAULT, $default) !== 1
+        if (!is_string($default)) {
+            return false;
+        }
+
+        if (preg_match('/^' . self::TEXT_LITERAL . '$/', $default, $matches) === 1) {
+            return $this->isCurrentTimestampDefault($matches[1]);
+        }
+
+        return preg_match(self::LITERAL_DEFAULT, $default) !== 1
             && !$this->isCurrentTimestampDefault($default);
     }
 
