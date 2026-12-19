@@ -300,6 +300,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     column, and the read now gives the `ON UPDATE`: a `run` of the file removes it, and the column
     also loses `INVISIBLE` (see step 33). Generate the files of such tables again
     ([#524](https://github.com/phalcon/migrations/issues/524)).
+42. Examine the files that `generate` of an earlier version made for a table with a text that has
+    a new line, a tab or a control character: a default (also an expression default with new
+    lines, for example each PostgreSQL `CASE` default), a comment, an index expression or a
+    PostgreSQL partition option. In such a file the text is not the text of the database: it has
+    spaces after each new line and in place of a tab, and it has no control character. With
+    ext-intl, a text that is not in the normal form NFC is also changed. Thus a `run` of such a
+    file changes the default or the comment, and a new row gets the changed default. Generate the
+    files of such tables again ([#523](https://github.com/phalcon/migrations/issues/523)).
 
 ### Changes you can see
 
@@ -332,6 +340,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (for example a new line or a tab) or a Unicode line end is an escape in double quotes, for
     example `"a\nb"`
     ([#509](https://github.com/phalcon/migrations/issues/509));
+  - A default, a comment, an index expression or a table option with a new line, a tab, a
+    control character or a Unicode line end has an escape for each such character in double
+    quotes, for example `'default' => "a\nb"`. A text that is not UTF-8 (`generate` stopped with
+    an error) and, with ext-intl, a text that is not in NFC have an escape for each byte from
+    `0x80`, for example `"e\xCC\x81"`
+    ([#523](https://github.com/phalcon/migrations/issues/523));
   - MySQL: a column with `ON UPDATE` and `INVISIBLE` or `NOT SECONDARY` has its `onUpdate`, for
     example `'onUpdate' => "CURRENT_TIMESTAMP"` (was none)
     ([#510](https://github.com/phalcon/migrations/issues/510));
