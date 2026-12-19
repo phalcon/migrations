@@ -1215,6 +1215,20 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testGetQuoteWrappedColumnsLeavesOutAGeneratedColumn(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            new Column('a', ['type' => Column::TYPE_INTEGER]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+        ];
+
+        $this->assertSame(["'id'", "'a'"], (new Generate('mysql', $columns))->getQuoteWrappedColumns());
+    }
+
+    /**
      * A second read of the columns does not repeat the names (H2 of the refactoring)
      *
      * @throws UnknownColumnTypeException

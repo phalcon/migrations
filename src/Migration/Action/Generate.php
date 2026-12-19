@@ -20,6 +20,7 @@ use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
 use Normalizer;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
@@ -34,7 +35,6 @@ use function addcslashes;
 use function array_map;
 use function array_merge;
 use function array_unique;
-use function array_values;
 use function bin2hex;
 use function class_exists;
 use function implode;
@@ -385,16 +385,17 @@ class Generate
     }
 
     /**
-     * The name of each column in single quotes, in the order of the columns
+     * The name of each column of the data file in single quotes, in the order of the columns:
+     * no generated column (#543)
      *
      * @return list<string>
      */
     public function getQuoteWrappedColumns(): array
     {
-        return array_values(array_map(
-            fn (Column $column): string => $this->wrapWithQuotes($column->getName()),
-            $this->columns
-        ));
+        return array_map(
+            fn (string $name): string => $this->wrapWithQuotes($name),
+            Columns::fromIterable($this->columns)->dataNames()
+        );
     }
 
     public function getReferences(bool $skipRefSchema = false): Generator

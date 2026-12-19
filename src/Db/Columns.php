@@ -43,6 +43,24 @@ final readonly class Columns
     }
 
     /**
+     * The names of the columns that the data file has, in the order of the columns. The database
+     * calculates the value of a generated column, and does not accept a value for it (#543).
+     *
+     * @return list<string>
+     */
+    public function dataNames(): array
+    {
+        $names = [];
+        foreach ($this->columns as $column) {
+            if ($column->getGenerated() === null) {
+                $names[] = $column->getName();
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * A definition can give the columns in a Traversable that can be read again, as an
      * ArrayObject. The keys do not count: a Traversable can give a key two times.
      *
@@ -51,6 +69,20 @@ final readonly class Columns
     public static function fromIterable(iterable $columns): self
     {
         return new self(iterator_to_array($columns, false));
+    }
+
+    /**
+     * One or more columns are generated columns (#543)
+     */
+    public function hasGenerated(): bool
+    {
+        foreach ($this->columns as $column) {
+            if ($column->getGenerated() !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
