@@ -338,7 +338,7 @@ class Generate
             $definition = [];
             foreach ($index->getColumns() as $column) {
                 $definition[] = $column instanceof IndexExpression
-                    ? 'new IndexExpression(' . $this->wrapWithQuotes($column->getText()) . ')'
+                    ? 'new IndexExpression(' . $this->wrapText($column->getText()) . ')'
                     : $this->wrapWithQuotes($column);
             }
 
@@ -360,7 +360,7 @@ class Generate
                 $value = '';
             }
 
-            $options[] = sprintf('%s => %s', $this->wrapWithQuotes($name), $this->wrapWithQuotes((string)$value));
+            $options[] = sprintf('%s => %s', $this->wrapWithQuotes($name), $this->wrapText((string)$value));
         }
 
         return $options;

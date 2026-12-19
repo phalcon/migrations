@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Generator\Snippet;
@@ -1011,6 +1012,41 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertArrayHasKey('PRIMARY', $result);
         $this->assertArrayHasKey('idx_name', $result);
+    }
+
+    /**
+     * The printer of the file changes a new line in the text of an expression (#523)
+     */
+    public function testGetIndexesWritesTheEscapesOfAnExpression(): void
+    {
+        $indexes = [
+            'idx' => new Index('idx', [new IndexExpression("(t || '\n'::text)")], ''),
+            'idy' => new Index('idy', [new IndexExpression('lower(t)')], ''),
+        ];
+
+        $this->assertSame(
+            [
+                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], ''],
+                'idy' => [["new IndexExpression('lower(t)')"], ''],
+            ],
+            iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
+        );
+    }
+
+    /**
+     * The printer of the file changes a new line in the value of a table option (#523)
+     */
+    public function testGetOptionsWritesTheEscapesOfAValue(): void
+    {
+        $options = ['partition_bound' => "FOR VALUES IN ('a\nb')", 'partition_by' => 'LIST (t)'];
+
+        $this->assertSame(
+            [
+                '\'PARTITION_BOUND\' => "FOR VALUES IN (\'a\nb\')"',
+                "'PARTITION_BY' => 'LIST (t)'",
+            ],
+            (new Generate('postgresql', [], [], [], $options))->getOptions(false)
+        );
     }
 
     /**
