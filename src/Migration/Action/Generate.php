@@ -18,6 +18,7 @@ use Nette\PhpGenerator\ClassType;
 use Nette\PhpGenerator\PhpFile;
 use Nette\PhpGenerator\PhpNamespace;
 use Nette\PhpGenerator\PsrPrinter;
+use Normalizer;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
@@ -35,6 +36,7 @@ use function array_merge;
 use function array_unique;
 use function array_values;
 use function bin2hex;
+use function class_exists;
 use function implode;
 use function method_exists;
 use function preg_match;
@@ -559,15 +561,19 @@ class Generate
      * changes some bytes, also in a string: it removes a control character, and
      * it changes a tab, a new line and a Unicode line end. A text with such a
      * byte is in double quotes, with an escape for each such byte (#509, #523).
-     * The printer stops on a text that is not UTF-8: such a text also has an
-     * escape for each byte from 0x80. A text with no such byte is in the quote
-     * that the caller gives.
+     * The printer stops on a text that is not UTF-8, and with ext-intl it
+     * composes a text that is not in NFC: such a text also has an escape for
+     * each byte from 0x80. A text with no such byte is in the quote that the
+     * caller gives.
      */
     private function wrapText(string $value, string $quote = "'"): string
     {
         // The C0 controls and DEL; in UTF-8, the C1 controls and U+2028, U+2029
         $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
-        if (preg_match('//u', $value) !== 1) {
+        if (
+            preg_match('//u', $value) !== 1
+            || (class_exists(Normalizer::class, false) && !Normalizer::isNormalized($value))
+        ) {
             $pattern = '/[\x00-\x1F\x7F-\xFF]/';
         }
 
