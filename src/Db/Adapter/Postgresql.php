@@ -83,6 +83,11 @@ class Postgresql extends AbstractAdapter
     {
         parent::addColumn($table, $schema, $column);
 
+        $dropNotNull = $this->dropNotNullSql($table, $schema, $column);
+        if ($dropNotNull !== null) {
+            $this->connection->execute($dropNotNull);
+        }
+
         if ($column->getComment() !== '') {
             $this->setColumnComment($table, $schema, $column);
         }
@@ -185,6 +190,16 @@ class Postgresql extends AbstractAdapter
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
+        // A partition has no serial column (buildCreateTableSql())
+        if (!isset($definition['options'][self::PARTITION_OF])) {
+            foreach ($definition['columns'] ?? [] as $column) {
+                $dropNotNull = $this->dropNotNullSql($table, $schema, $column);
+                if ($dropNotNull !== null) {
+                    $sql['tables'][] = $dropNotNull;
+                }
+            }
+        }
+
         foreach ($this->secondaryIndexes($definition) as $index) {
             $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
@@ -605,6 +620,20 @@ class Postgresql extends AbstractAdapter
             $this->isCurrentTimestampDefault($default) => $this->functionDefaultSql((string) $default),
             default                                    => $this->connection->quote((string) $default),
         };
+    }
+
+    /**
+     * A serial column is always NOT NULL. A column that is not the key and accepts NULL gets the
+     * NULL back after the serial type (#522).
+     */
+    private function dropNotNullSql(string $table, string $schema, Column $column): ?string
+    {
+        if ($this->serialType($column) === null || $column->isPrimary() || $column->isNotNull()) {
+            return null;
+        }
+
+        return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+            . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' DROP NOT NULL';
     }
 
     private function functionDefaultSql(string $default): string

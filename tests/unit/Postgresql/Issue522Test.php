@@ -41,17 +41,24 @@ final class Issue522Test extends AbstractPostgresqlTestCase
         $schema  = $this->getDefaultSchema();
         $columns = $this->getPhalconDb()->listColumns($schema, self::TABLE);
 
-        $sql = $this->getPhalconDb()->getCreateTableSql(
+        $statements = $this->getPhalconDb()->getCreateTableSql(
             'issue_522_copy',
             $schema,
             ['columns' => array_values($columns)]
-        )['tables'][0];
+        )['tables'];
 
-        $this->assertStringContainsString('"id" BIGSERIAL', $sql);
-        $this->assertStringContainsString('"n_serial" SERIAL', $sql);
-        $this->assertStringContainsString('"n_small" SMALLSERIAL', $sql);
-        $this->assertStringContainsString('"n_shared" BIGSERIAL', $sql);
-        $this->assertStringContainsString('"n_plain" INTEGER DEFAULT \'5\'', $sql);
+        $this->assertStringContainsString('"id" BIGSERIAL', $statements[0]);
+        $this->assertStringContainsString('"n_serial" SERIAL', $statements[0]);
+        $this->assertStringContainsString('"n_small" SMALLSERIAL', $statements[0]);
+        $this->assertStringContainsString('"n_shared" BIGSERIAL', $statements[0]);
+        $this->assertStringContainsString('"n_null" BIGSERIAL', $statements[0]);
+        $this->assertStringContainsString('"n_plain" INTEGER DEFAULT \'5\'', $statements[0]);
+        // A serial column is NOT NULL: the column that accepts NULL gets it back
+        $this->assertCount(2, $statements);
+        $this->assertSame(
+            sprintf('ALTER TABLE "%s"."issue_522_copy" ALTER COLUMN "n_null" DROP NOT NULL', $schema),
+            $statements[1]
+        );
     }
 
     /**
@@ -88,10 +95,13 @@ final class Issue522Test extends AbstractPostgresqlTestCase
 
         $this->runMigration(__FUNCTION__);
 
-        $owned = array_column($this->describeTable(), 'owned', 'name');
-        $this->assertTrue($owned['n_serial']);
-        $this->assertTrue($owned['n_small']);
-        $this->assertTrue($owned['n_shared']);
+        $columns = array_column($this->describeTable(), null, 'name');
+        $this->assertTrue($columns['n_serial']['owned']);
+        $this->assertTrue($columns['n_small']['owned']);
+        $this->assertTrue($columns['n_shared']['owned']);
+        $this->assertTrue($columns['n_null']['owned']);
+        $this->assertSame('NO', $columns['n_shared']['nullable']);
+        $this->assertSame('YES', $columns['n_null']['nullable']);
         $db->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
         $this->assertSame(
             [['id' => 1, 'n_serial' => 1], ['id' => 2, 'n_serial' => 2]],
@@ -113,6 +123,7 @@ final class Issue522Test extends AbstractPostgresqlTestCase
                 ['name' => 'n_serial', 'type' => 'integer', 'nullable' => 'NO', 'owned' => true],
                 ['name' => 'n_small', 'type' => 'smallint', 'nullable' => 'NO', 'owned' => true],
                 ['name' => 'n_shared', 'type' => 'bigint', 'nullable' => 'NO', 'owned' => true],
+                ['name' => 'n_null', 'type' => 'bigint', 'nullable' => 'YES', 'owned' => true],
                 ['name' => 'n_plain', 'type' => 'integer', 'nullable' => 'YES', 'owned' => false],
             ],
             $this->describeTable()
@@ -121,8 +132,8 @@ final class Issue522Test extends AbstractPostgresqlTestCase
         $db = $this->getPhalconDb();
         $db->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
         $this->assertSame(
-            ['id' => 1, 'n_serial' => 1, 'n_small' => 1, 'n_shared' => 1, 'n_plain' => 5],
-            $db->fetchOne(sprintf('SELECT id, n_serial, n_small, n_shared, n_plain FROM %s', self::TABLE))
+            ['id' => 1, 'n_serial' => 1, 'n_small' => 1, 'n_shared' => 1, 'n_null' => 1, 'n_plain' => 5],
+            $db->fetchOne(sprintf('SELECT id, n_serial, n_small, n_shared, n_null, n_plain FROM %s', self::TABLE))
         );
 
         // The key has the range of bigint (#534)
@@ -152,6 +163,7 @@ final class Issue522Test extends AbstractPostgresqlTestCase
                     n_serial SERIAL,
                     n_small  SMALLSERIAL,
                     n_shared BIGINT NOT NULL DEFAULT nextval('issue_522_shared'),
+                    n_null   BIGINT DEFAULT nextval('issue_522_shared'),
                     n_plain  INTEGER DEFAULT 5
                 )
                 SQL,
