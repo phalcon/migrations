@@ -18,7 +18,6 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
-use ReflectionMethod;
 
 use function array_keys;
 use function array_slice;
@@ -98,15 +97,18 @@ final class Issue525Test extends AbstractMysqlTestCase
      */
     public function testBuildColumnOfARowWithNoKindIsVirtual(): void
     {
-        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+        $adapter    = new class ($connection) extends Mysql {
+            /**
+             * @param array<string, mixed> $row
+             */
+            public function column(array $row): Column
+            {
+                return $this->buildColumn($row, true, null);
+            }
+        };
 
-        /** @var Column $column */
-        $column = $method->invoke(
-            $this->getPhalconDb(),
-            ['name' => 'b', 'type' => 'int', 'generation_expression' => '(`a` * 2)'],
-            true,
-            null
-        );
+        $column = $adapter->column(['name' => 'b', 'type' => 'int', 'generation_expression' => '(`a` * 2)']);
 
         $this->assertSame('(`a` * 2)', $column->getGenerated());
         $this->assertFalse($column->isStored());
