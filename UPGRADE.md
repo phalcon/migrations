@@ -301,13 +301,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     also loses `INVISIBLE` (see step 33). Generate the files of such tables again
     ([#524](https://github.com/phalcon/migrations/issues/524)).
 42. Examine the files that `generate` of an earlier version made for a table with a text that has
-    a new line, a tab or a control character: a default (also an expression default with new
-    lines, for example each PostgreSQL `CASE` default), a comment, an index expression or a
-    PostgreSQL partition option. In such a file the text is not the text of the database: it has
-    spaces after each new line and in place of a tab, and it has no control character. With
-    ext-intl, a text that is not in the normal form NFC is also changed. Thus a `run` of such a
-    file changes the default or the comment, and a new row gets the changed default. Generate the
-    files of such tables again ([#523](https://github.com/phalcon/migrations/issues/523)).
+    a new line, a carriage return, a tab, a control character or a Unicode line end: a default
+    (also an expression default with new lines, for example each PostgreSQL `CASE` default), a
+    comment, an index expression or a PostgreSQL partition option. In such a file the text is not
+    the text of the database: it has spaces after each new line and in place of a tab, no spaces
+    before a new line, a new line in place of a carriage return or a Unicode line end, and no
+    control character. With ext-intl, a text that is not in the normal form NFC is also changed.
+    Thus a `run` of such a file changes the default or the comment, and a new row gets the changed
+    default. The index expression or the partition option of such a file also has the changed
+    text. Generate the files of such tables again
+    ([#523](https://github.com/phalcon/migrations/issues/523)).
 
 ### Changes you can see
 
