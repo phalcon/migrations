@@ -129,15 +129,11 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             'onUpdate'  => 'CURRENT_TIMESTAMP',
             'options'   => ['a', 'b'],
             'primary'   => true,
-            'generated' => 'a * 2',
-            'stored'    => true,
         ]));
 
         $this->assertFalse($column->isUnsigned());
         $this->assertNull($column->getOnUpdate());
         $this->assertNull($column->getOptions());
-        $this->assertNull($column->getGenerated());
-        $this->assertFalse($column->isStored());
         $this->assertSame('The kind', $column->getComment());
         $this->assertTrue($column->isPrimary());
     }
@@ -205,6 +201,21 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $this->assertSame(false, $dialect->isSameTableName(null, 'Users', 'users'));
         $this->assertTrue($dialect->isSameTableName(null, 'users', 'users'));
         $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
+    }
+
+    /**
+     * PostgreSQL keeps a generated column and its kind (#541)
+     */
+    public function testKeepsTheGeneratedColumn(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'      => Column::TYPE_INTEGER,
+            'generated' => '(a * 2)',
+            'stored'    => true,
+        ]));
+
+        $this->assertSame('(a * 2)', $column->getGenerated());
+        $this->assertTrue($column->isStored());
     }
 
     public function testQuoteIdentifier(): void

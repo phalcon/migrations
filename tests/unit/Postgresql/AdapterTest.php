@@ -2045,15 +2045,10 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $t = "ALTER TABLE \"{$this->schema}\".\"pg_moddef_test\" ALTER COLUMN";
         $this->assertSame(
             [
-                "{$t} \"n\" TYPE INTEGER",
                 "{$t} \"n\" SET DEFAULT (1 + 1)",
-                "{$t} \"t\" TYPE TIMESTAMP",
                 "{$t} \"t\" SET DEFAULT CURRENT_TIMESTAMP(3)",
-                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
                 "{$t} \"s\" SET DEFAULT 'it''s'",
-                "{$t} \"s\" TYPE CHARACTER VARYING(10)",
                 "{$t} \"s\" DROP DEFAULT",
-                "{$t} \"n\" TYPE INTEGER",
                 "{$t} \"n\" DROP DEFAULT",
             ],
             $logged

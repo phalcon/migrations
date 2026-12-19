@@ -93,8 +93,7 @@ abstract class AbstractDialect implements DialectInterface
     protected const KEEPS_FOREIGN_KEY_NAMES = true;
 
     /**
-     * The package writes and reads a generated column of the database (#525, #542). Not yet for
-     * PostgreSQL (#541).
+     * The package writes and reads a generated column of the database (#525, #541, #542).
      */
     protected const KEEPS_GENERATED = true;
 

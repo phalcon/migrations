@@ -47,6 +47,7 @@ use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FileLogEmpty;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
@@ -316,6 +317,14 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The file log '/srv/.phalcon/migration-version' does not exist or has no version. "
                 . 'Nothing was imported.',
+            ],
+            'GeneratedColumnChangeNotSupported' => [
+                GeneratedColumnChangeNotSupported::class,
+                ['b', 'users'],
+                RuntimeException::class,
+                "PostgreSQL cannot change the column 'b' of the table 'users' from a plain column to a "
+                . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. '
+                . 'Drop the column and add it again.',
             ],
             'IndexNotValid' => [
                 IndexNotValid::class,
