@@ -47,10 +47,12 @@ class Mysql extends AbstractAdapter
     protected const EXTENDED_SQL = 'c.column_type';
 
     /**
-     * The first word after "on update ": INVISIBLE or NOT SECONDARY can follow it (#510)
+     * The first word after "on update ": INVISIBLE or NOT SECONDARY can follow it (#510). MariaDB
+     * puts a comma after it (#524).
      */
     protected const ON_UPDATE_SQL = "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
-        . " SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1), NULL)";
+        . " SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1),"
+        . " ',', 1), NULL)";
 
     protected const UNSIGNED_SQL = "CASE
             WHEN POSITION('int' IN c.data_type) > 0
