@@ -80,6 +80,11 @@ class Mysql extends AbstractAdapter
     private bool $liveStatistics = false;
 
     /**
+     * Null until the first read of a generated column
+     */
+    private ?bool $mariadb = null;
+
+    /**
      * Null until the first read of the indexes
      */
     private ?bool $statisticsExpression = null;
@@ -415,10 +420,10 @@ class Mysql extends AbstractAdapter
             $definition['defaultExpression'] = true;
         }
 
-        // A generated column: its expression and its kind (#525)
+        // A generated column: its expression and its kind (#525). MariaDB gives the plain text.
         $generated = $row['generation_expression'] ?? null;
         if (is_string($generated)) {
-            $definition['generated'] = $this->expressionText($generated);
+            $definition['generated'] = $this->isMariadb() ? $generated : $this->expressionText($generated);
             $definition['stored']    = (bool) ($row['is_stored'] ?? false);
         }
 
@@ -442,6 +447,19 @@ class Mysql extends AbstractAdapter
         }
 
         return $definition;
+    }
+
+    /**
+     * The server is MariaDB: its information_schema has the plain text of an expression (#525)
+     */
+    protected function isMariadb(): bool
+    {
+        if ($this->mariadb === null) {
+            $version       = $this->fetchOne('SELECT VERSION() AS version')['version'] ?? null;
+            $this->mariadb = is_string($version) && str_contains($version, 'MariaDB');
+        }
+
+        return $this->mariadb;
     }
 
     protected function mapType(string $infoType, string $extended): string

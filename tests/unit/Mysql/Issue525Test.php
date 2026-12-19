@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
@@ -51,6 +53,43 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->assertSame(['id', 'a', 'v', 's'], array_slice(array_keys($columns), 0, 4));
         $this->assertSame('(`a` * 4)', $columns['v']['expression']);
         $this->assertSame('VIRTUAL', $columns['v']['kind']);
+    }
+
+    /**
+     * MariaDB gives the plain text of the expression: no decode
+     */
+    public function testBuildColumnKeepsTheTextOfMariadb(): void
+    {
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+        $adapter    = new class ($connection) extends Mysql {
+            /**
+             * @param array<string, mixed> $row
+             */
+            public function column(array $row): Column
+            {
+                return $this->buildColumn($row, true, null);
+            }
+
+            protected function isMariadb(): bool
+            {
+                return true;
+            }
+        };
+        $text = <<<'SQL'
+            concat(`s`,'it\'s','\\')
+            SQL;
+
+        $column = $adapter->column([
+            'name'                  => 'q',
+            'type'                  => 'varchar',
+            'extended'              => 'varchar(40)',
+            'size'                  => 40,
+            'generation_expression' => $text,
+            'is_stored'             => 0,
+        ]);
+
+        $this->assertSame($text, $column->getGenerated());
+        $this->assertFalse($column->isStored());
     }
 
     public function testCreateTableMakesTheGeneratedColumns(): void
