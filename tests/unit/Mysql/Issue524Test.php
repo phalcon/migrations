@@ -14,8 +14,10 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Adapter\Mysql;
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use ReflectionMethod;
 
 /**
  * The ON UPDATE of a MariaDB INVISIBLE column: a comma follows it in the extra
@@ -26,6 +28,26 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
  */
 final class Issue524Test extends AbstractMysqlTestCase
 {
+    /**
+     * MariaDB shows the function in lower case, with its parentheses
+     */
+    public function testBuildColumnKeepsTheOnUpdateOfMariadb(): void
+    {
+        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+
+        foreach (['current_timestamp()', 'current_timestamp(3)'] as $onUpdate) {
+            /** @var Column $column */
+            $column = $method->invoke(
+                $this->getPhalconDb(),
+                ['name' => 'i', 'type' => 'timestamp', 'extended' => 'timestamp', 'on_update' => $onUpdate],
+                true,
+                null
+            );
+
+            $this->assertSame($onUpdate, $column->getOnUpdate());
+        }
+    }
+
     public function testOnUpdateSqlReadsTheFirstWordOfEachExtra(): void
     {
         $connection = Connection::fromConfig(static::getMigrationsConfig());
@@ -45,6 +67,8 @@ final class Issue524Test extends AbstractMysqlTestCase
         // MariaDB: a comma follows the word
         $this->assertSame('current_timestamp()', $adapter->onUpdate('on update current_timestamp(), INVISIBLE'));
         $this->assertSame('current_timestamp(3)', $adapter->onUpdate('on update current_timestamp(3), INVISIBLE'));
+
+        // MariaDB: a visible column
         $this->assertSame('current_timestamp()', $adapter->onUpdate('on update current_timestamp()'));
 
         // MySQL (#510)
