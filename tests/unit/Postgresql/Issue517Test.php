@@ -25,6 +25,8 @@ use function ob_get_clean;
 use function ob_start;
 use function preg_replace_callback;
 use function sprintf;
+use function str_repeat;
+use function str_replace;
 
 /**
  * A text default with a quote or with :: in it: the read gives the real text
@@ -50,6 +52,22 @@ final class Issue517Test extends AbstractPostgresqlTestCase
         $this->assertStringContainsString('"quote" TEXT DEFAULT \'it\'\'s\'', $sql);
         $this->assertStringContainsString('"colons" TEXT DEFAULT \'a::b\'', $sql);
         $this->assertStringContainsString('"mixed" CHARACTER VARYING(20) DEFAULT \'x\'\'::y\'', $sql);
+    }
+
+    /**
+     * A long text must not stop the regex (the JIT stack of PCRE)
+     */
+    public function testListColumnsReadsALongText(): void
+    {
+        $text = str_repeat("it's ", 5000);
+        $this->getPhalconDb()->execute(
+            sprintf("CREATE TABLE issue_517_long (id INTEGER, t TEXT DEFAULT '%s')", str_replace("'", "''", $text))
+        );
+
+        $column = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), 'issue_517_long')['t'];
+
+        $this->assertSame($text, $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
     }
 
     /**
@@ -115,6 +133,22 @@ final class Issue517Test extends AbstractPostgresqlTestCase
         $this->runMigration(__FUNCTION__);
 
         $this->assertSame("'it''''s'::text", array_column($this->describeTable(), 'def', 'name')['quote']);
+    }
+
+    /**
+     * A file of an earlier version has no quote at the start or at the end of
+     * the text: the file has "" for the text '. The run makes the default an
+     * empty text (upgrade step 36)
+     */
+    public function testRunOfAnOlderFileRemovesTheEndQuotes(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $this->writeOlderFile(__FUNCTION__, '/\'default\' => "\'",/', '\'default\' => "",');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame("''::text", array_column($this->describeTable(), 'def', 'name')['single']);
     }
 
     /**

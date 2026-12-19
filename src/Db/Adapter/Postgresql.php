@@ -65,9 +65,10 @@ class Postgresql extends AbstractAdapter
 
     /**
      * A text with a cast, with the text in group 1. In the text, two quotes are one quote, and the
-     * text can have :: in it (#517).
+     * text can have :: in it (#517). The possessive quantifiers do not go back, so a long text does
+     * not stop the regex.
      */
-    private const TEXT_LITERAL = "'((?:[^']|'')*)'::[^']+";
+    private const TEXT_LITERAL = "'((?:[^']++|'')*+)'::[^']+";
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.
