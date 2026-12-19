@@ -514,14 +514,12 @@ class Mysql extends AbstractAdapter
     {
         $text  = strtr($text, ['\\\\' => '\\', "\\'" => "'"]);
         $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
-        if (
-            is_string($bytes)
-            && mb_check_encoding($bytes, 'UTF-8')
-            && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text
-        ) {
+        if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
             $text = $bytes;
         }
 
+        // PHP 8 gives false from mb_convert_encoding() only for an encoding that is not valid
+        /** @psalm-suppress FalsableReturnStatement */
         return $text;
     }
 
