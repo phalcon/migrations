@@ -92,7 +92,6 @@ final class Column
      * value at each read (VIRTUAL) (#525)
      */
     private bool $stored;
-
     private string $type;
     private bool $unsigned;
 
