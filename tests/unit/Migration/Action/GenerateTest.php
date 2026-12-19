@@ -746,13 +746,16 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * With ext-intl, the printer of the file composes a text that is not in NFC:
-     * such a text has an escape for each byte from 0x80 (#523)
+     * With a Normalizer class, the printer of the file composes a text that is
+     * not in NFC: such a text has an escape for each byte from 0x80 (#523). The
+     * test loads the class in a new process: ext-intl, or the Symfony polyfill.
      */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testGetCodeWritesTheBytesOfATextThatIsNotNfc(): void
     {
-        if (!class_exists(Normalizer::class, false)) {
-            $this->markTestSkipped('The printer composes a text only with ext-intl');
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
         }
 
         $columns = [
