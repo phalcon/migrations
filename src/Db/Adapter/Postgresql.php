@@ -474,8 +474,11 @@ class Postgresql extends AbstractAdapter
         $serial = !isset($definition['options'][self::PARTITION_OF]);
         foreach ($definition['columns'] ?? [] as $column) {
             $col = $this->buildColumnDefinitionSql($column);
-            if ($serial && $column->isPrimary() && $column->isAutoIncrement()) {
-                $col = $this->connection->quoteIdentifier($column->getName()) . ' SERIAL';
+            // Each auto increment column gets the serial type of its size, not only the key
+            // (#522, #534)
+            $serialType = $this->serialType($column);
+            if ($serial && $serialType !== null) {
+                $col = $this->connection->quoteIdentifier($column->getName()) . ' ' . $serialType;
             }
 
             $parts[] = '    ' . $col;
@@ -605,6 +608,23 @@ class Postgresql extends AbstractAdapter
     private function qualifyTables(array $tables, string $schema): string
     {
         return implode(', ', array_map(fn(string $table) => $this->qualifyTable($table, $schema), $tables));
+    }
+
+    /**
+     * The serial type of an auto increment column: a column with a sequence of its own
+     */
+    private function serialType(Column $column): ?string
+    {
+        if (!$column->isAutoIncrement()) {
+            return null;
+        }
+
+        return match ($column->getType()) {
+            Column::TYPE_BIGINTEGER   => 'BIGSERIAL',
+            Column::TYPE_INTEGER      => 'SERIAL',
+            Column::TYPE_SMALLINTEGER => 'SMALLSERIAL',
+            default                   => null,
+        };
     }
 
     private function setColumnComment(string $table, string $schema, Column $column): void
