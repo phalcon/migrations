@@ -117,7 +117,7 @@ trait Issue345Trait
         );
         $exports = array_filter(
             $levels,
-            static fn (array $level): bool => preg_match('/^SELECT \* FROM .issue_345_[ab]. ORDER BY /', $level[0]) === 1
+            static fn (array $level): bool => preg_match('/^SELECT .id. FROM .issue_345_[ab]. ORDER BY /', $level[0]) === 1
         );
 
         // The SQL of the snapshot runs once. SQLite: PDO sends BEGIN, with no output
