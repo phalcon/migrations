@@ -288,8 +288,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `CREATE SEQUENCE t_n_seq OWNED BY t.n;`,
     `ALTER TABLE t ALTER COLUMN n SET DEFAULT nextval('t_n_seq');` and
     `SELECT setval('t_n_seq', COALESCE(MAX(n), 0) + 1, false) FROM t;`. Also, a `BIGSERIAL` or
-    `SMALLSERIAL` key is an `integer` key in such a table. A `run` of the file changes the type of
-    the column, but the sequence keeps the range of `integer`: change it with
+    `SMALLSERIAL` key (or a key of `Column::TYPE_TINYINTEGER`) is an `integer` key in such a
+    table. A `run` of the file changes the type of the column, but the sequence keeps the range of
+    `integer`: change it with
     `ALTER SEQUENCE t_id_seq AS bigint;` (or `AS smallint`). A table that a `run` makes now has
     each sequence column with a sequence of its own, also for a column that uses a shared
     sequence ([#522](https://github.com/phalcon/migrations/issues/522),
