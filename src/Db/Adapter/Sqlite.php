@@ -261,6 +261,13 @@ class Sqlite extends AbstractAdapter
                     // dflt_value has no parentheses: a default that is not one literal is an expression (#511)
                     $expression = preg_match(self::LITERAL_DEFAULT, $default) !== 1;
                 }
+
+                if ($default !== $defaultRaw && $this->isCurrentTimestampDefault($default)) {
+                    // A text in quotes or in [] with the name of the time function keeps the quotes:
+                    // with no flag, the default is the function (#526)
+                    $default    = "'" . $default . "'";
+                    $expression = true;
+                }
             }
 
             $definition = [
