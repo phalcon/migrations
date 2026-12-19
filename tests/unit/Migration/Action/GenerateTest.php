@@ -36,6 +36,8 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionMethod;
 use ReflectionParameter;
 
+use function array_column;
+use function array_filter;
 use function array_map;
 use function array_search;
 use function class_exists;
@@ -45,6 +47,7 @@ use function current;
 use function file_get_contents;
 use function file_put_contents;
 use function in_array;
+use function is_array;
 use function iterator_to_array;
 use function method_exists;
 use function mkdir;
@@ -54,6 +57,7 @@ use function strpos;
 use function substr_count;
 use function token_get_all;
 
+use const T_STRING;
 use const TOKEN_PARSE;
 
 final class GenerateTest extends AbstractTestCase
@@ -61,10 +65,13 @@ final class GenerateTest extends AbstractTestCase
     public static function tableNameProvider(): array
     {
         return [
-            'space'  => ['foo bar'],
-            'quote'  => ["o'brien"],
-            'hyphen' => ['foo-bar'],
-            'digit'  => ['1table'],
+            'space'           => ['foo bar'],
+            'quote'           => ["o'brien"],
+            'hyphen'          => ['foo-bar'],
+            'digit'           => ['1table'],
+            // The tag of a name of the printer (#554)
+            'tag'             => ['t/*(n*/Foo'],
+            'tag and a quote' => ["t/*(n*/\\'.PHP_EOL./*(n*/\\'b"],
         ];
     }
 
@@ -774,6 +781,39 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * The printer of the file removes the tag of a name (nette Helpers::tagName()), also in a
+     * string: such a name has an escape for the first "*" of the tag (#554)
+     */
+    public function testGetCodeWritesTheBytesOfANameWithATag(): void
+    {
+        $this->assertTheNames('/\x2A(n*/Foo', $this->codeWithNames('/*(n*/Foo'));
+    }
+
+    /**
+     * With a Normalizer class, a name with the tag of a name that is not in NFC has the two
+     * escapes (#539, #554). The test loads the class in a new process: ext-intl, or the Symfony
+     * polyfill.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testGetCodeWritesTheBytesOfANameWithATagThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
+        }
+
+        $this->assertTheNames('/\x2A(n*/Fooe\xCC\x81', $this->codeWithNames("/*(n*/Fooe\u{0301}"));
+    }
+
+    /**
+     * A name with the tag of a name and a byte that is not UTF-8 has the two escapes (#539, #554)
+     */
+    public function testGetCodeWritesTheBytesOfANameWithATagThatIsNotUtf8(): void
+    {
+        $this->assertTheNames('/\x2A(n*/Foo\xFF', $this->codeWithNames("/*(n*/Foo\xFF"));
+    }
+
+    /**
      * With a Normalizer class, the printer of the file composes a text that is
      * not in NFC: such a text has an escape for each byte from 0x80 (#523). The
      * test loads the class in a new process: ext-intl, or the Symfony polyfill.
@@ -823,6 +863,55 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringContainsString('\'comment\' => "a\xFFb"', $code);
         $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
         $this->assertStringContainsString('\'comment\' => "a\xFF\nb"', $code);
+    }
+
+    /**
+     * The printer of the file removes the tag of a name (nette Helpers::tagName()) and, with the
+     * namespace of the file, the backslashes after it, also in a string: a quote after them ended
+     * the string, and the rest of the text was code. Such a text or name has an escape for the
+     * first "*" of the tag. A text like a tag that is not a tag keeps its quotes (#554).
+     */
+    public function testGetCodeWritesTheBytesOfATextWithATag(): void
+    {
+        $columns = [
+            new Column('n', ['type' => Column::TYPE_TEXT, 'comment' => 'see /*(n*/Foo']),
+            new Column('c', ['type' => Column::TYPE_TEXT, 'comment' => '/*(c*/Bar']),
+            new Column('f', ['type' => Column::TYPE_TEXT, 'comment' => '/*(f*/baz']),
+            new Column('quote', ['type' => Column::TYPE_TEXT, 'comment' => "a/*(n*/\\\".PHP_EOL./*(n*/\\\"b"]),
+            new Column("x/*(n*/\\'.PHP_EOL./*(n*/\\'y", ['type' => Column::TYPE_TEXT]),
+            new Column('other', ['type' => Column::TYPE_TEXT, 'comment' => '/*(x*/Foo']),
+            new Column('round', ['type' => Column::TYPE_TEXT, 'comment' => '/*(n)*/Foo']),
+        ];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString('\'comment\' => "see /\x2A(n*/Foo"', $code);
+        $this->assertStringContainsString('\'comment\' => "/\x2A(c*/Bar"', $code);
+        $this->assertStringContainsString('\'comment\' => "/\x2A(f*/baz"', $code);
+        $this->assertStringContainsString(
+            <<<'PHP'
+            'comment' => "a/\x2A(n*/\\\".PHP_EOL./\x2A(n*/\\\"b"
+            PHP,
+            $code
+        );
+        $this->assertStringContainsString(
+            <<<'PHP'
+            "x/\x2A(n*/\\'.PHP_EOL./\x2A(n*/\\'y"
+            PHP,
+            $code
+        );
+        $this->assertStringContainsString('\'comment\' => "/*(x*/Foo"', $code);
+        $this->assertStringContainsString('\'comment\' => "/*(n)*/Foo"', $code);
+
+        // Throws a ParseError when the generated code is not valid PHP
+        $tokens = token_get_all($code, TOKEN_PARSE);
+        $names  = array_column(
+            array_filter($tokens, static fn (array|string $token): bool => is_array($token) && $token[0] === T_STRING),
+            1
+        );
+        $this->assertNotContains('PHP_EOL', $names);
     }
 
     /**
