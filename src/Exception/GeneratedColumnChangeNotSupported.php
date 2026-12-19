@@ -16,14 +16,14 @@ namespace Phalcon\Migrations\Exception;
 class GeneratedColumnChangeNotSupported extends RuntimeException
 {
     /**
-     * PostgreSQL has no ALTER TABLE that changes a plain column to a generated column, or that
-     * changes the kind of a generated column (#541)
+     * The server has no ALTER TABLE for the change of the generated column: PostgreSQL for a plain
+     * column to a generated column and for a change of the kind (#541), MySQL and MariaDB for a
+     * change to or from a VIRTUAL column (#525). The change is the text of the adapter.
      */
-    public function __construct(string $column, string $table)
+    public function __construct(string $column, string $table, string $server, string $change)
     {
         parent::__construct(
-            "PostgreSQL cannot change the column '{$column}' of the table '{$table}' from a plain column to a "
-            . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. '
+            "{$server} cannot change the column '{$column}' of the table '{$table}' with ALTER TABLE {$change}. "
             . 'Drop the column and add it again.'
         );
     }

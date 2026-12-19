@@ -16,8 +16,11 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_keys;
 use function array_slice;
@@ -37,6 +40,22 @@ use function sprintf;
 final class Issue525Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_525';
+
+    /**
+     * The column of the table (SQL) and the options of the file column: a change to or from a
+     * VIRTUAL column
+     *
+     * @return array<string, array{string, array<string, mixed>}>
+     */
+    public static function virtualChangeProvider(): array
+    {
+        return [
+            'plain to virtual'  => ['b INT', ['generated' => '(`a` * 2)']],
+            'virtual to plain'  => ['b INT AS (a * 2) VIRTUAL', []],
+            'virtual to stored' => ['b INT AS (a * 2) VIRTUAL', ['generated' => '(`a` * 2)', 'stored' => true]],
+            'stored to virtual' => ['b INT AS (a * 2) STORED', ['generated' => '(`a` * 2)']],
+        ];
+    }
 
     public function testAddColumnAddsAGeneratedColumn(): void
     {
@@ -221,6 +240,35 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->assertTrue($columns['d']->isDefaultExpression());
     }
 
+    /**
+     * MySQL changes a STORED column to a plain column and back: no stop, and the server computes
+     * the values
+     */
+    public function testModifyColumnChangesAStoredColumnAndAPlainColumn(): void
+    {
+        $db     = $this->getPhalconDb();
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $db->execute('CREATE TABLE issue_525_kind (id INT PRIMARY KEY, a INT, b INT AS (a * 2) STORED)');
+        $db->execute('INSERT INTO issue_525_kind (id, a) VALUES (1, 5)');
+
+        $db->modifyColumn(
+            'issue_525_kind',
+            '',
+            new Column('b', ['type' => Column::TYPE_INTEGER]),
+            $db->listColumns($schema, 'issue_525_kind')['b']
+        );
+        $this->assertSame('', $this->describeTable('issue_525_kind')['b']['kind']);
+
+        $db->modifyColumn(
+            'issue_525_kind',
+            '',
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 3)', 'stored' => true]),
+            $db->listColumns($schema, 'issue_525_kind')['b']
+        );
+        $this->assertSame('STORED', $this->describeTable('issue_525_kind')['b']['kind']);
+        $this->assertEquals(['b' => 15], $db->fetchOne('SELECT b FROM issue_525_kind'));
+    }
+
     public function testModifyColumnChangesTheExpression(): void
     {
         $this->createTable();
@@ -236,6 +284,65 @@ final class Issue525Test extends AbstractMysqlTestCase
         $columns = $this->describeTable();
         $this->assertSame('(`a` * 5)', $columns['b']['expression']);
         $this->assertSame('VIRTUAL', $columns['b']['kind']);
+    }
+
+    /**
+     * MariaDB refuses the same changes (error 1907): the message names MariaDB. The adapter stops
+     * before the statement, so the test needs no table.
+     */
+    public function testModifyColumnOfMariadbNamesMariadb(): void
+    {
+        $adapter = new class (Connection::fromConfig(static::getMigrationsConfig())) extends Mysql {
+            protected function isMariadb(): bool
+            {
+                return true;
+            }
+        };
+
+        $this->expectException(GeneratedColumnChangeNotSupported::class);
+        $this->expectExceptionMessage(
+            "MariaDB cannot change the column 'b' of the table 'issue_525_kind' with ALTER TABLE to or "
+            . 'from a VIRTUAL column'
+        );
+
+        $adapter->modifyColumn(
+            'issue_525_kind',
+            '',
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+            new Column('b', ['type' => Column::TYPE_INTEGER])
+        );
+    }
+
+    /**
+     * MySQL has no ALTER TABLE for a change to or from a VIRTUAL column (error 3106): the adapter
+     * stops before the statement, and the column keeps its kind
+     *
+     * @param array<string, mixed> $file
+     */
+    #[DataProvider('virtualChangeProvider')]
+    public function testModifyColumnStopsOnAChangeToOrFromAVirtualColumn(string $table, array $file): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_525_kind (id INT PRIMARY KEY, a INT, ' . $table . ')');
+        $before  = $this->describeTable('issue_525_kind');
+        $current = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], 'issue_525_kind')['b'];
+
+        try {
+            $db->modifyColumn(
+                'issue_525_kind',
+                '',
+                new Column('b', ['type' => Column::TYPE_INTEGER] + $file),
+                $current
+            );
+            $this->fail('The change must stop');
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "MySQL cannot change the column 'b' of the table 'issue_525_kind' with ALTER TABLE to or "
+                . 'from a VIRTUAL column. Drop the column and add it again.',
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame($before, $this->describeTable('issue_525_kind'));
     }
 
     /**
@@ -302,7 +409,7 @@ final class Issue525Test extends AbstractMysqlTestCase
 
     /**
      * A file of an earlier version has a plain column: MySQL does not change a VIRTUAL column to a
-     * plain column
+     * plain column, and the run stops before the statement
      */
     public function testRunOfAnOlderFileStopsOnAVirtualColumn(): void
     {
@@ -313,9 +420,17 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->generate(__FUNCTION__, $table);
         $this->writeOlderFile(__FUNCTION__, $table);
 
-        $this->expectExceptionMessage('3106');
-
-        $this->runMigration(__FUNCTION__);
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run must stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
+            $this->assertStringContainsString(
+                "MySQL cannot change the column 'b' of the table 'issue_525_virtual'",
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame('VIRTUAL', $this->describeTable($table)['b']['kind']);
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void

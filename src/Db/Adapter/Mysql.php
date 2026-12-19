@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
 use function array_map;
 use function implode;
@@ -227,6 +228,17 @@ class Mysql extends AbstractAdapter
 
     public function modifyColumn(string $table, string $schema, Column $new, Column $current): void
     {
+        // MySQL and MariaDB have no ALTER TABLE for a change to or from a VIRTUAL column (MySQL
+        // error 3106, MariaDB error 1907): stop before the statement (#525)
+        if ($this->isVirtual($new) !== $this->isVirtual($current)) {
+            throw new GeneratedColumnChangeNotSupported(
+                $new->getName(),
+                $table,
+                $this->isMariadb() ? 'MariaDB' : 'MySQL',
+                'to or from a VIRTUAL column'
+            );
+        }
+
         $t      = $this->qualifyTable($table, $schema);
         $old    = $this->connection->quoteIdentifier($current->getName());
         $def    = $this->buildColumnDefinitionSql($new);
@@ -569,6 +581,14 @@ class Mysql extends AbstractAdapter
         // PHP 8 gives false from mb_convert_encoding() only for an encoding that is not valid
         /** @psalm-suppress FalsableReturnStatement */
         return $text;
+    }
+
+    /**
+     * A generated column that is not STORED
+     */
+    private function isVirtual(Column $column): bool
+    {
+        return $column->getGenerated() !== null && !$column->isStored();
     }
 
     /**
