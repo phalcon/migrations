@@ -548,6 +548,8 @@ class Generate
      * The text as a PHP string literal: in double quotes, with an escape for
      * each byte that the pattern finds. A text with no such byte is in the
      * quote that the caller gives.
+     *
+     * @param non-empty-string $pattern
      */
     private function escapeText(string $value, string $pattern, string $quote): string
     {
