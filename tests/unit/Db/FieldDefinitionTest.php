@@ -235,6 +235,37 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertTrue($fieldDefinition->isChangedData($fieldDefinitionChanged));
     }
 
+    /**
+     * The read of a DECIMAL default is the text of the database: two number
+     * texts with the same exact value are the same, and a float is not exact
+     *
+     * @see https://github.com/phalcon/migrations/issues/528
+     */
+    public function testIsChangedDataComparesADecimalDefaultExactly(): void
+    {
+        $column = static fn (string $type, mixed $default): FieldDefinition => new FieldDefinition(
+            new Column('n', ['type' => $type, 'default' => $default])
+        );
+
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '1.50')->isChangedData($column(Column::TYPE_DECIMAL, '1.5')));
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '0.00')->isChangedData($column(Column::TYPE_DECIMAL, '-0')));
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '100000')->isChangedData($column(Column::TYPE_DECIMAL, '1e5')));
+        $this->assertFalse(
+            $column(Column::TYPE_DECIMAL, '-0.000001')->isChangedData($column(Column::TYPE_DECIMAL, '-1.0E-6'))
+        );
+        $this->assertFalse($column(Column::TYPE_DECIMAL, '1.5')->isChangedData($column(Column::TYPE_DECIMAL, 1.5)));
+        $this->assertTrue(
+            $column(Column::TYPE_DECIMAL, '12345678901234567890.123456789')
+                ->isChangedData($column(Column::TYPE_DECIMAL, 1.2345678901234567E+19))
+        );
+        $this->assertTrue(
+            $column(Column::TYPE_DECIMAL, '12345678901234567890.123456789')
+                ->isChangedData($column(Column::TYPE_DECIMAL, '12345678901234567890.123456780'))
+        );
+        // A text compares as a text
+        $this->assertTrue($column(Column::TYPE_VARCHAR, '1.50')->isChangedData($column(Column::TYPE_VARCHAR, '1.5')));
+    }
+
     public function testIsChangedDataComparesAutoIncrementAndDefaultOneByOne(): void
     {
         $base          = new FieldDefinition(new Column('id', ['type' => Column::TYPE_INTEGER]));
