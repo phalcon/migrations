@@ -92,6 +92,12 @@ abstract class AbstractDialect implements DialectInterface
 
     protected const KEEPS_FOREIGN_KEY_NAMES = true;
 
+    /**
+     * The package writes and reads a generated column of the database (#525). Not yet for
+     * PostgreSQL (#541) and SQLite (#542).
+     */
+    protected const KEEPS_GENERATED = true;
+
     protected const KEEPS_ON_UPDATE = true;
 
     protected const KEEPS_PRIMARY = true;
@@ -183,6 +189,8 @@ abstract class AbstractDialect implements DialectInterface
                 ? $column->getOptions()
                 : null,
             'defaultExpression' => $column->isDefaultExpression(),
+            'generated'         => static::KEEPS_GENERATED ? $column->getGenerated() : null,
+            'stored'            => static::KEEPS_GENERATED && $column->getGenerated() !== null && $column->isStored(),
         ];
 
         // A null default is no default: the database stores the same column

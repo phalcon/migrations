@@ -125,7 +125,9 @@ class FieldDefinition
             || !$this->isSameDefault($a, $b)
             || $a->getComment()       !== $b->getComment()
             || $a->getOnUpdate()      !== $b->getOnUpdate()
-            || $a->getOptions()       !== $b->getOptions();
+            || $a->getOptions()       !== $b->getOptions()
+            || $a->getGenerated()     !== $b->getGenerated()
+            || $a->isStored()         !== $b->isStored();
     }
 
     public function isChangedName(FieldDefinition $other): bool

@@ -13,8 +13,11 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
+use function array_keys;
+use function array_slice;
 use function sprintf;
 
 /**
@@ -25,6 +28,56 @@ use function sprintf;
 final class Issue525Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_525';
+
+    public function testAddColumnAddsAGeneratedColumn(): void
+    {
+        $this->createTable();
+
+        $this->getPhalconDb()->addColumn(self::TABLE, '', new Column('v', [
+            'type'      => Column::TYPE_INTEGER,
+            'notNull'   => false,
+            'generated' => '(`a` * 4)',
+            'after'     => 'a',
+        ]));
+
+        $columns = $this->describeTable();
+        $this->assertSame(['id', 'a', 'v', 's'], array_slice(array_keys($columns), 0, 4));
+        $this->assertSame('(`a` * 4)', $columns['v']['expression']);
+        $this->assertSame('VIRTUAL', $columns['v']['kind']);
+    }
+
+    public function testCreateTableMakesTheGeneratedColumns(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->createTable(self::TABLE, '', [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+                new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
+                new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => false, 'generated' => '(`a` * 2)']),
+                new Column('c', [
+                    'type'      => Column::TYPE_INTEGER,
+                    'unsigned'  => true,
+                    'generated' => '(`a` + 1)',
+                    'stored'    => true,
+                    'comment'   => 'kept',
+                ]),
+            ],
+        ]);
+
+        $columns = $this->describeTable();
+        $this->assertSame(
+            ['expression' => '(`a` * 2)', 'kind' => 'VIRTUAL', 'nullable' => 'YES', 'comment' => ''],
+            $columns['b']
+        );
+        $this->assertSame(
+            ['expression' => '(`a` + 1)', 'kind' => 'STORED', 'nullable' => 'NO', 'comment' => 'kept'],
+            $columns['c']
+        );
+
+        $db->execute('INSERT INTO ' . self::TABLE . ' (id, a) VALUES (1, 5)');
+        $row = $db->fetchOne('SELECT b, c FROM ' . self::TABLE);
+        $this->assertEquals(['b' => 10, 'c' => 6], $row);
+    }
 
     public function testListColumnsReadsTheGeneratedColumns(): void
     {
@@ -64,6 +117,23 @@ final class Issue525Test extends AbstractMysqlTestCase
         $this->assertTrue($columns['d']->isDefaultExpression());
     }
 
+    public function testModifyColumnChangesTheExpression(): void
+    {
+        $this->createTable();
+        $db      = $this->getPhalconDb();
+        $current = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE)['b'];
+
+        $db->modifyColumn(self::TABLE, '', new Column('b', [
+            'type'      => Column::TYPE_INTEGER,
+            'notNull'   => false,
+            'generated' => '(`a` * 5)',
+        ]), $current);
+
+        $columns = $this->describeTable();
+        $this->assertSame('(`a` * 5)', $columns['b']['expression']);
+        $this->assertSame('VIRTUAL', $columns['b']['kind']);
+    }
+
     private function createTable(): void
     {
         $this->getPhalconDb()->execute(
@@ -83,5 +153,41 @@ final class Issue525Test extends AbstractMysqlTestCase
                 self::TABLE
             )
         );
+    }
+
+    /**
+     * Each column of the server, in its order: the expression as information_schema shows it,
+     * the kind, the nullability and the comment
+     *
+     * @return array<string, array{expression: string, kind: string, nullable: string, comment: string}>
+     */
+    private function describeTable(): array
+    {
+        $rows = $this->getPhalconDb()->fetchAll(
+            "SELECT column_name AS name,
+                    generation_expression AS expression,
+                    CASE
+                        WHEN LOCATE('STORED GENERATED', extra) > 0 THEN 'STORED'
+                        WHEN LOCATE('VIRTUAL GENERATED', extra) > 0 THEN 'VIRTUAL'
+                        ELSE ''
+                    END AS kind,
+                    is_nullable AS nullable,
+                    column_comment AS comment
+             FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = '" . self::TABLE . "'
+             ORDER BY ordinal_position"
+        );
+
+        $columns = [];
+        foreach ($rows as $row) {
+            $columns[$row['name']] = [
+                'expression' => $row['expression'],
+                'kind'       => $row['kind'],
+                'nullable'   => $row['nullable'],
+                'comment'    => $row['comment'],
+            ];
+        }
+
+        return $columns;
     }
 }

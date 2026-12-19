@@ -147,16 +147,20 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     public function testDropsTheAttributesThatAreNotStored(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('field', [
-            'type'     => Column::TYPE_INTEGER,
-            'unsigned' => true,
-            'comment'  => 'The count',
-            'onUpdate' => 'CURRENT_TIMESTAMP',
-            'primary'  => true,
+            'type'      => Column::TYPE_INTEGER,
+            'unsigned'  => true,
+            'comment'   => 'The count',
+            'onUpdate'  => 'CURRENT_TIMESTAMP',
+            'primary'   => true,
+            'generated' => 'a * 2',
+            'stored'    => true,
         ]));
 
         $this->assertFalse($column->isUnsigned());
         $this->assertSame('', $column->getComment());
         $this->assertNull($column->getOnUpdate());
+        $this->assertNull($column->getGenerated());
+        $this->assertFalse($column->isStored());
         $this->assertTrue($column->isPrimary());
     }
 

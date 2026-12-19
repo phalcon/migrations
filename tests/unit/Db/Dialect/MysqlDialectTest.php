@@ -184,6 +184,30 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $this->assertSame('CURRENT_TIMESTAMP', $column->getOnUpdate());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/525
+     */
+    public function testKeepsTheGeneratedColumn(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'      => Column::TYPE_INTEGER,
+            'generated' => '(`a` + 1)',
+            'stored'    => true,
+        ]));
+
+        $this->assertSame('(`a` + 1)', $column->getGenerated());
+        $this->assertTrue($column->isStored());
+
+        // STORED is a kind of a generated column only
+        $plain = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'   => Column::TYPE_INTEGER,
+            'stored' => true,
+        ]));
+
+        $this->assertNull($plain->getGenerated());
+        $this->assertFalse($plain->isStored());
+    }
+
     public function testKeepsTheOptionsOfEnumAndSet(): void
     {
         $dialect = $this->dialect();

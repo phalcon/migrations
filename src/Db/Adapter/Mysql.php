@@ -302,6 +302,10 @@ class Mysql extends AbstractAdapter
             $sql .= ' UNSIGNED';
         }
 
+        if ($column->getGenerated() !== null) {
+            return $sql . $this->buildGeneratedSql($column) . $this->buildCommentSql($column);
+        }
+
         if ($column->isNotNull()) {
             $sql .= ' NOT NULL';
         } else {
@@ -335,11 +339,7 @@ class Mysql extends AbstractAdapter
             $sql .= ' AUTO_INCREMENT';
         }
 
-        if ($column->getComment() !== '') {
-            $sql .= ' COMMENT ' . $this->connection->quote($column->getComment());
-        }
-
-        return $sql;
+        return $sql . $this->buildCommentSql($column);
     }
 
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
@@ -463,6 +463,28 @@ class Mysql extends AbstractAdapter
         return $this->statisticsExpression ??= $this->fetchOne(
             "SHOW COLUMNS FROM information_schema.STATISTICS LIKE 'EXPRESSION'"
         ) !== [];
+    }
+
+    private function buildCommentSql(Column $column): string
+    {
+        if ($column->getComment() === '') {
+            return '';
+        }
+
+        return ' COMMENT ' . $this->connection->quote($column->getComment());
+    }
+
+    /**
+     * A generated column: the database calculates the value, so the column has no default, no ON
+     * UPDATE and no AUTO_INCREMENT. NULL is not written: MariaDB does not accept it after the
+     * expression, and a column with no NOT NULL accepts NULL (#525).
+     */
+    private function buildGeneratedSql(Column $column): string
+    {
+        $sql = ' GENERATED ALWAYS AS (' . $column->getGenerated() . ')';
+        $sql .= $column->isStored() ? ' STORED' : ' VIRTUAL';
+
+        return $column->isNotNull() ? $sql . ' NOT NULL' : $sql;
     }
 
     /**
