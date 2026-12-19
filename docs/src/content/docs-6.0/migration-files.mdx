@@ -616,7 +616,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a MySQL `DECIMAL` or a PostgreSQL `NUMERIC` column with a default. The old file has the default as a float: a rounded value for 15 or more significant digits, no zeros at the end (for example `"1.5"` for `1.50`), or the exponent form (for example `"1.0E-5"` for `0.00001`). See step 38 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a PostgreSQL or SQLite column with a text default that is the name of the time function, for example `'CURRENT_TIMESTAMP'` or `'now()'`. The old file has the name with no `defaultExpression`, which is the function. See step 39 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a MySQL or MariaDB generated column, for example `b INT AS (a * 2) VIRTUAL`. The old file has a plain column, and its data file has the values of the column. See step 43 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
-* The table has a MariaDB column with a text, date or `ENUM` default, or with an expression default, for example `'abc'` or `(a + 1)`. The old file has the default with its quotes, or an expression default with no `defaultExpression` and a wrong default. See step 45 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
+* The table has a MariaDB column with a literal default that is not a number, or with an expression default, for example `'abc'` or `(a + 1)`. The old file has the default with its quotes, or an expression default with no `defaultExpression` and a wrong default. See step 45 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 
 For these tables, the first `generate` after the update creates a version, also when no table changed.
 

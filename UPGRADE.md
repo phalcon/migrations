@@ -326,11 +326,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     can stop with an error (MySQL and MariaDB error 1136). Generate the data files of such tables
     again ([#545](https://github.com/phalcon/migrations/issues/545)).
 45. MariaDB: examine the files that `generate` of an earlier version made for a column with a
-    text, date or `ENUM` default, or with an expression default. In such a file, the default has
-    its quotes (for example `"'abc'"` for `DEFAULT 'abc'`), and an expression default has no
-    `'defaultExpression' => true` and a wrong default (for example `"0"` for `DEFAULT (a + 1)` on
-    a number column). Thus a `run` of such a file changes the default of the column, and each new
-    `generate` and `run` adds quotes. Generate the files of such tables again
+    literal default that is not a number (for example a text, a time or an `ENUM` value), or with
+    an expression default. In such a file, a literal default has its quotes (for example `"'abc'"`
+    for `DEFAULT 'abc'`), and an expression default has no `'defaultExpression' => true` and a
+    wrong default (for example `"0"` for `DEFAULT (a + 1)` or `DEFAULT (NOW())` on a number
+    column). Thus a `run` of such a file changes the default of the column, and each new
+    `generate` and `run` adds quotes. Generate the files of such tables again. If a `run` of such a
+    file changed the column or made the table, the column has the default of the file, and the new
+    files keep it: change the column first if the default must be the real text or the
+    expression. MariaDB 10.2.6 and earlier show a literal default with no quotes, and the read
+    takes such a default as an expression: use MariaDB 10.2.7 or later
     ([#544](https://github.com/phalcon/migrations/issues/544),
     [#549](https://github.com/phalcon/migrations/issues/549)).
 
@@ -407,10 +412,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     column). The data file and the `batchInsert()` of the file have no field for it
     ([#525](https://github.com/phalcon/migrations/issues/525),
     [#543](https://github.com/phalcon/migrations/issues/543));
-  - MariaDB: a text, date or `ENUM` default is the value with no quotes, for example
+  - MariaDB: a literal default that is not a number is the value with no quotes, for example
     `'default' => "it's"` (was `"'it''s'"`), and an expression default has the expression and
     `'defaultExpression' => true`, for example `'default' => "uuid()"` (was the expression as a
-    text with no flag, or `"0"` for a number column)
+    text with no flag, or `"0"` for a number column). This is also `"current_timestamp()"` for
+    `DEFAULT (NOW())` on a column that is not `DATETIME` or `TIMESTAMP`
     ([#544](https://github.com/phalcon/migrations/issues/544),
     [#549](https://github.com/phalcon/migrations/issues/549)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
