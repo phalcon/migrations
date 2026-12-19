@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Migration\Action;
 
 use Nette\PhpGenerator\PhpFile;
+use Normalizer;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
@@ -35,6 +36,7 @@ use ReflectionParameter;
 
 use function array_map;
 use function array_search;
+use function class_exists;
 use function constant;
 use function count;
 use function current;
@@ -717,6 +719,29 @@ final class GenerateTest extends AbstractTestCase
         $this->expectExceptionMessage('Migration entity is empty. Call Generate::createEntity()');
 
         $class->getCode();
+    }
+
+    /**
+     * With ext-intl, the printer of the file composes a text that is not in NFC:
+     * such a text has an escape for each byte from 0x80 (#523)
+     */
+    public function testGetCodeWritesTheBytesOfATextThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class, false)) {
+            $this->markTestSkipped('The printer composes a text only with ext-intl');
+        }
+
+        $columns = [
+            new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"]),
+            new Column('composed', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+        ];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString('\'comment\' => "e\xCC\x81"', $code);
+        $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
     }
 
     /**

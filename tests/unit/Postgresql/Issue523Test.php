@@ -13,9 +13,11 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Normalizer;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function class_exists;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
@@ -47,6 +49,27 @@ final class Issue523Test extends AbstractPostgresqlTestCase
         $this->getPhalconDb()->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
         $row = $this->getPhalconDb()->fetchOne(sprintf('SELECT t, s FROM %s', self::TABLE));
         $this->assertSame(['t' => "a\nb\tc\x1Ad", 's' => "x  \ny"], $row);
+    }
+
+    /**
+     * With ext-intl, the printer composes a text that is not in NFC
+     */
+    public function testRunKeepsATextThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class, false)) {
+            $this->markTestSkipped('The printer composes a text only with ext-intl');
+        }
+
+        $this->getPhalconDb()->execute(
+            sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY, t TEXT DEFAULT E'e\\u0301')", self::TABLE)
+        );
+        $this->getPhalconDb()->execute(sprintf("COMMENT ON COLUMN %s.t IS E'A\\u030A'", self::TABLE));
+        $this->generate(__FUNCTION__);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER TABLE', $output);
+        $this->assertStringNotContainsString('COMMENT ON', $output);
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
