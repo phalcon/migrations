@@ -301,7 +301,12 @@ class Mysql extends AbstractAdapter
             } elseif ($column->isDefaultExpression()) {
                 // An expression default is in parentheses, also now() (#511)
                 $sql .= ' DEFAULT (' . $default . ')';
-            } elseif ($this->isCurrentTimestampDefault($default)) {
+            } elseif (
+                // MySQL has the function default only on a DATETIME or TIMESTAMP column. On another
+                // column, the name of the function is a text (#526).
+                in_array($column->getType(), [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
+                && $this->isCurrentTimestampDefault($default)
+            ) {
                 $sql .= ' DEFAULT ' . strtoupper($default);
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
