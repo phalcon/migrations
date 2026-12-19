@@ -402,6 +402,25 @@ final class FieldDefinitionTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/525
+     */
+    public function testIsChangedDataComparesTheGeneratedColumn(): void
+    {
+        $virtual = new FieldDefinition(
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)'])
+        );
+        $plain   = new FieldDefinition(new Column('b', ['type' => Column::TYPE_INTEGER]));
+        $stored  = new FieldDefinition(
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)', 'stored' => true])
+        );
+
+        $this->assertTrue($virtual->isChangedData($plain));
+        $this->assertTrue($virtual->isChangedData($stored));
+        $this->assertFalse($virtual->isChangedData($virtual));
+        $this->assertFalse($stored->isChangedData($stored));
+    }
+
+    /**
      * The primary key is in the index sync. A file for MySQL has no primary
      * flag on the column.
      *

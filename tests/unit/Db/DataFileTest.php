@@ -47,6 +47,25 @@ final class DataFileTest extends AbstractTestCase
         $this->assertTrue($file->exists());
     }
 
+    /**
+     * The database calculates the value of a generated column: the data file has no field of it
+     *
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testExportQueryOfATableWithAGeneratedColumnListsTheOtherColumns(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+        ];
+
+        $this->assertSame(
+            'SELECT "id", "a" FROM "dump_order" ORDER BY "id"',
+            DataFile::exportQuery($this->connection(), 'dump_order', [], $columns)
+        );
+    }
+
     public function testExportQueryOfATableWithNoPrimaryKeyHasNoOrder(): void
     {
         $columns = [new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false])];

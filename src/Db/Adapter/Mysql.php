@@ -47,12 +47,24 @@ class Mysql extends AbstractAdapter
     protected const EXTENDED_SQL = 'c.column_type';
 
     /**
+     * A plain column has an empty text (MySQL) or NULL (MariaDB), also a column with an
+     * expression default (#525)
+     */
+    protected const GENERATED_SQL = "NULLIF(c.generation_expression, '')";
+
+    /**
      * The first word after "on update ": INVISIBLE or NOT SECONDARY can follow it (#510). MariaDB
      * puts a comma after it (#524).
      */
     protected const ON_UPDATE_SQL = "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
         . " SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1),"
         . " ',', 1), NULL)";
+
+    /**
+     * The extra of a generated column is VIRTUAL GENERATED or STORED GENERATED, also with
+     * INVISIBLE after it (#525)
+     */
+    protected const STORED_SQL = "LOCATE('STORED GENERATED', c.extra) > 0";
 
     protected const UNSIGNED_SQL = "CASE
             WHEN POSITION('int' IN c.data_type) > 0
@@ -66,6 +78,11 @@ class Mysql extends AbstractAdapter
      * The session reads the live statistics of information_schema.tables
      */
     private bool $liveStatistics = false;
+
+    /**
+     * Null until the first read of a generated column
+     */
+    private ?bool $mariadb = null;
 
     /**
      * Null until the first read of the indexes
@@ -290,6 +307,10 @@ class Mysql extends AbstractAdapter
             $sql .= ' UNSIGNED';
         }
 
+        if ($column->getGenerated() !== null) {
+            return $sql . $this->buildGeneratedSql($column) . $this->buildCommentSql($column);
+        }
+
         if ($column->isNotNull()) {
             $sql .= ' NOT NULL';
         } else {
@@ -323,11 +344,7 @@ class Mysql extends AbstractAdapter
             $sql .= ' AUTO_INCREMENT';
         }
 
-        if ($column->getComment() !== '') {
-            $sql .= ' COMMENT ' . $this->connection->quote($column->getComment());
-        }
-
-        return $sql;
+        return $sql . $this->buildCommentSql($column);
     }
 
     protected function buildCreateTableSql(string $table, string $schema, array $definition): string
@@ -391,25 +408,23 @@ class Mysql extends AbstractAdapter
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
-        // An expression default: column_default has a backslash before each quote and each backslash.
-        // MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now() as an expression. The
-        // read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
+        // An expression default. MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now()
+        // as an expression. The read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
         $default = $row['default_value'] ?? null;
         if (
             (bool) ($row['is_default_expression'] ?? false)
             && is_string($default)
             && !str_contains($default, 'CURRENT_TIMESTAMP')
         ) {
-            $text = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
-
-            // column_default shows each byte of a non-ASCII character as an ISO-8859-1 character
-            $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
-            if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
-                $text = $bytes;
-            }
-
-            $definition['default']           = $text;
+            $definition['default']           = $this->expressionText($default);
             $definition['defaultExpression'] = true;
+        }
+
+        // A generated column: its expression and its kind (#525). MariaDB gives the plain text.
+        $generated = $row['generation_expression'] ?? null;
+        if (is_string($generated)) {
+            $definition['generated'] = $this->isMariadb() ? $generated : $this->expressionText($generated);
+            $definition['stored']    = $row['is_stored'] ?? false;
         }
 
         // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
@@ -434,6 +449,19 @@ class Mysql extends AbstractAdapter
         return $definition;
     }
 
+    /**
+     * The server is MariaDB: its information_schema has the plain text of an expression (#525)
+     */
+    protected function isMariadb(): bool
+    {
+        if ($this->mariadb === null) {
+            $version       = $this->fetchOne('SELECT VERSION() AS version')['version'] ?? null;
+            $this->mariadb = is_string($version) && str_contains($version, 'MariaDB');
+        }
+
+        return $this->mariadb;
+    }
+
     protected function mapType(string $infoType, string $extended): string
     {
         // TINYINT(1) is a boolean (a row of the read table)
@@ -453,6 +481,46 @@ class Mysql extends AbstractAdapter
         return $this->statisticsExpression ??= $this->fetchOne(
             "SHOW COLUMNS FROM information_schema.STATISTICS LIKE 'EXPRESSION'"
         ) !== [];
+    }
+
+    private function buildCommentSql(Column $column): string
+    {
+        if ($column->getComment() === '') {
+            return '';
+        }
+
+        return ' COMMENT ' . $this->connection->quote($column->getComment());
+    }
+
+    /**
+     * A generated column: the database calculates the value, so the column has no default, no ON
+     * UPDATE and no AUTO_INCREMENT. NULL is not written: MariaDB does not accept it after the
+     * expression, and a column with no NOT NULL accepts NULL (#525).
+     */
+    private function buildGeneratedSql(Column $column): string
+    {
+        $sql = ' GENERATED ALWAYS AS (' . $column->getGenerated() . ')';
+        $sql .= $column->isStored() ? ' STORED' : ' VIRTUAL';
+
+        return $column->isNotNull() ? $sql . ' NOT NULL' : $sql;
+    }
+
+    /**
+     * The text of an expression in information_schema: an expression default (#511) or the
+     * expression of a generated column (#525). It has a backslash before each quote and each
+     * backslash, and it shows each byte of a non-ASCII character as an ISO-8859-1 character.
+     */
+    private function expressionText(string $text): string
+    {
+        $text  = strtr($text, ['\\\\' => '\\', "\\'" => "'"]);
+        $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
+        if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
+            $text = $bytes;
+        }
+
+        // PHP 8 gives false from mb_convert_encoding() only for an encoding that is not valid
+        /** @psalm-suppress FalsableReturnStatement */
+        return $text;
     }
 
     /**

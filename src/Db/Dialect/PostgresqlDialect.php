@@ -98,6 +98,11 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_TIMESTAMP => 6,
     ];
 
+    /**
+     * Not yet: #541
+     */
+    protected const KEEPS_GENERATED = false;
+
     protected const KEEPS_ON_UPDATE = false;
 
     protected const KEEPS_UNSIGNED = false;

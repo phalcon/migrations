@@ -123,17 +123,21 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     public function testDropsTheAttributesThatAreNotStored(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('field', [
-            'type'     => Column::TYPE_ENUM,
-            'unsigned' => true,
-            'comment'  => 'The kind',
-            'onUpdate' => 'CURRENT_TIMESTAMP',
-            'options'  => ['a', 'b'],
-            'primary'  => true,
+            'type'      => Column::TYPE_ENUM,
+            'unsigned'  => true,
+            'comment'   => 'The kind',
+            'onUpdate'  => 'CURRENT_TIMESTAMP',
+            'options'   => ['a', 'b'],
+            'primary'   => true,
+            'generated' => 'a * 2',
+            'stored'    => true,
         ]));
 
         $this->assertFalse($column->isUnsigned());
         $this->assertNull($column->getOnUpdate());
         $this->assertNull($column->getOptions());
+        $this->assertNull($column->getGenerated());
+        $this->assertFalse($column->isStored());
         $this->assertSame('The kind', $column->getComment());
         $this->assertTrue($column->isPrimary());
     }

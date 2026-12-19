@@ -26,6 +26,20 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 final class ColumnsTest extends AbstractTestCase
 {
     /**
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testDataNamesLeavesOutTheGeneratedColumns(): void
+    {
+        $columns = Columns::fromIterable([
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            new Column('a', ['type' => Column::TYPE_INTEGER]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+        ]);
+
+        $this->assertSame(['id', 'a'], $columns->dataNames());
+    }
+
+    /**
      * A Traversable can give a key two times: each item counts
      */
     public function testFromIterableKeepsEachItemOfRepeatedKeys(): void
@@ -49,6 +63,19 @@ final class ColumnsTest extends AbstractTestCase
 
         $this->assertSame(['id'], $columns->primaryNames());
         $this->assertSame(['id' => true], $columns->numeric());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testHasGenerated(): void
+    {
+        $a = new Column('a', ['type' => Column::TYPE_INTEGER]);
+        $b = new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']);
+
+        $this->assertTrue(Columns::fromIterable([$a, $b])->hasGenerated());
+        $this->assertFalse(Columns::fromIterable([$a])->hasGenerated());
+        $this->assertFalse(Columns::fromIterable([])->hasGenerated());
     }
 
     public function testNumericIsTheColumnsOfTheSixNumericTypes(): void

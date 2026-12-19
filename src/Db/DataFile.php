@@ -58,19 +58,21 @@ final class DataFile
      */
     public static function exportQuery(Connection $connection, string $table, array $indexes, array $columns): string
     {
+        $set     = Columns::fromIterable($columns);
+        $quote   = static fn (string $column): string => $connection->quoteIdentifier($column);
         $primary = Indexes::fromIterable($indexes)->primary()?->getColumns() ?? [];
 
         // SQLite has no index for a primary key of one column
         if ($primary === []) {
-            $primary = Columns::fromIterable($columns)->primaryNames();
+            $primary = $set->primaryNames();
         }
 
-        $sql = 'SELECT * FROM ' . $connection->quoteIdentifier($table);
+        // The data file has no field of a generated column (#543)
+        $fields = $set->hasGenerated() ? implode(', ', array_map($quote, $set->dataNames())) : '*';
+
+        $sql = 'SELECT ' . $fields . ' FROM ' . $connection->quoteIdentifier($table);
         if ($primary !== []) {
-            $sql .= ' ORDER BY ' . implode(', ', array_map(
-                static fn (string $column): string => $connection->quoteIdentifier($column),
-                $primary
-            ));
+            $sql .= ' ORDER BY ' . implode(', ', array_map($quote, $primary));
         }
 
         return $sql;

@@ -54,6 +54,38 @@ final readonly class Columns
     }
 
     /**
+     * The names of the columns that the data file has, in the order of the columns. The database
+     * calculates the value of a generated column, and does not accept a value for it (#543).
+     *
+     * @return list<string>
+     */
+    public function dataNames(): array
+    {
+        $names = [];
+        foreach ($this->columns as $column) {
+            if ($column->getGenerated() === null) {
+                $names[] = $column->getName();
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * One or more columns are generated columns (#543)
+     */
+    public function hasGenerated(): bool
+    {
+        foreach ($this->columns as $column) {
+            if ($column->getGenerated() !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The names of the numeric columns, as keys
      *
      * @return array<string, true>

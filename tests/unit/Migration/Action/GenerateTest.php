@@ -1050,6 +1050,36 @@ final class GenerateTest extends AbstractTestCase
     /**
      * #304: on PostgreSQL the other indexes keep the primary key column
      */
+    /**
+     * @see https://github.com/phalcon/migrations/issues/525
+     */
+    public function testGetColumnsWritesTheGeneratedOptions(): void
+    {
+        $columns = [
+            new Column('a', ['type' => Column::TYPE_INTEGER]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+            new Column('c', [
+                'type'      => Column::TYPE_VARCHAR,
+                'size'      => 40,
+                'generated' => "json_unquote(json_extract(`j`,_utf8mb4'\$.name'))",
+                'stored'    => true,
+            ]),
+        ];
+
+        $columns = iterator_to_array((new Generate('mysql', $columns))->getColumns());
+
+        $this->assertContains('\'generated\' => "(`a` * 2)"', $columns['b']);
+        $this->assertNotContains("'stored' => true", $columns['b']);
+        $this->assertContains(
+            '\'generated\' => "json_unquote(json_extract(`j`,_utf8mb4\'\$.name\'))"',
+            $columns['c']
+        );
+        $this->assertContains("'stored' => true", $columns['c']);
+        foreach ($columns['a'] as $line) {
+            $this->assertStringNotContainsString("'generated'", $line);
+        }
+    }
+
     public function testGetIndexesKeepsPrimaryKeyColumnOnPostgresql(): void
     {
         $columns = [
@@ -1201,6 +1231,20 @@ final class GenerateTest extends AbstractTestCase
         iterator_to_array($class->getColumns());
 
         $this->assertSame(["'column1'", "'column2'"], $class->getQuoteWrappedColumns());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testGetQuoteWrappedColumnsLeavesOutAGeneratedColumn(): void
+    {
+        $columns = [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            new Column('a', ['type' => Column::TYPE_INTEGER]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+        ];
+
+        $this->assertSame(["'id'", "'a'"], (new Generate('mysql', $columns))->getQuoteWrappedColumns());
     }
 
     public function testGetReferences(): void
