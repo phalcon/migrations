@@ -65,19 +65,6 @@ final class ColumnsTest extends AbstractTestCase
         $this->assertSame(['id' => true], $columns->numeric());
     }
 
-    /**
-     * @see https://github.com/phalcon/migrations/issues/543
-     */
-    public function testHasGenerated(): void
-    {
-        $a = new Column('a', ['type' => Column::TYPE_INTEGER]);
-        $b = new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']);
-
-        $this->assertTrue(Columns::fromIterable([$a, $b])->hasGenerated());
-        $this->assertFalse(Columns::fromIterable([$a])->hasGenerated());
-        $this->assertFalse(Columns::fromIterable([])->hasGenerated());
-    }
-
     public function testNumericIsTheColumnsOfTheSixNumericTypes(): void
     {
         $columns = [

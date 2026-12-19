@@ -72,20 +72,6 @@ final readonly class Columns
     }
 
     /**
-     * One or more columns are generated columns (#543)
-     */
-    public function hasGenerated(): bool
-    {
-        foreach ($this->columns as $column) {
-            if ($column->getGenerated() !== null) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
      * The names of the numeric columns, as keys
      *
      * @return array<string, true>

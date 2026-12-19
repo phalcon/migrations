@@ -71,7 +71,7 @@ final class DataFileTest extends AbstractTestCase
         $columns = [new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false])];
 
         $this->assertSame(
-            'SELECT * FROM "dump_order"',
+            'SELECT "n" FROM "dump_order"',
             DataFile::exportQuery($this->connection(), 'dump_order', [new Index('idx_n', ['n'], '')], $columns)
         );
     }
@@ -103,7 +103,7 @@ final class DataFileTest extends AbstractTestCase
         ];
 
         $this->assertSame(
-            'SELECT * FROM "dump_order" ORDER BY "code"',
+            'SELECT "code", "n" FROM "dump_order" ORDER BY "code"',
             DataFile::exportQuery($this->connection(), 'dump_order', [], $columns)
         );
     }

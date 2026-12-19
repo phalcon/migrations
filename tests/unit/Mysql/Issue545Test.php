@@ -1,0 +1,125 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Mysql;
+
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+
+use function file_get_contents;
+use function ob_end_clean;
+use function ob_start;
+use function preg_match_all;
+use function preg_split;
+
+use const PREG_SPLIT_NO_EMPTY;
+
+/**
+ * The data of a table with an INVISIBLE column: SELECT * does not give the column, but the
+ * batchInsert() of the file has it
+ *
+ * @see https://github.com/phalcon/migrations/issues/545
+ */
+final class Issue545Test extends AbstractMysqlTestCase
+{
+    private const ROWS = [
+        ['id' => 1, 'a' => 5, 'i' => 9, 'order' => 3],
+        ['id' => 2, 'a' => 7, 'i' => 11, 'order' => 4],
+    ];
+
+    private const SELECT = 'SELECT id, a, i, `order` FROM ' . self::TABLE . ' ORDER BY id';
+
+    private const TABLE = 'issue_545';
+
+    public function testGenerateWritesTheValueOfAnInvisibleColumn(): void
+    {
+        $this->generate(__FUNCTION__);
+        $dir = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE;
+
+        $this->assertSame("1,5,9,3\n2,7,11,4\n", file_get_contents($dir . '.dat'));
+
+        $code = (string) file_get_contents($dir . '.php');
+        $this->assertGreaterThan(
+            0,
+            preg_match_all('/batchInsert\(self::TABLE_NAME, \[([^\]]*)\]\)/', $code, $matches)
+        );
+        foreach ($matches[1] as $fields) {
+            $this->assertSame(
+                ["'id'", "'a'", "'i'", "'order'"],
+                preg_split('/[\s,]+/', $fields, -1, PREG_SPLIT_NO_EMPTY)
+            );
+        }
+    }
+
+    public function testRunCreatesTableAndLoadsTheData(): void
+    {
+        $this->generate(__FUNCTION__);
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE ' . self::TABLE);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertEquals(self::ROWS, $db->fetchAll(self::SELECT));
+    }
+
+    /**
+     * The table has its INVISIBLE column and no rows: the run loads the data file
+     */
+    public function testRunLoadsTheDataIntoTheTable(): void
+    {
+        $this->generate(__FUNCTION__);
+        $db = $this->getPhalconDb();
+        $db->execute('DELETE FROM ' . self::TABLE);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertEquals(self::ROWS, $db->fetchAll(self::SELECT));
+    }
+
+    /**
+     * The table with two rows, and the files of generate with the data
+     */
+    private function generate(string $name): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INT PRIMARY KEY, a INT, i INT INVISIBLE, `order` INT)');
+        $db->execute('INSERT INTO ' . self::TABLE . ' (id, a, i, `order`) VALUES (1, 5, 9, 3), (2, 7, 11, 4)');
+
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $this->getOutputDir($name),
+                'tableName'     => self::TABLE,
+                'version'       => '1.0.0',
+                'exportData'    => 'always',
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+    }
+
+    private function runMigration(string $name): void
+    {
+        ob_start();
+        try {
+            Migrations::run([
+                'config'         => static::getMigrationsConfig(),
+                'migrationsDir'  => $this->getOutputPath($name),
+                'migrationsInDb' => true,
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+    }
+}
