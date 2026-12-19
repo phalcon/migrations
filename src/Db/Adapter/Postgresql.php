@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
 use function implode;
+use function is_numeric;
 use function is_string;
 use function preg_match;
 use function sprintf;
@@ -532,6 +533,11 @@ class Postgresql extends AbstractAdapter
             if (preg_match('/^' . self::TEXT_LITERAL . '$/', $value, $matches) === 1) {
                 // The text of the literal: two quotes are one quote (#517)
                 $value = str_replace("''", "'", $matches[1]);
+                if (!is_numeric($value)) {
+                    // A text that is not a number gets no number cast. Thus NaN, Infinity
+                    // and -Infinity of a number column stay (#518)
+                    return $value;
+                }
             } elseif (str_starts_with($value, 'NULL::')) {
                 // A NULL with a cast (NULL::character varying) is no default. PostgreSQL
                 // shows NULL in capitals. The text 'NULL' has quotes.

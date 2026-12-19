@@ -246,6 +246,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     files of such tables again. If a `run` of such a file changed the column or made the table, the
     column has the default of the file, and the new files keep it: change the column first if the
     default must be the real text ([#517](https://github.com/phalcon/migrations/issues/517)).
+37. PostgreSQL: examine the files that `generate` of an earlier version made for a `NUMERIC` or
+    `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. In such a file, the default is
+    `"0"`. The read now gives the value of the server. Thus a `run` of such a file changes the
+    default of the column to `0`, and a `REAL` column also becomes `DOUBLE PRECISION`. Generate
+    the files of such tables again. If a `run` of such a file changed the column or made the table,
+    the column has the default `0`, and the new files keep it: change the column first if the
+    default must be the special value ([#518](https://github.com/phalcon/migrations/issues/518)).
 
 ### Changes you can see
 
@@ -295,7 +302,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#512](https://github.com/phalcon/migrations/issues/512));
   - PostgreSQL: a text default with a quote or with `::` in it is the real text, for example
     `'default' => "it's"` (was `"it''s"`) or `"a::b"` (was `"'a::b'::text"`)
-    ([#517](https://github.com/phalcon/migrations/issues/517)).
+    ([#517](https://github.com/phalcon/migrations/issues/517));
+  - PostgreSQL: the default `NaN`, `Infinity` or `-Infinity` of a `NUMERIC` or `REAL` column is
+    the value of the server, for example `'default' => "NaN"` (was `"0"`)
+    ([#518](https://github.com/phalcon/migrations/issues/518)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
