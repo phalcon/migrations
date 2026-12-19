@@ -534,8 +534,8 @@ class Postgresql extends AbstractAdapter
                 // The text of the literal: two quotes are one quote (#517)
                 $value = str_replace("''", "'", $matches[1]);
                 if (!is_numeric($value)) {
-                    // NaN, Infinity and -Infinity of a number column are not numbers:
-                    // no number cast (#518)
+                    // A text that is not a number gets no number cast. Thus NaN, Infinity
+                    // and -Infinity of a number column stay (#518)
                     return $value;
                 }
             } elseif (str_starts_with($value, 'NULL::')) {

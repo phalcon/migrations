@@ -33,6 +33,8 @@ use function sprintf;
  */
 final class Issue518Test extends AbstractPostgresqlTestCase
 {
+    private const REAL_TABLE = 'issue_518_real';
+
     private const TABLE = 'issue_518';
 
     public function testCreateTableSqlKeepsTheValue(): void
@@ -75,16 +77,14 @@ final class Issue518Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A table that run creates has a double precision column for REAL (B26),
-     * so the run tests do not have a REAL column
+     * A REAL column that run creates or changes is double precision (B26), so
+     * the REAL columns have their own table
      */
     public function testListColumnsKeepsTheValueOfAReal(): void
     {
-        $this->getPhalconDb()->execute(
-            "CREATE TABLE issue_518_real (id INTEGER, r REAL DEFAULT 'NaN', s REAL DEFAULT '-Infinity')"
-        );
+        $this->createRealTable();
 
-        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), 'issue_518_real');
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), self::REAL_TABLE);
 
         $this->assertSame('NaN', $columns['r']->getDefault());
         $this->assertFalse($columns['r']->isDefaultExpression());
@@ -119,6 +119,24 @@ final class Issue518Test extends AbstractPostgresqlTestCase
         $this->assertSame("'0'::numeric", array_column($this->describeTable(), 'def', 'name')['inf']);
     }
 
+    /**
+     * The same for a REAL column: the run also changes the type to double
+     * precision (B26, upgrade step 37)
+     */
+    public function testRunOfAnOlderFileSetsZeroForAReal(): void
+    {
+        $this->createRealTable();
+        $this->generate(__FUNCTION__, self::REAL_TABLE);
+        $this->writeOlderFile(__FUNCTION__, '/\'default\' => "NaN",/', '\'default\' => "0",', self::REAL_TABLE);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(
+            "'0'::double precision",
+            array_column($this->describeTable(self::REAL_TABLE), 'def', 'name')['r']
+        );
+    }
+
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
     {
         $this->createTable();
@@ -127,6 +145,26 @@ final class Issue518Test extends AbstractPostgresqlTestCase
         $output = $this->runMigration(__FUNCTION__);
 
         $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
+    public function testRunOfTheGeneratedFileChangesNoRealColumn(): void
+    {
+        $this->createRealTable();
+        $this->generate(__FUNCTION__, self::REAL_TABLE);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
+    private function createRealTable(): void
+    {
+        $this->getPhalconDb()->execute(
+            sprintf(
+                "CREATE TABLE %s (id INTEGER, r REAL DEFAULT 'NaN', s REAL DEFAULT '-Infinity')",
+                self::REAL_TABLE
+            )
+        );
     }
 
     private function createTable(): void
@@ -153,7 +191,7 @@ final class Issue518Test extends AbstractPostgresqlTestCase
     /**
      * The default and the null flag of each column, from the server
      */
-    private function describeTable(): array
+    private function describeTable(string $table = self::TABLE): array
     {
         return $this->getPhalconDb()->fetchAll(
             sprintf(
@@ -162,19 +200,19 @@ final class Issue518Test extends AbstractPostgresqlTestCase
                  WHERE table_schema = '%s' AND table_name = '%s'
                  ORDER BY ordinal_position",
                 $this->getDefaultSchema(),
-                self::TABLE
+                $table
             )
         );
     }
 
-    private function generate(string $name): void
+    private function generate(string $name, string $table = self::TABLE): void
     {
         ob_start();
         try {
             Migrations::generate([
                 'config'        => static::getMigrationsConfig(),
                 'migrationsDir' => $this->getOutputDir($name),
-                'tableName'     => self::TABLE,
+                'tableName'     => $table,
                 'version'       => '1.0.0',
             ]);
         } finally {
@@ -205,9 +243,9 @@ final class Issue518Test extends AbstractPostgresqlTestCase
     /**
      * The default of one column in the form of an earlier version
      */
-    private function writeOlderFile(string $name, string $pattern, string $older): void
+    private function writeOlderFile(string $name, string $pattern, string $older, string $table = self::TABLE): void
     {
-        $file = $this->getOutputPath($name) . '/1.0.0/' . self::TABLE . '.php';
+        $file = $this->getOutputPath($name) . '/1.0.0/' . $table . '.php';
         file_put_contents(
             $file,
             (string) preg_replace_callback($pattern, static fn(): string => $older, (string) file_get_contents($file))
