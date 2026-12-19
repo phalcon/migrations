@@ -280,6 +280,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     PostgreSQL or SQLite column from `listColumns()`, expect the text in quotes (for example
     `'CURRENT_TIMESTAMP'::text`) and `isDefaultExpression()` true, not `CURRENT_TIMESTAMP`
     ([#526](https://github.com/phalcon/migrations/issues/526)).
+40. PostgreSQL: examine the tables that a `run` of an earlier version made from a table with a
+    sequence column. In such a table, a column that is not the key (`SERIAL`, `SMALLSERIAL`, or a
+    default `nextval(...)`) has no default: an insert with no value for the column stops or gives
+    `NULL`. Each `run` of the file sends `ALTER COLUMN ... TYPE` for the column and adds no
+    sequence. Add the sequence with SQL, for example for the column `n` of the table `t`:
+    `CREATE SEQUENCE t_n_seq OWNED BY t.n;`,
+    `ALTER TABLE t ALTER COLUMN n SET DEFAULT nextval('t_n_seq');` and
+    `SELECT setval('t_n_seq', COALESCE(MAX(n), 0) + 1, false) FROM t;`. Also, a `BIGSERIAL` or
+    `SMALLSERIAL` key is an `integer` key in such a table. A `run` of the file changes the type of
+    the column, but the sequence keeps the range of `integer`: change it with
+    `ALTER SEQUENCE t_id_seq AS bigint;` (or `AS smallint`). A table that a `run` makes now has
+    each sequence column with a sequence of its own, also for a column that uses a shared
+    sequence ([#522](https://github.com/phalcon/migrations/issues/522),
+    [#534](https://github.com/phalcon/migrations/issues/534)).
 
 ### Changes you can see
 
