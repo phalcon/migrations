@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Migration\Action;
 
 use Nette\PhpGenerator\PhpFile;
+use Normalizer;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
@@ -21,6 +22,7 @@ use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
 use Phalcon\Migrations\Generator\Snippet;
@@ -29,11 +31,14 @@ use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use ReflectionMethod;
 use ReflectionParameter;
 
 use function array_map;
 use function array_search;
+use function class_exists;
 use function constant;
 use function count;
 use function current;
@@ -662,6 +667,28 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * With no ext-intl, the printer of the file does not compose a text: a text
+     * that is not in NFC keeps its form (#523). A new process has no Normalizer
+     * class that an earlier test loaded.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testGetCodeKeepsATextThatIsNotNfcWithNoIntl(): void
+    {
+        if (class_exists(Normalizer::class, false)) {
+            $this->markTestSkipped('The printer composes a text with ext-intl');
+        }
+
+        $columns = [new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"])];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString("'comment' => \"e\u{0301}\"", $code);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/87
      */
     public function testGetCodeReturnsAnonymousClass(): void
@@ -716,6 +743,58 @@ final class GenerateTest extends AbstractTestCase
         $this->expectExceptionMessage('Migration entity is empty. Call Generate::createEntity()');
 
         $class->getCode();
+    }
+
+    /**
+     * With a Normalizer class, the printer of the file composes a text that is
+     * not in NFC: such a text has an escape for each byte from 0x80 (#523). The
+     * test loads the class in a new process: ext-intl, or the Symfony polyfill.
+     */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
+    public function testGetCodeWritesTheBytesOfATextThatIsNotNfc(): void
+    {
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
+        }
+
+        $columns = [
+            new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"]),
+            new Column('composed', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+            new Column('mixed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}\nb"]),
+            // The text is NFC, but the "n" of the escape composes with the mark
+            new Column('mark', ['type' => Column::TYPE_TEXT, 'comment' => "a\n\u{0301}b"]),
+        ];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString('\'comment\' => "e\xCC\x81"', $code);
+        $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
+        $this->assertStringContainsString('\'comment\' => "e\xCC\x81\nb"', $code);
+        $this->assertStringContainsString('\'comment\' => "a\n\xCC\x81b"', $code);
+    }
+
+    /**
+     * The printer of the file stops on a text that is not UTF-8: such a text has
+     * an escape for each byte from 0x80 (#523)
+     */
+    public function testGetCodeWritesTheBytesOfATextThatIsNotUtf8(): void
+    {
+        $columns = [
+            new Column('bad', ['type' => Column::TYPE_TEXT, 'comment' => "a\xFFb"]),
+            new Column('good', ['type' => Column::TYPE_TEXT, 'comment' => "\u{00E9}"]),
+            new Column('mixed', ['type' => Column::TYPE_TEXT, 'comment' => "a\xFF\nb"]),
+        ];
+
+        $class = new Generate('postgresql', $columns);
+        $class->createEntity();
+        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+
+        $this->assertStringContainsString('\'comment\' => "a\xFFb"', $code);
+        $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
+        $this->assertStringContainsString('\'comment\' => "a\xFF\nb"', $code);
     }
 
     /**
@@ -904,6 +983,34 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * The printer of the file changes the text of a default and a comment in the
+     * same way as an ENUM value: such a byte is an escape (#523). The printer also
+     * removes the spaces before a new line.
+     */
+    public function testGetColumnsWritesTheEscapesOfADefaultAndAComment(): void
+    {
+        $columns = [
+            new Column('t', [
+                'type'    => Column::TYPE_TEXT,
+                'default' => "a\nb\tc\x1Ad",
+                'comment' => "x  \ny",
+            ]),
+            new Column('p', [
+                'type'    => Column::TYPE_TEXT,
+                'default' => 'plain',
+                'comment' => 'note',
+            ]),
+        ];
+
+        $columns = iterator_to_array((new Generate('postgresql', $columns))->getColumns());
+
+        $this->assertContains('\'default\' => "a\nb\tc\x1Ad"', $columns['t']);
+        $this->assertContains('\'comment\' => "x  \ny"', $columns['t']);
+        $this->assertContains('\'default\' => "plain"', $columns['p']);
+        $this->assertContains('\'comment\' => "note"', $columns['p']);
+    }
+
+    /**
      * The printer of the file changes a control character, a tab, a new line and
      * a Unicode line end, also in a string: such a byte of a value is an escape
      * in double quotes (#509)
@@ -983,6 +1090,41 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertArrayHasKey('PRIMARY', $result);
         $this->assertArrayHasKey('idx_name', $result);
+    }
+
+    /**
+     * The printer of the file changes a new line in the text of an expression (#523)
+     */
+    public function testGetIndexesWritesTheEscapesOfAnExpression(): void
+    {
+        $indexes = [
+            'idx' => new Index('idx', [new IndexExpression("(t || '\n'::text)")], ''),
+            'idy' => new Index('idy', [new IndexExpression('lower(t)')], ''),
+        ];
+
+        $this->assertSame(
+            [
+                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], ''],
+                'idy' => [["new IndexExpression('lower(t)')"], ''],
+            ],
+            iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
+        );
+    }
+
+    /**
+     * The printer of the file changes a new line in the value of a table option (#523)
+     */
+    public function testGetOptionsWritesTheEscapesOfAValue(): void
+    {
+        $options = ['partition_bound' => "FOR VALUES IN ('a\nb')", 'partition_by' => 'LIST (t)'];
+
+        $this->assertSame(
+            [
+                '\'PARTITION_BOUND\' => "FOR VALUES IN (\'a\nb\')"',
+                "'PARTITION_BY' => 'LIST (t)'",
+            ],
+            (new Generate('postgresql', [], [], [], $options))->getOptions(false)
+        );
     }
 
     /**
