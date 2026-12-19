@@ -70,6 +70,11 @@ final class Column
      */
     private bool $defaultExpression;
     private bool $first;
+
+    /**
+     * The expression of a generated column: the database calculates the value (#525)
+     */
+    private ?string $generated;
     private bool $hasDefault;
     private bool $notNull;
 
@@ -81,6 +86,12 @@ final class Column
     private bool $primary;
     private ?int $scale;
     private int|string|null $size;
+
+    /**
+     * The database keeps the value of the generated column (STORED), else it calculates the
+     * value at each read (VIRTUAL) (#525)
+     */
+    private bool $stored;
 
     private string $type;
     private bool $unsigned;
@@ -101,6 +112,8 @@ final class Column
         $this->comment       = $definition['comment']       ?? '';
         $this->onUpdate      = $definition['onUpdate']      ?? null;
         $this->options       = $definition['options']       ?? null;
+        $this->generated     = $definition['generated']     ?? null;
+        $this->stored        = (bool) ($definition['stored']        ?? false);
 
         $this->defaultExpression = (bool) ($definition['defaultExpression'] ?? false);
 
@@ -126,6 +139,11 @@ final class Column
     public function getDefault(): mixed
     {
         return $this->default;
+    }
+
+    public function getGenerated(): ?string
+    {
+        return $this->generated;
     }
 
     public function getName(): string
@@ -186,6 +204,11 @@ final class Column
     public function isPrimary(): bool
     {
         return $this->primary;
+    }
+
+    public function isStored(): bool
+    {
+        return $this->stored;
     }
 
     public function isUnsigned(): bool

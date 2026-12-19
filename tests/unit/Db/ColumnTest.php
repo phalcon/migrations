@@ -43,4 +43,18 @@ final class ColumnTest extends AbstractTestCase
         $this->assertTrue($column->isFirst());
         $this->assertTrue($column->isDefaultExpression());
     }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/525
+     */
+    public function testConstructorKeepsTheGeneratedColumn(): void
+    {
+        $plain = new Column('b', []);
+        $this->assertNull($plain->getGenerated());
+        $this->assertFalse($plain->isStored());
+
+        $generated = new Column('c', ['generated' => '(`a` + 1)', 'stored' => 1]);
+        $this->assertSame('(`a` + 1)', $generated->getGenerated());
+        $this->assertTrue($generated->isStored());
+    }
 }

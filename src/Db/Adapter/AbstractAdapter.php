@@ -45,7 +45,18 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected const EXTENDED_SQL = "''";
 
+    /**
+     * The expression of a generated column of "c", else NULL (#525)
+     */
+    protected const GENERATED_SQL = 'NULL';
+
     protected const ON_UPDATE_SQL = 'NULL';
+
+    /**
+     * An SQL condition that is true when the database keeps the value of the generated column
+     * "c" (STORED) (#525)
+     */
+    protected const STORED_SQL = '0';
 
     protected const TABLE_EXISTS_SQL = "
             SELECT COUNT(*)
@@ -407,7 +418,9 @@ abstract class AbstractAdapter implements AdapterInterface
         $comment    = static::COMMENT_SQL;
         $expression = static::DEFAULT_IS_EXPRESSION;
         $extended   = static::EXTENDED_SQL;
+        $generated  = static::GENERATED_SQL;
         $onUpdate   = static::ON_UPDATE_SQL;
+        $stored     = static::STORED_SQL;
         $unsigned   = static::UNSIGNED_SQL;
 
         // A CURRENT_TIMESTAMP default is read in its plain form and with a
@@ -473,7 +486,9 @@ abstract class AbstractAdapter implements AdapterInterface
                 $unsigned        AS is_unsigned,
                 $autoInc         AS is_auto_increment,
                 $extended        AS extended,
-                $onUpdate        AS on_update
+                $onUpdate        AS on_update,
+                $generated       AS generation_expression,
+                $stored          AS is_stored
             FROM information_schema.columns c
                 LEFT JOIN (
                     SELECT kcu.table_schema, kcu.table_name, kcu.column_name

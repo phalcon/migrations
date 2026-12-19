@@ -47,12 +47,24 @@ class Mysql extends AbstractAdapter
     protected const EXTENDED_SQL = 'c.column_type';
 
     /**
+     * A plain column has an empty text (MySQL) or NULL (MariaDB), also a column with an
+     * expression default (#525)
+     */
+    protected const GENERATED_SQL = "NULLIF(c.generation_expression, '')";
+
+    /**
      * The first word after "on update ": INVISIBLE or NOT SECONDARY can follow it (#510). MariaDB
      * puts a comma after it (#524).
      */
     protected const ON_UPDATE_SQL = "IF(LOCATE('on update ', LOWER(c.extra)) > 0,"
         . " SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1),"
         . " ',', 1), NULL)";
+
+    /**
+     * The extra of a generated column is VIRTUAL GENERATED or STORED GENERATED, also with
+     * INVISIBLE after it (#525)
+     */
+    protected const STORED_SQL = "LOCATE('STORED GENERATED', c.extra) > 0";
 
     protected const UNSIGNED_SQL = "CASE
             WHEN POSITION('int' IN c.data_type) > 0
@@ -391,25 +403,23 @@ class Mysql extends AbstractAdapter
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
-        // An expression default: column_default has a backslash before each quote and each backslash.
-        // MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now() as an expression. The
-        // read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
+        // An expression default. MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now()
+        // as an expression. The read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
         $default = $row['default_value'] ?? null;
         if (
             (bool) ($row['is_default_expression'] ?? false)
             && is_string($default)
             && !str_contains($default, 'CURRENT_TIMESTAMP')
         ) {
-            $text = strtr($default, ['\\\\' => '\\', "\\'" => "'"]);
-
-            // column_default shows each byte of a non-ASCII character as an ISO-8859-1 character
-            $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
-            if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
-                $text = $bytes;
-            }
-
-            $definition['default']           = $text;
+            $definition['default']           = $this->expressionText($default);
             $definition['defaultExpression'] = true;
+        }
+
+        // A generated column: its expression and its kind (#525)
+        $generated = $row['generation_expression'] ?? null;
+        if (is_string($generated)) {
+            $definition['generated'] = $this->expressionText($generated);
+            $definition['stored']    = (bool) ($row['is_stored'] ?? false);
         }
 
         // ON UPDATE (MySQL): CURRENT_TIMESTAMP, also with the precision of the column (#339)
@@ -453,6 +463,22 @@ class Mysql extends AbstractAdapter
         return $this->statisticsExpression ??= $this->fetchOne(
             "SHOW COLUMNS FROM information_schema.STATISTICS LIKE 'EXPRESSION'"
         ) !== [];
+    }
+
+    /**
+     * The text of an expression in information_schema: an expression default (#511) or the
+     * expression of a generated column (#525). It has a backslash before each quote and each
+     * backslash, and it shows each byte of a non-ASCII character as an ISO-8859-1 character.
+     */
+    private function expressionText(string $text): string
+    {
+        $text  = strtr($text, ['\\\\' => '\\', "\\'" => "'"]);
+        $bytes = mb_convert_encoding($text, 'ISO-8859-1', 'UTF-8');
+        if (mb_check_encoding($bytes, 'UTF-8') && mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1') === $text) {
+            $text = $bytes;
+        }
+
+        return $text;
     }
 
     /**
