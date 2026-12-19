@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db;
 
 use function array_keys;
 use function array_map;
+use function array_unshift;
 use function count;
 use function in_array;
 
@@ -30,7 +31,8 @@ final readonly class ColumnPlan
     /**
      * @param array<int|string, FieldDefinition|null> $pairs   By the name of the column of the file
      * @param list<string>                            $added   The columns of the file with no pair
-     * @param list<string>                            $dropped The columns of the table with no pair
+     * @param list<string>                            $dropped The columns of the table with no pair, in
+     *                                                         the order of the drops (#525)
      * @param array<int|string, string>               $renames The new name of each column by its old
      *                                                         name (#438); an old name of digits is
      *                                                         an int key
@@ -76,13 +78,22 @@ final readonly class ColumnPlan
             }
         }
 
-        $dropped = [];
+        // A generated column uses other columns, also an earlier generated column: MySQL drops it
+        // before them, so the generated columns come first, in the reverse order (#525)
+        $dropped   = [];
+        $generated = [];
         foreach ($localFields as $localField) {
-            if (!in_array($localField, $pairs, true)) {
+            if (in_array($localField, $pairs, true)) {
+                continue;
+            }
+
+            if ($localField->getColumn()->getGenerated() !== null) {
+                array_unshift($generated, $localField->getName());
+            } else {
                 $dropped[] = $localField->getName();
             }
         }
 
-        return new self($pairs, $added, $dropped, $renames);
+        return new self($pairs, $added, [...$generated, ...$dropped], $renames);
     }
 }

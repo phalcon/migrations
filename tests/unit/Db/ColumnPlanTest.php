@@ -60,6 +60,30 @@ final class ColumnPlanTest extends AbstractTestCase
         $this->assertSame([], $plan->renames);
     }
 
+    /**
+     * A generated column uses other columns, also an earlier generated column: MySQL drops it
+     * before them (error 3108 for the other order)
+     *
+     * @see https://github.com/phalcon/migrations/issues/525
+     */
+    public function testBetweenGivesTheDropsOfTheGeneratedColumnsFirst(): void
+    {
+        $table = $this->fields(
+            [
+                'id' => Column::TYPE_INTEGER,
+                'a'  => Column::TYPE_INTEGER,
+                'g1' => Column::TYPE_INTEGER,
+                'b'  => Column::TYPE_INTEGER,
+                'g2' => Column::TYPE_INTEGER,
+            ],
+            ['g1' => '(`a` * 2)', 'g2' => '(`g1` + 1)']
+        );
+
+        $plan = ColumnPlan::between($this->fields(['id' => Column::TYPE_INTEGER]), $table);
+
+        $this->assertSame(['g2', 'g1', 'a', 'b'], $plan->dropped);
+    }
+
     public function testBetweenGivesTheRenameOfAColumnAtThePlace(): void
     {
         $table = $this->fields(['id' => Column::TYPE_INTEGER, 'name' => Column::TYPE_VARCHAR]);
@@ -91,16 +115,18 @@ final class ColumnPlanTest extends AbstractTestCase
     }
 
     /**
-     * @param array<string, string> $types The type of each column, by name, in this order
+     * @param array<string, string> $types     The type of each column, by name, in this order
+     * @param array<string, string> $generated The expression of each generated column, by name
      *
      * @return FieldDefinition[] The fields in this order, linked, by name
      */
-    private function fields(array $types): array
+    private function fields(array $types, array $generated = []): array
     {
         $fields   = [];
         $previous = null;
         foreach ($types as $name => $type) {
-            $field = new FieldDefinition(new Column($name, ['type' => $type]));
+            $column = new Column($name, ['type' => $type, 'generated' => $generated[$name] ?? null]);
+            $field  = new FieldDefinition($column);
             $field->setPrevious($previous);
             $previous?->setNext($field);
             $previous      = $field;

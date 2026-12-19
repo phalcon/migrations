@@ -259,6 +259,27 @@ final class Issue525Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The file has no generated column and no column that it uses: the morph drops the generated
+     * columns first (MySQL error 3108 for the other order)
+     */
+    public function testRunDropsAGeneratedColumnBeforeTheColumnsThatItUses(): void
+    {
+        $table = 'issue_525_drop';
+        $db    = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, z INT)');
+        $this->generate(__FUNCTION__, $table);
+        $db->execute('DROP TABLE ' . $table);
+        $db->execute(
+            'CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, b INT AS (a * 2) VIRTUAL,'
+            . ' c INT AS (b + 1) VIRTUAL, z INT)'
+        );
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id', 'z'], array_keys($this->describeTable($table)));
+    }
+
+    /**
      * A file of an earlier version has a plain column: MySQL changes a STORED column to a plain
      * column, and the column keeps its values
      */
