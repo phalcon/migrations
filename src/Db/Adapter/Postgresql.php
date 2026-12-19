@@ -62,7 +62,7 @@ class Postgresql extends AbstractAdapter
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
      * or a type in quotes), a number, true or false (#512)
      */
-    private const LITERAL_DEFAULT = "/^(?:'(?:[^']|'')*'::[^']+|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false)$/i";
+    private const LITERAL_DEFAULT = "/^(?:'(?:[^']|'')*'::[^']+|\d+(?:\.\d+)?|true|false)$/i";
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.

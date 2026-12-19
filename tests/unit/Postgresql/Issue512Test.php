@@ -53,6 +53,19 @@ final class Issue512Test extends AbstractPostgresqlTestCase
         $this->assertStringContainsString('"quoted" TEXT DEFAULT \'(1 + 2)\'', $sql);
     }
 
+    /**
+     * The server shows a quote in a text as two quotes: 'it''s'::text. The
+     * value of the read is #517.
+     */
+    public function testListColumnsGivesNoFlagToATextWithAQuote(): void
+    {
+        $this->getPhalconDb()->execute("CREATE TABLE issue_512_quote (id INTEGER, q TEXT DEFAULT 'it''s')");
+
+        $column = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), 'issue_512_quote')['q'];
+
+        $this->assertFalse($column->isDefaultExpression());
+    }
+
     public function testListColumnsKeepsATextWithANewLine(): void
     {
         $this->getPhalconDb()->execute("CREATE TABLE issue_512_nl (id INTEGER, nl TEXT DEFAULT E'a\\nb')");
@@ -77,10 +90,13 @@ final class Issue512Test extends AbstractPostgresqlTestCase
             'who'    => ['CURRENT_USER', true],
             'cat'    => ["('a'::text || 'b'::text)", true],
             'rnd'    => ['((random() * (10)::double precision))::integer', true],
+            'big'    => ['(5)::bigint', true],
             'quoted' => ['(1 + 2)', false],
             'num'    => [5, false],
             'neg'    => [-5, false],
+            'dec'    => [1.5, false],
             'yes'    => ['true', false],
+            'no'     => ['false', false],
             'bits'   => ['101', false],
             'stamp'  => ['CURRENT_TIMESTAMP', false],
         ];
@@ -212,10 +228,13 @@ final class Issue512Test extends AbstractPostgresqlTestCase
                     who    TEXT DEFAULT CURRENT_USER,
                     cat    TEXT DEFAULT 'a' || 'b',
                     rnd    INTEGER DEFAULT (random() * 10)::integer,
+                    big    BIGINT DEFAULT 5::bigint,
                     quoted TEXT DEFAULT '(1 + 2)',
                     num    INTEGER DEFAULT 5,
                     neg    INTEGER DEFAULT -5,
+                    dec    NUMERIC(5,2) DEFAULT 1.5,
                     yes    BOOLEAN DEFAULT true,
+                    no     BOOLEAN DEFAULT false,
                     bits   BIT(3) DEFAULT B'101',
                     stamp  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
