@@ -24,6 +24,7 @@ use function is_numeric;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strtolower;
@@ -59,6 +60,22 @@ class Postgresql extends AbstractAdapter
      * A text default starts with a quote: 'text'::character varying (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
+
+    /**
+     * The expression of a generated column, as PostgreSQL shows it (#541)
+     */
+    protected const GENERATED_SQL = 'c.generation_expression';
+
+    /**
+     * The kind of a generated column: attgenerated is "s" for STORED and "v" for VIRTUAL. The
+     * read goes through to_jsonb because PostgreSQL 11 has no attgenerated column (#541).
+     */
+    protected const STORED_SQL = "(SELECT to_jsonb(pa) ->> 'attgenerated' FROM pg_catalog.pg_attribute pa"
+        . ' WHERE pa.attrelid = (SELECT pc.oid FROM pg_catalog.pg_class pc'
+        . ' JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace'
+        . ' WHERE pn.nspname = CAST(c.table_schema AS name)'
+        . ' AND pc.relname = CAST(c.table_name AS name))'
+        . " AND pa.attname = CAST(c.column_name AS name)) = 's'";
 
     /**
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
@@ -431,9 +448,13 @@ class Postgresql extends AbstractAdapter
         $oldName = $this->connection->quoteIdentifier($current->getName());
         $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
 
-        $this->connection->execute(
-            "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
-        );
+        // PostgreSQL refuses ALTER COLUMN TYPE on a column that a generated column uses, also with
+        // the same type: send it only for a new type (#541)
+        if ($ddlType !== $this->dialect->ddlType($current->getType()) . $this->buildSizeSql($current)) {
+            $this->connection->execute(
+                "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
+            );
+        }
 
         // The rename first: the changes below use the new name
         if ($new->getName() !== $current->getName()) {
@@ -489,6 +510,14 @@ class Postgresql extends AbstractAdapter
 
         if ($column->isNotNull()) {
             $sql .= ' NOT NULL';
+        }
+
+        // A generated column has no default (#541). A line comment at the end of the expression
+        // must not hide the ")" (#511).
+        $generated = $column->getGenerated();
+        if ($generated !== null) {
+            return $sql . ' GENERATED ALWAYS AS (' . $generated . (str_contains($generated, '--') ? "\n)" : ')')
+                . ($column->isStored() ? ' STORED' : ' VIRTUAL');
         }
 
         if ($column->hasDefault()) {

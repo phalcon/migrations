@@ -1,0 +1,379 @@
+<?php
+
+/**
+ * This file is part of the Phalcon Migrations.
+ *
+ * (c) Phalcon Team <team@phalcon.io>
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Phalcon\Migrations\Tests\Unit\Postgresql;
+
+use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+
+use function array_keys;
+use function array_map;
+use function array_values;
+use function file_get_contents;
+use function ob_get_clean;
+use function ob_start;
+use function sprintf;
+
+/**
+ * A generated column (GENERATED ALWAYS AS (...) STORED, and VIRTUAL on PostgreSQL 18): the read
+ * gives its expression as PostgreSQL shows it and its kind, and the run makes it.
+ *
+ * @see https://github.com/phalcon/migrations/issues/541
+ */
+final class Issue541Test extends AbstractPostgresqlTestCase
+{
+    private const DIR = 'pg-541';
+
+    private const TABLE = 'issue_541';
+
+    public function testCreateTableMakesTheGeneratedColumns(): void
+    {
+        $this->createTable();
+        $db      = $this->getPhalconDb();
+        $schema  = $this->getDefaultSchema();
+        $columns = array_values($db->listColumns($schema, self::TABLE));
+
+        $sql = $db->getCreateTableSql('issue_541_new', $schema, ['columns' => $columns])['tables'][0];
+
+        $this->assertStringContainsString('"b" INTEGER GENERATED ALWAYS AS ((a * 2)) STORED', $sql);
+        $this->assertStringContainsString('"v" INTEGER GENERATED ALWAYS AS ((a + 1)) VIRTUAL', $sql);
+        $this->assertStringContainsString('"n" INTEGER NOT NULL GENERATED ALWAYS AS ((a + 2)) STORED', $sql);
+
+        // A line comment at the end of the expression must not hide the ")"
+        $comment = new Column('d', ['type' => Column::TYPE_INTEGER, 'notNull' => false, 'generated' => 'a + 1 -- x']);
+        $sql     = $db->getCreateTableSql('issue_541_new', $schema, ['columns' => [$comment]])['tables'][0];
+
+        $this->assertStringContainsString("\"d\" INTEGER GENERATED ALWAYS AS (a + 1 -- x\n) VIRTUAL", $sql);
+    }
+
+    /**
+     * A second generate compares the read with the file of the first: no change
+     */
+    public function testGenerateAgainFindsNoChange(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+
+        $output = $this->generate(__FUNCTION__, self::TABLE, '1.0.1');
+
+        $this->assertStringContainsString('Nothing to generate', $output);
+    }
+
+    /**
+     * The expression as PostgreSQL shows it: a cast, a doubled quote, a name in quotes, a CASE
+     * over more lines
+     */
+    public function testListColumnsReadsTheForms(): void
+    {
+        $this->createFormsTable();
+
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), 'issue_541_forms');
+
+        $this->assertSame("(lower(s) || 'x'::text)", $columns['t']->getGenerated());
+        $this->assertTrue($columns['t']->isStored());
+        $this->assertSame("('it''s'::text || s)", $columns['q']->getGenerated());
+        $this->assertFalse($columns['q']->isStored());
+        $this->assertSame('("A b" * 2)', $columns['M x']->getGenerated());
+        $this->assertSame('((a)::numeric / (3)::numeric)', $columns['c']->getGenerated());
+        $this->assertSame(
+            "\nCASE\n    WHEN (a > 0) THEN 'p'::text\n    ELSE 'n'::text\nEND",
+            $columns['k']->getGenerated()
+        );
+    }
+
+    public function testListColumnsReadsTheGeneratedColumns(): void
+    {
+        $this->createTable();
+
+        $columns = $this->getPhalconDb()->listColumns($this->getDefaultSchema(), self::TABLE);
+
+        $this->assertSame(['id', 'a', 'b', 'v', 'n'], array_keys($columns));
+        $this->assertSame('(a * 2)', $columns['b']->getGenerated());
+        $this->assertTrue($columns['b']->isStored());
+        $this->assertSame('(a + 1)', $columns['v']->getGenerated());
+        $this->assertFalse($columns['v']->isStored());
+        $this->assertSame('(a + 2)', $columns['n']->getGenerated());
+        $this->assertTrue($columns['n']->isStored());
+        $this->assertTrue($columns['n']->isNotNull());
+
+        foreach (['id', 'a'] as $name) {
+            $this->assertNull($columns[$name]->getGenerated());
+            $this->assertFalse($columns[$name]->isStored());
+        }
+    }
+
+    /**
+     * A table of the same name in another schema, with another kind: the read uses the schema
+     * of the table
+     */
+    public function testListColumnsReadsTheKindOfTheSchemaOfTheTable(): void
+    {
+        $this->createTable();
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE SCHEMA other541');
+        try {
+            $db->execute(
+                'CREATE TABLE other541.issue_541 (id INT PRIMARY KEY, a INT,'
+                . ' b INT GENERATED ALWAYS AS (a * 2) VIRTUAL)'
+            );
+
+            $this->assertTrue($db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->isStored());
+            $this->assertFalse($db->listColumns('other541', self::TABLE)['b']->isStored());
+        } finally {
+            $db->execute('DROP SCHEMA other541 CASCADE');
+        }
+    }
+
+    public function testRunAddsGeneratedColumnsToATableWithRows(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT)');
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5)');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id' => '', 'a' => '', 'b' => 's', 'v' => 'v', 'n' => 's'], $this->kinds());
+        $this->assertEquals(['b' => 10, 'v' => 6, 'n' => 7], $db->fetchOne('SELECT b, v, n FROM issue_541'));
+    }
+
+    public function testRunCreatesTableWithTheSameGeneratedColumns(): void
+    {
+        $this->createTable();
+        $before = $this->kinds();
+        $this->generate(__FUNCTION__);
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE issue_541');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame($before, $this->kinds());
+        $columns = $db->listColumns($this->getDefaultSchema(), self::TABLE);
+        $this->assertSame('(a * 2)', $columns['b']->getGenerated());
+        $this->assertSame('(a + 1)', $columns['v']->getGenerated());
+        $this->assertSame('(a + 2)', $columns['n']->getGenerated());
+        $this->assertTrue($columns['n']->isNotNull());
+
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5)');
+        $this->assertEquals(['b' => 10, 'v' => 6, 'n' => 7], $db->fetchOne('SELECT b, v, n FROM issue_541'));
+    }
+
+    /**
+     * The file has no generated column and no column that it uses: the morph drops the generated
+     * columns first (PostgreSQL stops the drop of a column that a generated column uses)
+     */
+    public function testRunDropsAGeneratedColumnBeforeTheColumnsThatItUses(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, z INT)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED,'
+            . ' c INT GENERATED ALWAYS AS (a + 1) VIRTUAL, z INT)'
+        );
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id' => '', 'z' => ''], $this->kinds());
+    }
+
+    /**
+     * Each form gives the same expression after generate, drop and run, and a second generate
+     * finds no change
+     */
+    public function testRunKeepsTheForms(): void
+    {
+        $this->createFormsTable();
+        $db      = $this->getPhalconDb();
+        $schema  = $this->getDefaultSchema();
+        $read    = static fn (array $columns): array => array_map(
+            static fn (Column $column): ?string => $column->getGenerated(),
+            $columns
+        );
+        $before = $read($db->listColumns($schema, 'issue_541_forms'));
+        $this->generate(__FUNCTION__, 'issue_541_forms');
+        $db->execute('DROP TABLE issue_541_forms');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame($before, $read($db->listColumns($schema, 'issue_541_forms')));
+        $this->assertSame($this->kinds('issue_541_forms'), [
+            'id'  => '',
+            'a'   => '',
+            's'   => '',
+            'A b' => '',
+            't'   => 's',
+            'q'   => 'v',
+            'M x' => 's',
+            'c'   => 's',
+            'k'   => 's',
+        ]);
+        $this->assertStringContainsString(
+            'Nothing to generate',
+            $this->generate(__FUNCTION__, 'issue_541_forms', '1.0.1')
+        );
+    }
+
+    /**
+     * The data file has no field for a generated column (#545): the run makes the table and
+     * loads the data
+     */
+    public function testRunLoadsTheDataOfATableWithAGeneratedColumn(): void
+    {
+        $this->createTable();
+        $db = $this->getPhalconDb();
+        $db->execute('INSERT INTO issue_541 (id, a) VALUES (1, 5), (2, 7)');
+        $this->generate(__FUNCTION__, self::TABLE, '1.0.0', true);
+        $db->execute('DROP TABLE issue_541');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(
+            "1,5\n2,7\n",
+            file_get_contents($this->getOutputPath(self::DIR . '/' . __FUNCTION__ . '/1.0.0/issue_541.dat'))
+        );
+        $this->assertEquals(
+            [
+                ['id' => 1, 'a' => 5, 'b' => 10, 'v' => 6, 'n' => 7],
+                ['id' => 2, 'a' => 7, 'b' => 14, 'v' => 8, 'n' => 9],
+            ],
+            $db->fetchAll('SELECT id, a, b, v, n FROM issue_541 ORDER BY id')
+        );
+    }
+
+    public function testRunOfTheGeneratedFileChangesNoColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER TABLE', $output);
+    }
+
+    /**
+     * A rename of a column changes the expressions that use it: PostgreSQL shows the new name
+     */
+    public function testRunRenamesTheColumnInTheExpression(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a2 INT, b INT GENERATED ALWAYS AS (a2 * 2) STORED)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame('(a2 * 2)', $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']->getGenerated());
+        $this->assertStringContainsString('Nothing to generate', $this->generate(__FUNCTION__, self::TABLE, '1.0.1'));
+    }
+
+    private function createFormsTable(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE issue_541_forms (id INT PRIMARY KEY, a INT, s TEXT, "A b" INT,'
+            . " t TEXT GENERATED ALWAYS AS (lower(s) || 'x') STORED,"
+            . " q TEXT GENERATED ALWAYS AS ('it''s' || s) VIRTUAL,"
+            . ' "M x" INT GENERATED ALWAYS AS ("A b" * 2) STORED,'
+            . ' c NUMERIC(10,2) GENERATED ALWAYS AS (a::numeric / 3) STORED,'
+            . " k TEXT GENERATED ALWAYS AS (CASE WHEN a > 0 THEN 'p' ELSE 'n' END) STORED)"
+        );
+    }
+
+    private function createTable(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT,'
+            . ' b INT GENERATED ALWAYS AS (a * 2) STORED,'
+            . ' v INT GENERATED ALWAYS AS (a + 1) VIRTUAL,'
+            . ' n INT NOT NULL GENERATED ALWAYS AS (a + 2) STORED)'
+        );
+    }
+
+    /**
+     * Generate a version of the table; the output of generate. The first version empties the
+     * folder.
+     */
+    private function generate(
+        string $name,
+        string $table = self::TABLE,
+        string $version = '1.0.0',
+        bool $data = false
+    ): string {
+        $path = self::DIR . '/' . $name;
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => [$version === '1.0.0' ? $this->getOutputDir($path) : $this->getOutputPath($path)],
+                'tableName'     => $table,
+                'version'       => $version,
+                'exportData'    => $data ? 'always' : null,
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+            Migrations::resetStorage();
+        }
+
+        return $output;
+    }
+
+    /**
+     * The kind of each column of the table: s for STORED, v for VIRTUAL, an empty text for a
+     * plain column
+     *
+     * @return array<string, string>
+     */
+    private function kinds(string $table = self::TABLE): array
+    {
+        $kinds = [];
+        $rows  = $this->getPhalconDb()->fetchAll(
+            sprintf(
+                'SELECT attname, attgenerated FROM pg_catalog.pg_attribute'
+                . ' WHERE attrelid = CAST(\'"%s"."%s"\' AS regclass) AND attnum > 0 AND NOT attisdropped'
+                . ' ORDER BY attnum',
+                $this->getDefaultSchema(),
+                $table
+            )
+        );
+        foreach ($rows as $row) {
+            $kinds[$row['attname']] = $row['attgenerated'];
+        }
+
+        return $kinds;
+    }
+
+    /**
+     * The output of the run, with the SQL that it sends
+     */
+    private function runMigration(string $name): string
+    {
+        ob_start();
+        try {
+            Migrations::run([
+                'config'         => static::getMigrationsConfig(),
+                'migrationsDir'  => [$this->getOutputPath(self::DIR . '/' . $name)],
+                'migrationsInDb' => true,
+                'verbose'        => true,
+            ]);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+
+        return $output;
+    }
+}

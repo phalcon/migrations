@@ -401,6 +401,13 @@ abstract class AbstractAdapter implements AdapterInterface
             }
         }
 
+        // A generated column: its expression and its kind (#525, #541)
+        $generated = $row['generation_expression'] ?? null;
+        if (is_string($generated)) {
+            $definition['generated'] = $generated;
+            $definition['stored']    = (bool) ($row['is_stored'] ?? false);
+        }
+
         return $definition;
     }
 
