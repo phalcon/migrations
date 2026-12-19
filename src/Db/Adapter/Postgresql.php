@@ -14,10 +14,12 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
 use function implode;
+use function in_array;
 use function is_numeric;
 use function is_string;
 use function preg_match;
@@ -82,6 +84,11 @@ class Postgresql extends AbstractAdapter
     public function addColumn(string $table, string $schema, Column $column): void
     {
         parent::addColumn($table, $schema, $column);
+
+        $dropNotNull = $this->dropNotNullSql($table, $schema, $column);
+        if ($dropNotNull !== null) {
+            $this->connection->execute($dropNotNull);
+        }
 
         if ($column->getComment() !== '') {
             $this->setColumnComment($table, $schema, $column);
@@ -185,6 +192,19 @@ class Postgresql extends AbstractAdapter
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
+
+        // A partition has no serial column (buildCreateTableSql()). A column of the primary index
+        // is a key too.
+        if (!isset($definition['options'][self::PARTITION_OF])) {
+            $keys = Indexes::fromIterable($definition['indexes'] ?? [])->primary()?->getColumns() ?? [];
+            foreach ($definition['columns'] ?? [] as $column) {
+                $dropNotNull = $this->dropNotNullSql($table, $schema, $column);
+                if ($dropNotNull !== null && !in_array($column->getName(), $keys, true)) {
+                    $sql['tables'][] = $dropNotNull;
+                }
+            }
+        }
+
         foreach ($this->secondaryIndexes($definition) as $index) {
             $sql['indexes'][] = $this->buildAddIndexSql($table, $schema, $index);
         }
@@ -445,6 +465,20 @@ class Postgresql extends AbstractAdapter
         }
     }
 
+    /**
+     * An auto increment column of an integer type gets its serial type: a sequence of its own (#522)
+     */
+    protected function buildAddColumnSql(string $table, string $schema, Column $column): string
+    {
+        $serialType = $this->serialType($column);
+        if ($serialType === null) {
+            return parent::buildAddColumnSql($table, $schema, $column);
+        }
+
+        return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+            . ' ADD COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' ' . $serialType;
+    }
+
     protected function buildColumnDefinitionSql(Column $column): string
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
@@ -474,8 +508,15 @@ class Postgresql extends AbstractAdapter
         $serial = !isset($definition['options'][self::PARTITION_OF]);
         foreach ($definition['columns'] ?? [] as $column) {
             $col = $this->buildColumnDefinitionSql($column);
-            if ($serial && $column->isPrimary() && $column->isAutoIncrement()) {
-                $col = $this->connection->quoteIdentifier($column->getName()) . ' SERIAL';
+            // Each auto increment column of an integer type gets its serial type, not only the key
+            // (#522, #534). A key of another type stays SERIAL.
+            $serialType = $this->serialType($column);
+            if ($serialType === null && $column->isPrimary() && $column->isAutoIncrement()) {
+                $serialType = 'SERIAL';
+            }
+
+            if ($serial && $serialType !== null) {
+                $col = $this->connection->quoteIdentifier($column->getName()) . ' ' . $serialType;
             }
 
             $parts[] = '    ' . $col;
@@ -590,6 +631,20 @@ class Postgresql extends AbstractAdapter
         };
     }
 
+    /**
+     * A serial column is always NOT NULL. A column that is not the key and accepts NULL gets the
+     * NULL back after the serial type (#522).
+     */
+    private function dropNotNullSql(string $table, string $schema, Column $column): ?string
+    {
+        if ($this->serialType($column) === null || $column->isPrimary() || $column->isNotNull()) {
+            return null;
+        }
+
+        return 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
+            . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' DROP NOT NULL';
+    }
+
     private function functionDefaultSql(string $default): string
     {
         // PostgreSQL rejects the parenthesized CURRENT_TIMESTAMP() spelling; a
@@ -605,6 +660,25 @@ class Postgresql extends AbstractAdapter
     private function qualifyTables(array $tables, string $schema): string
     {
         return implode(', ', array_map(fn(string $table) => $this->qualifyTable($table, $schema), $tables));
+    }
+
+    /**
+     * The serial type of an auto increment column: a column with a sequence of its own. It comes
+     * from the type that PostgreSQL gives to the column type, so a TINYINTEGER column is
+     * SMALLSERIAL.
+     */
+    private function serialType(Column $column): ?string
+    {
+        if (!$column->isAutoIncrement()) {
+            return null;
+        }
+
+        return match ($this->dialect->ddlType($column->getType())) {
+            'BIGINT'   => 'BIGSERIAL',
+            'INTEGER'  => 'SERIAL',
+            'SMALLINT' => 'SMALLSERIAL',
+            default    => null,
+        };
     }
 
     private function setColumnComment(string $table, string $schema, Column $column): void
