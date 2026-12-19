@@ -69,8 +69,7 @@ final class DataFile
 
         // The fields of batchInsert(): no generated column (#543), and also an INVISIBLE column,
         // which SELECT * does not give (#545)
-        $names  = $set->dataNames();
-        $fields = $names === [] ? '*' : implode(', ', array_map($quote, $names));
+        $fields = $columns === [] ? '*' : implode(', ', array_map($quote, $set->dataNames()));
 
         $sql = 'SELECT ' . $fields . ' FROM ' . $connection->quoteIdentifier($table);
         if ($primary !== []) {

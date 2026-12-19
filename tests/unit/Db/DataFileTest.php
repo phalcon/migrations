@@ -77,6 +77,23 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * SELECT * is only for no columns. The data file must not get the values of the generated
+     * columns: a run does not accept them (MySQL error 3105).
+     */
+    public function testExportQueryOfATableWithOnlyGeneratedColumnsSelectsNoGeneratedColumn(): void
+    {
+        $sql = DataFile::exportQuery(
+            $this->connection(),
+            'dump_order',
+            [],
+            [new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '(1)'])]
+        );
+
+        $this->assertStringNotContainsString('*', $sql);
+        $this->assertStringNotContainsString('"g"', $sql);
+    }
+
+    /**
      * The columns of the primary index, not of an index before it, in quotes
      */
     public function testExportQueryOrdersByTheColumnsOfThePrimaryIndex(): void
