@@ -71,9 +71,26 @@ final class DataFileTest extends AbstractTestCase
         $columns = [new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false])];
 
         $this->assertSame(
-            'SELECT * FROM "dump_order"',
+            'SELECT "n" FROM "dump_order"',
             DataFile::exportQuery($this->connection(), 'dump_order', [new Index('idx_n', ['n'], '')], $columns)
         );
+    }
+
+    /**
+     * SELECT * is only for no columns. The data file must not get the values of the generated
+     * columns: a run does not accept them (MySQL error 3105).
+     */
+    public function testExportQueryOfATableWithOnlyGeneratedColumnsSelectsNoGeneratedColumn(): void
+    {
+        $sql = DataFile::exportQuery(
+            $this->connection(),
+            'dump_order',
+            [],
+            [new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '(1)'])]
+        );
+
+        $this->assertStringNotContainsString('*', $sql);
+        $this->assertStringNotContainsString('"g"', $sql);
     }
 
     /**
@@ -103,7 +120,7 @@ final class DataFileTest extends AbstractTestCase
         ];
 
         $this->assertSame(
-            'SELECT * FROM "dump_order" ORDER BY "code"',
+            'SELECT "code", "n" FROM "dump_order" ORDER BY "code"',
             DataFile::exportQuery($this->connection(), 'dump_order', [], $columns)
         );
     }
