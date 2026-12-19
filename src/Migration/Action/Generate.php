@@ -599,8 +599,9 @@ class Generate
      * character, and it changes a tab, a new line and a Unicode line end. A text
      * with such a byte is in double quotes, with an escape for each such byte
      * (#509, #523, #539).
-     * The printer stops on a text that is not UTF-8, and with ext-intl it
-     * composes a literal that is not in NFC (also an escape before a combining
+     * The printer stops on a text that is not UTF-8, and with a Normalizer class
+     * (ext-intl, or a polyfill that the application loads) it composes a
+     * literal that is not in NFC (also an escape before a combining
      * mark): such a literal has an escape for each byte from 0x80. A text with
      * no such byte is in the quote that the caller gives.
      */

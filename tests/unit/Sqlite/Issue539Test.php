@@ -20,6 +20,7 @@ use function array_column;
 use function array_map;
 use function ob_get_clean;
 use function ob_start;
+use function sprintf;
 
 /**
  * SQLite keeps the bytes of a name that is not UTF-8. The printer of the file stopped on such a
@@ -33,16 +34,21 @@ final class Issue539Test extends AbstractSqliteTestCase
 
     private const TABLE = 'issue_539';
 
+    /**
+     * The run makes the table with the same names and loads the data
+     */
     public function testRunCreatesTableWithTheSameNames(): void
     {
         $this->createTable();
         $names = $this->names();
-        $this->generate(__FUNCTION__);
+        $rows  = $this->rows();
+        $this->generate(__FUNCTION__, true);
 
         $this->getPhalconDb()->execute('DROP TABLE ' . self::TABLE);
         $this->runMigration(__FUNCTION__);
 
         $this->assertSame($names, $this->names());
+        $this->assertSame($rows, $this->rows());
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
@@ -63,12 +69,12 @@ final class Issue539Test extends AbstractSqliteTestCase
     private function createTable(): void
     {
         $db = $this->getPhalconDb();
-        $db->execute("CREATE TABLE issue_539 (id INTEGER PRIMARY KEY, \"a\xFF\" TEXT)");
-        $db->execute("CREATE INDEX \"issue_539_\xFF\" ON issue_539 (\"a\xFF\")");
-        $db->execute("INSERT INTO issue_539 (\"a\xFF\") VALUES ('data')");
+        $db->execute(sprintf("CREATE TABLE %s (id INTEGER PRIMARY KEY, \"a\xFF\" TEXT)", self::TABLE));
+        $db->execute(sprintf("CREATE INDEX \"%s_\xFF\" ON %s (\"a\xFF\")", self::TABLE, self::TABLE));
+        $db->execute(sprintf("INSERT INTO %s (\"a\xFF\") VALUES ('data'), ('more')", self::TABLE));
     }
 
-    private function generate(string $name): void
+    private function generate(string $name, bool $data = false): void
     {
         ob_start();
         try {
@@ -77,6 +83,7 @@ final class Issue539Test extends AbstractSqliteTestCase
                 'migrationsDir' => [$this->getOutputPath(self::DIR . '/' . $name)],
                 'tableName'     => self::TABLE,
                 'version'       => '1.0.0',
+                'exportData'    => $data ? 'always' : null,
             ]);
         } finally {
             ob_get_clean();
@@ -91,12 +98,24 @@ final class Issue539Test extends AbstractSqliteTestCase
      */
     private function names(): array
     {
-        $db = $this->getPhalconDb();
+        $db      = $this->getPhalconDb();
+        $columns = $db->fetchAll(sprintf('PRAGMA table_info(%s)', self::TABLE));
+        $indexes = $db->fetchAll(sprintf('PRAGMA index_list(%s)', self::TABLE));
 
         return [
-            'columns' => array_map('bin2hex', array_column($db->fetchAll('PRAGMA table_info(issue_539)'), 'name')),
-            'indexes' => array_map('bin2hex', array_column($db->fetchAll('PRAGMA index_list(issue_539)'), 'name')),
+            'columns' => array_map('bin2hex', array_column($columns, 'name')),
+            'indexes' => array_map('bin2hex', array_column($indexes, 'name')),
         ];
+    }
+
+    /**
+     * The rows of the table, with the names of the columns as the keys
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rows(): array
+    {
+        return $this->getPhalconDb()->fetchAll(sprintf('SELECT * FROM %s ORDER BY id', self::TABLE));
     }
 
     /**

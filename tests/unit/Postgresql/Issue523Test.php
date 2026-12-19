@@ -16,6 +16,8 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Normalizer;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 use function class_exists;
 use function ob_end_clean;
@@ -52,12 +54,15 @@ final class Issue523Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * With ext-intl, the printer composes a text that is not in NFC
+     * With a Normalizer class, the printer composes a text that is not in NFC. The test loads
+     * the class in a new process: ext-intl, or the Symfony polyfill (#539).
      */
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testRunKeepsATextThatIsNotNfc(): void
     {
-        if (!class_exists(Normalizer::class, false)) {
-            $this->markTestSkipped('The printer composes a text only with ext-intl');
+        if (!class_exists(Normalizer::class)) {
+            $this->markTestSkipped('No ext-intl and no polyfill of Normalizer');
         }
 
         $this->getPhalconDb()->execute(

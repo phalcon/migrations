@@ -38,18 +38,23 @@ final class Issue539Test extends AbstractPostgresqlTestCase
 {
     private const TABLE = 'issue_539';
 
+    /**
+     * The run makes the table with the same names (also of the reference) and loads the data
+     */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function testRunCreatesTableWithTheSameNames(): void
     {
         $this->createTable();
         $names = $this->names();
-        $this->generate(__FUNCTION__);
+        $rows  = $this->rows();
+        $this->generate(__FUNCTION__, true);
 
         $this->getPhalconDb()->dropTable(self::TABLE, $this->getDefaultSchema());
         $this->runMigration(__FUNCTION__);
 
         $this->assertSame($names, $this->names());
+        $this->assertSame($rows, $this->rows());
     }
 
     #[PreserveGlobalState(false)]
@@ -67,8 +72,8 @@ final class Issue539Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A table with a column and an index that have a name that is not in NFC: "e" and the
-     * combining mark U+0301
+     * A table with columns, an index and a reference that have a name that is not in NFC: "e"
+     * and the combining mark U+0301. The reference uses a column of the same table.
      */
     private function createTable(): void
     {
@@ -77,12 +82,21 @@ final class Issue539Test extends AbstractPostgresqlTestCase
         }
 
         $db = $this->getPhalconDb();
-        $db->execute(sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY, \"cafe\u{0301}\" TEXT)", self::TABLE));
+        $db->execute(
+            sprintf(
+                "CREATE TABLE %s (\"ide\u{0301}\" SERIAL PRIMARY KEY, \"cafe\u{0301}\" TEXT, \"pe\u{0301}\" INTEGER,"
+                . " CONSTRAINT \"fk_e\u{0301}\" FOREIGN KEY (\"pe\u{0301}\") REFERENCES %s (\"ide\u{0301}\"))",
+                self::TABLE,
+                self::TABLE
+            )
+        );
         $db->execute(sprintf("CREATE INDEX \"issue_539_e\u{0301}\" ON %s (\"cafe\u{0301}\")", self::TABLE));
-        $db->execute(sprintf("INSERT INTO %s (\"cafe\u{0301}\") VALUES ('data')", self::TABLE));
+        $db->execute(
+            sprintf("INSERT INTO %s (\"cafe\u{0301}\", \"pe\u{0301}\") VALUES ('data', NULL), ('more', 1)", self::TABLE)
+        );
     }
 
-    private function generate(string $name): void
+    private function generate(string $name, bool $data = false): void
     {
         ob_start();
         try {
@@ -91,6 +105,7 @@ final class Issue539Test extends AbstractPostgresqlTestCase
                 'migrationsDir' => $this->getOutputDir($name),
                 'tableName'     => self::TABLE,
                 'version'       => '1.0.0',
+                'exportData'    => $data ? 'always' : null,
             ]);
         } finally {
             ob_end_clean();
@@ -98,14 +113,15 @@ final class Issue539Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The names of the columns and of the indexes of the table, from the server, in hex
+     * The names of the columns, of the indexes and of the constraints of the table, from the
+     * server, in hex
      *
      * @return array<string, list<string>>
      */
     private function names(): array
     {
-        $db      = $this->getPhalconDb();
-        $columns = $db->fetchAll(
+        $db          = $this->getPhalconDb();
+        $columns     = $db->fetchAll(
             sprintf(
                 "SELECT column_name AS name FROM information_schema.columns
                  WHERE table_schema = '%s' AND table_name = '%s' ORDER BY ordinal_position",
@@ -113,7 +129,7 @@ final class Issue539Test extends AbstractPostgresqlTestCase
                 self::TABLE
             )
         );
-        $indexes = $db->fetchAll(
+        $indexes     = $db->fetchAll(
             sprintf(
                 "SELECT indexname AS name FROM pg_indexes
                  WHERE schemaname = '%s' AND tablename = '%s' ORDER BY indexname",
@@ -121,11 +137,30 @@ final class Issue539Test extends AbstractPostgresqlTestCase
                 self::TABLE
             )
         );
+        $constraints = $db->fetchAll(
+            sprintf(
+                "SELECT conname AS name FROM pg_catalog.pg_constraint
+                 WHERE conrelid = '%s.%s'::regclass ORDER BY conname",
+                $this->getDefaultSchema(),
+                self::TABLE
+            )
+        );
 
         return [
-            'columns' => array_map('bin2hex', array_column($columns, 'name')),
-            'indexes' => array_map('bin2hex', array_column($indexes, 'name')),
+            'columns'     => array_map('bin2hex', array_column($columns, 'name')),
+            'constraints' => array_map('bin2hex', array_column($constraints, 'name')),
+            'indexes'     => array_map('bin2hex', array_column($indexes, 'name')),
         ];
+    }
+
+    /**
+     * The rows of the table, with the names of the columns as the keys
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function rows(): array
+    {
+        return $this->getPhalconDb()->fetchAll(sprintf('SELECT * FROM %s ORDER BY 1', self::TABLE));
     }
 
     /**

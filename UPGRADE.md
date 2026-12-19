@@ -354,12 +354,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     plain column: drop the column, then run again. Generate the files and the data files of such
     tables again ([#541](https://github.com/phalcon/migrations/issues/541)).
 48. Examine the files that `generate` of an earlier version made for a table with a name that has
-    a tab, a new line or a control character, or, with ext-intl, a name that is not in the normal
-    form NFC: the name of a column, an index or a reference, or the schema, the table or a column
-    that a reference uses. In such a file the name is not the name of the database. Thus a `run`
-    of such a file renames the column, drops the index or the reference and makes it again with
-    the changed name. A name that is not UTF-8 stopped `generate` with an error. Generate the
-    files of such tables again ([#539](https://github.com/phalcon/migrations/issues/539)).
+    a new line, a carriage return, a tab, a control character or a Unicode line end, or, with
+    ext-intl, a name that is not in the normal form NFC: the name of a column, an index or a
+    reference, or the schema, the table or a column that a reference uses. In such a file the name
+    is not the name of the database. Thus a `run` of such a file renames the column, drops the
+    index or the reference and makes it again with the changed name, or stops with an error. A
+    name that is not UTF-8 stopped `generate` with an error. Generate the files of such tables
+    again ([#539](https://github.com/phalcon/migrations/issues/539)).
 
 ### Changes you can see
 
