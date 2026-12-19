@@ -23,7 +23,12 @@ use function class_exists;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function restore_error_handler;
+use function set_error_handler;
 use function sprintf;
+use function str_starts_with;
+
+use const E_WARNING;
 
 /**
  * The printer of the file changes a new line, a tab and a control character, also in a string.
@@ -35,6 +40,25 @@ use function sprintf;
 final class Issue523Test extends AbstractPostgresqlTestCase
 {
     private const TABLE = 'issue_523';
+
+    /**
+     * In a new process, STDOUT is a php://temp stream of PHPUnit: on PHP 8.2, posix_isatty()
+     * (Color::isSupportedShell()) gives a warning for it, and no colors
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        set_error_handler(
+            static fn (int $level, string $message): bool => str_starts_with($message, 'posix_isatty()'),
+            E_WARNING
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        restore_error_handler();
+        parent::tearDown();
+    }
 
     public function testRunCreatesTableWithTheSameTexts(): void
     {
