@@ -39,6 +39,7 @@ use function bin2hex;
 use function class_exists;
 use function implode;
 use function method_exists;
+use function normalizer_is_normalized;
 use function preg_match;
 use function preg_replace_callback;
 use function sprintf;
@@ -572,7 +573,7 @@ class Generate
         $pattern = '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]|\xE2\x80[\xA8\xA9]/';
         if (
             preg_match('//u', $value) !== 1
-            || (class_exists(Normalizer::class, false) && !Normalizer::isNormalized($value))
+            || (class_exists(Normalizer::class, false) && !normalizer_is_normalized($value))
         ) {
             $pattern = '/[\x00-\x1F\x7F-\xFF]/';
         }
