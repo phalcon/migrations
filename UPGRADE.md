@@ -341,8 +341,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 46. SQLite: examine the files that `generate` of an earlier version made for a table with a
     generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has no such column, and a table
     that a `run` of such a file made has no such column. The read now gives the generated column:
-    a `run` of such a file drops the generated columns of the table. Generate the files of such
-    tables again ([#542](https://github.com/phalcon/migrations/issues/542)).
+    a `run` of such a file drops the generated columns of the table. The `run` stops when such a
+    column is in a `UNIQUE` constraint, or when the file also adds a column and the table has rows.
+    Generate the files of such tables again
+    ([#542](https://github.com/phalcon/migrations/issues/542)).
 
 ### Changes you can see
 

@@ -242,7 +242,7 @@ The second argument of `new Column()` is an array of options:
 The default of `notNull` is `true`. A column with no `notNull` option is `NOT NULL`. To accept `NULL`, set `'notNull' => false`.
 :::
 
-For a `generated` column, the SQL of the package has no `default`, `onUpdate` or `autoIncrement`. In a file that you write, do not use these options with `generated`. MariaDB does not accept `NOT NULL` on a generated column (error 1064): on MariaDB, set `'notNull' => false`. A file that `generate` wrote has the correct options. SQLite cannot add a `STORED` column to a table with rows: the run stops ("cannot add a STORED column").
+For a `generated` column, the SQL of the package has no `default`, `onUpdate` or `autoIncrement`. In a file that you write, do not use these options with `generated`. MariaDB does not accept `NOT NULL` on a generated column (error 1064): on MariaDB, set `'notNull' => false`. A file that `generate` wrote has the correct options. SQLite cannot add a `STORED` column to a table with rows: the run stops ("cannot add a STORED column"). When the morph renames a column, SQLite writes the new name in quotes in each expression that uses the column, for example `"a2" * 2`: the next `generate` writes the expression in this form.
 
 The morph adds the new columns of a table in the order of the file. Put a new generated column after the new columns that it uses. If not, the run stops (MySQL error 1054, SQLite "no such column").
 
