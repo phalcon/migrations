@@ -42,6 +42,12 @@ final class Issue544Test extends AbstractMysqlTestCase
             'bit'                => ['bit', "b'101'"],
             'two literals'       => ['varchar', "'a' + 'b'"],
             'time function'      => ['datetime', 'current_timestamp() + interval 1 day'],
+            'quote in a call'    => ['varchar', "concat('it\\'s','y')"],
+            'NOW() on a number'  => ['bigint', 'current_timestamp()'],
+            'NOW() on a date'    => ['date', 'current_timestamp()'],
+            'NOW() on a text'    => ['varchar', 'current_timestamp()'],
+            'end of line'        => ['varchar', "'abc'\n"],
+            'number, end'        => ['int', "7\n"],
         ];
     }
 
@@ -68,7 +74,15 @@ final class Issue544Test extends AbstractMysqlTestCase
             'negative integer'       => ['int', '-3', -3],
             'decimal'                => ['decimal', '1.50', '1.50'],
             'double'                 => ['double', '1000', 1000.0],
+            'exponent'               => ['double', '1e20', 1.0E+20],
+            'negative exponent'      => ['double', '-1.5e-7', -1.5E-7],
             'time function'          => ['datetime', 'current_timestamp(3)', 'current_timestamp(3)'],
+            'time function, TS'      => ['timestamp', 'current_timestamp()', 'current_timestamp()'],
+            'backslash, n'           => ['varchar', "'a\\\\nb'", 'a\\nb'],
+            'backslash, quote'       => ['varchar', "'\\\\'''", "\\'"],
+            'TEXT quote'             => ['text', "'it\\'s'", "it's"],
+            'BLOB quote'             => ['blob', "'q\\'r'", "q'r"],
+            'TEXT Ctrl-Z'            => ['text', "'a\\Zb'", "a\x1Ab"],
         ];
     }
 

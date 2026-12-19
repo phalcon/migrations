@@ -76,11 +76,12 @@ class Mysql extends AbstractAdapter
 
     /**
      * A MariaDB literal: one text in quotes, with '' for a quote and a backslash before a
-     * backslash, a new line, a carriage return or a NUL (#549)
+     * backslash, a new line, a carriage return or a NUL (#549). The literal of a TEXT or BLOB
+     * column has \' for a quote and \Z for the byte 0x1A.
      */
-    private const MARIADB_LITERAL = "/^'((?:[^'\\\\]|''|\\\\.)*)'$/s";
+    private const MARIADB_LITERAL = "/^'((?:[^'\\\\]|''|\\\\.)*)'\\z/";
 
-    private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?$/i';
+    private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?\z/i';
 
     /**
      * The session reads the live statistics of information_schema.tables
@@ -428,6 +429,17 @@ class Mysql extends AbstractAdapter
             $definition['defaultExpression'] = true;
         }
 
+        // MariaDB shows NOW() as current_timestamp() on each column type. Only a DATETIME or
+        // TIMESTAMP column has the time function as a plain default (#544).
+        if (
+            $this->isCurrentTimestampDefault($default)
+            && !in_array($definition['type'], [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
+            && $this->isMariadb()
+        ) {
+            $definition['default']           = $default;
+            $definition['defaultExpression'] = true;
+        }
+
         // A generated column: its expression and its kind (#525). MariaDB gives the plain text.
         $generated = $row['generation_expression'] ?? null;
         if (is_string($generated)) {
@@ -568,7 +580,15 @@ class Mysql extends AbstractAdapter
             return null;
         }
 
-        return strtr($matches[1], ["''" => "'", '\\\\' => '\\', '\\n' => "\n", '\\r' => "\r", '\\0' => "\0"]);
+        return strtr($matches[1], [
+            "''"   => "'",
+            "\\'"  => "'",
+            '\\\\' => '\\',
+            '\\n'  => "\n",
+            '\\r'  => "\r",
+            '\\0'  => "\0",
+            '\\Z'  => "\x1A",
+        ]);
     }
 
     /**
