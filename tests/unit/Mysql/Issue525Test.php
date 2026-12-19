@@ -301,8 +301,8 @@ final class Issue525Test extends AbstractMysqlTestCase
 
         $this->expectException(GeneratedColumnChangeNotSupported::class);
         $this->expectExceptionMessage(
-            "MariaDB cannot change the column 'b' of the table 'issue_525_kind' with ALTER TABLE to or "
-            . 'from a VIRTUAL column'
+            "MariaDB cannot change the column 'b' of the table 'issue_525_kind' to or from a VIRTUAL "
+            . 'column, with ALTER TABLE'
         );
 
         $adapter->modifyColumn(
@@ -337,8 +337,8 @@ final class Issue525Test extends AbstractMysqlTestCase
             $this->fail('The change must stop');
         } catch (GeneratedColumnChangeNotSupported $exception) {
             $this->assertSame(
-                "MySQL cannot change the column 'b' of the table 'issue_525_kind' with ALTER TABLE to or "
-                . 'from a VIRTUAL column. Drop the column and add it again.',
+                "MySQL cannot change the column 'b' of the table 'issue_525_kind' to or from a VIRTUAL "
+                . 'column, with ALTER TABLE. Drop the column and add it again.',
                 $exception->getMessage()
             );
         }
@@ -441,6 +441,33 @@ final class Issue525Test extends AbstractMysqlTestCase
         $output = $this->runMigration(__FUNCTION__);
 
         $this->assertStringNotContainsString('CHANGE COLUMN', $output);
+    }
+
+    /**
+     * The file renames the plain column b to b2 and makes it VIRTUAL: the run stops before the
+     * statement, and the message names b, the column of the table
+     */
+    public function testRunStopsOnARenameToAVirtualColumn(): void
+    {
+        $table = 'issue_525_rename';
+        $db    = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, b2 INT AS (a * 2) VIRTUAL)');
+        $this->generate(__FUNCTION__, $table);
+        $db->execute('DROP TABLE ' . $table);
+        $db->execute('CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, b INT)');
+        $before = $this->describeTable($table);
+
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run must stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
+            $this->assertStringContainsString(
+                "MySQL cannot change the column 'b' of the table 'issue_525_rename'",
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame($before, $this->describeTable($table));
     }
 
     private function createTable(): void

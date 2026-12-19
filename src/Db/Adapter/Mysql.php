@@ -90,7 +90,7 @@ class Mysql extends AbstractAdapter
     private bool $liveStatistics = false;
 
     /**
-     * Null until the first read of a generated column
+     * Null until the first call of isMariadb()
      */
     private ?bool $mariadb = null;
 
@@ -232,7 +232,7 @@ class Mysql extends AbstractAdapter
         // error 3106, MariaDB error 1907): stop before the statement (#525)
         if ($this->isVirtual($new) !== $this->isVirtual($current)) {
             throw new GeneratedColumnChangeNotSupported(
-                $new->getName(),
+                $current->getName(),
                 $table,
                 $this->isMariadb() ? 'MariaDB' : 'MySQL',
                 'to or from a VIRTUAL column'

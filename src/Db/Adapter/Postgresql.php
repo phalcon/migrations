@@ -449,7 +449,7 @@ class Postgresql extends AbstractAdapter
         $generated = $new->getGenerated();
         if ($generated !== null && ($current->getGenerated() === null || $new->isStored() !== $current->isStored())) {
             throw new GeneratedColumnChangeNotSupported(
-                $new->getName(),
+                $current->getName(),
                 $table,
                 'PostgreSQL',
                 'from a plain column to a generated column, or from STORED to VIRTUAL or back'
