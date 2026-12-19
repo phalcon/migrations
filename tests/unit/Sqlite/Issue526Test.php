@@ -41,7 +41,11 @@ final class Issue526Test extends AbstractSqliteTestCase
                 txt  TEXT DEFAULT 'CURRENT_TIMESTAMP',
                 low  TEXT DEFAULT 'current_timestamp',
                 fn   TEXT DEFAULT 'now()',
+                prec TEXT DEFAULT 'CURRENT_TIMESTAMP(3)',
                 dq   TEXT DEFAULT "CURRENT_TIMESTAMP",
+                bq   TEXT DEFAULT `now()`,
+                br   TEXT DEFAULT [CURRENT_TIMESTAMP],
+                dtt  DATETIME DEFAULT 'now()',
                 func TEXT DEFAULT CURRENT_TIMESTAMP,
                 dt   DATETIME DEFAULT CURRENT_TIMESTAMP
             )
@@ -71,7 +75,11 @@ final class Issue526Test extends AbstractSqliteTestCase
             'txt'  => ["'CURRENT_TIMESTAMP'", true],
             'low'  => ["'current_timestamp'", true],
             'fn'   => ["'now()'", true],
+            'prec' => ["'CURRENT_TIMESTAMP(3)'", true],
             'dq'   => ["'CURRENT_TIMESTAMP'", true],
+            'bq'   => ["'now()'", true],
+            'br'   => ["'CURRENT_TIMESTAMP'", true],
+            'dtt'  => ["'now()'", true],
             'func' => ['CURRENT_TIMESTAMP', false],
             'dt'   => ['CURRENT_TIMESTAMP', false],
         ];
@@ -129,7 +137,11 @@ final class Issue526Test extends AbstractSqliteTestCase
             "SELECT quote(txt) AS txt,
                     quote(low) AS low,
                     quote(fn)  AS fn,
+                    quote(prec) AS prec,
                     quote(dq)  AS dq,
+                    quote(bq)  AS bq,
+                    quote(br)  AS br,
+                    quote(dtt) AS dtt,
                     func LIKE '____-__-__ __:__:__' AS func,
                     dt LIKE '____-__-__ __:__:__' AS dt
              FROM " . self::TABLE

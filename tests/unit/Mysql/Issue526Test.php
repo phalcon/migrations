@@ -48,6 +48,8 @@ final class Issue526Test extends AbstractMysqlTestCase
         $this->assertStringContainsString("`low` VARCHAR(30) NULL DEFAULT 'current_timestamp'", $sql);
         $this->assertStringContainsString("`fn` VARCHAR(30) NULL DEFAULT 'now()'", $sql);
         $this->assertStringContainsString("`prec` VARCHAR(30) NULL DEFAULT 'CURRENT_TIMESTAMP(3)'", $sql);
+        $this->assertStringContainsString("`chr` CHAR(30) NULL DEFAULT 'NOW()'", $sql);
+        $this->assertStringContainsString("`en` ENUM('a', 'now()') NULL DEFAULT 'now()'", $sql);
         $this->assertStringContainsString('`ts` TIMESTAMP(0) NULL DEFAULT CURRENT_TIMESTAMP', $sql);
         $this->assertStringContainsString('`dt3` DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3)', $sql);
         $this->assertStringContainsString('`expr` VARCHAR(30) NULL DEFAULT (now())', $sql);
@@ -89,6 +91,8 @@ final class Issue526Test extends AbstractMysqlTestCase
                     low  VARCHAR(30) DEFAULT 'current_timestamp',
                     fn   VARCHAR(30) DEFAULT 'now()',
                     prec VARCHAR(30) DEFAULT 'CURRENT_TIMESTAMP(3)',
+                    chr  CHAR(30) DEFAULT 'NOW()',
+                    en   ENUM('a', 'now()') DEFAULT 'now()',
                     ts   TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
                     dt3  DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3),
                     expr VARCHAR(30) DEFAULT (now())

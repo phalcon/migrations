@@ -68,6 +68,7 @@ final class Issue526Test extends AbstractPostgresqlTestCase
             'fn'    => ["'now()'::text", true],
             'prec'  => ["'CURRENT_TIMESTAMP(3)'::text", true],
             'var'   => ["'CURRENT_TIMESTAMP'::character varying", true],
+            'chr'   => ["'now()'::bpchar", true],
             'func'  => ['CURRENT_TIMESTAMP', false],
             'ts'    => ['CURRENT_TIMESTAMP', false],
             'quote' => ["it's", false],
@@ -134,6 +135,7 @@ final class Issue526Test extends AbstractPostgresqlTestCase
                     fn    TEXT DEFAULT 'now()',
                     prec  TEXT DEFAULT 'CURRENT_TIMESTAMP(3)',
                     var   VARCHAR(30) DEFAULT 'CURRENT_TIMESTAMP',
+                    chr   CHAR(10) DEFAULT 'now()',
                     func  TEXT DEFAULT CURRENT_TIMESTAMP,
                     ts    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     quote TEXT DEFAULT 'it''s'
@@ -142,6 +144,8 @@ final class Issue526Test extends AbstractPostgresqlTestCase
                 self::TABLE
             )
         );
+        // A column with a comment: the comment has its own SQL
+        $this->getPhalconDb()->execute(sprintf("COMMENT ON COLUMN %s.txt IS 'a note'", self::TABLE));
     }
 
     /**
