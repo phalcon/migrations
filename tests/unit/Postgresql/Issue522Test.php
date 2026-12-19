@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
@@ -72,6 +73,50 @@ final class Issue522Test extends AbstractPostgresqlTestCase
         );
     }
 
+    /**
+     * A key that is only in the indexes and accepts NULL in the file: a key is never NULL, so it
+     * gets no DROP NOT NULL
+     */
+    public function testCreateTableKeepsAKeyInTheIndexes(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->createTable(self::TABLE, $this->getDefaultSchema(), [
+            'columns' => [
+                new Column('id', [
+                    'type'          => Column::TYPE_INTEGER,
+                    'notNull'       => false,
+                    'autoIncrement' => true,
+                ]),
+            ],
+            'indexes' => [
+                new Index('issue_522_pkey', ['id'], Index::TYPE_PRIMARY),
+            ],
+        ]);
+
+        $db->execute(sprintf('INSERT INTO %s DEFAULT VALUES', self::TABLE));
+        $this->assertSame(['id' => 1], $db->fetchOne(sprintf('SELECT id FROM %s', self::TABLE)));
+    }
+
+    /**
+     * The serial type comes from the type that PostgreSQL gives to the column type
+     */
+    public function testCreateTableSqlHasTheSerialTypeOfEachIntegerType(): void
+    {
+        $sql = $this->getPhalconDb()->getCreateTableSql(
+            'issue_522_copy',
+            $this->getDefaultSchema(),
+            [
+                'columns' => [
+                    new Column('tiny', ['type' => Column::TYPE_TINYINTEGER, 'autoIncrement' => true]),
+                    new Column('medium', ['type' => Column::TYPE_MEDIUMINTEGER, 'autoIncrement' => true]),
+                ],
+            ]
+        )['tables'][0];
+
+        $this->assertStringContainsString('"tiny" SMALLSERIAL', $sql);
+        $this->assertStringContainsString('"medium" SERIAL', $sql);
+    }
+
     public function testCreateTableSqlHasTheSerialTypes(): void
     {
         $this->createTable();
@@ -119,6 +164,29 @@ final class Issue522Test extends AbstractPostgresqlTestCase
         )['tables'][0];
 
         $this->assertStringContainsString('"amount" NUMERIC(10) NOT NULL', $sql);
+    }
+
+    /**
+     * An auto increment key of a type with no serial type stays SERIAL, as before
+     */
+    public function testCreateTableSqlKeepsSerialForAKeyOfAnotherType(): void
+    {
+        $sql = $this->getPhalconDb()->getCreateTableSql(
+            'issue_522_copy',
+            $this->getDefaultSchema(),
+            [
+                'columns' => [
+                    new Column('id', [
+                        'type'          => Column::TYPE_DECIMAL,
+                        'size'          => 10,
+                        'primary'       => true,
+                        'autoIncrement' => true,
+                    ]),
+                ],
+            ]
+        )['tables'][0];
+
+        $this->assertStringContainsString('"id" SERIAL', $sql);
     }
 
     public function testRunAddsTheSequenceColumns(): void

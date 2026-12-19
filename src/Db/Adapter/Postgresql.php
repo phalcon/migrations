@@ -14,10 +14,12 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 
 use function array_map;
 use function implode;
+use function in_array;
 use function is_numeric;
 use function is_string;
 use function preg_match;
@@ -190,11 +192,14 @@ class Postgresql extends AbstractAdapter
     public function getCreateTableSql(string $table, string $schema, array $definition): array
     {
         $sql = parent::getCreateTableSql($table, $schema, $definition);
-        // A partition has no serial column (buildCreateTableSql())
+
+        // A partition has no serial column (buildCreateTableSql()). A column of the primary index
+        // is a key too.
         if (!isset($definition['options'][self::PARTITION_OF])) {
+            $keys = Indexes::fromIterable($definition['indexes'] ?? [])->primary()?->getColumns() ?? [];
             foreach ($definition['columns'] ?? [] as $column) {
                 $dropNotNull = $this->dropNotNullSql($table, $schema, $column);
-                if ($dropNotNull !== null) {
+                if ($dropNotNull !== null && !in_array($column->getName(), $keys, true)) {
                     $sql['tables'][] = $dropNotNull;
                 }
             }
@@ -461,7 +466,7 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * An auto increment column gets the serial type of its size: a sequence of its own (#522)
+     * An auto increment column of an integer type gets its serial type: a sequence of its own (#522)
      */
     protected function buildAddColumnSql(string $table, string $schema, Column $column): string
     {
@@ -503,9 +508,13 @@ class Postgresql extends AbstractAdapter
         $serial = !isset($definition['options'][self::PARTITION_OF]);
         foreach ($definition['columns'] ?? [] as $column) {
             $col = $this->buildColumnDefinitionSql($column);
-            // Each auto increment column gets the serial type of its size, not only the key
-            // (#522, #534)
+            // Each auto increment column of an integer type gets its serial type, not only the key
+            // (#522, #534). A key of another type stays SERIAL.
             $serialType = $this->serialType($column);
+            if ($serialType === null && $column->isPrimary() && $column->isAutoIncrement()) {
+                $serialType = 'SERIAL';
+            }
+
             if ($serial && $serialType !== null) {
                 $col = $this->connection->quoteIdentifier($column->getName()) . ' ' . $serialType;
             }
@@ -654,7 +663,9 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * The serial type of an auto increment column: a column with a sequence of its own
+     * The serial type of an auto increment column: a column with a sequence of its own. It comes
+     * from the type that PostgreSQL gives to the column type, so a TINYINTEGER column is
+     * SMALLSERIAL.
      */
     private function serialType(Column $column): ?string
     {
@@ -662,11 +673,11 @@ class Postgresql extends AbstractAdapter
             return null;
         }
 
-        return match ($column->getType()) {
-            Column::TYPE_BIGINTEGER   => 'BIGSERIAL',
-            Column::TYPE_INTEGER      => 'SERIAL',
-            Column::TYPE_SMALLINTEGER => 'SMALLSERIAL',
-            default                   => null,
+        return match ($this->dialect->ddlType($column->getType())) {
+            'BIGINT'   => 'BIGSERIAL',
+            'INTEGER'  => 'SERIAL',
+            'SMALLINT' => 'SMALLSERIAL',
+            default    => null,
         };
     }
 
