@@ -175,8 +175,8 @@ class FieldDefinition
     }
 
     /**
-     * A migration file has a default as a text. The read of a numeric column
-     * gives a number. A number and a text with the same value are the same.
+     * A migration file has a default as a text. The read of an integer or float
+     * column gives a number. A number and a text with the same value are the same.
      * The read of a DECIMAL column gives the text of the database: its value
      * is exact, so the compare is exact (#528).
      */
