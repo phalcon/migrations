@@ -295,10 +295,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     each sequence column with a sequence of its own, also for a column that uses a shared
     sequence ([#522](https://github.com/phalcon/migrations/issues/522),
     [#534](https://github.com/phalcon/migrations/issues/534)).
-41. MariaDB: step 33 is also true for a column with `ON UPDATE` and `INVISIBLE` (MariaDB 10.3.3
-    and later). Such a file has no `onUpdate` for the column, and the read now gives the
-    `ON UPDATE`: a `run` of the file removes it, and the column also loses `INVISIBLE`. Generate
-    the files of such tables again
+41. MariaDB: examine the files that `generate` of an earlier version made for a column with
+    `ON UPDATE` and `INVISIBLE` (MariaDB 10.3.3 and later). Such a file has no `onUpdate` for the
+    column, and the read now gives the `ON UPDATE`: a `run` of the file removes it, and the column
+    also loses `INVISIBLE` (see step 33). Generate the files of such tables again
     ([#524](https://github.com/phalcon/migrations/issues/524)).
 
 ### Changes you can see
