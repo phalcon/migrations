@@ -311,6 +311,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     default. The index expression or the partition option of such a file also has the changed
     text. Generate the files of such tables again
     ([#523](https://github.com/phalcon/migrations/issues/523)).
+43. MySQL and MariaDB: examine the files that `generate` of an earlier version made for a table
+    with a generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has a plain column, and
+    its data file has the values of the column. A table that a `run` of such a file made has a
+    plain column, with no value in a new row. The read now gives the generated column: a `run` of
+    such a file changes a `STORED` column to a plain column, and stops for a `VIRTUAL` column
+    (MySQL error 3106, MariaDB error 1907). Generate the files and the data files of such tables
+    again ([#525](https://github.com/phalcon/migrations/issues/525),
+    [#543](https://github.com/phalcon/migrations/issues/543)).
 
 ### Changes you can see
 
@@ -379,7 +387,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#528](https://github.com/phalcon/migrations/issues/528));
   - PostgreSQL and SQLite: a text default that is the name of the time function is the text in
     quotes with `defaultExpression`, for example `'default' => "'CURRENT_TIMESTAMP'::text"` (was
-    `"CURRENT_TIMESTAMP"`) ([#526](https://github.com/phalcon/migrations/issues/526)).
+    `"CURRENT_TIMESTAMP"`) ([#526](https://github.com/phalcon/migrations/issues/526));
+  - MySQL and MariaDB: a generated column has its expression as the server shows it, for example
+    ``'generated' => "(`a` * 2)"``, and a `STORED` column also has `'stored' => true` (was a plain
+    column). The data file and the `batchInsert()` of the file have no field for it
+    ([#525](https://github.com/phalcon/migrations/issues/525),
+    [#543](https://github.com/phalcon/migrations/issues/543)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
