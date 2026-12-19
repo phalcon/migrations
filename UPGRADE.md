@@ -249,10 +249,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 37. PostgreSQL: examine the files that `generate` of an earlier version made for a `NUMERIC` or
     `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. In such a file, the default is
     `"0"`. The read now gives the value of the server. Thus a `run` of such a file changes the
-    default of the column to `0`, and a `REAL` column also becomes `DOUBLE PRECISION`. Generate
-    the files of such tables again. If a `run` of such a file changed the column or made the table,
-    the column has the default `0`, and the new files keep it: change the column first if the
-    default must be the special value ([#518](https://github.com/phalcon/migrations/issues/518)).
+    default of the column to `0`. Generate the files of such tables again. If a `run` of such a
+    file changed the column or made the table, the column has the default `0`, and the new files
+    keep it: change the column first if the default must be the special value
+    ([#518](https://github.com/phalcon/migrations/issues/518)).
 38. MySQL and PostgreSQL: examine the files that `generate` of an earlier version made for a
     `DECIMAL` or `NUMERIC` column with a default of 15 or more significant digits. In such a file,
     the default is rounded, for example `"1.2345678901235E+19"` for
@@ -283,8 +283,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 40. PostgreSQL: examine the tables that a `run` of an earlier version made from a table with a
     sequence column. In such a table, a column that is not the key (`SERIAL`, `SMALLSERIAL`, or a
     default `nextval(...)`) has no default: an insert with no value for the column stops or gives
-    `NULL`. Each `run` of the file sends `ALTER COLUMN ... TYPE` for the column and adds no
-    sequence. Add the sequence with SQL, for example for the column `n` of the table `t`:
+    `NULL`. A `run` of the file adds no sequence. Add the sequence with SQL, for example for the
+    column `n` of the table `t`:
     `CREATE SEQUENCE t_n_seq OWNED BY t.n;`,
     `ALTER TABLE t ALTER COLUMN n SET DEFAULT nextval('t_n_seq');` and
     `SELECT setval('t_n_seq', COALESCE(MAX(n), 0) + 1, false) FROM t;`. Also, a `BIGSERIAL` or
@@ -345,6 +345,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     column is in a `UNIQUE` constraint, or when the file also adds a column and the table has rows.
     Generate the files of such tables again
     ([#542](https://github.com/phalcon/migrations/issues/542)).
+47. PostgreSQL: examine the files that `generate` of an earlier version made for a table with a
+    generated column (`GENERATED ALWAYS AS (...) STORED`, or `VIRTUAL` on PostgreSQL 18). Such a
+    file has a plain column, and its data file has the values of the column. A table that a `run`
+    of such a file made has a plain column, with no value in a new row. The read now gives the
+    generated column: a `run` of such a file changes a `STORED` column to a plain column, and
+    stops for a `VIRTUAL` column (PostgreSQL error 0A000). A `run` of a new file stops on such a
+    plain column: drop the column, then run again. Generate the files and the data files of such
+    tables again ([#541](https://github.com/phalcon/migrations/issues/541)).
 
 ### Changes you can see
 
@@ -428,7 +436,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     [#549](https://github.com/phalcon/migrations/issues/549));
   - SQLite: a generated column has its expression as the `CREATE TABLE` has it, for example
     `'generated' => "a * 2"`, and a `STORED` column also has `'stored' => true` (was no column)
-    ([#542](https://github.com/phalcon/migrations/issues/542)).
+    ([#542](https://github.com/phalcon/migrations/issues/542));
+  - PostgreSQL: a generated column has its expression as the server shows it, for example
+    `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain
+    column). The data file and the `batchInsert()` of the file have no field for it
+    ([#541](https://github.com/phalcon/migrations/issues/541)).
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`

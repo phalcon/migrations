@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
 use function array_map;
 use function implode;
@@ -24,6 +25,7 @@ use function is_numeric;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strtolower;
@@ -59,6 +61,22 @@ class Postgresql extends AbstractAdapter
      * A text default starts with a quote: 'text'::character varying (#402)
      */
     protected const DEFAULT_IS_EXPRESSION = "c.column_default NOT LIKE '''%'";
+
+    /**
+     * The expression of a generated column, as PostgreSQL shows it (#541)
+     */
+    protected const GENERATED_SQL = 'c.generation_expression';
+
+    /**
+     * The kind of a generated column: attgenerated is "s" for STORED and "v" for VIRTUAL. The
+     * read goes through to_jsonb because PostgreSQL 11 has no attgenerated column (#541).
+     */
+    protected const STORED_SQL = "(SELECT to_jsonb(pa) ->> 'attgenerated' FROM pg_catalog.pg_attribute pa"
+        . ' WHERE pa.attrelid = (SELECT pc.oid FROM pg_catalog.pg_class pc'
+        . ' JOIN pg_catalog.pg_namespace pn ON pn.oid = pc.relnamespace'
+        . ' WHERE pn.nspname = CAST(c.table_schema AS name)'
+        . ' AND pc.relname = CAST(c.table_name AS name))'
+        . " AND pa.attname = CAST(c.column_name AS name)) = 's'";
 
     /**
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
@@ -426,19 +444,45 @@ class Postgresql extends AbstractAdapter
 
     public function modifyColumn(string $table, string $schema, Column $new, Column $current): void
     {
+        // PostgreSQL has no ALTER TABLE for a plain column to a generated column, or for a change
+        // of the kind: stop before the first statement (#541)
+        $generated = $new->getGenerated();
+        if ($generated !== null && ($current->getGenerated() === null || $new->isStored() !== $current->isStored())) {
+            throw new GeneratedColumnChangeNotSupported($new->getName(), $table);
+        }
+
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
         $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
 
-        $this->connection->execute(
-            "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
-        );
+        // PostgreSQL refuses ALTER COLUMN TYPE on a column that a generated column uses, also with
+        // the same type: send it only for a new type. Compare the normal forms, as the morph does:
+        // the read gives TIMESTAMP(6) for a TIMESTAMP of the file (#541).
+        if ($this->normalTypeSql($new) !== $this->normalTypeSql($current)) {
+            $this->connection->execute(
+                "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
+            );
+        }
 
         // The rename first: the changes below use the new name
         if ($new->getName() !== $current->getName()) {
             $this->connection->execute(
                 "ALTER TABLE {$t} RENAME COLUMN {$oldName} TO {$newName}"
+            );
+        }
+
+        // A STORED column keeps its values as a plain column. PostgreSQL refuses DROP EXPRESSION
+        // for a VIRTUAL column. A rename of a column that the expression uses also changes the
+        // expression: compare with the expression of the table now (#541).
+        if ($generated === null && $current->getGenerated() !== null) {
+            $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP EXPRESSION");
+        } elseif (
+            $generated !== null
+            && $generated !== $this->listColumns($schema, $table)[$new->getName()]->getGenerated()
+        ) {
+            $this->connection->execute(
+                "ALTER TABLE {$t} ALTER COLUMN {$newName} SET EXPRESSION AS " . $this->expressionSql($generated)
             );
         }
 
@@ -489,6 +533,13 @@ class Postgresql extends AbstractAdapter
 
         if ($column->isNotNull()) {
             $sql .= ' NOT NULL';
+        }
+
+        // A generated column has no default (#541)
+        $generated = $column->getGenerated();
+        if ($generated !== null) {
+            return $sql . ' GENERATED ALWAYS AS ' . $this->expressionSql($generated)
+                . ($column->isStored() ? ' STORED' : ' VIRTUAL');
         }
 
         if ($column->hasDefault()) {
@@ -645,6 +696,15 @@ class Postgresql extends AbstractAdapter
             . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column->getName()) . ' DROP NOT NULL';
     }
 
+    /**
+     * The expression of a generated column in parentheses. A line comment at the end of the
+     * expression must not hide the ")" (#511).
+     */
+    private function expressionSql(string $expression): string
+    {
+        return '(' . $expression . (str_contains($expression, '--') ? "\n)" : ')');
+    }
+
     private function functionDefaultSql(string $default): string
     {
         // PostgreSQL rejects the parenthesized CURRENT_TIMESTAMP() spelling; a
@@ -655,6 +715,16 @@ class Postgresql extends AbstractAdapter
         }
 
         return 'CURRENT_TIMESTAMP';
+    }
+
+    /**
+     * The type and the size of the normal form of a column, as the morph compares them (#541)
+     */
+    private function normalTypeSql(Column $column): string
+    {
+        $normal = $this->dialect->normalizeColumn($column);
+
+        return $this->dialect->ddlType($normal->getType()) . $this->buildSizeSql($normal);
     }
 
     private function qualifyTables(array $tables, string $schema): string

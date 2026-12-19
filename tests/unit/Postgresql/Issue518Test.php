@@ -121,8 +121,8 @@ final class Issue518Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The same for a REAL column: the run also changes the type to double
-     * precision (B26, upgrade step 37)
+     * The same for a REAL column (B26, upgrade step 37). The column keeps its type: the normal
+     * form of REAL is the type of the file (#541).
      */
     public function testRunOfAnOlderFileSetsZeroForAReal(): void
     {
@@ -133,7 +133,7 @@ final class Issue518Test extends AbstractPostgresqlTestCase
         $this->runMigration(__FUNCTION__);
 
         $this->assertSame(
-            "'0'::double precision",
+            "'0'::real",
             array_column($this->describeTable(self::REAL_TABLE), 'def', 'name')['r']
         );
     }
