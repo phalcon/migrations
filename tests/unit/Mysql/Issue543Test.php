@@ -93,6 +93,30 @@ final class Issue543Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The export query lists the columns, so the data file also has an INVISIBLE column
+     */
+    public function testRunLoadsTheDataOfAnInvisibleColumn(): void
+    {
+        $table = 'issue_543_invisible';
+        $db    = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE ' . $table . ' (id INT PRIMARY KEY, a INT, i INT INVISIBLE, b INT AS (a * 2) VIRTUAL)'
+        );
+        $db->execute('INSERT INTO ' . $table . ' (id, a, i) VALUES (1, 5, 9)');
+        $this->generateFiles(__FUNCTION__, $table);
+        $file = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . $table . '.dat';
+        $this->assertSame("1,5,9\n", file_get_contents($file));
+        $db->execute('DELETE FROM ' . $table);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertEquals(
+            [['id' => 1, 'a' => 5, 'i' => 9, 'b' => 10]],
+            $db->fetchAll('SELECT id, a, i, b FROM ' . $table)
+        );
+    }
+
+    /**
      * The table with two rows, and the files of generate with the data
      */
     private function generate(string $name): void
@@ -104,12 +128,20 @@ final class Issue543Test extends AbstractMysqlTestCase
         );
         $db->execute('INSERT INTO ' . self::TABLE . ' (id, a) VALUES (1, 5), (2, 7)');
 
+        $this->generateFiles($name, self::TABLE);
+    }
+
+    /**
+     * The files of generate with the data
+     */
+    private function generateFiles(string $name, string $table): void
+    {
         ob_start();
         try {
             Migrations::generate([
                 'config'        => static::getMigrationsConfig(),
                 'migrationsDir' => $this->getOutputDir($name),
-                'tableName'     => self::TABLE,
+                'tableName'     => $table,
                 'version'       => '1.0.0',
                 'exportData'    => 'always',
             ]);
