@@ -275,7 +275,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     and a new row gets the time. Generate the files of such tables again: the new file has the
     text in quotes with the flag, for example `'default' => "'CURRENT_TIMESTAMP'::text"`
     (PostgreSQL) or `"'CURRENT_TIMESTAMP'"` (SQLite). MySQL: the files do not change, and a `run`
-    of such a file now makes the text (before, the `run` stopped)
+    of such a file now makes the text (before, the `run` stopped). For an expression default such
+    as `DEFAULT (now())` on MySQL, see step 34. Also, if your PHP code reads the default of such a
+    PostgreSQL or SQLite column from `listColumns()`, expect the text in quotes (for example
+    `'CURRENT_TIMESTAMP'::text`) and `isDefaultExpression()` true, not `CURRENT_TIMESTAMP`
     ([#526](https://github.com/phalcon/migrations/issues/526)).
 
 ### Changes you can see
