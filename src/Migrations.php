@@ -447,6 +447,7 @@ class Migrations
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them.
             $listed = $database->tableNames(self::tableNames($tableList))->without($dropped);
+            ModelMigration::checkFileNames($listed);
 
             $migrations = [];
             foreach ($listed as $table) {

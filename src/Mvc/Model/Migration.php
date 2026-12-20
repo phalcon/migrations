@@ -56,6 +56,7 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
@@ -92,6 +93,7 @@ use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
+use function strpbrk;
 use function strtolower;
 use function trim;
 
@@ -223,6 +225,25 @@ class Migration
     }
 
     /**
+     * Generate makes the name of a file from the name of a table: a name with "/", "\" or a NUL
+     * byte, or the name "." or "..", stops generate before it writes a file (#558)
+     *
+     * @internal
+     *
+     * @param iterable<string> $tables
+     *
+     * @throws TableNameNotAFileName
+     */
+    public static function checkFileNames(iterable $tables): void
+    {
+        foreach ($tables as $table) {
+            if (strpbrk($table, "/\\\0") !== false || $table === '.' || $table === '..') {
+                throw new TableNameNotAFileName($table);
+            }
+        }
+    }
+
+    /**
      * A rollback step drops only an empty table (#347): when a table that the step drops has rows,
      * the step stops before it changes the database
      *
@@ -333,9 +354,11 @@ class Migration
     ): array {
         $classDefinition = [];
         $schema          = self::$database->schema;
-        $tables          = self::$database->tableNames(self::$database->adapter->listTables($schema ?? ''));
+        $tables          = self::$database->tableNames(self::$database->adapter->listTables($schema ?? ''))
+            ->without($skipTables);
+        self::checkFileNames($tables);
 
-        foreach ($tables->without($skipTables) as $table) {
+        foreach ($tables as $table) {
             $classDefinition[$table] = self::generate(
                 $version,
                 $table,
