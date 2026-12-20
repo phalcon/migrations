@@ -315,10 +315,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     with a generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has a plain column, and
     its data file has the values of the column. A table that a `run` of such a file made has a
     plain column, with no value in a new row. The read now gives the generated column: a `run` of
-    such a file changes a `STORED` column to a plain column, and stops before it changes a
-    `VIRTUAL` column, with `FailedToModifyColumn`: its `getPrevious()` is
-    `GeneratedColumnChangeNotSupported` (MySQL and MariaDB have no `ALTER TABLE` for this
-    change). Generate the files and the data files of such tables
+    such a file changes a `STORED` column to a plain column, and stops with
+    `GeneratedColumnChangeNotSupported` before it changes a `VIRTUAL` column (MySQL and MariaDB
+    have no `ALTER TABLE` for this change). Generate the files and the data files of such tables
     again ([#525](https://github.com/phalcon/migrations/issues/525),
     [#543](https://github.com/phalcon/migrations/issues/543)).
 44. Examine the data files that `generate` of an earlier version made for a MySQL or MariaDB

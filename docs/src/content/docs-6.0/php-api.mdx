@@ -209,7 +209,7 @@ Each class has one of three parents. The parent is the kind of the error:
 
 `DatabaseError` is not a child of the package `RuntimeException`. A `catch (MigrationsThrowable $exception)` gets it.
 
-When the database cannot do a change of the morph, the error is a `FailedTo*` class, for example `FailedToAddColumn`. The message ends with `DB error: ` and the message of the database error. `getPrevious()` gives the database error.
+When the database cannot do a change of the morph, the error is a `FailedTo*` class, for example `FailedToAddColumn`. The message ends with `DB error: ` and the message of the database error. `getPrevious()` gives the database error. A stop of the package, for example `GeneratedColumnChangeNotSupported` or `TransactionEndedBySql`, is not in a `FailedTo*` class.
 
 **Catch the errors**
 
@@ -318,6 +318,7 @@ The children of `RuntimeException`:
 | `FailedToDropPrimaryKey`          | The database cannot drop a primary key                                                                     |
 | `FailedToModifyColumn`            | The database cannot change a column                                                                        |
 | `FileLogEmpty`                    | `import-log`: the file log does not exist or has no version                                                |
+| `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
 | `LogImportNoTables`               | `import-log`: the database has no table other than the log table                                           |
 | `LogTableEmptyNextToFileLog`      | The log table is empty, the file log has versions and the database has other tables                        |

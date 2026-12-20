@@ -16,7 +16,6 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
@@ -409,7 +408,7 @@ final class Issue525Test extends AbstractMysqlTestCase
 
     /**
      * A file of an earlier version has a plain column: MySQL does not change a VIRTUAL column to a
-     * plain column, and the run stops before the statement
+     * plain column, and the run stops before the statement, with the stop of the package (no wrap)
      */
     public function testRunOfAnOlderFileStopsOnAVirtualColumn(): void
     {
@@ -423,10 +422,10 @@ final class Issue525Test extends AbstractMysqlTestCase
         try {
             $this->runMigration(__FUNCTION__);
             $this->fail('The run must stop');
-        } catch (FailedToModifyColumn $exception) {
-            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
-            $this->assertStringContainsString(
-                "MySQL cannot change the column 'b' of the table 'issue_525_virtual'",
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "MySQL cannot change the column 'b' of the table 'issue_525_virtual' to or from a VIRTUAL "
+                . 'column, with ALTER TABLE. Drop the column and add it again.',
                 $exception->getMessage()
             );
         }
@@ -460,10 +459,10 @@ final class Issue525Test extends AbstractMysqlTestCase
         try {
             $this->runMigration(__FUNCTION__);
             $this->fail('The run must stop');
-        } catch (FailedToModifyColumn $exception) {
-            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
-            $this->assertStringContainsString(
-                "MySQL cannot change the column 'b' of the table 'issue_525_rename'",
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "MySQL cannot change the column 'b' of the table 'issue_525_rename' to or from a VIRTUAL "
+                . 'column, with ALTER TABLE. Drop the column and add it again.',
                 $exception->getMessage()
             );
         }

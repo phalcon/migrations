@@ -210,6 +210,34 @@ final class Issue350Test extends AbstractSqliteTestCase
     }
 
     /**
+     * SQL ends the version transaction before the morph drops a column: the drop (in a savepoint
+     * on SQLite) stops with TransactionEndedBySql itself, not in FailedToDropColumn, as it is not
+     * an error of the database (PHP 8.2 and 8.3 keep the flag of PDO)
+     */
+    #[RequiresPhp('>= 8.4')]
+    public function testSqlThatEndsTheVersionTransactionStopsTheDropOfAColumn(): void
+    {
+        Migration::setup(static::getMigrationsConfig());
+        $connection = Migration::getAdapter()->getConnection();
+        $migration  = new class extends Migration {
+        };
+        $id = new Column('id', ['notNull' => true, 'primary' => true, 'type' => Column::TYPE_INTEGER]);
+        $a  = new Column('a', ['type' => Column::TYPE_INTEGER]);
+        $migration->morphTable(
+            'issue_350_a',
+            ['columns' => [$id, $a, new Column('b', ['type' => Column::TYPE_INTEGER])]]
+        );
+
+        $connection->begin();
+        $connection->setTransactionFloor(1);
+        $connection->execute('COMMIT');
+
+        $this->expectException(TransactionEndedBySql::class);
+
+        $migration->morphTable('issue_350_a', ['columns' => [$id, $a]]);
+    }
+
+    /**
      * From PHP 8.4, PDO reads the state of SQLite: SQL that ends the version transaction stops
      * the version (PHP 8.2 and 8.3 keep the flag of PDO)
      */

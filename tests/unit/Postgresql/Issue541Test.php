@@ -472,6 +472,35 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The change of the type of a runs first, then b stops the run: the rollback of the
+     * transaction of the version takes back the change of a
+     */
+    public function testRunStopsAndTakesBackTheEarlierChangesOfTheVersion(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a BIGINT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT)');
+
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run must stop');
+        } catch (GeneratedColumnChangeNotSupported) {
+        }
+
+        $this->assertEquals(
+            ['data_type' => 'integer'],
+            $db->fetchOne(
+                "SELECT data_type FROM information_schema.columns WHERE table_schema = :schema"
+                . " AND table_name = 'issue_541' AND column_name = 'a'",
+                ['schema' => $this->getDefaultSchema()]
+            )
+        );
+        $this->assertSame(['id' => '', 'a' => '', 'b' => ''], $this->kinds());
+    }
+
+    /**
      * PostgreSQL cannot change the kind of a column with ALTER TABLE: the run stops before the
      * first statement of the column
      */
@@ -500,8 +529,8 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The file has the column $file, the table has the column $table: the run stops, and the
-     * column keeps its kind $kind
+     * The file has the column $file, the table has the column $table: the run stops with the stop
+     * of the package (no wrap), and the column keeps its kind $kind
      */
     private function assertRunStopsOnTheChange(string $name, string $file, string $table, string $kind): void
     {
@@ -514,10 +543,11 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         try {
             $this->runMigration($name);
             $this->fail('The run must stop');
-        } catch (FailedToModifyColumn $exception) {
-            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
-            $this->assertStringContainsString(
-                "PostgreSQL cannot change the column 'b' of the table 'issue_541'",
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "PostgreSQL cannot change the column 'b' of the table 'issue_541' from a plain column to a "
+                . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. Drop the column '
+                . 'and add it again.',
                 $exception->getMessage()
             );
         }

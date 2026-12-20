@@ -47,6 +47,7 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
@@ -55,6 +56,7 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
@@ -1538,6 +1540,10 @@ class Migration
                                 $fieldDefinition->getColumn(),
                                 $localFieldDefinition->getColumn()
                             );
+                        } catch (GeneratedColumnChangeNotSupported $e) {
+                            // A stop of the package, not an error of the database: no wrap, as
+                            // MorphDropsColumnsWithData
+                            throw $e;
                         } catch (Throwable $e) {
                             throw new FailedToModifyColumn(
                                 $fieldDefinition->getName(),
@@ -1561,6 +1567,10 @@ class Migration
                 foreach ($plan->dropped as $columnName) {
                     try {
                         self::$database->adapter->dropColumn($tableName, $tableSchema, $columnName);
+                    } catch (TransactionEndedBySql $e) {
+                        // SQLite drops in a savepoint: a stop of the package, not an error of the
+                        // database, so no wrap
+                        throw $e;
                     } catch (Throwable $e) {
                         throw new FailedToDropColumn(
                             $columnName,
