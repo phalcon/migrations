@@ -351,7 +351,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     file has a plain column, and its data file has the values of the column. A table that a `run`
     of such a file made has a plain column, with no value in a new row. The read now gives the
     generated column: a `run` of such a file changes a `STORED` column to a plain column, and
-    stops for a `VIRTUAL` column (PostgreSQL error 0A000). A `run` of a new file stops on such a
+    stops with `GeneratedColumnChangeNotSupported` before it changes a `VIRTUAL` column
+    (PostgreSQL has no `ALTER TABLE` for this change). A `run` of a new file stops on such a
     plain column: drop the column, then run again. Generate the files and the data files of such
     tables again ([#541](https://github.com/phalcon/migrations/issues/541)).
 48. Examine the files that `generate` of an earlier version made for a table with a name that has

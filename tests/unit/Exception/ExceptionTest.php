@@ -331,12 +331,13 @@ final class ExceptionTest extends AbstractTestCase
                     'b',
                     'users',
                     'PostgreSQL',
-                    'from a plain column to a generated column, or from STORED to VIRTUAL or back',
+                    'from a plain column to a generated column, from VIRTUAL to a plain column, or from '
+                    . 'STORED to VIRTUAL or back',
                 ],
                 RuntimeException::class,
                 "PostgreSQL cannot change the column 'b' of the table 'users' from a plain column to a "
-                . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. '
-                . 'Drop the column and add it again.',
+                . 'generated column, from VIRTUAL to a plain column, or from STORED to VIRTUAL or back, '
+                . 'with ALTER TABLE. Drop the column and add it again.',
             ],
             'IndexNotValid' => [
                 IndexNotValid::class,

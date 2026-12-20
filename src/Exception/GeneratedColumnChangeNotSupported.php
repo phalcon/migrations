@@ -17,9 +17,10 @@ class GeneratedColumnChangeNotSupported extends RuntimeException
 {
     /**
      * The server has no ALTER TABLE for the change of the generated column: PostgreSQL for a plain
-     * column to a generated column and for a change of the kind (#541), MySQL and MariaDB for a
-     * change to or from a VIRTUAL column (#525). The column is the name in the table, also when
-     * the file renames it. The change is the text of the adapter.
+     * column to a generated column, for a VIRTUAL column to a plain column and for a change of the
+     * kind (#541), MySQL and MariaDB for a change to or from a VIRTUAL column (#525). The column
+     * is the name in the table, also when the file renames it. The change is the text of the
+     * adapter.
      */
     public function __construct(string $column, string $table, string $server, string $change)
     {
