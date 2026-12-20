@@ -320,7 +320,19 @@ final class ExceptionTest extends AbstractTestCase
             ],
             'GeneratedColumnChangeNotSupported' => [
                 GeneratedColumnChangeNotSupported::class,
-                ['b', 'users'],
+                ['b', 'users', 'MySQL', 'to or from a VIRTUAL column'],
+                RuntimeException::class,
+                "MySQL cannot change the column 'b' of the table 'users' to or from a VIRTUAL column, "
+                . 'with ALTER TABLE. Drop the column and add it again.',
+            ],
+            'GeneratedColumnChangeNotSupported PostgreSQL' => [
+                GeneratedColumnChangeNotSupported::class,
+                [
+                    'b',
+                    'users',
+                    'PostgreSQL',
+                    'from a plain column to a generated column, or from STORED to VIRTUAL or back',
+                ],
                 RuntimeException::class,
                 "PostgreSQL cannot change the column 'b' of the table 'users' from a plain column to a "
                 . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. '

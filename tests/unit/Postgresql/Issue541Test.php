@@ -491,6 +491,15 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file renames the plain column b to b2 and makes it generated: the message names b, the
+     * column of the table
+     */
+    public function testRunStopsOnARenameToAGeneratedColumn(): void
+    {
+        $this->assertRunStopsOnTheChange(__FUNCTION__, 'b2 INT GENERATED ALWAYS AS (a * 2) STORED', 'b INT', '');
+    }
+
+    /**
      * The file has the column $file, the table has the column $table: the run stops, and the
      * column keeps its kind $kind
      */
