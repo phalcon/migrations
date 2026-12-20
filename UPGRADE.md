@@ -378,6 +378,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 50. If the `composer.json` of your application limits `nette/php-generator` to a version before
     4.2.5, change the limit. The package now requires 4.2.5 or later, with the fix of the
     advisory GHSA-mp5c-9gfw-hcpj ([#554](https://github.com/phalcon/migrations/issues/554)).
+51. If the name of a table has `/` or `\`, examine the folders around your migrations folder.
+    `generate` of an earlier version made the path of a file from the name of the table, for
+    example `<migrations>/1.0.0/../../t.php` (and `t.dat` with data) for the table `../../t`.
+    Remove such files. `generate` now stops before it writes a file when the name of a table has
+    `/`, `\` or a NUL byte, or is `.` or `..`. Rename the table, or give `generate` a list of the
+    other tables (`--table=a,b`): `@` and a prefix do not leave out a table
+    ([#558](https://github.com/phalcon/migrations/issues/558)).
 
 ### Changes you can see
 

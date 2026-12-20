@@ -77,6 +77,7 @@ use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
+use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -564,6 +565,13 @@ final class ExceptionTest extends AbstractTestCase
                 ['users'],
                 InvalidArgumentException::class,
                 "The definition of the table 'users' has no columns.",
+            ],
+            'TableNameNotAFileName' => [
+                TableNameNotAFileName::class,
+                ["a\0b"],
+                RuntimeException::class,
+                "The name of the table 'a\\0b' cannot be a file name: it has '/', '\\' or a NUL byte, or it "
+                . "is '.' or '..'. Rename the table, or leave it out of generate.",
             ],
             'TablePrefixNoMatch' => [
                 TablePrefixNoMatch::class,

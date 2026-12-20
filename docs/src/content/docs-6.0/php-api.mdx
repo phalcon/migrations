@@ -334,6 +334,7 @@ The children of `RuntimeException`:
 | `RollbackDropsTablesWithData`     | `run`: a rollback drops a table that has rows. See [Drop a table](/6.0/migration-methods#drop-a-table)     |
 | `RunLockTaken`                    | Another run holds the run lock of the database. See [The run lock](/6.0/cli#the-run-lock)                  |
 | `SkipForeignChecksNeedsPrivilege` | PostgreSQL: `skip-foreign-checks` with no privilege on `session_replication_role`                          |
+| `TableNameNotAFileName`           | `generate`: a table name has `/`, `\` or a NUL byte, or is `.` or `..`. It writes no file                  |
 | `TablePrefixNoMatch`              | The database has no table with the prefix of `tableName`, for example `inv*`                               |
 | `TransactionEndedBySql`           | SQL ended the transaction of the version, for example a `COMMIT` that `execute()` sent                     |
 | `VersionAlreadyExists`            | `generate` of a version that exists, with no `force`                                                       |
