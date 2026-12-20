@@ -51,6 +51,27 @@ final class Issue558Test extends AbstractPostgresqlTestCase
         ];
     }
 
+    /**
+     * Generate makes no file for the log table: a path in its name does not stop generate
+     */
+    public function testGenerateLeavesOutTheLogTableWithAPathInTheName(): void
+    {
+        $this->createTable('issue_558_a');
+        $this->createTable('issue_558/log');
+
+        $root = $this->generate(__FUNCTION__, '@', ['log-table' => 'issue_558/log']);
+
+        $this->assertSame(['/m/1.0.0/issue_558_a.dat', '/m/1.0.0/issue_558_a.php'], $this->files($root));
+    }
+
+    public function testGenerateOfADryRunStopsOnAPathInTheName(): void
+    {
+        $this->createTable('issue_558_a');
+        $this->createTable('../../issue_558_out');
+
+        $this->assertGenerateStops(__FUNCTION__, '@', '../../issue_558_out', ['dry' => true]);
+    }
+
     public function testGenerateOfAListStopsBeforeTheFileOfTheFirstTable(): void
     {
         $this->createTable('issue_558_a');
@@ -84,6 +105,23 @@ final class Issue558Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * With no data, generate makes the version folder only when it writes the files
+     */
+    public function testGenerateWithNoDataStopsBeforeTheVersionFolder(): void
+    {
+        $this->createTable('issue_558_a');
+        $this->createTable('../../issue_558_out');
+
+        $this->assertGenerateStops(
+            __FUNCTION__,
+            'issue_558_a,../../issue_558_out',
+            '../../issue_558_out',
+            ['exportData' => null]
+        );
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(self::DIR . '/' . __FUNCTION__ . '/m/1.0.0'));
+    }
+
+    /**
      * A dot in a name that is not "." or ".." is a part of the file name
      */
     public function testGenerateWritesATableWithADotInTheName(): void
@@ -107,11 +145,13 @@ final class Issue558Test extends AbstractPostgresqlTestCase
     /**
      * Generate stops on the table $stop, and the folder of the test has no file: the migrations
      * folder is <folder of the test>/m, so a name with ../../ writes to the folder of the test
+     *
+     * @param array<string, mixed> $options
      */
-    private function assertGenerateStops(string $name, string $tables, string $stop): void
+    private function assertGenerateStops(string $name, string $tables, string $stop, array $options = []): void
     {
         try {
-            $this->generate($name, $tables);
+            $this->generate($name, $tables, $options);
             $this->fail('Generate must stop');
         } catch (TableNameNotAFileName $exception) {
             $this->assertSame(
@@ -153,14 +193,16 @@ final class Issue558Test extends AbstractPostgresqlTestCase
 
     /**
      * Generate version 1.0.0 of the tables with their data into <folder of the test>/m; the
-     * folder of the test
+     * folder of the test. The options replace the defaults.
+     *
+     * @param array<string, mixed> $options
      */
-    private function generate(string $name, string $tables): string
+    private function generate(string $name, string $tables, array $options = []): string
     {
         $root = $this->getOutputDir(self::DIR . '/' . $name);
         ob_start();
         try {
-            Migrations::generate([
+            Migrations::generate($options + [
                 'config'        => static::getMigrationsConfig(),
                 'migrationsDir' => $this->getOutputDir(self::DIR . '/' . $name . '/m'),
                 'tableName'     => $tables,
