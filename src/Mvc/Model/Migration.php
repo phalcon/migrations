@@ -47,6 +47,7 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
@@ -1538,6 +1539,10 @@ class Migration
                                 $fieldDefinition->getColumn(),
                                 $localFieldDefinition->getColumn()
                             );
+                        } catch (GeneratedColumnChangeNotSupported $e) {
+                            // A stop of the package, not an error of the database: no wrap, as
+                            // MorphDropsColumnsWithData
+                            throw $e;
                         } catch (Throwable $e) {
                             throw new FailedToModifyColumn(
                                 $fieldDefinition->getName(),

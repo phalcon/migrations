@@ -500,8 +500,8 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The file has the column $file, the table has the column $table: the run stops, and the
-     * column keeps its kind $kind
+     * The file has the column $file, the table has the column $table: the run stops with the stop
+     * of the package (no wrap), and the column keeps its kind $kind
      */
     private function assertRunStopsOnTheChange(string $name, string $file, string $table, string $kind): void
     {
@@ -514,10 +514,11 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         try {
             $this->runMigration($name);
             $this->fail('The run must stop');
-        } catch (FailedToModifyColumn $exception) {
-            $this->assertInstanceOf(GeneratedColumnChangeNotSupported::class, $exception->getPrevious());
-            $this->assertStringContainsString(
-                "PostgreSQL cannot change the column 'b' of the table 'issue_541'",
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "PostgreSQL cannot change the column 'b' of the table 'issue_541' from a plain column to a "
+                . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. Drop the column '
+                . 'and add it again.',
                 $exception->getMessage()
             );
         }
