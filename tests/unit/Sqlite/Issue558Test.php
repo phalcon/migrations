@@ -17,7 +17,6 @@ use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 
-use function glob;
 use function ob_end_clean;
 use function ob_start;
 
@@ -29,10 +28,17 @@ use function ob_start;
  */
 final class Issue558Test extends AbstractSqliteTestCase
 {
+    /**
+     * The table issue_558 comes first in the list (ORDER BY name): generate writes its data file
+     * when it does not stop before the first table
+     */
     public function testGenerateStopsOnAPathInTheNameOfATable(): void
     {
-        $this->getPhalconDb()->execute('CREATE TABLE "issue_558/sub" (id INTEGER PRIMARY KEY)');
-        $this->getPhalconDb()->execute('INSERT INTO "issue_558/sub" (id) VALUES (1)');
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE "issue_558" (id INTEGER PRIMARY KEY)');
+        $db->execute('INSERT INTO "issue_558" (id) VALUES (1)');
+        $db->execute('CREATE TABLE "issue_558/sub" (id INTEGER PRIMARY KEY)');
+        $db->execute('INSERT INTO "issue_558/sub" (id) VALUES (1)');
         $dir = $this->getOutputDir('sqlite-test/issue-558');
 
         ob_start();
@@ -55,6 +61,6 @@ final class Issue558Test extends AbstractSqliteTestCase
             ob_end_clean();
         }
 
-        $this->assertSame([], glob($dir . '/1.0.0/*'));
+        $this->assertDirectoryDoesNotExist($dir . '/1.0.0');
     }
 }

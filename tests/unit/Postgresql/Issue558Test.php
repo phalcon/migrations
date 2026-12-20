@@ -16,11 +16,14 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use FilesystemIterator;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Version\ItemCollection as VersionCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+use function dirname;
 use function ob_end_clean;
 use function ob_start;
 use function sort;
@@ -96,12 +99,61 @@ final class Issue558Test extends AbstractPostgresqlTestCase
         $this->assertGenerateStops(__FUNCTION__, 'issue_558*', 'issue_558/sub');
     }
 
+    /**
+     * A direct call of the generate of one table writes the data file of the table
+     */
+    public function testGenerateOfOneTableStopsBeforeTheDataFile(): void
+    {
+        $this->createTable('../../issue_558_out');
+        $root = $this->getOutputDir(self::DIR . '/' . __FUNCTION__);
+        $this->getOutputDir(self::DIR . '/' . __FUNCTION__ . '/m/1.0.0');
+        Migration::setup(static::getMigrationsConfig());
+        Migration::setMigrationPath($root . '/m');
+
+        try {
+            Migration::generate(VersionCollection::createItem('1.0.0'), '../../issue_558_out', 'always');
+            $this->fail('Generate must stop');
+        } catch (TableNameNotAFileName $exception) {
+            $this->assertStringContainsString("'../../issue_558_out'", $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->files($root));
+    }
+
     #[DataProvider('pathNameProvider')]
     public function testGenerateStopsOnAPathInTheNameOfAListedTable(string $table): void
     {
         $this->createTable($table);
 
         $this->assertGenerateStops(__FUNCTION__, $table, $table);
+    }
+
+    /**
+     * With force, the version folder can exist before generate: it stays after the stop
+     */
+    public function testGenerateWithForceKeepsTheVersionFolderThatExists(): void
+    {
+        $this->createTable('../../issue_558_out');
+        $version = $this->getOutputDir(self::DIR . '/' . __FUNCTION__ . '/m/1.0.0');
+
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => dirname($version),
+                'tableName'     => '@',
+                'version'       => '1.0.0',
+                'exportData'    => 'always',
+                'force'         => true,
+            ]);
+            $this->fail('Generate must stop');
+        } catch (TableNameNotAFileName $exception) {
+            $this->assertStringContainsString("'../../issue_558_out'", $exception->getMessage());
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertDirectoryExists($version);
     }
 
     /**
@@ -118,7 +170,6 @@ final class Issue558Test extends AbstractPostgresqlTestCase
             '../../issue_558_out',
             ['exportData' => null]
         );
-        $this->assertDirectoryDoesNotExist($this->getOutputPath(self::DIR . '/' . __FUNCTION__ . '/m/1.0.0'));
     }
 
     /**
@@ -143,8 +194,9 @@ final class Issue558Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * Generate stops on the table $stop, and the folder of the test has no file: the migrations
-     * folder is <folder of the test>/m, so a name with ../../ writes to the folder of the test
+     * Generate stops on the table $stop, the folder of the test has no file, and the version folder
+     * does not exist: the migrations folder is <folder of the test>/m, so a name with ../../ writes
+     * to the folder of the test
      *
      * @param array<string, mixed> $options
      */
@@ -162,6 +214,7 @@ final class Issue558Test extends AbstractPostgresqlTestCase
         }
 
         $this->assertSame([], $this->files($this->getOutputPath(self::DIR . '/' . $name)));
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(self::DIR . '/' . $name . '/m/1.0.0'));
     }
 
     /**

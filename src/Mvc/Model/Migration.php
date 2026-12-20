@@ -273,6 +273,7 @@ class Migration
     }
 
     /**
+     * @throws TableNameNotAFileName
      * @throws UnknownColumnTypeException
      */
     public static function generate(
@@ -282,6 +283,9 @@ class Migration
         array $exportTables = [],
         bool $skipRefSchema = false
     ): string {
+        // The data file has the name of the table (#558)
+        self::checkFileNames([$table]);
+
         $snippet       = new Snippet();
         $adapter       = strtolower((string) self::$database->config->adapter);
         $defaultSchema = self::$database->schema;

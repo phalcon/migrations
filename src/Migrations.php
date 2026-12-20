@@ -43,6 +43,7 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
@@ -98,6 +99,7 @@ use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function realpath;
+use function rmdir;
 use function rtrim;
 use function sort;
 use function sprintf;
@@ -383,8 +385,10 @@ class Migrations
         $migrationPath = $helper->getMigrationsPath($versionItem, $migrationsDir, true, $force);
 
         // With data, always a new version. The export of the data writes into the folder.
-        $compare = $exportData === null && $exportTables === [];
+        $compare    = $exportData === null && $exportTables === [];
+        $madeFolder = false;
         if (!$compare && !$dry) {
+            $madeFolder = !is_dir($migrationPath);
             self::makeFolder($migrationPath);
         }
 
@@ -464,9 +468,21 @@ class Migrations
         };
 
         // The data of all the tables is from one moment (#345)
-        $migrations = $compare
-            ? $generateTables()
-            : $database->dialect->readSnapshot($database->adapter, $generateTables);
+        if ($compare) {
+            $migrations = $generateTables();
+        } else {
+            try {
+                $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
+            } catch (TableNameNotAFileName $exception) {
+                // The stop comes before the first file: the version folder that this run made is
+                // empty (#558)
+                if ($madeFolder) {
+                    rmdir($migrationPath);
+                }
+
+                throw $exception;
+            }
+        }
         $migrations += self::dropMigrations($dropped, $versionItem);
 
         if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {

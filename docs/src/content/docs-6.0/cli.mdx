@@ -7,7 +7,7 @@ description: "The arguments and the options of the command line."
 
 | Argument        | Description                                                                                                              |
 |-----------------|--------------------------------------------------------------------------------------------------------------------------|
-| `generate`      | Generate a Migration. For each table of the migrations that the database does not have, it writes a drop file and prints the line `Version <version> drops the table <table>`. See [Drop a table](/6.0/migration-methods#drop-a-table). It stops before it writes a file when the name of a table has `/`, `\` or a NUL byte, or is `.` or `..` |
+| `generate`      | Generate a Migration. For each table of the migrations that the database does not have, it writes a drop file and prints the line `Version <version> drops the table <table>`. See [Drop a table](/6.0/migration-methods#drop-a-table). It stops before it writes a file when the name of a table has `/`, `\` or a NUL byte, or is `.` or `..`: rename the table, or give a list of the other tables |
 | `run`           | Run a Migration                                                                                                          |
 | `list`          | List all available migrations                                                                                            |
 | `clean`         | Drop the tables, or delete their data. See [Clean the database](/6.0/other-actions#clean-the-database)                                     |
