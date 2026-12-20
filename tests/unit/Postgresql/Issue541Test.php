@@ -496,14 +496,7 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         } catch (GeneratedColumnChangeNotSupported) {
         }
 
-        $this->assertEquals(
-            ['data_type' => 'integer'],
-            $db->fetchOne(
-                "SELECT data_type FROM information_schema.columns WHERE table_schema = :schema"
-                . " AND table_name = 'issue_541' AND column_name = 'a'",
-                ['schema' => $this->getDefaultSchema()]
-            )
-        );
+        $this->assertSame('integer', $this->typeOf('a'));
         $this->assertSame(['id' => '', 'a' => '', 'b' => ''], $this->kinds());
     }
 
@@ -541,6 +534,16 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     public function testRunStopsOnARenameToAGeneratedColumn(): void
     {
         $this->assertRunStopsOnTheChange(__FUNCTION__, 'b2 INT GENERATED ALWAYS AS (a * 2) STORED', 'b INT', '');
+    }
+
+    /**
+     * The file makes the VIRTUAL column b a plain column of a new type: the type does not change
+     */
+    public function testRunStopsOnAVirtualColumnToAPlainColumnOfANewType(): void
+    {
+        $this->assertRunStopsOnTheChange(__FUNCTION__, 'b BIGINT', 'b INT GENERATED ALWAYS AS (a * 2) VIRTUAL', 'v');
+
+        $this->assertSame('integer', $this->typeOf('b'));
     }
 
     /**
@@ -665,6 +668,20 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * The type of the column of the table issue_541, for example integer
+     */
+    private function typeOf(string $column): string
+    {
+        $row = $this->getPhalconDb()->fetchOne(
+            'SELECT data_type FROM information_schema.columns WHERE table_schema = :schema'
+            . ' AND table_name = :table AND column_name = :column',
+            ['schema' => $this->getDefaultSchema(), 'table' => self::TABLE, 'column' => $column]
+        );
+
+        return (string) ($row['data_type'] ?? '');
     }
 
     /**
