@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
@@ -390,8 +389,8 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A file of an earlier version has a plain column: PostgreSQL does not change a VIRTUAL column
-     * to a plain column
+     * A file of an earlier version has a plain column: PostgreSQL cannot change a VIRTUAL column
+     * to a plain column, so the run stops before it changes the column
      */
     public function testRunOfAnOlderFileStopsOnAVirtualColumn(): void
     {
@@ -401,10 +400,18 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $this->generate(__FUNCTION__);
         $this->writeOlderFile(__FUNCTION__);
 
-        $this->expectException(FailedToModifyColumn::class);
-        $this->expectExceptionMessage('DROP EXPRESSION is not supported for virtual generated columns');
-
-        $this->runMigration(__FUNCTION__);
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run must stop');
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertSame(
+                "PostgreSQL cannot change the column 'v' of the table 'issue_541' from a plain column to a "
+                . 'generated column, from VIRTUAL to a plain column, or from STORED to VIRTUAL or back, '
+                . 'with ALTER TABLE. Drop the column and add it again.',
+                $exception->getMessage()
+            );
+        }
+        $this->assertSame(['id' => '', 'a' => '', 'v' => 'v'], $this->kinds());
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
@@ -520,6 +527,14 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file renames the VIRTUAL column b to b2 and makes it plain: the rename does not run
+     */
+    public function testRunStopsOnARenameOfAVirtualColumnToAPlainColumn(): void
+    {
+        $this->assertRunStopsOnTheChange(__FUNCTION__, 'b2 INT', 'b INT GENERATED ALWAYS AS (a * 2) VIRTUAL', 'v');
+    }
+
+    /**
      * The file renames the plain column b to b2 and makes it generated: the message names b, the
      * column of the table
      */
@@ -530,7 +545,8 @@ final class Issue541Test extends AbstractPostgresqlTestCase
 
     /**
      * The file has the column $file, the table has the column $table: the run stops with the stop
-     * of the package (no wrap), and the column keeps its kind $kind
+     * of the package (no wrap) before the first statement of the column (also with no transaction
+     * of the version), and the column keeps its name and its kind $kind
      */
     private function assertRunStopsOnTheChange(string $name, string $file, string $table, string $kind): void
     {
@@ -541,13 +557,13 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, ' . $table . ')');
 
         try {
-            $this->runMigration($name);
+            $this->runMigration($name, ['skip-transaction' => true]);
             $this->fail('The run must stop');
         } catch (GeneratedColumnChangeNotSupported $exception) {
             $this->assertSame(
                 "PostgreSQL cannot change the column 'b' of the table 'issue_541' from a plain column to a "
-                . 'generated column, or from STORED to VIRTUAL or back, with ALTER TABLE. Drop the column '
-                . 'and add it again.',
+                . 'generated column, from VIRTUAL to a plain column, or from STORED to VIRTUAL or back, '
+                . 'with ALTER TABLE. Drop the column and add it again.',
                 $exception->getMessage()
             );
         }
@@ -631,8 +647,10 @@ final class Issue541Test extends AbstractPostgresqlTestCase
 
     /**
      * The output of the run, with the SQL that it sends
+     *
+     * @param array<string, bool> $options
      */
-    private function runMigration(string $name): string
+    private function runMigration(string $name, array $options = []): string
     {
         ob_start();
         try {
@@ -641,7 +659,7 @@ final class Issue541Test extends AbstractPostgresqlTestCase
                 'migrationsDir'  => [$this->getOutputPath(self::DIR . '/' . $name)],
                 'migrationsInDb' => true,
                 'verbose'        => true,
-            ]);
+            ] + $options);
         } finally {
             $output = (string) ob_get_clean();
         }

@@ -444,15 +444,20 @@ class Postgresql extends AbstractAdapter
 
     public function modifyColumn(string $table, string $schema, Column $new, Column $current): void
     {
-        // PostgreSQL has no ALTER TABLE for a plain column to a generated column, or for a change
-        // of the kind: stop before the first statement (#541)
+        // PostgreSQL has no ALTER TABLE for a plain column to a generated column, for a VIRTUAL
+        // column to a plain column, or for a change of the kind: stop before the first statement
+        // (#541)
         $generated = $new->getGenerated();
-        if ($generated !== null && ($current->getGenerated() === null || $new->isStored() !== $current->isStored())) {
+        if (
+            ($generated !== null && ($current->getGenerated() === null || $new->isStored() !== $current->isStored()))
+            || ($generated === null && $current->getGenerated() !== null && !$current->isStored())
+        ) {
             throw new GeneratedColumnChangeNotSupported(
                 $current->getName(),
                 $table,
                 'PostgreSQL',
-                'from a plain column to a generated column, or from STORED to VIRTUAL or back'
+                'from a plain column to a generated column, from VIRTUAL to a plain column, or from STORED'
+                . ' to VIRTUAL or back'
             );
         }
 
@@ -477,8 +482,8 @@ class Postgresql extends AbstractAdapter
             );
         }
 
-        // A STORED column keeps its values as a plain column. PostgreSQL refuses DROP EXPRESSION
-        // for a VIRTUAL column. A rename of a column that the expression uses also changes the
+        // A STORED column keeps its values as a plain column (the check above stops a VIRTUAL
+        // column). A rename of a column that the expression uses also changes the
         // expression: compare with the expression of the table now (#541).
         if ($generated === null && $current->getGenerated() !== null) {
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP EXPRESSION");
