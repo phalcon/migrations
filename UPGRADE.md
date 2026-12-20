@@ -375,6 +375,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     changed name. When a quote came after such a backslash, a part of the name or of the text is
     PHP code in the file, and a `run` of the file runs this code. Generate the files of such
     tables again ([#554](https://github.com/phalcon/migrations/issues/554)).
+50. If the `composer.json` of your application limits `nette/php-generator` to a version before
+    4.2.5, change the limit. The package now requires 4.2.5 or later, with the fix of the
+    advisory GHSA-mp5c-9gfw-hcpj ([#554](https://github.com/phalcon/migrations/issues/554)).
 
 ### Changes you can see
 

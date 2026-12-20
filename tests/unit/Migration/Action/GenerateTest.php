@@ -674,16 +674,16 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * With no ext-intl, the printer of the file does not compose a text: a text
-     * that is not in NFC keeps its form (#523). A new process has no Normalizer
-     * class that an earlier test loaded.
+     * With no Normalizer class, a text that is not in NFC keeps its form (#523):
+     * the printer before nette/php-generator 4.2.5 composed such a text only with
+     * ext-intl. A new process has no Normalizer class that an earlier test loaded.
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function testGetCodeKeepsATextThatIsNotNfcWithNoIntl(): void
     {
         if (class_exists(Normalizer::class, false)) {
-            $this->markTestSkipped('The printer composes a text with ext-intl');
+            $this->markTestSkipped('With a Normalizer class, the file has escapes for such a text');
         }
 
         $columns = [new Column('decomposed', ['type' => Column::TYPE_TEXT, 'comment' => "e\u{0301}"])];
@@ -753,9 +753,10 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * With a Normalizer class, the printer of the file composes a name that is
-     * not in NFC: such a name has an escape for each byte from 0x80 (#539). The
-     * test loads the class in a new process: ext-intl, or the Symfony polyfill.
+     * With a Normalizer class, a name that is not in NFC has an escape for each
+     * byte from 0x80, as the printer before nette/php-generator 4.2.5 composed it
+     * (#539). The test loads the class in a new process: ext-intl, or the Symfony
+     * polyfill.
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
@@ -772,8 +773,8 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * The printer of the file stops on a name that is not UTF-8: such a name has
-     * an escape for each byte from 0x80 (#539)
+     * A name that is not UTF-8 has an escape for each byte from 0x80, as the
+     * printer before nette/php-generator 4.2.5 stopped on it (#539)
      */
     public function testGetCodeWritesTheBytesOfANameThatIsNotUtf8(): void
     {
@@ -814,9 +815,10 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * With a Normalizer class, the printer of the file composes a text that is
-     * not in NFC: such a text has an escape for each byte from 0x80 (#523). The
-     * test loads the class in a new process: ext-intl, or the Symfony polyfill.
+     * With a Normalizer class, a text that is not in NFC has an escape for each
+     * byte from 0x80, as the printer before nette/php-generator 4.2.5 composed it
+     * (#523). The test loads the class in a new process: ext-intl, or the Symfony
+     * polyfill.
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
@@ -845,8 +847,8 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * The printer of the file stops on a text that is not UTF-8: such a text has
-     * an escape for each byte from 0x80 (#523)
+     * A text that is not UTF-8 has an escape for each byte from 0x80, as the
+     * printer before nette/php-generator 4.2.5 stopped on it (#523)
      */
     public function testGetCodeWritesTheBytesOfATextThatIsNotUtf8(): void
     {
@@ -1100,9 +1102,8 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * The printer of the file changes the text of a default and a comment in the
-     * same way as an ENUM value: such a byte is an escape (#523). The printer also
-     * removes the spaces before a new line.
+     * A default and a comment have the escapes of an ENUM value (#523). The
+     * printer also removes the spaces before a new line.
      */
     public function testGetColumnsWritesTheEscapesOfADefaultAndAComment(): void
     {
@@ -1128,9 +1129,10 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * The printer of the file changes a control character, a tab, a new line and
-     * a Unicode line end, also in a string: such a byte of a value is an escape
-     * in double quotes (#509)
+     * The printer of the file changes a tab and a new line, also in a string, and
+     * the printer before nette/php-generator 4.2.5 also changed a control
+     * character and a Unicode line end: such a byte of a value is an escape in
+     * double quotes (#509)
      */
     public function testGetColumnsWritesTheEscapesOfAnEnumValue(): void
     {
