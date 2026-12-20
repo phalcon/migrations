@@ -589,9 +589,10 @@ class Generate
 
     /**
      * Add the TABLE_NAME constant to the class one time, and give the
-     * expression that the generated code uses for the table name. The printer
-     * also removes the tag of a name in a constant: a table name with a tag is
-     * the literal of wrapText() (#554).
+     * expression that the generated code uses for the table name. A table name
+     * with a tag is the literal of wrapText(): the printer before
+     * nette/php-generator 4.2.5 removed the tag of a name in a constant, and the
+     * literal keeps the generated files the same (#554).
      */
     private function getTableNameConstant(string $table): string
     {
@@ -607,17 +608,19 @@ class Generate
 
     /**
      * A text or a name from the database, as a PHP string literal. The printer of
-     * a method body changes some bytes, also in a string: it removes a control
-     * character and the tag of a name (also the backslashes after it, and it can
-     * make a class name after it shorter), and it changes a tab, a new line and
-     * a Unicode line end. A text with such a byte
-     * is in double quotes, with an escape for each such byte; for a tag, the
-     * escape of its first "*" (#509, #523, #539, #554).
-     * The printer stops on a text that is not UTF-8, and with a Normalizer class
-     * (ext-intl, or a polyfill that the application loads) it composes a
-     * literal that is not in NFC (also an escape before a combining
-     * mark): such a literal has an escape for each byte from 0x80. A text with
-     * no such byte is in the quote that the caller gives.
+     * a method body changes some bytes, also in a string: it removes the tag of
+     * a name (also the backslashes after it, and it can make a class name after
+     * it shorter), and it changes a tab and a new line. A text with such a byte,
+     * a control character or a Unicode line end is in double quotes, with an
+     * escape for each such byte; for a tag, the escape of its first "*" (#509,
+     * #523, #539, #554). A text that is not UTF-8, and with a Normalizer class
+     * (ext-intl, or a polyfill that the application loads) a literal that is not
+     * in NFC (also an escape before a combining mark), has an escape for each
+     * byte from 0x80. The printer before nette/php-generator 4.2.5 also removed
+     * a control character, changed a Unicode line end, stopped on a text that is
+     * not UTF-8 and composed a literal to NFC: the escapes stay, so that the
+     * generated files do not change. A text with no such byte is in the quote
+     * that the caller gives.
      */
     private function wrapText(string $value, string $quote = "'"): string
     {

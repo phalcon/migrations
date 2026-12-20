@@ -31,9 +31,9 @@ use function str_starts_with;
 use const E_WARNING;
 
 /**
- * The printer of the file changes a new line, a tab and a control character, also in a string.
- * The file has an escape for each such byte of a default and a comment, so it has the same text
- * as the database.
+ * The printer of the file changes a new line and a tab, also in a string (the printer before
+ * nette/php-generator 4.2.5 also changed a control character). The file has an escape for each
+ * such byte of a default and a comment, so it has the same text as the database.
  *
  * @see https://github.com/phalcon/migrations/issues/523
  */
@@ -78,8 +78,9 @@ final class Issue523Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * With a Normalizer class, the printer composes a text that is not in NFC. The test loads
-     * the class in a new process: ext-intl, or the Symfony polyfill (#539).
+     * With a Normalizer class, the file has an escape for each byte from 0x80 of a text that is
+     * not in NFC (the printer before nette/php-generator 4.2.5 composed it). The test loads the
+     * class in a new process: ext-intl, or the Symfony polyfill (#539).
      */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]

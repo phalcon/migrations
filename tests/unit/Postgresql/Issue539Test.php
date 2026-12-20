@@ -33,8 +33,9 @@ use function str_starts_with;
 use const E_WARNING;
 
 /**
- * With a Normalizer class, the printer of the file composes a name that is not in NFC. The file
- * has an escape for each byte from 0x80 of such a name, so it has the same name as the database.
+ * With a Normalizer class, the file has an escape for each byte from 0x80 of a name that is not
+ * in NFC (the printer before nette/php-generator 4.2.5 composed such a name), so it has the same
+ * name as the database.
  * The tests load the class in a new process: ext-intl, or the Symfony polyfill.
  *
  * @see https://github.com/phalcon/migrations/issues/539
