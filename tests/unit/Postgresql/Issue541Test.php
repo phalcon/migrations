@@ -472,6 +472,35 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The change of the type of a runs first, then b stops the run: the rollback of the
+     * transaction of the version takes back the change of a
+     */
+    public function testRunStopsAndTakesBackTheEarlierChangesOfTheVersion(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a BIGINT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
+        $this->generate(__FUNCTION__);
+        $db->execute('DROP TABLE issue_541');
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT)');
+
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run must stop');
+        } catch (GeneratedColumnChangeNotSupported) {
+        }
+
+        $this->assertEquals(
+            ['data_type' => 'integer'],
+            $db->fetchOne(
+                "SELECT data_type FROM information_schema.columns WHERE table_schema = :schema"
+                . " AND table_name = 'issue_541' AND column_name = 'a'",
+                ['schema' => $this->getDefaultSchema()]
+            )
+        );
+        $this->assertSame(['id' => '', 'a' => '', 'b' => ''], $this->kinds());
+    }
+
+    /**
      * PostgreSQL cannot change the kind of a column with ALTER TABLE: the run stops before the
      * first statement of the column
      */

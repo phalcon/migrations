@@ -56,6 +56,7 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
 use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
@@ -1566,6 +1567,10 @@ class Migration
                 foreach ($plan->dropped as $columnName) {
                     try {
                         self::$database->adapter->dropColumn($tableName, $tableSchema, $columnName);
+                    } catch (TransactionEndedBySql $e) {
+                        // SQLite drops in a savepoint: a stop of the package, not an error of the
+                        // database, so no wrap
+                        throw $e;
                     } catch (Throwable $e) {
                         throw new FailedToDropColumn(
                             $columnName,

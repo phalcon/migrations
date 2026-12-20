@@ -209,7 +209,7 @@ Each class has one of three parents. The parent is the kind of the error:
 
 `DatabaseError` is not a child of the package `RuntimeException`. A `catch (MigrationsThrowable $exception)` gets it.
 
-When the database cannot do a change of the morph, the error is a `FailedTo*` class, for example `FailedToAddColumn`. The message ends with `DB error: ` and the message of the database error. `getPrevious()` gives the database error.
+When the database cannot do a change of the morph, the error is a `FailedTo*` class, for example `FailedToAddColumn`. The message ends with `DB error: ` and the message of the database error. `getPrevious()` gives the database error. A stop of the package, for example `GeneratedColumnChangeNotSupported` or `TransactionEndedBySql`, is not in a `FailedTo*` class.
 
 **Catch the errors**
 
