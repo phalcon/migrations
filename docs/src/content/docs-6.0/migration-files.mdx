@@ -204,16 +204,9 @@ Some databases store a type as a different type. When the package reads a table,
 
 On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and the database stores the same type and size.
 
-`generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph finds a change of the column on each run:
+`generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph compares the stored types: the first run makes the column with the stored type, and the next runs find no change of the column.
 
-* MySQL and PostgreSQL change the column again, to the same stored type.
-* SQLite ignores the change. See [Supported databases](/6.0/introduction#supported-databases).
-
-For example, a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` gets this statement on each run:
-
-```sql
-ALTER TABLE "public"."invoices" ALTER COLUMN "priority" TYPE SMALLINT
-```
+For example, the first run makes a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` as a `SMALLINT` column. The next runs send no statement for this column.
 
 On SQLite, the morph compares a `Column::TYPE_VARCHAR` column of the file as `Column::TYPE_TEXT` with no size. Thus a file from MySQL or PostgreSQL, or a file that you wrote, finds no change for this type, and a rename of the column works. See [Renamed columns](#renamed-columns).
 
