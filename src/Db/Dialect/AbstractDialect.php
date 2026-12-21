@@ -182,7 +182,7 @@ abstract class AbstractDialect implements DialectInterface
             'first'             => $column->isFirst(),
             'after'             => $column->getAfterPosition(),
             'comment'           => static::KEEPS_COMMENT ? $column->getComment() : '',
-            'onUpdate'          => static::KEEPS_ON_UPDATE ? $column->getOnUpdate() : null,
+            'onUpdate'          => static::KEEPS_ON_UPDATE ? $this->normalTime($type, $column->getOnUpdate()) : null,
             'options'           => in_array($type, [Column::TYPE_ENUM, Column::TYPE_SET], true)
                 ? $column->getOptions()
                 : null,
@@ -191,9 +191,12 @@ abstract class AbstractDialect implements DialectInterface
             'stored'            => static::KEEPS_GENERATED && $column->getGenerated() !== null && $column->isStored(),
         ];
 
-        // A null default is no default: the database stores the same column
+        // A null default is no default: the database stores the same column. An expression keeps
+        // its text.
         if ($column->hasDefault() && $column->getDefault() !== null) {
-            $definition['default'] = $column->getDefault();
+            $definition['default'] = $column->isDefaultExpression()
+                ? $column->getDefault()
+                : $this->normalTime($type, $column->getDefault());
         }
 
         return new Column($column->getName(), $definition);
@@ -318,6 +321,15 @@ abstract class AbstractDialect implements DialectInterface
         $size = $this->normalSize($type, $column->getSize());
 
         return [$type, $size, $size === null ? null : ($column->getScale() ?: null)];
+    }
+
+    /**
+     * The text of the time function that the database shows, in a default or in ON UPDATE of a
+     * column of the normal type. Another value does not change (#537).
+     */
+    protected function normalTime(string $type, mixed $value): mixed
+    {
+        return $value;
     }
 
     /**

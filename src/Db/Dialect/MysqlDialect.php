@@ -17,6 +17,9 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use WeakMap;
 
+use function in_array;
+use function is_string;
+use function preg_match;
 use function strcasecmp;
 
 /**
@@ -184,6 +187,31 @@ final class MysqlDialect extends AbstractDialect
         }
 
         return strcasecmp($first, $second) === 0;
+    }
+
+    /**
+     * MySQL shows the time function as CURRENT_TIMESTAMP, MariaDB as current_timestamp(). Both
+     * store each name of the function in this form, also NOW(), LOCALTIME, LOCALTIMESTAMP and the
+     * precision 0: the normal form is CURRENT_TIMESTAMP or CURRENT_TIMESTAMP(n) (#537). Only a
+     * DATETIME or TIMESTAMP column has the function: on another column, the name is a text (#526).
+     */
+    protected function normalTime(string $type, mixed $value): mixed
+    {
+        if (
+            !is_string($value)
+            || !in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
+            || preg_match(
+                '/^(?:CURRENT_TIMESTAMP|LOCALTIME(?:STAMP)?|NOW(?=\())(?:\((\d?)\))?$/i',
+                $value,
+                $matches
+            ) !== 1
+        ) {
+            return $value;
+        }
+
+        $precision = (int) ($matches[1] ?? 0);
+
+        return $precision > 0 ? 'CURRENT_TIMESTAMP(' . $precision . ')' : 'CURRENT_TIMESTAMP';
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void

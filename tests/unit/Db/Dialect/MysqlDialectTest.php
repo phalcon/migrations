@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * The normal form of a column on MySQL
@@ -77,6 +78,37 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         }
 
         return $data;
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function timeFunctionProvider(): array
+    {
+        return [
+            'MySQL form'          => [Column::TYPE_TIMESTAMP, 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP'],
+            'MariaDB form'        => [Column::TYPE_TIMESTAMP, 'current_timestamp()', 'CURRENT_TIMESTAMP'],
+            'parentheses'         => [Column::TYPE_DATETIME, 'CURRENT_TIMESTAMP()', 'CURRENT_TIMESTAMP'],
+            'now'                 => [Column::TYPE_DATETIME, 'now()', 'CURRENT_TIMESTAMP'],
+            'NOW'                 => [Column::TYPE_TIMESTAMP, 'NOW()', 'CURRENT_TIMESTAMP'],
+            'NOW with a precision' => [Column::TYPE_DATETIME, 'NOW(3)', 'CURRENT_TIMESTAMP(3)'],
+            'NOW with no ()'      => [Column::TYPE_DATETIME, 'NOW', 'NOW'],
+            'LOCALTIME'           => [Column::TYPE_TIMESTAMP, 'LOCALTIME', 'CURRENT_TIMESTAMP'],
+            'LOCALTIME()'         => [Column::TYPE_DATETIME, 'localtime()', 'CURRENT_TIMESTAMP'],
+            'LOCALTIMESTAMP(6)'   => [Column::TYPE_DATETIME, 'localtimestamp(6)', 'CURRENT_TIMESTAMP(6)'],
+            'precision 0'         => [Column::TYPE_DATETIME, 'CURRENT_TIMESTAMP(0)', 'CURRENT_TIMESTAMP'],
+            'MariaDB precision 3' => [Column::TYPE_DATETIME, 'current_timestamp(3)', 'CURRENT_TIMESTAMP(3)'],
+            'precision 6'         => [Column::TYPE_TIMESTAMP, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
+            'a time'              => [Column::TYPE_DATETIME, '2020-01-01 00:00:00', '2020-01-01 00:00:00'],
+            'the name at the end' => [Column::TYPE_DATETIME, 'NOT NOW()', 'NOT NOW()'],
+            'the name at the start' => [
+                Column::TYPE_DATETIME,
+                'CURRENT_TIMESTAMP + INTERVAL 1 DAY',
+                'CURRENT_TIMESTAMP + INTERVAL 1 DAY',
+            ],
+            'a text of a varchar' => [Column::TYPE_VARCHAR, 'current_timestamp()', 'current_timestamp()'],
+            'NOW of a varchar'    => [Column::TYPE_VARCHAR, 'NOW()', 'NOW()'],
+        ];
     }
 
     public function testDefaultSchema(): void
@@ -243,6 +275,44 @@ final class MysqlDialectTest extends AbstractDialectTestCase
 
         $this->assertSame('`a`', $dialect->quoteIdentifier('a'));
         $this->assertSame('`a``b`', $dialect->quoteIdentifier('a`b'));
+    }
+
+    /**
+     * MySQL shows the time function as CURRENT_TIMESTAMP, MariaDB as current_timestamp(): each
+     * form on a DATETIME or TIMESTAMP column has one normal form. Another column keeps its text
+     * (#526, #544).
+     *
+     * @see https://github.com/phalcon/migrations/issues/537
+     */
+    #[DataProvider('timeFunctionProvider')]
+    public function testTimeFunctionHasOneForm(string $type, string $form, string $expected): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'     => $type,
+            'default'  => $form,
+            'onUpdate' => $form,
+        ]));
+
+        $this->assertSame($expected, $column->getDefault());
+        $this->assertSame($expected, $column->getOnUpdate());
+    }
+
+    /**
+     * An expression default keeps its text: MySQL shows the function in an expression as now()
+     * (#511)
+     *
+     * @see https://github.com/phalcon/migrations/issues/537
+     */
+    public function testTimeFunctionInAnExpressionKeepsItsText(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'              => Column::TYPE_DATETIME,
+            'default'           => 'now()',
+            'defaultExpression' => true,
+        ]));
+
+        $this->assertSame('now()', $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
     }
 
     public function testTimeTypesKeepTheirSize(): void

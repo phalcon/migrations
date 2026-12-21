@@ -432,6 +432,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
+- MySQL and MariaDB: the time function in `default` and `onUpdate` of a `DATETIME` or
+  `TIMESTAMP` column compares in one form: for example `CURRENT_TIMESTAMP`, `current_timestamp()`,
+  `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form
+  of the other server changed the column at each run
+  ([#537](https://github.com/phalcon/migrations/issues/537)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
@@ -456,6 +461,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     expression, for example `'default' => "_utf8mb4'CURRENT_TIMESTAMP'"` with
     `'defaultExpression' => true` (was no default)
     ([#532](https://github.com/phalcon/migrations/issues/532));
+  - MariaDB: the time function of a `DATETIME` or `TIMESTAMP` column is `CURRENT_TIMESTAMP` or
+    `CURRENT_TIMESTAMP(n)` in `default` and `onUpdate` (was `current_timestamp()` or
+    `current_timestamp(n)`) ([#537](https://github.com/phalcon/migrations/issues/537));
   - PostgreSQL: a column with a function default has the function, for example
     `'default' => "pg_backend_pid()"` (was `"0"` for a number column, or the text before the cast,
     for example `"timezone('utc"`) ([#508](https://github.com/phalcon/migrations/issues/508));

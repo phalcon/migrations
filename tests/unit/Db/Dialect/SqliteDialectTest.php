@@ -209,6 +209,23 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * SQLite keeps the form of the file: only MySQL and MariaDB show two forms
+     *
+     * @see https://github.com/phalcon/migrations/issues/537
+     */
+    public function testTimeFunctionKeepsItsForm(): void
+    {
+        foreach (['now()', 'current_timestamp()', 'CURRENT_TIMESTAMP(0)'] as $form) {
+            $column = $this->dialect()->normalizeColumn(new Column('field', [
+                'type'    => Column::TYPE_TIMESTAMP,
+                'default' => $form,
+            ]));
+
+            $this->assertSame($form, $column->getDefault());
+        }
+    }
+
+    /**
      * SQLite cannot drop a column of a key with ALTER TABLE: the dropped columns that are key
      * columns of the table, in the order of the drops
      *
