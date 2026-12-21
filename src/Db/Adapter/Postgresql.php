@@ -622,6 +622,20 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
+     * information_schema shows a negative scale s, for example NUMERIC(10,-2), as 2048 + s. The
+     * scale is from -1000 to 1000, so a value more than 1000 is a negative scale (#581).
+     */
+    protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
+    {
+        $definition = parent::columnDefinition($row, $isFirst, $previous);
+        if ($definition['scale'] > 1000) {
+            $definition['scale'] -= 2048;
+        }
+
+        return $definition;
+    }
+
+    /**
      * A default that is not one literal is an expression, for example gen_random_uuid(), (1 + 2) or
      * CURRENT_DATE (#512). CURRENT_TIMESTAMP has its own handling. nextval() and NULL with a cast
      * give no default (processDefault()). A text literal with the name of the time function, for
