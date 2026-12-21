@@ -196,7 +196,7 @@ abstract class AbstractDialect implements DialectInterface
         if ($column->hasDefault() && $column->getDefault() !== null) {
             $definition['default'] = $column->isDefaultExpression()
                 ? $column->getDefault()
-                : $this->normalTime($type, $column->getDefault());
+                : $this->normalDefault($type, $column->getDefault());
         }
 
         return new Column($column->getName(), $definition);
@@ -307,6 +307,15 @@ abstract class AbstractDialect implements DialectInterface
         }
 
         $this->putBackForeignKeyChecks($adapter, $previous);
+    }
+
+    /**
+     * The value that the database shows for a default that is not an expression, in a column of
+     * the normal type
+     */
+    protected function normalDefault(string $type, mixed $value): mixed
+    {
+        return $this->normalTime($type, $value);
     }
 
     /**

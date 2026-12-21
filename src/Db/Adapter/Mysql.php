@@ -83,6 +83,11 @@ class Mysql extends AbstractAdapter
         END";
 
     /**
+     * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577)
+     */
+    private const BIT_DEFAULT = "/\\Ab'[01]+'\\z/i";
+
+    /**
      * A MariaDB literal: one text in quotes, with '' for a quote and a backslash before a
      * backslash, a new line, a carriage return or a NUL (#549). The literal of a TEXT or BLOB
      * column has \' for a quote and \Z for the byte 0x1A.
@@ -359,6 +364,9 @@ class Mysql extends AbstractAdapter
                 // MySQL has the function default only on a DATETIME or TIMESTAMP column. On another
                 // column, the name of the function is a text (#526).
                 $sql .= ' DEFAULT ' . strtoupper($default);
+            } elseif ($type === Column::TYPE_BIT && preg_match(self::BIT_DEFAULT, (string) $default) === 1) {
+                // A text in quotes is not a value of a BIT column: the bit literal has no quotes (#577)
+                $sql .= ' DEFAULT ' . $default;
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }

@@ -190,6 +190,23 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * MySQL shows the default of a BIT column as a bit literal with a small b and no zeros at the
+     * start, for example b'101' for B'0101' (#577)
+     */
+    protected function normalDefault(string $type, mixed $value): mixed
+    {
+        if (
+            $type === Column::TYPE_BIT
+            && is_string($value)
+            && preg_match("/\\Ab'0*([01]+)'\\z/i", $value, $matches) === 1
+        ) {
+            return "b'" . $matches[1] . "'";
+        }
+
+        return parent::normalDefault($type, $value);
+    }
+
+    /**
      * MySQL shows the time function as CURRENT_TIMESTAMP, MariaDB as current_timestamp(). Both
      * store each name of the function in this form, also NOW(), LOCALTIME, LOCALTIMESTAMP and the
      * precision 0: the normal form is CURRENT_TIMESTAMP or CURRENT_TIMESTAMP(n) (#537). Only a
