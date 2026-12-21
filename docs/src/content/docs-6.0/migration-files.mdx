@@ -469,6 +469,8 @@ $indexes = [
 ];
 ```
 
+Each column name of an index must be a column of the table: a column in the `columns` key, or, with no `columns` key, a column of the table in the database. The names compare in any case. If not, the `run` stops with `IndexColumnNotInTable` before it changes the table.
+
 A part of an index can be an expression: `new IndexExpression($text)`. An index can have column names and expressions:
 
 ```php

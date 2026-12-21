@@ -319,6 +319,7 @@ The children of `RuntimeException`:
 | `FailedToModifyColumn`            | The database cannot change a column                                                                        |
 | `FileLogEmpty`                    | `import-log`: the file log does not exist or has no version                                                |
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
+| `IndexColumnNotInTable`           | An index of the migration file has a column that the table does not have                                   |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
 | `LogImportNoTables`               | `import-log`: the database has no table other than the log table                                           |
 | `LogTableEmptyNextToFileLog`      | The log table is empty, the file log has versions and the database has other tables                        |

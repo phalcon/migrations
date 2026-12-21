@@ -48,6 +48,7 @@ use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
@@ -340,6 +341,12 @@ final class ExceptionTest extends AbstractTestCase
                 "PostgreSQL cannot change the column 'b' of the table 'users' from a plain column to a "
                 . 'generated column, from VIRTUAL to a plain column, or from STORED to VIRTUAL or back, '
                 . 'with ALTER TABLE. Drop the column and add it again.',
+            ],
+            'IndexColumnNotInTable' => [
+                IndexColumnNotInTable::class,
+                ['users', 'idx_email', 'email'],
+                RuntimeException::class,
+                "The index 'idx_email' of the table 'users' has the column 'email', which the table does not have.",
             ],
             'IndexNotValid' => [
                 IndexNotValid::class,

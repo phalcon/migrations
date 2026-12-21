@@ -473,6 +473,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `'scale' => -2`. Also, if your PHP code reads the scale of such a column from
     `listColumns()`, expect the negative scale, for example -2, not 2046
     ([#581](https://github.com/phalcon/migrations/issues/581)).
+60. SQLite: examine the indexes in your migration files. An index can have a column that its
+    table does not have, for example a name with a typing error, or a column that the file drops.
+    SQLite made such an index on the text of the name, with no error. A `run` of such a file now
+    stops with `IndexColumnNotInTable` before it changes the table. Correct the name of the
+    column in the index, or remove it from the index. MySQL and PostgreSQL stopped on such an
+    index before, with `FailedToCreateTable` or `FailedToAddIndex`; now they also stop with
+    `IndexColumnNotInTable`, before a change of the table
+    ([#578](https://github.com/phalcon/migrations/issues/578)).
 
 ### Changes you can see
 
