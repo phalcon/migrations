@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Migrations;
@@ -304,32 +305,6 @@ final class Issue542Test extends AbstractSqliteTestCase
     }
 
     /**
-     * The file of an earlier version has the index on the generated column, and not the column:
-     * the run drops the index and the column
-     */
-    public function testRunOfAnOlderFileDropsTheGeneratedColumnOfAnIndex(): void
-    {
-        $db = $this->getPhalconDb();
-        $db->execute('CREATE TABLE issue_542 (id INTEGER PRIMARY KEY, a INT, b INT AS (a * 2))');
-        $db->execute('CREATE INDEX issue_542_b ON issue_542 (b)');
-        $this->generate(__FUNCTION__);
-        $file = $this->getOutputPath(self::DIR . '/' . __FUNCTION__) . '/1.0.0/issue_542.php';
-        $code = (string) preg_replace(
-            "/\s*new Column\(\s*'b',.*?\]\s*\),?/s",
-            '',
-            (string) file_get_contents($file),
-            1,
-            $count
-        );
-        $this->assertSame(1, $count);
-        file_put_contents($file, $code);
-
-        $this->runMigration(__FUNCTION__);
-
-        $this->assertSame(['id' => 0, 'a' => 0], $this->xinfo(self::TABLE));
-    }
-
-    /**
      * A file of an earlier version has no generated column: the run drops the generated columns
      * (UPGRADE.md, step 46). The data of the other columns stays.
      */
@@ -362,6 +337,41 @@ final class Issue542Test extends AbstractSqliteTestCase
         $this->expectException(MorphDropsKeyColumn::class);
 
         $this->runMigration(__FUNCTION__);
+    }
+
+    /**
+     * The file of an earlier version has the index on the generated column, and not the column:
+     * the run stops before it changes the table (#578). Before, the run dropped the column and
+     * made the index again on the text 'b'.
+     */
+    public function testRunOfAnOlderFileStopsOnTheIndexOfAGeneratedColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_542 (id INTEGER PRIMARY KEY, a INT, b INT AS (a * 2))');
+        $db->execute('CREATE INDEX issue_542_b ON issue_542 (b)');
+        $this->generate(__FUNCTION__);
+        $file = $this->getOutputPath(self::DIR . '/' . __FUNCTION__) . '/1.0.0/issue_542.php';
+        $code = (string) preg_replace(
+            "/\s*new Column\(\s*'b',.*?\]\s*\),?/s",
+            '',
+            (string) file_get_contents($file),
+            1,
+            $count
+        );
+        $this->assertSame(1, $count);
+        file_put_contents($file, $code);
+
+        try {
+            $this->runMigration(__FUNCTION__);
+            $this->fail('The run did not stop');
+        } catch (IndexColumnNotInTable $exception) {
+            $this->assertStringStartsWith(
+                "The index 'issue_542_b' of the table 'issue_542' has the column 'b'",
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame(['id' => 0, 'a' => 0, 'b' => 2], $this->xinfo(self::TABLE));
     }
 
     /**
