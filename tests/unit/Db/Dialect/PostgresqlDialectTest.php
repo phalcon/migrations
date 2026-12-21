@@ -226,6 +226,35 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $this->assertSame('"a""b"', $dialect->quoteIdentifier('a"b'));
     }
 
+    /**
+     * A REAL column is TYPE_FLOAT with the size 24: the read gives the precision 24. Each other
+     * FLOAT is DOUBLE PRECISION, as before (#389)
+     *
+     * @see https://github.com/phalcon/migrations/issues/527
+     */
+    public function testRealIsFloatWithTheSize24(): void
+    {
+        $dialect = $this->dialect();
+
+        $real = $dialect->normalizeColumn(
+            new Column('field', ['type' => Column::TYPE_FLOAT, 'size' => 24, 'scale' => 2])
+        );
+        $this->assertSame(Column::TYPE_FLOAT, $real->getType());
+        $this->assertSame(24, $real->getSize());
+        $this->assertNull($real->getScale());
+        // A size of a file can be a text
+        $this->assertSame(
+            24,
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_FLOAT, 'size' => '24']))->getSize()
+        );
+
+        foreach ([null, 10, 53] as $size) {
+            $column = $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_FLOAT, 'size' => $size]));
+            $this->assertSame(Column::TYPE_DOUBLE, $column->getType(), (string) $size);
+            $this->assertNull($column->getSize(), (string) $size);
+        }
+    }
+
     public function testTimeTypesKeepTheirSize(): void
     {
         $dialect = $this->dialect();

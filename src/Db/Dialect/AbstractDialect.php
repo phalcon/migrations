@@ -169,14 +169,12 @@ abstract class AbstractDialect implements DialectInterface
 
     public function normalizeColumn(Column $column): Column
     {
-        $type = $this->normalType($column->getType());
-        $size = $this->normalSize($type, $column->getSize());
+        [$type, $size, $scale] = $this->normalStorage($column);
 
-        // The scale 0 is no scale: DECIMAL(10) is DECIMAL(10,0) (#530)
         $definition = [
             'type'              => $type,
             'size'              => $size,
-            'scale'             => $size === null ? null : ($column->getScale() ?: null),
+            'scale'             => $scale,
             'notNull'           => $column->isNotNull() || $this->isAutoIncrementKey($column),
             'unsigned'          => static::KEEPS_UNSIGNED && $column->isUnsigned(),
             'autoIncrement'     => $column->isAutoIncrement(),
@@ -306,6 +304,20 @@ abstract class AbstractDialect implements DialectInterface
         }
 
         $this->putBackForeignKeyChecks($adapter, $previous);
+    }
+
+    /**
+     * The type, the size and the scale that the database stores for the column. The scale 0 is
+     * no scale: DECIMAL(10) is DECIMAL(10,0) (#530).
+     *
+     * @return array{string, int|string|null, int|null}
+     */
+    protected function normalStorage(Column $column): array
+    {
+        $type = $this->normalType($column->getType());
+        $size = $this->normalSize($type, $column->getSize());
+
+        return [$type, $size, $size === null ? null : ($column->getScale() ?: null)];
     }
 
     /**
