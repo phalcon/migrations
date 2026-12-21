@@ -31,6 +31,7 @@ final class Column
         self::TYPE_TINYINTEGER,
     ];
     public const TYPE_BIGINTEGER   = 'biginteger';
+    public const TYPE_BINARY       = 'binary';
     public const TYPE_BIT          = 'bit';
     public const TYPE_BLOB         = 'blob';
     public const TYPE_BOOLEAN      = 'boolean';
@@ -58,7 +59,9 @@ final class Column
     public const TYPE_TINYINTEGER  = 'tinyinteger';
     public const TYPE_TINYTEXT     = 'tinytext';
     public const TYPE_UUID         = 'uuid';
+    public const TYPE_VARBINARY    = 'varbinary';
     public const TYPE_VARCHAR      = 'varchar';
+    public const TYPE_YEAR         = 'year';
     private ?string $after;
     private bool $autoIncrement;
     private string $comment;

@@ -482,6 +482,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `FailedToAddIndex` or `FailedToAddPrimaryKey`); now they also stop with
     `IndexColumnNotInTable`, before a change of the table
     ([#578](https://github.com/phalcon/migrations/issues/578)).
+61. MySQL and SQLite: examine the files that `generate` of an earlier version made and that the
+    database has not run yet. Such a file has `Column::TYPE_VARCHAR` for a MySQL `BINARY`,
+    `VARBINARY` or `YEAR` column, and `Column::TYPE_TEXT` for a SQLite column with a declared type
+    that is not a known name, for example `INT8`, or with no type. The read now gives
+    `Column::TYPE_BINARY`, `Column::TYPE_VARBINARY` and `Column::TYPE_YEAR` on MySQL, and the
+    constant of the affinity on SQLite, for example `Column::TYPE_INTEGER` for `INT8`. Thus a
+    `run` or a rollback with such a file now changes the live column to the type of the file.
+    Write the new constant in such a file, or generate the files of such tables again. Also, if
+    your PHP code reads the type of such a column from `listColumns()`, expect the new constant,
+    not `Column::TYPE_VARCHAR` ([#582](https://github.com/phalcon/migrations/issues/582)).
 
 ### Changes you can see
 

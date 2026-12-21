@@ -36,6 +36,9 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             'timestamp' => [Column::TYPE_TIMESTAMP, 'TIMESTAMP', true],
             'datetime' => [Column::TYPE_DATETIME, 'DATETIME', true],
             'time' => [Column::TYPE_TIME, 'TIME', true],
+            'binary' => [Column::TYPE_BINARY, 'BINARY', true],
+            'varbinary' => [Column::TYPE_VARBINARY, 'VARBINARY', true],
+            'year' => [Column::TYPE_YEAR, 'YEAR', false],
         ];
     }
 
@@ -43,6 +46,7 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     {
         $rows = [
             Column::TYPE_BIGINTEGER    => 'bigint',
+            Column::TYPE_BINARY        => 'binary',
             Column::TYPE_BIT           => 'bit',
             Column::TYPE_BLOB          => 'blob',
             Column::TYPE_BOOLEAN       => 'tinyint(1)',
@@ -69,7 +73,9 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             Column::TYPE_TINYBLOB      => 'tinyblob',
             Column::TYPE_TINYINTEGER   => 'tinyint',
             Column::TYPE_TINYTEXT      => 'tinytext',
+            Column::TYPE_VARBINARY     => 'varbinary',
             Column::TYPE_VARCHAR       => 'varchar',
+            Column::TYPE_YEAR          => 'year',
         ];
 
         $data = [];
@@ -119,7 +125,12 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     public function testDropsTheSizeThatIsNotStored(): void
     {
         $dialect = $this->dialect();
-        $sizes   = [Column::TYPE_TEXT => 65535, Column::TYPE_BLOB => 65535, Column::TYPE_DOUBLE => 22];
+        $sizes   = [
+            Column::TYPE_TEXT   => 65535,
+            Column::TYPE_BLOB   => 65535,
+            Column::TYPE_DOUBLE => 22,
+            Column::TYPE_YEAR   => 4,
+        ];
         foreach ($sizes as $type => $size) {
             $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => $size]));
             $this->assertNull($column->getSize(), $type);
@@ -151,6 +162,10 @@ final class MysqlDialectTest extends AbstractDialectTestCase
 
         $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT]))->getSize());
         $this->assertSame(1, $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_CHAR]))->getSize());
+        $this->assertSame(
+            1,
+            $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BINARY]))->getSize()
+        );
         $this->assertSame(
             8,
             $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_BIT, 'size' => 8]))->getSize()

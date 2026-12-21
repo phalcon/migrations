@@ -134,6 +134,7 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 | Constant                     | MySQL        | PostgreSQL          | SQLite       |
 |------------------------------|--------------|---------------------|--------------|
 | `Column::TYPE_BIGINTEGER`    | `BIGINT`     | `BIGINT`            | `INTEGER`    |
+| `Column::TYPE_BINARY`        | `BINARY`     | No mapping          | No mapping   |
 | `Column::TYPE_BIT`           | `BIT`        | `BIT`               | `INTEGER`    |
 | `Column::TYPE_BLOB`          | `BLOB`       | `BYTEA`             | `BLOB`       |
 | `Column::TYPE_BOOLEAN`       | `TINYINT(1)` | `BOOLEAN`           | `INTEGER`    |
@@ -161,7 +162,9 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 | `Column::TYPE_TINYINTEGER`   | `TINYINT`    | `SMALLINT`          | `INTEGER`    |
 | `Column::TYPE_TINYTEXT`      | `TINYTEXT`   | `TEXT`              | `TEXT`       |
 | `Column::TYPE_UUID`          | No mapping   | `UUID`              | No mapping   |
+| `Column::TYPE_VARBINARY`     | `VARBINARY`  | No mapping          | No mapping   |
 | `Column::TYPE_VARCHAR`       | `VARCHAR`    | `CHARACTER VARYING` | `TEXT`       |
+| `Column::TYPE_YEAR`          | `YEAR`       | No mapping          | No mapping   |
 
 *No mapping* means that the database has no type for the constant. Do not use the constant with that database.
 
@@ -169,7 +172,7 @@ PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They
 
 The `size` option applies to these types:
 
-* MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DATETIME`, `DOUBLE`, `FLOAT`, `JSON`, `TIME` and `TIMESTAMP`. For the integer types, the size is only a display width.
+* MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DATETIME`, `DOUBLE`, `FLOAT`, `JSON`, `TIME`, `TIMESTAMP` and `YEAR`. For the integer types, the size is only a display width.
 * PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column. Thus a `run` of a file with `FLOAT` and the size 24 changes a `DOUBLE PRECISION` column to `REAL`: the values keep about 6 significant digits, and a value out of the range of `REAL` stops the `run`.
 * SQLite: no type. The package does not write a size for SQLite.
 
@@ -322,6 +325,9 @@ These rules apply to the column definitions of a generated file:
 | `Column::TYPE_BOOLEAN`              | No `size`                                                                                                                                                                                                                                           |
 | JSON and JSONB                      | No `size`                                                                                                                                                                                                                                           |
 | `Column::TYPE_UUID`                 | PostgreSQL `UUID`. No `size`. MySQL and SQLite have no mapping for this type                                                                                                                                                                        |
+| `Column::TYPE_BINARY`               | MySQL `BINARY`, with the `size`. With no `size`, MySQL makes `BINARY(1)`. PostgreSQL and SQLite have no mapping for this type                                                                                                                       |
+| `Column::TYPE_VARBINARY`            | MySQL `VARBINARY`, with the `size`. PostgreSQL and SQLite have no mapping for this type                                                                                                                                                             |
+| `Column::TYPE_YEAR`                 | MySQL `YEAR`. No `size`: MySQL 8.0.19 and later make `YEAR(4)` as `YEAR`. PostgreSQL and SQLite have no mapping for this type                                                                                                                       |
 | `Column::TYPE_SET`                  | MySQL `SET`. The values are in `'options' => [...]`, as for `Column::TYPE_ENUM`                                                                                                                                                                     |
 | `'comment'`                         | Part of the column. The morph applies a change of only the comment. If the file has no comment for a column, the morph clears the comment of the live column. PostgreSQL writes the comment with `COMMENT ON COLUMN`. SQLite has no column comments |
 | `'default' => "CURRENT_TIMESTAMP"`  | `generate` writes a `CURRENT_TIMESTAMP` default, also with a precision, for example `CURRENT_TIMESTAMP(6)` (MySQL and PostgreSQL). An expression with `CURRENT_TIMESTAMP` in it has `defaultExpression`. MySQL shows the function as `now()`        |
