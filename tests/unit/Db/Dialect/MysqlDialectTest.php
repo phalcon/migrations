@@ -95,6 +95,12 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             'MariaDB precision 3' => [Column::TYPE_DATETIME, 'current_timestamp(3)', 'CURRENT_TIMESTAMP(3)'],
             'precision 6'         => [Column::TYPE_TIMESTAMP, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
             'a time'              => [Column::TYPE_DATETIME, '2020-01-01 00:00:00', '2020-01-01 00:00:00'],
+            'the name at the end' => [Column::TYPE_DATETIME, 'NOT NOW()', 'NOT NOW()'],
+            'the name at the start' => [
+                Column::TYPE_DATETIME,
+                'CURRENT_TIMESTAMP + INTERVAL 1 DAY',
+                'CURRENT_TIMESTAMP + INTERVAL 1 DAY',
+            ],
             'a text of a varchar' => [Column::TYPE_VARCHAR, 'current_timestamp()', 'current_timestamp()'],
             'NOW of a varchar'    => [Column::TYPE_VARCHAR, 'NOW()', 'NOW()'],
         ];
