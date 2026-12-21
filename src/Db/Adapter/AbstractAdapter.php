@@ -571,17 +571,11 @@ abstract class AbstractAdapter implements AdapterInterface
             return null;
         }
 
-        // A decimal or numeric default stays the text of the database: a float does not keep
-        // each digit (#528)
-        $type       = strtolower($type);
-        $intTypes   = ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'];
-        $floatTypes = ['double', 'float', 'real'];
+        // A decimal, numeric, float, double or real default stays the text of the database: a PHP
+        // float does not keep each digit (#528, #529)
+        $intTypes = ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'];
 
-        return match (true) {
-            in_array($type, $intTypes, true)   => (int) $value,
-            in_array($type, $floatTypes, true) => (float) $value,
-            default                            => $value,
-        };
+        return in_array(strtolower($type), $intTypes, true) ? (int) $value : $value;
     }
 
     protected function qualifyTable(string $table, string $schema): string

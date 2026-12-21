@@ -73,9 +73,10 @@ final class Issue544Test extends AbstractMysqlTestCase
             'integer'                => ['int', '7', 7],
             'negative integer'       => ['int', '-3', -3],
             'decimal'                => ['decimal', '1.50', '1.50'],
-            'double'                 => ['double', '1000', 1000.0],
-            'exponent'               => ['double', '1e20', 1.0E+20],
-            'negative exponent'      => ['double', '-1.5e-7', -1.5E-7],
+            // A float default is the text of the database (#529)
+            'double'                 => ['double', '1000', '1000'],
+            'exponent'               => ['double', '1e20', '1e20'],
+            'negative exponent'      => ['double', '-1.5e-7', '-1.5e-7'],
             'time function'          => ['datetime', 'current_timestamp(3)', 'current_timestamp(3)'],
             'time function, TS'      => ['timestamp', 'current_timestamp()', 'current_timestamp()'],
             'backslash, n'           => ['varchar', "'a\\\\nb'", 'a\\nb'],
