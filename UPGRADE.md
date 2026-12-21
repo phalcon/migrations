@@ -445,6 +445,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     files of the other tables. Give the other tables in `--export-data-from-tables`, with no
     `--data`: these tables get the code of `always`
     ([#547](https://github.com/phalcon/migrations/issues/547)).
+57. SQLite: examine the files that `generate` of an earlier version made for a table with an
+    `AUTOINCREMENT` column, if the `CREATE TABLE` text of the table has a text in quotes of about
+    9000 characters or more (for example a long default text). Such a file has no
+    `'autoIncrement' => true` and no `'notNull' => true` for the column. A `run` of such a file
+    keeps the table, but a table that a `run` of such a file made has no `AUTOINCREMENT`, and the
+    files that `generate` writes for it also have none. Generate the files of such tables again
+    ([#579](https://github.com/phalcon/migrations/issues/579)).
 
 ### Changes you can see
 
