@@ -461,8 +461,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     The read now gives the default as an expression. Thus a `run` of such a file removes the
     default of the column. Generate the files of such tables again. If a `run` of such a file made
     the table, the column has no default, and the new files have no default for it: change the
-    column first if it must have the default
-    ([#583](https://github.com/phalcon/migrations/issues/583)).
+    column first if it must have the default. Also, if your PHP code reads the default of such a
+    column from `listColumns()`, expect the expression and `isDefaultExpression()` true, not no
+    default ([#583](https://github.com/phalcon/migrations/issues/583)).
 
 ### Changes you can see
 

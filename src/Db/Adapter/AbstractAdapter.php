@@ -53,7 +53,7 @@ abstract class AbstractAdapter implements AdapterInterface
     protected const ON_UPDATE_SQL = 'NULL';
 
     /**
-     * The read keeps an expression default with CURRENT_TIMESTAMP in its text (#532)
+     * The read keeps an expression default with CURRENT_TIMESTAMP in its text (#532, #583)
      */
     protected const READS_TIME_EXPRESSION = false;
 
