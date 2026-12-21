@@ -446,11 +446,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `--data`: these tables get the code of `always`
     ([#547](https://github.com/phalcon/migrations/issues/547)).
 57. SQLite: examine the files that `generate` of an earlier version made for a table with an
-    `AUTOINCREMENT` column, if the `CREATE TABLE` text of the table has a text in quotes of about
-    9000 characters or more (for example a long default text). Such a file has no
-    `'autoIncrement' => true` and no `'notNull' => true` for the column. A `run` of such a file
-    keeps the table, but a table that a `run` of such a file made has no `AUTOINCREMENT`, and the
-    files that `generate` writes for it also have none. Generate the files of such tables again
+    `AUTOINCREMENT` column, if the `CREATE TABLE` text of the table has a text in quotes of 8192
+    characters or more (for example a long default text; with `pcre.jit` on, the default of PHP).
+    Such a file has no `'autoIncrement' => true` and no `'notNull' => true` for the column. A
+    `run` of such a file keeps the table, but a table that a `run` of such a file made has no
+    `AUTOINCREMENT`, and the files that `generate` writes for it also have none. Generate the
+    files of such tables again. A `run` of the new file does not add `AUTOINCREMENT` to a table
+    that a `run` of an old file made: to add it, make the table again with SQL (a new table with
+    `AUTOINCREMENT`, then copy the rows)
     ([#579](https://github.com/phalcon/migrations/issues/579)).
 
 ### Changes you can see

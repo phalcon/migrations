@@ -72,7 +72,8 @@ final class Issue579Test extends AbstractSqliteTestCase
     }
 
     /**
-     * A file that an earlier version wrote has no autoIncrement: its run keeps the table
+     * A file that an earlier version wrote has no autoIncrement and no notNull: its run keeps the
+     * table
      */
     public function testRunOfAnOldFileKeepsTheTable(): void
     {
@@ -81,11 +82,12 @@ final class Issue579Test extends AbstractSqliteTestCase
         $db->execute('INSERT INTO ' . self::TABLE . " (t) VALUES ('a'), ('b')");
         $this->generate();
         $path = $this->getOutputPath(self::DIR . '/1.0.0/' . self::TABLE . '.php');
-        file_put_contents($path, preg_replace("/\s*'autoIncrement' => true,/", '', $this->fileText()));
+        file_put_contents($path, preg_replace("/\s*'(?:notNull|autoIncrement)' => true,/", '', $this->fileText()));
+        $before = $this->tableSql();
 
         $this->runMigration();
 
-        $this->assertStringContainsString('AUTOINCREMENT', $this->tableSql());
+        $this->assertSame($before, $this->tableSql());
         $this->assertEquals(
             [['id' => 1, 't' => 'a'], ['id' => 2, 't' => 'b']],
             $db->fetchAll('SELECT id, t FROM ' . self::TABLE . ' ORDER BY id')
@@ -101,6 +103,32 @@ final class Issue579Test extends AbstractSqliteTestCase
         $this->runMigration();
 
         $this->assertStringContainsString('AUTOINCREMENT', $this->tableSql());
+    }
+
+    /**
+     * A table that a run of an old file made has no AUTOINCREMENT: a run of the new file does not
+     * add it
+     */
+    public function testRunOfTheNewFileAddsNoAutoIncrement(): void
+    {
+        $this->createTable();
+        $this->generate();
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE ' . self::TABLE);
+        $db->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INTEGER PRIMARY KEY, t TEXT DEFAULT '" . self::longText() . "')"
+        );
+        $db->execute('INSERT INTO ' . self::TABLE . " (t) VALUES ('a'), ('b')");
+        $before = $this->tableSql();
+
+        $this->runMigration();
+
+        $this->assertSame($before, $this->tableSql());
+        $this->assertStringNotContainsString('AUTOINCREMENT', $this->tableSql());
+        $this->assertEquals(
+            [['id' => 1, 't' => 'a'], ['id' => 2, 't' => 'b']],
+            $db->fetchAll('SELECT id, t FROM ' . self::TABLE . ' ORDER BY id')
+        );
     }
 
     private function createTable(): void
