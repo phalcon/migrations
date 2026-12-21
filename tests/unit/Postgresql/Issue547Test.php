@@ -31,7 +31,10 @@ use function ob_start;
  */
 final class Issue547Test extends AbstractPostgresqlTestCase
 {
-    private const DATA_TABLE = 'issue_547_data';
+    /**
+     * A table with data, before the table with only generated columns in the order of the names
+     */
+    private const DATA_TABLE = 'data_547';
     private const TABLE      = 'issue_547';
 
     /**
@@ -56,13 +59,31 @@ final class Issue547Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The stop removes the version folder that the run made, also with the data file of a table
+     * before the table with only generated columns
+     */
+    public function testGenerateOfAllTablesWithDataWritesNoFile(): void
+    {
+        $this->createTable();
+        $this->createDataTable();
+
+        try {
+            $this->generate(__FUNCTION__, ['exportData' => 'always'], '@');
+            $this->fail('generate did not stop');
+        } catch (TableHasOnlyGeneratedColumns $e) {
+            $this->assertStringContainsString("'" . self::TABLE . "'", $e->getMessage());
+        }
+
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(__FUNCTION__) . '/1.0.0');
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     #[DataProvider('exportOptionProvider')]
     public function testGenerateWithDataStops(array $options): void
     {
         $this->createTable();
-        $path = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE;
 
         try {
             $this->generate(__FUNCTION__, $options);
@@ -71,8 +92,7 @@ final class Issue547Test extends AbstractPostgresqlTestCase
             $this->assertStringContainsString("'" . self::TABLE . "'", $e->getMessage());
         }
 
-        $this->assertFileDoesNotExist($path . '.dat');
-        $this->assertFileDoesNotExist($path . '.php');
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(__FUNCTION__) . '/1.0.0');
     }
 
     public function testGenerateWithNoDataWritesTheFile(): void
@@ -95,9 +115,7 @@ final class Issue547Test extends AbstractPostgresqlTestCase
     public function testGenerateWithTheDataOfTheOtherTablesWritesTheFiles(): void
     {
         $this->createTable();
-        $db = $this->getPhalconDb();
-        $db->execute('CREATE TABLE ' . self::DATA_TABLE . ' (id INTEGER)');
-        $db->execute('INSERT INTO ' . self::DATA_TABLE . ' VALUES (7)');
+        $this->createDataTable();
 
         $this->generate(
             __FUNCTION__,
@@ -112,6 +130,16 @@ final class Issue547Test extends AbstractPostgresqlTestCase
             (string) file_get_contents($path . self::TABLE . '.php')
         );
         $this->assertFileDoesNotExist($path . self::TABLE . '.dat');
+    }
+
+    /**
+     * The table with data, and one row
+     */
+    private function createDataTable(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::DATA_TABLE . ' (id INTEGER)');
+        $db->execute('INSERT INTO ' . self::DATA_TABLE . ' VALUES (7)');
     }
 
     /**
