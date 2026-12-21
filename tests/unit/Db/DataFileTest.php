@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
+use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
@@ -77,20 +78,24 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * SELECT * is only for no columns. The data file must not get the values of the generated
-     * columns: a run does not accept them (MySQL error 3105).
+     * The data file must not get the values of the generated columns: a run does not accept them
+     * (MySQL error 3105). With no other column, the data file cannot keep the rows: the export
+     * stops before its query (#547).
      */
-    public function testExportQueryOfATableWithOnlyGeneratedColumnsSelectsNoGeneratedColumn(): void
+    public function testExportQueryOfATableWithOnlyGeneratedColumnsStops(): void
     {
-        $sql = DataFile::exportQuery(
+        $this->expectException(TableHasOnlyGeneratedColumns::class);
+        $this->expectExceptionMessage(
+            "The table 'dump_order' has only generated columns: a data file cannot keep its rows. "
+            . 'Generate the data of the other tables only, with export-data-from-tables.'
+        );
+
+        DataFile::exportQuery(
             $this->connection(),
             'dump_order',
             [],
             [new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '(1)'])]
         );
-
-        $this->assertStringNotContainsString('*', $sql);
-        $this->assertStringNotContainsString('"g"', $sql);
     }
 
     /**

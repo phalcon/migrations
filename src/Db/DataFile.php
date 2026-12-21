@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db;
 use Generator;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
+use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 
 use function addslashes;
 use function array_map;
@@ -55,10 +56,20 @@ final class DataFile
      *
      * @param array<Index>  $indexes
      * @param array<Column> $columns
+     *
+     * @throws TableHasOnlyGeneratedColumns
      */
     public static function exportQuery(Connection $connection, string $table, array $indexes, array $columns): string
     {
-        $set     = Columns::fromIterable($columns);
+        $set   = Columns::fromIterable($columns);
+        $names = $set->dataNames();
+
+        // A query with no field: MySQL refuses it (1064), PostgreSQL gives rows with no field, and
+        // the rows are lost (#547)
+        if ($columns !== [] && $names === []) {
+            throw new TableHasOnlyGeneratedColumns($table);
+        }
+
         $quote   = static fn (string $column): string => $connection->quoteIdentifier($column);
         $primary = Indexes::fromIterable($indexes)->primary()?->getColumns() ?? [];
 
@@ -69,7 +80,7 @@ final class DataFile
 
         // The fields of batchInsert(): no generated column (#543), and also an INVISIBLE column,
         // which SELECT * does not give (#545)
-        $fields = $columns === [] ? '*' : implode(', ', array_map($quote, $set->dataNames()));
+        $fields = $columns === [] ? '*' : implode(', ', array_map($quote, $names));
 
         $sql = 'SELECT ' . $fields . ' FROM ' . $connection->quoteIdentifier($table);
         if ($primary !== []) {

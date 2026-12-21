@@ -436,6 +436,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     identity to a column of a partition. Write a table name with capital letters in double quotes,
     also in the text of `pg_get_serial_sequence()`, for example `'"T"'`
     ([#535](https://github.com/phalcon/migrations/issues/535)).
+56. PostgreSQL: if a table has only generated columns (for example
+    `g INTEGER GENERATED ALWAYS AS (1) STORED`), examine your `generate` commands with the data.
+    `generate` of an earlier version wrote an empty data file for such a table, and a `run` of it
+    made the table with no rows. `generate` with the data of such a table now stops with
+    `TableHasOnlyGeneratedColumns` and writes no file of the table (MySQL and MariaDB stopped
+    before with the error 1064). Give the other tables in `--export-data-from-tables`, with no
+    `--data` ([#547](https://github.com/phalcon/migrations/issues/547)).
 
 ### Changes you can see
 

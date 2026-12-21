@@ -77,6 +77,7 @@ use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
+use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
@@ -565,6 +566,13 @@ final class ExceptionTest extends AbstractTestCase
                 ['users'],
                 InvalidArgumentException::class,
                 "The definition of the table 'users' has no columns.",
+            ],
+            'TableHasOnlyGeneratedColumns' => [
+                TableHasOnlyGeneratedColumns::class,
+                ['totals'],
+                RuntimeException::class,
+                "The table 'totals' has only generated columns: a data file cannot keep its rows. "
+                . 'Generate the data of the other tables only, with export-data-from-tables.',
             ],
             'TableNameNotAFileName' => [
                 TableNameNotAFileName::class,
