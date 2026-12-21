@@ -540,6 +540,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - SQLite: a default that is a name in double quotes, back quotes or brackets (for example
     `DEFAULT "abc"`) is the text with no quotes (was the name with its quotes)
     ([#511](https://github.com/phalcon/migrations/issues/511));
+  - SQLite: a text default of 8190 characters or more (with `pcre.jit` on, the default of PHP)
+    is the text with no quotes and no flag (was the text in quotes with
+    `'defaultExpression' => true`). A `run` of an old file keeps the live table, and a table
+    that it makes has the same default value
+    ([#585](https://github.com/phalcon/migrations/issues/585));
   - PostgreSQL: a column with an expression default that is not one function call has the
     expression and `'defaultExpression' => true`, for example `'default' => "(1 + 2)"` or
     `"CURRENT_DATE"` (was `"0"` for a number column, or a text with no flag)

@@ -288,9 +288,10 @@ class Sqlite extends AbstractAdapter
             if ($defaultRaw !== null && strtolower($defaultRaw) !== 'null') {
                 $default    = $defaultRaw;
                 $hasDefault = true;
-                if (preg_match('/^([\'"`])((?:(?!\1).|\1\1)*)\1$/s', $default, $text) === 1) {
+                if (preg_match('/^([\'"`])((?:(?!\1).|\1\1)*+)\1$/s', $default, $text) === 1) {
                     // A text in quotes, with a quote in it as two quotes: 'it''s'. SQLite also
-                    // takes a name in "" or `` as a text (#511).
+                    // takes a name in "" or `` as a text (#511). The pattern is possessive: else
+                    // it fails on a long text (#585).
                     $default = str_replace($text[1] . $text[1], $text[1], $text[2]);
                     $isText  = true;
                 } elseif (preg_match('/^\[([^\]]*)\]$/', $default, $text) === 1) {
