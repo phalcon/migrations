@@ -66,6 +66,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 ### Changes you can see
 
 - The morph compares the form in which the database stores each column. A type that the database stores as another type, a size that it does not keep, or an attribute that it does not store (for example `unsigned` on PostgreSQL) gives no change at each run, and a rename of such a column keeps its data.
+- A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed the column again.
 - The files of `generate` can change one time. `generate` then writes one new version for each changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a `VARCHAR` with no length has no size (was `1`);
   - SQLite: each column has the type that SQLite stores, with no size (for example `TYPE_TEXT` for `VARCHAR` and `CHARACTER`, `TYPE_INTEGER` for `BIGINT` and `TINYINT`, `TYPE_DATETIME` for `TIMESTAMP`);

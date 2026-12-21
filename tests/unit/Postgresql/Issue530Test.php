@@ -16,9 +16,12 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function file_get_contents;
+use function file_put_contents;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function preg_replace;
 use function sprintf;
 
 /**
@@ -30,7 +33,48 @@ final class Issue530Test extends AbstractPostgresqlTestCase
 {
     private const TABLE = 'issue_530';
 
+    public function testRunOfAFileWithAnotherScaleChangesTheColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $this->setScale(__FUNCTION__, 2);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringContainsString('ALTER COLUMN "d" TYPE NUMERIC(10,2)', $output);
+        $row = $this->getPhalconDb()->fetchOne(
+            sprintf(
+                "SELECT numeric_scale AS scale FROM information_schema.columns
+                 WHERE table_schema = '%s' AND table_name = '%s' AND column_name = 'd'",
+                $this->getDefaultSchema(),
+                self::TABLE
+            )
+        );
+        $this->assertSame(2, (int) $row['scale']);
+    }
+
+    public function testRunOfAFileWithScaleZeroChangesNoColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $this->setScale(__FUNCTION__, 0);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
+    private function createTable(): void
     {
         $this->getPhalconDb()->execute(
             sprintf(
@@ -39,11 +83,6 @@ final class Issue530Test extends AbstractPostgresqlTestCase
                 self::TABLE
             )
         );
-        $this->generate(__FUNCTION__);
-
-        $output = $this->runMigration(__FUNCTION__);
-
-        $this->assertStringNotContainsString('ALTER COLUMN', $output);
     }
 
     private function generate(string $name): void
@@ -79,5 +118,21 @@ final class Issue530Test extends AbstractPostgresqlTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * A scale for the column d in the file, as a person writes it
+     */
+    private function setScale(string $name, int $scale): void
+    {
+        $file = $this->getOutputPath($name) . '/1.0.0/' . self::TABLE . '.php';
+        $code = (string) preg_replace(
+            "/('d',\s*\[.*?'size' => 10)/s",
+            '$1, \'scale\' => ' . $scale,
+            (string) file_get_contents($file),
+            1
+        );
+        $this->assertMatchesRegularExpression("/'d',\s*\[.*?'size' => 10, 'scale' => {$scale}/s", $code);
+        file_put_contents($file, $code);
     }
 }
