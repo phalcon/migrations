@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
 
       - name: "Cache extensions"
-        uses: shivammathur/cache-extensions@566a4203069e7a8ec65272359982486cf59ce81c # v1
+        uses: shivammathur/cache-extensions@30ef46a0d5ab15b755ddba67f8240920d7f0e4ca # v1
         id: cache-ext
         with:
           php-version: ${{ matrix.php }}
@@ -185,7 +185,7 @@ jobs:
           persist-credentials: false
 
       - name: "Cache extensions"
-        uses: shivammathur/cache-extensions@566a4203069e7a8ec65272359982486cf59ce81c # v1
+        uses: shivammathur/cache-extensions@30ef46a0d5ab15b755ddba67f8240920d7f0e4ca # v1
         id: cache-ext
         with:
           php-version: ${{ matrix.php-versions }}
