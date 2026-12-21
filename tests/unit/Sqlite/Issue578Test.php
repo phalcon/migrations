@@ -39,6 +39,20 @@ final class Issue578Test extends AbstractSqliteTestCase
         . 'does not have.';
     private const TABLE   = 'issue_578';
 
+    /**
+     * A file with no columns key changes only the keys of a table that exists (#438): with no
+     * table, the morph does nothing and does not stop
+     */
+    public function testRunOfAFileWithNoColumnsForNoTableChangesNothing(): void
+    {
+        $this->writeFile("['indexes' => [new Index('idx_b', ['b'])]]");
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString('1.0.0 was successfully migrated', $output);
+        $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE, ''));
+    }
+
     public function testRunOfAFileWithNoColumnsStops(): void
     {
         $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . ' (a INTEGER)');
