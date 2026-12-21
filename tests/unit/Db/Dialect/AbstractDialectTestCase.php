@@ -317,6 +317,21 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * DECIMAL(10) is DECIMAL(10,0): the scale 0 is no scale
+     *
+     * @see https://github.com/phalcon/migrations/issues/530
+     */
+    public function testScaleZeroIsNoScale(): void
+    {
+        $dialect = $this->dialect();
+        $zero    = new Column('field', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 0]);
+        $none    = new Column('field', ['type' => Column::TYPE_DECIMAL, 'size' => 10]);
+
+        $this->assertNull($dialect->normalizeColumn($zero)->getScale());
+        $this->assertSame(self::state($dialect->normalizeColumn($none)), self::state($dialect->normalizeColumn($zero)));
+    }
+
+    /**
      * Only the SQLite adapter has columns that a key keeps: another adapter gets no check and no
      * read
      *
