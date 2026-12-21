@@ -464,7 +464,7 @@ class Postgresql extends AbstractAdapter
         $t       = $this->qualifyTable($table, $schema);
         $newName = $this->connection->quoteIdentifier($new->getName());
         $oldName = $this->connection->quoteIdentifier($current->getName());
-        $ddlType = $this->dialect->ddlType($new->getType()) . $this->buildSizeSql($new);
+        $ddlType = $this->typeSql($new);
 
         // PostgreSQL refuses ALTER COLUMN TYPE on a column that a generated column uses, also with
         // the same type: send it only for a new type. Compare the normal forms, as the morph does:
@@ -536,8 +536,7 @@ class Postgresql extends AbstractAdapter
     protected function buildColumnDefinitionSql(Column $column): string
     {
         $name    = $this->connection->quoteIdentifier($column->getName());
-        $type    = $column->getType();
-        $ddlType = $this->dialect->ddlType($type) . $this->buildSizeSql($column);
+        $ddlType = $this->typeSql($column);
 
         $sql = "{$name} {$ddlType}";
 
@@ -764,5 +763,18 @@ class Postgresql extends AbstractAdapter
     private function setColumnComment(string $table, string $schema, Column $column): void
     {
         $this->connection->execute($this->columnCommentSql($table, $schema, $column));
+    }
+
+    /**
+     * The type of a column in the DDL. TYPE_FLOAT with the size 24 is REAL: only for it does the
+     * normal form keep TYPE_FLOAT (#527).
+     */
+    private function typeSql(Column $column): string
+    {
+        if ($this->dialect->normalizeColumn($column)->getType() === Column::TYPE_FLOAT) {
+            return 'REAL';
+        }
+
+        return $this->dialect->ddlType($column->getType()) . $this->buildSizeSql($column);
     }
 }

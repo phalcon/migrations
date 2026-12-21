@@ -170,7 +170,7 @@ PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They
 The `size` option applies to these types:
 
 * MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DATETIME`, `DOUBLE`, `FLOAT`, `JSON`, `TIME` and `TIMESTAMP`. For the integer types, the size is only a display width.
-* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`.
+* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column.
 * SQLite: no type. The package does not write a size for SQLite.
 
 ## Stored types
@@ -201,6 +201,8 @@ Some databases store a type as a different type. When the package reads a table,
 | `Column::TYPE_TINYINTEGER`   | Same                | `Column::TYPE_SMALLINTEGER` | `Column::TYPE_INTEGER`  |
 | `Column::TYPE_TINYTEXT`      | Same                | `Column::TYPE_TEXT`         | `Column::TYPE_TEXT`     |
 | `Column::TYPE_VARCHAR`       | Same                | Same                        | `Column::TYPE_TEXT`     |
+
+On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and the database stores the same type and size.
 
 `generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph finds a change of the column on each run:
 
@@ -615,6 +617,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a PostgreSQL `NUMERIC` or `REAL` column with the default `NaN`, `Infinity` or `-Infinity`. The old file has `"0"`. See step 37 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a MySQL `DECIMAL` or a PostgreSQL `NUMERIC` column with a default. The old file has the default as a float: a rounded value for 15 or more significant digits, no zeros at the end (for example `"1.5"` for `1.50`), or the exponent form (for example `"1.0E-5"` for `0.00001`). See step 38 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a MySQL `FLOAT` or `DOUBLE` column or a PostgreSQL `REAL` column with a default of 15 or more significant digits, for example `0.30000000000000004`. The old file has a rounded value, for example `"0.3"`. See step 52 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
+* The table has a PostgreSQL `REAL` column. The old file has `Column::TYPE_FLOAT` with no size, which makes a `DOUBLE PRECISION` column. See step 53 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a PostgreSQL or SQLite column with a text default that is the name of the time function, for example `'CURRENT_TIMESTAMP'` or `'now()'`. The old file has the name with no `defaultExpression`, which is the function. See step 39 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a MySQL or MariaDB generated column, for example `b INT AS (a * 2) VIRTUAL`. The old file has a plain column, and its data file has the values of the column. See step 43 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).
 * The table has a SQLite generated column, for example `b INT AS (a * 2) VIRTUAL`. The old file has no such column, so a `run` of the old file drops it. See step 46 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-500).

@@ -105,7 +105,7 @@ final class PostgresqlDialect extends AbstractDialect
     protected const NORMAL_TYPES = [
         Column::TYPE_DATETIME      => Column::TYPE_TIMESTAMP,
         Column::TYPE_ENUM          => Column::TYPE_VARCHAR,
-        // FLOAT is double precision
+        // FLOAT is double precision. FLOAT with the size 24 is REAL: see normalStorage() (#527)
         Column::TYPE_FLOAT         => Column::TYPE_DOUBLE,
         Column::TYPE_LONGBLOB      => Column::TYPE_BLOB,
         Column::TYPE_LONGTEXT      => Column::TYPE_TEXT,
@@ -141,6 +141,11 @@ final class PostgresqlDialect extends AbstractDialect
         'timestamp with time zone'  => Column::TYPE_TIMESTAMP,
         'uuid'                      => Column::TYPE_UUID,
     ];
+
+    /**
+     * The size of a REAL column: the read gives the precision 24 (#527)
+     */
+    protected const REAL_SIZE = 24;
 
     /**
      * The snapshot of REPEATABLE READ starts at the first read (#345)
@@ -186,6 +191,20 @@ final class PostgresqlDialect extends AbstractDialect
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
         return $first === $second;
+    }
+
+    /**
+     * A REAL column is TYPE_FLOAT with the size 24, with no scale. Each other FLOAT is DOUBLE
+     * PRECISION, as before: a file of 5.x has TYPE_FLOAT with no size for a DOUBLE PRECISION
+     * column (#389, #527).
+     */
+    protected function normalStorage(Column $column): array
+    {
+        if ($column->getType() === Column::TYPE_FLOAT && (int) $column->getSize() === self::REAL_SIZE) {
+            return [Column::TYPE_FLOAT, self::REAL_SIZE, null];
+        }
+
+        return parent::normalStorage($column);
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
