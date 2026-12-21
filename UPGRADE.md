@@ -416,8 +416,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `DEFAULT ('CURRENT_TIMESTAMP')` or `DEFAULT ('Not CURRENT_TIMESTAMP')`. Such a file has no
     default for the column. The read now gives the default as an expression. Thus a `run` of such
     a file removes the default of the column. Generate the files of such tables again. If a `run`
-    of such a file made the table, the column has no default, and the new files keep it: change
-    the column first if it must have the default
+    of such a file made the table, the column has no default, and the new files have no default
+    for it: change the column first if it must have the default
     ([#532](https://github.com/phalcon/migrations/issues/532)).
 
 ### Changes you can see

@@ -13,8 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use ReflectionMethod;
 
 use function file_get_contents;
 use function file_put_contents;
@@ -35,6 +37,31 @@ final class Issue532Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_532';
 
+    /**
+     * Only the time function itself is the plain default: an expression with the name of the
+     * function at its end is an expression
+     */
+    public function testBuildColumnOfAnExpressionThatEndsWithTheFunctionName(): void
+    {
+        $method = new ReflectionMethod($this->getPhalconDb(), 'buildColumn');
+
+        /** @var Column $column */
+        $column = $method->invoke(
+            $this->getPhalconDb(),
+            [
+                'name'                  => 'txt',
+                'type'                  => 'varchar',
+                'default_value'         => 'x CURRENT_TIMESTAMP',
+                'is_default_expression' => 1,
+            ],
+            true,
+            null
+        );
+
+        $this->assertSame('x CURRENT_TIMESTAMP', $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
+    }
+
     public function testListColumnsKeepsTheTextExpressions(): void
     {
         $this->createTable();
@@ -46,6 +73,7 @@ final class Issue532Test extends AbstractMysqlTestCase
             'v_name' => "_utf8mb4'current_timestamp'",
             'v_in'   => "_utf8mb4'Not CURRENT_TIMESTAMP'",
             'v_abc'  => "_utf8mb4'abc'",
+            'v_cat'  => "concat(_utf8mb4'CURRENT_TIMESTAMP',_utf8mb4'x')",
             'v_now'  => 'now()',
             'dt_add' => '(now() + interval 1 day)',
         ];
@@ -72,9 +100,14 @@ final class Issue532Test extends AbstractMysqlTestCase
 
         $this->assertSame($expected, $this->describeTable());
         $this->getPhalconDb()->execute(sprintf('INSERT INTO %s (id) VALUES (1)', self::TABLE));
-        $row = $this->getPhalconDb()->fetchOne(sprintf('SELECT t_name, v_name, v_in FROM %s', self::TABLE));
+        $row = $this->getPhalconDb()->fetchOne(sprintf('SELECT t_name, v_name, v_in, v_cat FROM %s', self::TABLE));
         $this->assertSame(
-            ['t_name' => 'CURRENT_TIMESTAMP', 'v_name' => 'current_timestamp', 'v_in' => 'Not CURRENT_TIMESTAMP'],
+            [
+                't_name' => 'CURRENT_TIMESTAMP',
+                'v_name' => 'current_timestamp',
+                'v_in'   => 'Not CURRENT_TIMESTAMP',
+                'v_cat'  => 'CURRENT_TIMESTAMPx',
+            ],
             $row
         );
     }
@@ -126,6 +159,7 @@ final class Issue532Test extends AbstractMysqlTestCase
                     v_name VARCHAR(30) DEFAULT ('current_timestamp'),
                     v_in   VARCHAR(30) DEFAULT ('Not CURRENT_TIMESTAMP'),
                     v_abc  VARCHAR(30) DEFAULT ('abc'),
+                    v_cat  VARCHAR(30) DEFAULT (CONCAT('CURRENT_TIMESTAMP', 'x')),
                     v_now  VARCHAR(30) DEFAULT (now()),
                     dt     DATETIME DEFAULT CURRENT_TIMESTAMP,
                     dt6    DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
@@ -143,7 +177,7 @@ final class Issue532Test extends AbstractMysqlTestCase
     private function describeTable(): array
     {
         return $this->getPhalconDb()->fetchAll(
-            "SELECT column_name AS name, column_default AS def, extra
+            "SELECT column_name AS name, column_default AS def, extra AS extra
              FROM information_schema.columns
              WHERE table_schema = DATABASE() AND table_name = '" . self::TABLE . "'
              ORDER BY ordinal_position"
