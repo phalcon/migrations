@@ -400,10 +400,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     In such a file, the column is `Column::TYPE_FLOAT` with no size, which makes a
     `DOUBLE PRECISION` column. Thus a table that `run` made from such a file has a
     `DOUBLE PRECISION` column, and a `run` of such a file now changes a `REAL` column to
-    `DOUBLE PRECISION` one time (no data is lost). `generate` now writes `'size' => 24` for a
-    `REAL` column, and `run` makes a `REAL` column. Generate the files of such tables again. If a
-    `run` of such a file changed the column or made the table, the column is `DOUBLE PRECISION`,
-    and the new files keep it: change the column first if it must be `REAL`
+    `DOUBLE PRECISION` one time (no data is lost). When a view uses the column, PostgreSQL does
+    not change its type, and the `run` stops with an error. When such a file also renames the
+    column, the `run` adds a new column and drops the old column (it stops when the table has
+    data). `generate` now writes `'size' => 24` for a `REAL` column, and `run` makes a `REAL`
+    column. Generate the files of such tables again before the next `run`. If a `run` of such a
+    file changed the column or made the table, the column is `DOUBLE PRECISION`, and the new files
+    keep it: change the column first if it must be `REAL`. Also examine the files that you wrote:
+    `Column::TYPE_FLOAT` with `'size' => 24` now makes a `REAL` column, so a `run` changes a
+    `DOUBLE PRECISION` column to `REAL` (the values keep about 6 significant digits, and a value
+    out of the range of `REAL` stops the `run`)
     ([#527](https://github.com/phalcon/migrations/issues/527)).
 
 ### Changes you can see

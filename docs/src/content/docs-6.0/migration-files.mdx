@@ -143,7 +143,7 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 | `Column::TYPE_DECIMAL`       | `DECIMAL`    | `NUMERIC`           | `NUMERIC`    |
 | `Column::TYPE_DOUBLE`        | `DOUBLE`     | `DOUBLE PRECISION`  | `REAL`       |
 | `Column::TYPE_ENUM`          | `ENUM`       | `VARCHAR`           | `TEXT`       |
-| `Column::TYPE_FLOAT`         | `FLOAT`      | `FLOAT`             | `REAL`       |
+| `Column::TYPE_FLOAT`         | `FLOAT`      | `FLOAT` or `REAL`   | `REAL`       |
 | `Column::TYPE_INTEGER`       | `INT`        | `INTEGER`           | `INTEGER`    |
 | `Column::TYPE_JSON`          | `JSON`       | `JSON`              | `TEXT`       |
 | `Column::TYPE_JSONB`         | `JSON`       | `JSONB`             | `TEXT`       |
@@ -170,7 +170,7 @@ PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They
 The `size` option applies to these types:
 
 * MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DATETIME`, `DOUBLE`, `FLOAT`, `JSON`, `TIME` and `TIMESTAMP`. For the integer types, the size is only a display width.
-* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column.
+* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column. Thus a `run` of a file with `FLOAT` and the size 24 changes a `DOUBLE PRECISION` column to `REAL`: the values keep about 6 significant digits, and a value out of the range of `REAL` stops the `run`.
 * SQLite: no type. The package does not write a size for SQLite.
 
 ## Stored types

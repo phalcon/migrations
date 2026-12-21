@@ -72,8 +72,9 @@ final class Issue527Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A file with TYPE_FLOAT and the size 24 makes REAL: in a new column and in the change of a
-     * column. Each other FLOAT is DOUBLE PRECISION, as before. A second morph changes nothing.
+     * A file with TYPE_FLOAT and the size 24 (also as a text) makes REAL: in a new column and in
+     * the change of a column. Each other FLOAT, and TYPE_DOUBLE with the size 24, is DOUBLE
+     * PRECISION, as before. A second morph changes nothing.
      */
     public function testMorphMakesARealForTheSize24(): void
     {
@@ -87,12 +88,22 @@ final class Issue527Test extends AbstractPostgresqlTestCase
             new Column('a', $float + ['size' => 24, 'after' => 'c']),
             new Column('b', $float + ['size' => 10, 'scale' => 2, 'after' => 'a']),
             new Column('e', $float + ['size' => 53, 'after' => 'b']),
+            new Column('f', $float + ['size' => '24', 'after' => 'e']),
+            new Column('g', ['type' => Column::TYPE_DOUBLE, 'notNull' => false, 'size' => 24, 'after' => 'f']),
         ];
 
         $this->morph($columns);
 
         $this->assertSame(
-            ['id' => 'integer', 'c' => 'real', 'a' => 'real', 'b' => 'double precision', 'e' => 'double precision'],
+            [
+                'id' => 'integer',
+                'c'  => 'real',
+                'a'  => 'real',
+                'b'  => 'double precision',
+                'e'  => 'double precision',
+                'f'  => 'real',
+                'g'  => 'double precision',
+            ],
             $this->types()
         );
         $this->assertSame([], $this->morph($columns));
@@ -119,6 +130,26 @@ final class Issue527Test extends AbstractPostgresqlTestCase
         $this->assertSame([], $this->morph($columns));
     }
 
+    /**
+     * The rename of a REAL column in a file with the size 24 only renames the column
+     */
+    public function testMorphRenamesARealColumn(): void
+    {
+        $this->getPhalconDb()->execute(sprintf('CREATE TABLE %s (id INTEGER PRIMARY KEY, r REAL)', self::TABLE));
+
+        $alter = $this->morph([
+            $this->idColumn(),
+            new Column('s', ['type' => Column::TYPE_FLOAT, 'notNull' => false, 'size' => 24, 'after' => 'id']),
+        ]);
+
+        $this->assertCount(1, $alter);
+        $this->assertStringContainsString('RENAME COLUMN "r" TO "s"', $alter[0]);
+        $this->assertSame(['id' => 'integer', 's' => 'real'], $this->types());
+    }
+
+    /**
+     * The table that the run makes has the same types. A second run of the file changes nothing.
+     */
     public function testRunCreatesTableWithTheSameTypes(): void
     {
         $this->createTable();
@@ -130,6 +161,9 @@ final class Issue527Test extends AbstractPostgresqlTestCase
 
         $this->assertSame(['id' => 'integer', 'r' => 'real', 'n' => 'real', 'd' => 'double precision'], $expected);
         $this->assertSame($expected, $this->types());
+
+        $this->getPhalconDb()->execute('DELETE FROM phalcon_migrations');
+        $this->assertStringNotContainsString('ALTER COLUMN', $this->runMigration(__FUNCTION__));
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
@@ -146,7 +180,7 @@ final class Issue527Test extends AbstractPostgresqlTestCase
     {
         $this->getPhalconDb()->execute(
             sprintf(
-                "CREATE TABLE %s (id INTEGER PRIMARY KEY, r REAL DEFAULT 1.5, n REAL DEFAULT 'NaN',"
+                "CREATE TABLE %s (id INTEGER PRIMARY KEY, r REAL NOT NULL DEFAULT 1.5, n REAL DEFAULT 'NaN',"
                 . ' d DOUBLE PRECISION DEFAULT 2.5)',
                 self::TABLE
             )
