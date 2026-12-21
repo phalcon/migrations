@@ -53,10 +53,14 @@ final class Issue580Test extends AbstractPostgresqlTestCase
     ];
 
     /**
-     * The other options of a column, as a file from MySQL has them
+     * The other options of a column: the usual options of such a column give no change too
      */
     private const OPTIONS = [
-        'c_enum' => ['options' => ['a', 'b']],
+        'c_datetime'  => ['notNull' => false],
+        'c_enum'      => ['options' => ['a', 'b'], 'default' => 'a'],
+        'c_float'     => ['default' => 1.5],
+        'c_mediumint' => ['notNull' => false, 'default' => 5],
+        'c_tinytext'  => ['notNull' => false, 'default' => 'x'],
     ];
 
     private const TABLE = 'issue_580';

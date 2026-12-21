@@ -204,7 +204,7 @@ Some databases store a type as a different type. When the package reads a table,
 
 On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and the database stores the same type and size.
 
-`generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph compares the stored types: the first run makes the column with the stored type, and the next runs find no change of the column.
+`generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph compares the stored types: the first run makes the column with the stored type, and the next runs find no change of the type.
 
 For example, the first run makes a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` as a `SMALLINT` column. The next runs send no statement for this column.
 

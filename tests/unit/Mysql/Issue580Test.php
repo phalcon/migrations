@@ -42,6 +42,13 @@ final class Issue580Test extends AbstractMysqlTestCase
         'c_jsonb' => [Column::TYPE_JSONB, Column::TYPE_JSON],
     ];
 
+    /**
+     * The other options of a column: the usual options of such a column give no change too
+     */
+    private const OPTIONS = [
+        'c_jsonb' => ['notNull' => false, 'comment' => 'The data'],
+    ];
+
     private const TABLE = 'issue_580';
 
     /**
@@ -96,7 +103,8 @@ final class Issue580Test extends AbstractMysqlTestCase
     {
         $columns = "            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),\n";
         foreach ($types as $name => $type) {
-            $columns .= "            new Column('" . $name . "', " . var_export(['type' => $type], true) . "),\n";
+            $columns .= "            new Column('" . $name . "', "
+                . var_export(['type' => $type] + (self::OPTIONS[$name] ?? []), true) . "),\n";
         }
 
         return "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
