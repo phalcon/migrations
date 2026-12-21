@@ -182,7 +182,7 @@ Some databases store a type as a different type. When the package reads a table,
 | `Column::TYPE_BIGINTEGER`    | Same                | Same                        | `Column::TYPE_INTEGER`  |
 | `Column::TYPE_BIT`           | Same                | Same                        | `Column::TYPE_INTEGER`  |
 | `Column::TYPE_BOOLEAN`       | Same                | Same                        | `Column::TYPE_INTEGER`  |
-| `Column::TYPE_CHAR`          | Same                | Same                        | `Column::TYPE_VARCHAR`  |
+| `Column::TYPE_CHAR`          | Same                | Same                        | `Column::TYPE_TEXT`     |
 | `Column::TYPE_DATETIME`      | Same                | `Column::TYPE_TIMESTAMP`    | Same                    |
 | `Column::TYPE_DOUBLE`        | Same                | Same                        | `Column::TYPE_FLOAT`    |
 | `Column::TYPE_ENUM`          | Same                | `Column::TYPE_VARCHAR`      | `Column::TYPE_TEXT`     |
@@ -209,6 +209,8 @@ On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and 
 For example, the first run makes a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` as a `SMALLINT` column. The next runs send no statement for this column.
 
 On SQLite, the morph compares a `Column::TYPE_VARCHAR` column of the file as `Column::TYPE_TEXT` with no size. Thus a file from MySQL or PostgreSQL, or a file that you wrote, finds no change for this type, and a rename of the column works. See [Renamed columns](#renamed-columns).
+
+On SQLite, a column can have a declared type that is not in the table above, or no type. The package reads such a column as the constant of its affinity, with the rules of SQLite in this order: a name with `INT` is `Column::TYPE_INTEGER`; a name with `CHAR`, `CLOB` or `TEXT` is `Column::TYPE_TEXT`; a name with `BLOB`, or no type, is `Column::TYPE_BLOB`; a name with `REAL`, `FLOA` or `DOUB` is `Column::TYPE_FLOAT`; another name is `Column::TYPE_DECIMAL`. For example, `generate` writes `Column::TYPE_INTEGER` for an `INT8` column, and a `run` makes an `INTEGER` column, which stores the values in the same way.
 
 ## Column options
 
