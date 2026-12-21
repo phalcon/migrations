@@ -464,6 +464,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     column first if it must have the default. Also, if your PHP code reads the default of such a
     column from `listColumns()`, expect the expression and `isDefaultExpression()` true, not no
     default ([#583](https://github.com/phalcon/migrations/issues/583)).
+59. PostgreSQL: examine the files that `generate` of an earlier version made for a `NUMERIC`
+    column with a negative scale, for example `NUMERIC(10,-2)` (PostgreSQL 15 and later). Such a
+    file has the scale as `information_schema` shows it, 2048 plus the scale, for example
+    `'scale' => 2046`. A `run` of such a file cannot make the table. The read now gives the
+    negative scale, so a `run` of such a file on the live table stops (error 22023). Generate the
+    files of such tables again, or subtract 2048 from the scale in the file, for example
+    `'scale' => -2`. Also, if your PHP code reads the scale of such a column from
+    `listColumns()`, expect the negative scale, for example -2, not 2046
+    ([#581](https://github.com/phalcon/migrations/issues/581)).
 
 ### Changes you can see
 
@@ -509,6 +518,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: an expression default with `CURRENT_TIMESTAMP` in it is in the file, for example
     `'default' => "(CURRENT_TIMESTAMP + '1 day'::interval)"` with `'defaultExpression' => true`
     (was no default) ([#583](https://github.com/phalcon/migrations/issues/583));
+  - PostgreSQL: the negative scale of a `NUMERIC` column is in the file, for example
+    `'scale' => -2` (was `'scale' => 2046`)
+    ([#581](https://github.com/phalcon/migrations/issues/581));
   - MariaDB: the time function of a `DATETIME` or `TIMESTAMP` column is `CURRENT_TIMESTAMP` or
     `CURRENT_TIMESTAMP(n)` in `default` and `onUpdate` (was `current_timestamp()` or
     `current_timestamp(n)`) ([#537](https://github.com/phalcon/migrations/issues/537));
