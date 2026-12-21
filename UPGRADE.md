@@ -470,7 +470,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `'scale' => 2046`. A `run` of such a file cannot make the table. The read now gives the
     negative scale, so a `run` of such a file on the live table stops (error 22023). Generate the
     files of such tables again, or subtract 2048 from the scale in the file, for example
-    `'scale' => -2` ([#581](https://github.com/phalcon/migrations/issues/581)).
+    `'scale' => -2`. Also, if your PHP code reads the scale of such a column from
+    `listColumns()`, expect the negative scale, for example -2, not 2046
+    ([#581](https://github.com/phalcon/migrations/issues/581)).
 
 ### Changes you can see
 

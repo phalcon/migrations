@@ -27,6 +27,8 @@ use function ob_get_clean;
 use function ob_start;
 use function preg_replace;
 use function sprintf;
+use function str_replace;
+use function substr_count;
 
 /**
  * PostgreSQL 15 and later accept a negative scale: NUMERIC(10,-2) rounds a value to hundreds.
@@ -83,9 +85,53 @@ final class Issue581Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The live table has no column n: the run adds it with the negative scale
+     */
+    public function testRunOfAFileWithANegativeScaleAddsTheColumn(): void
+    {
+        $this->createTable('NUMERIC(10,-2)');
+        $this->generate();
+        $this->getPhalconDb()->execute('ALTER TABLE ' . self::TABLE . ' DROP COLUMN n');
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString('ADD COLUMN "n" NUMERIC(10,-2)', $output);
+        $this->assertSame('numeric(10,-2)', $this->columnType());
+    }
+
+    /**
+     * The live column has the scale 2, and the file has -2: the run of 1.0.0 changes the column.
+     * The run of 1.0.1, with the same file, finds no change.
+     */
+    public function testRunOfAFileWithANegativeScaleChangesTheColumn(): void
+    {
+        $this->createTable('NUMERIC(10,2)');
+        $this->generate();
+        $dir   = $this->getOutputPath(self::DIR);
+        $count = 0;
+        $code  = str_replace(
+            "'scale' => 2,",
+            "'scale' => -2,",
+            (string) file_get_contents($dir . '/1.0.0/' . self::TABLE . '.php'),
+            $count
+        );
+        $this->assertSame(1, $count);
+        file_put_contents($dir . '/1.0.0/' . self::TABLE . '.php', $code);
+        mkdir($dir . '/1.0.1');
+        file_put_contents($dir . '/1.0.1/' . self::TABLE . '.php', $code);
+
+        $output = $this->runMigration();
+
+        $this->assertSame(1, substr_count($output, 'ALTER COLUMN "n" TYPE NUMERIC(10,-2)'));
+        $this->assertSame(1, substr_count($output, 'ALTER COLUMN'));
+        $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
+        $this->assertSame('numeric(10,-2)', $this->columnType());
+    }
+
+    /**
      * A file that an earlier version wrote has the scale 2046 for NUMERIC(10,-2). The read now
      * gives -2, so a run of the file on the live table changes the column to the scale 2046, and
-     * PostgreSQL refuses it.
+     * PostgreSQL refuses it. The column does not change.
      */
     public function testRunOfAnOldFileStops(): void
     {
@@ -103,10 +149,17 @@ final class Issue581Test extends AbstractPostgresqlTestCase
         $this->assertSame(1, $count);
         file_put_contents($file, $code);
 
-        $this->expectException(FailedToModifyColumn::class);
-        $this->expectExceptionMessage('NUMERIC scale 2046 must be between -1000 and 1000');
+        try {
+            $this->runMigration();
+            $this->fail('The run of the old file did not stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertStringContainsString(
+                'NUMERIC scale 2046 must be between -1000 and 1000',
+                $exception->getMessage()
+            );
+        }
 
-        $this->runMigration();
+        $this->assertSame('numeric(10,-2)', $this->columnType());
     }
 
     #[DataProvider('negativeProvider')]
