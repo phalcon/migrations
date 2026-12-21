@@ -298,6 +298,31 @@ final class FieldDefinitionTest extends AbstractTestCase
         $this->assertTrue($column(Column::TYPE_VARCHAR, '1.50')->isChangedData($column(Column::TYPE_VARCHAR, '1.5')));
     }
 
+    /**
+     * The read of a FLOAT or DOUBLE column gives the text of the database: two texts with the
+     * same float value are the same, on each database
+     *
+     * @see https://github.com/phalcon/migrations/issues/529
+     */
+    public function testIsChangedDataComparesAFloatDefaultByValue(): void
+    {
+        $column = static fn (string $type, string $default): FieldDefinition => new FieldDefinition(
+            new Column('n', ['type' => $type, 'default' => $default])
+        );
+
+        foreach ([Column::TYPE_DOUBLE, Column::TYPE_FLOAT] as $type) {
+            $this->assertFalse($column($type, '2.50')->isChangedData($column($type, '2.5')), $type);
+            $this->assertFalse($column($type, '1.0E+20')->isChangedData($column($type, '1e20')), $type);
+            $this->assertTrue(
+                $column($type, '0.3')->isChangedData($column($type, '0.30000000000000004')),
+                $type
+            );
+            // A text that is not a number compares as a text (#518)
+            $this->assertFalse($column($type, 'NaN')->isChangedData($column($type, 'NaN')), $type);
+            $this->assertTrue($column($type, 'NaN')->isChangedData($column($type, 'Infinity')), $type);
+        }
+    }
+
     public function testIsChangedDataComparesAutoIncrementAndDefaultOneByOne(): void
     {
         $base          = new FieldDefinition(new Column('id', ['type' => Column::TYPE_INTEGER]));

@@ -16,10 +16,13 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
+use function file_get_contents;
+use function file_put_contents;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
 use function sprintf;
+use function str_replace;
 
 /**
  * The default of a REAL or DOUBLE PRECISION column: the read keeps the text
@@ -39,6 +42,28 @@ final class Issue529Test extends AbstractPostgresqlTestCase
         $this->assertSame('1.5', $columns['r']->getDefault());
         $this->assertSame('NaN', $columns['n']->getDefault());
         $this->assertSame('0.30000000000000004', $columns['d']->getDefault());
+    }
+
+    /**
+     * A person can write another form of the same value: no change. Before, the read of a
+     * DOUBLE PRECISION default was a text, and the compare was a text compare.
+     */
+    public function testRunOfAFileWithAnotherFormOfTheValueChangesNoColumn(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $file = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE . '.php';
+        $code = (string) file_get_contents($file);
+        $this->assertStringContainsString('"0.30000000000000004"', $code);
+        $this->assertStringContainsString('"1.5"', $code);
+        file_put_contents(
+            $file,
+            str_replace(['"0.30000000000000004"', '"1.5"'], ['"0.300000000000000040"', '"1.50"'], $code)
+        );
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringNotContainsString('ALTER COLUMN', $output);
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void

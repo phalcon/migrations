@@ -385,15 +385,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `/`, `\` or a NUL byte, or is `.` or `..`. Rename the table, or give `generate` a list of the
     other tables (`--table=a,b`): `@` and a prefix do not leave out a table
     ([#558](https://github.com/phalcon/migrations/issues/558)).
-52. MySQL: examine the files that `generate` of an earlier version made for a `FLOAT` or `DOUBLE`
-    column with a default of 15 or more significant digits. In such a file, the default is
-    rounded, for example `"0.3"` for `0.30000000000000004`. The read now gives each digit. Thus a
-    `run` of such a file changes the default of the column to the rounded value. Generate the
-    files of such tables again. If a `run` of such a file changed the column or made the table,
-    the column has the rounded default, and the new files keep it: change the column first if the
-    default must have each digit. Also, if your PHP code reads the default of a MySQL `FLOAT` or
-    `DOUBLE` column or of a PostgreSQL `REAL` column from `listColumns()`, expect the text of the
-    database (a string, for example `'2.5'`), not a float
+52. MySQL and PostgreSQL: examine the files that `generate` of an earlier version made for a
+    MySQL `FLOAT` or `DOUBLE` column or a PostgreSQL `REAL` column with a default of 15 or more
+    significant digits. In such a file, the default is rounded, for example `"0.3"` for
+    `0.30000000000000004`. The read now gives each digit. Thus a `run` of such a file changes the
+    default of the column to the rounded value (for a PostgreSQL `REAL` column, the value of a new
+    row does not change). Generate the files of such tables again. If a `run` of such a file
+    changed the column or made the table, the column has the rounded default, and the new files
+    keep it: change the column first if the default must have each digit. Also, if your PHP code
+    reads the default of a MySQL `FLOAT` or `DOUBLE` column or of a PostgreSQL `REAL` column from
+    `listColumns()`, expect the text of the database (a string, for example `'2.5'`), not a float
     ([#529](https://github.com/phalcon/migrations/issues/529)).
 
 ### Changes you can see
@@ -405,6 +406,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change
   at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed
   the column again ([#530](https://github.com/phalcon/migrations/issues/530)).
+- PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
+  example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
+  default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
