@@ -40,6 +40,41 @@ final class Issue578Test extends AbstractSqliteTestCase
     private const TABLE   = 'issue_578';
 
     /**
+     * The version 1.0.1 made the table, and its old file has an index on a text, which an earlier
+     * run made. The rollback reads the file in the collect mode, which has no check: it drops the
+     * table and does not stop.
+     */
+    public function testRollbackOfAVersionThatMadeTheTableDropsIt(): void
+    {
+        $dir = $this->getOutputDir(self::DIR);
+        mkdir($dir . '/1.0.0');
+        mkdir($dir . '/1.0.1');
+        file_put_contents(
+            $dir . '/1.0.0/issue_578_other.php',
+            $this->fileCode('issue_578_other', "['columns' => [new Column('id', ['type' => Column::TYPE_INTEGER])]]")
+        );
+        file_put_contents(
+            $dir . '/1.0.1/' . self::TABLE . '.php',
+            $this->fileCode(self::TABLE, "['columns' => [new Column('a', ['type' => Column::TYPE_INTEGER])]]")
+        );
+        $this->runMigration();
+        file_put_contents(
+            $dir . '/1.0.1/' . self::TABLE . '.php',
+            $this->fileCode(
+                self::TABLE,
+                "['columns' => [new Column('a', ['type' => Column::TYPE_INTEGER])], "
+                . "'indexes' => [new Index('idx_b', ['b'])]]"
+            )
+        );
+        $this->getPhalconDb()->execute('CREATE INDEX idx_b ON ' . self::TABLE . ' ("b")');
+
+        $this->runMigration('1.0.0');
+
+        $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE, ''));
+        $this->assertTrue($this->getPhalconDb()->tableExists('issue_578_other', ''));
+    }
+
+    /**
      * A file with no columns key changes only the keys of a table that exists (#438): with no
      * table, the morph does nothing and does not stop
      */
@@ -129,6 +164,24 @@ final class Issue578Test extends AbstractSqliteTestCase
     }
 
     /**
+     * SQLite compares the case of an ASCII letter only: "É" is not the column é, and SQLite makes
+     * the index on the text
+     */
+    public function testRunOfAnIndexWithANonAsciiLetterInAnotherCaseStops(): void
+    {
+        $this->writeFile(
+            "['columns' => [new Column('é', ['type' => Column::TYPE_INTEGER])], "
+            . "'indexes' => [new Index('idx_e', ['É'])]]"
+        );
+
+        $this->assertStop(
+            "The index 'idx_e' of the table 'issue_578' has the column 'É', which the table does not have."
+        );
+
+        $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE, ''));
+    }
+
+    /**
      * The table has an index on the text 'b', which an earlier run made: generate writes the part
      * as an expression, so a run of the file does not stop
      */
@@ -155,14 +208,25 @@ final class Issue578Test extends AbstractSqliteTestCase
         $this->assertSame(['idx_b'], $this->indexNames());
     }
 
-    private function assertStop(): void
+    private function assertStop(string $message = self::MESSAGE): void
     {
         try {
             $this->runMigration();
             $this->fail('The run did not stop');
         } catch (IndexColumnNotInTable $exception) {
-            $this->assertSame(self::MESSAGE, $exception->getMessage());
+            $this->assertSame($message, $exception->getMessage());
         }
+    }
+
+    /**
+     * The code of a migration file with the definition of the table
+     */
+    private function fileCode(string $table, string $definition): string
+    {
+        return "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Db\\Index;\n"
+            . "use Phalcon\\Migrations\\Db\\IndexExpression;\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('" . $table . "', " . $definition . ");\n    }\n};\n";
     }
 
     /**
@@ -184,16 +248,24 @@ final class Issue578Test extends AbstractSqliteTestCase
     /**
      * The output of the run, with the SQL that it sends
      */
-    private function runMigration(): string
+    /**
+     * The output of the run, with the SQL that it sends. A version gives a run to that version.
+     */
+    private function runMigration(?string $version = null): string
     {
+        $options = [
+            'config'         => static::getMigrationsConfig(),
+            'migrationsDir'  => $this->getOutputPath(self::DIR),
+            'migrationsInDb' => true,
+            'verbose'        => true,
+        ];
+        if ($version !== null) {
+            $options['version'] = $version;
+        }
+
         ob_start();
         try {
-            Migrations::run([
-                'config'         => static::getMigrationsConfig(),
-                'migrationsDir'  => $this->getOutputPath(self::DIR),
-                'migrationsInDb' => true,
-                'verbose'        => true,
-            ]);
+            Migrations::run($options);
         } finally {
             $output = (string) ob_get_clean();
         }
@@ -208,12 +280,6 @@ final class Issue578Test extends AbstractSqliteTestCase
     {
         $dir = $this->getOutputDir(self::DIR) . '/1.0.0';
         mkdir($dir);
-        file_put_contents(
-            $dir . '/' . self::TABLE . '.php',
-            "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Db\\Index;\n"
-            . "use Phalcon\\Migrations\\Db\\IndexExpression;\nuse Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
-            . "return new class extends Migration {\n    public function morph(): void\n    {\n"
-            . "        \$this->morphTable('" . self::TABLE . "', " . $definition . ");\n    }\n};\n"
-        );
+        file_put_contents($dir . '/' . self::TABLE . '.php', $this->fileCode(self::TABLE, $definition));
     }
 }

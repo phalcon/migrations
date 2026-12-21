@@ -1758,8 +1758,8 @@ class Migration
     /**
      * Stop before a change of the table when an index of the file has a column that the table
      * does not have: SQLite makes such an index on a text, with no error (#578). The table has
-     * the columns of the file, or with no columns key, its live columns. The names compare in
-     * any case, as MySQL and SQLite compare them.
+     * the columns of the file, or with no columns key, its live columns. The names compare as
+     * the database compares them.
      */
     private function checkIndexColumns(
         string $tableName,
@@ -1775,10 +1775,14 @@ class Migration
             return;
         }
 
-        $names = array_map(static fn (Column $column): string => strtolower($column->getName()), $columns);
+        $dialect = self::$database->dialect;
+        $names   = array_map(
+            static fn (Column $column): string => $dialect->normalColumnName($column->getName()),
+            $columns
+        );
         foreach ($table->indexes() as $index) {
             foreach ($index->getColumns() as $part) {
-                if (is_string($part) && !in_array(strtolower($part), $names, true)) {
+                if (is_string($part) && !in_array($dialect->normalColumnName($part), $names, true)) {
                     throw new IndexColumnNotInTable($tableName, $index->getName(), $part);
                 }
             }

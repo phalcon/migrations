@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Column;
 use function array_intersect;
 use function array_values;
 use function strcasecmp;
+use function strtolower;
 
 /**
  * The rules of SQLite
@@ -157,6 +158,14 @@ final class SqliteDialect extends AbstractDialect
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
         return strcasecmp($first, $second) === 0;
+    }
+
+    /**
+     * SQLite compares column names in any case of an ASCII letter only: 'É' is not 'é' (#578)
+     */
+    public function normalColumnName(string $name): string
+    {
+        return strtolower($name);
     }
 
     /**

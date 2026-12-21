@@ -469,7 +469,7 @@ $indexes = [
 ];
 ```
 
-Each column name of an index must be a column of the table: a column in the `columns` key, or, with no `columns` key, a column of the table in the database. The names compare in any case. If not, the `run` stops with `IndexColumnNotInTable` before it changes the table.
+Each column name of an index must be a column of the table: a column in the `columns` key, or, with no `columns` key, a column of the table in the database. Else the morph of the file stops with `IndexColumnNotInTable` before it changes the table, in a `run` and in a rollback. The names compare as the database compares them: MySQL in any case, SQLite in any case of an ASCII letter only, and PostgreSQL exactly.
 
 A part of an index can be an expression: `new IndexExpression($text)`. An index can have column names and expressions:
 

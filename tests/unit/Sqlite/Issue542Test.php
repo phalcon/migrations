@@ -305,6 +305,33 @@ final class Issue542Test extends AbstractSqliteTestCase
     }
 
     /**
+     * The file of an earlier version, with the index on the generated column removed (step 60):
+     * the run drops the index and the column
+     */
+    public function testRunOfAnOlderFileDropsTheGeneratedColumnOfAnIndex(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_542 (id INTEGER PRIMARY KEY, a INT, b INT AS (a * 2))');
+        $db->execute('CREATE INDEX issue_542_b ON issue_542 (b)');
+        $this->generate(__FUNCTION__);
+        $file = $this->getOutputPath(self::DIR . '/' . __FUNCTION__) . '/1.0.0/issue_542.php';
+        $code = (string) preg_replace(
+            ["/\s*new Column\(\s*'b',.*?\]\s*\),?/s", "/\s*new Index\(\s*'issue_542_b',[^)]*\),?/s"],
+            '',
+            (string) file_get_contents($file),
+            1,
+            $count
+        );
+        $this->assertSame(2, $count);
+        file_put_contents($file, $code);
+
+        $this->runMigration(__FUNCTION__);
+
+        $this->assertSame(['id' => 0, 'a' => 0], $this->xinfo(self::TABLE));
+        $this->assertSame([], $db->listIndexes('', self::TABLE));
+    }
+
+    /**
      * A file of an earlier version has no generated column: the run drops the generated columns
      * (UPGRADE.md, step 46). The data of the other columns stays.
      */

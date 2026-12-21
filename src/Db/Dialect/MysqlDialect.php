@@ -19,6 +19,7 @@ use WeakMap;
 
 use function in_array;
 use function is_string;
+use function mb_strtolower;
 use function preg_match;
 use function strcasecmp;
 
@@ -187,6 +188,14 @@ final class MysqlDialect extends AbstractDialect
         }
 
         return strcasecmp($first, $second) === 0;
+    }
+
+    /**
+     * MySQL compares column names in any case, also the case of a letter that is not ASCII (#578)
+     */
+    public function normalColumnName(string $name): string
+    {
+        return mb_strtolower($name);
     }
 
     /**
