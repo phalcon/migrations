@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
 
       - name: "Cache extensions"
-        uses: shivammathur/cache-extensions@566a4203069e7a8ec65272359982486cf59ce81c # v1
+        uses: shivammathur/cache-extensions@30ef46a0d5ab15b755ddba67f8240920d7f0e4ca # v1
         id: cache-ext
         with:
           php-version: ${{ matrix.php }}
@@ -60,7 +60,7 @@ jobs:
           restore-keys: ${{ steps.cache-ext.outputs.key }}
 
       - name: "Setup PHP"
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: ${{ env.EXTENSIONS }}
@@ -107,7 +107,7 @@ jobs:
           persist-credentials: false
 
       - name: "Setup PHP"
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.2'
           extensions: ${{ env.EXTENSIONS }}
@@ -185,7 +185,7 @@ jobs:
           persist-credentials: false
 
       - name: "Cache extensions"
-        uses: shivammathur/cache-extensions@566a4203069e7a8ec65272359982486cf59ce81c # v1
+        uses: shivammathur/cache-extensions@30ef46a0d5ab15b755ddba67f8240920d7f0e4ca # v1
         id: cache-ext
         with:
           php-version: ${{ matrix.php-versions }}
@@ -200,7 +200,7 @@ jobs:
           restore-keys: ${{ steps.cache-ext.outputs.key }}
 
       - name: "Setup PHP"
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: ${{ matrix.php-versions }}
           extensions: ${{ env.EXTENSIONS }}
