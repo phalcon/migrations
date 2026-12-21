@@ -57,13 +57,18 @@ class Sqlite extends AbstractAdapter
      * listParts() makes each comment one space (#542). The possessive pattern does not fail on a
      * long text. A type name such as "x$as(5)" before the parentheses is not AS.
      */
-    private static function generatedExpression(string $definition): ?string
+    private static function withoutQuoted(string $sql): string
     {
-        $plain = (string) preg_replace_callback(
+        return (string) preg_replace_callback(
             '~\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+"|`(?:[^`]++|``)*+`|\[[^\]]*+\]~',
             static fn (array $match): string => str_repeat(' ', strlen($match[0])),
-            $definition
+            $sql
         );
+    }
+
+    private static function generatedExpression(string $definition): ?string
+    {
+        $plain = self::withoutQuoted($definition);
         if (preg_match('/(?<![\w$\x80-\xFF])AS\s*\(/i', $plain, $match, PREG_OFFSET_CAPTURE) !== 1) {
             return null;
         }
@@ -251,11 +256,11 @@ class Sqlite extends AbstractAdapter
         $parts     = self::listParts($createSql)[0];
 
         // SQLite allows AUTOINCREMENT only on the INTEGER PRIMARY KEY column, so
-        // the keyword marks the one primary key column. Text in quotes does not count.
-        // The pattern is possessive: else it fails on a long text (#579)
+        // the keyword marks the one primary key column. Text and names in quotes, and
+        // comments, do not count. listParts() has already made comments spaces.
         $autoIncrement = preg_match(
             '/\bAUTOINCREMENT\b/i',
-            (string) preg_replace("/'(?:[^']++|'')*+'/", "''", $createSql)
+            self::withoutQuoted(implode(' ', $parts))
         ) === 1;
         $primaryCount  = 0;
         foreach ($rows as $row) {
