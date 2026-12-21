@@ -411,6 +411,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `DOUBLE PRECISION` column to `REAL` (the values keep about 6 significant digits, and a value
     out of the range of `REAL` stops the `run`)
     ([#527](https://github.com/phalcon/migrations/issues/527)).
+54. MySQL: examine the files that `generate` of an earlier version made for a column with a text
+    default in parentheses with `CURRENT_TIMESTAMP` in it, for example
+    `DEFAULT ('CURRENT_TIMESTAMP')` or `DEFAULT ('Not CURRENT_TIMESTAMP')`. Such a file has no
+    default for the column. The read now gives the default as an expression. Thus a `run` of such
+    a file removes the default of the column. Generate the files of such tables again. If a `run`
+    of such a file made the table, the column has no default, and the new files keep it: change
+    the column first if it must have the default
+    ([#532](https://github.com/phalcon/migrations/issues/532)).
 
 ### Changes you can see
 
@@ -444,6 +452,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL and PostgreSQL: a text default with `CURRENT_TIMESTAMP` in it (for example
     `'Not CURRENT_TIMESTAMP'`) is in the file
     ([#402](https://github.com/phalcon/migrations/issues/402));
+  - MySQL: a text default in parentheses with `CURRENT_TIMESTAMP` in it is in the file as an
+    expression, for example `'default' => "_utf8mb4'CURRENT_TIMESTAMP'"` with
+    `'defaultExpression' => true` (was no default)
+    ([#532](https://github.com/phalcon/migrations/issues/532));
   - PostgreSQL: a column with a function default has the function, for example
     `'default' => "pg_backend_pid()"` (was `"0"` for a number column, or the text before the cast,
     for example `"timezone('utc"`) ([#508](https://github.com/phalcon/migrations/issues/508));
