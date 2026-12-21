@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_get_contents;
 use function ob_end_clean;
@@ -30,15 +31,41 @@ use function ob_start;
  */
 final class Issue547Test extends AbstractPostgresqlTestCase
 {
-    private const TABLE = 'issue_547';
+    private const DATA_TABLE = 'issue_547_data';
+    private const TABLE      = 'issue_547';
 
-    public function testGenerateWithDataStops(): void
+    /**
+     * @return array<string, array{0: array<string, mixed>}>
+     */
+    public static function exportOptionProvider(): array
+    {
+        return [
+            'always'                  => [['exportData' => 'always']],
+            'oncreate'                => [['exportData' => 'oncreate']],
+            'export-data-from-tables' => [['exportDataFromTables' => [self::TABLE]]],
+        ];
+    }
+
+    public function testDryGenerateWithDataWritesNoFile(): void
+    {
+        $this->createTable();
+
+        $this->generate(__FUNCTION__, ['exportData' => 'always', 'dry' => true]);
+
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(__FUNCTION__) . '/1.0.0');
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('exportOptionProvider')]
+    public function testGenerateWithDataStops(array $options): void
     {
         $this->createTable();
         $path = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE;
 
         try {
-            $this->generate(__FUNCTION__, 'always');
+            $this->generate(__FUNCTION__, $options);
             $this->fail('generate did not stop');
         } catch (TableHasOnlyGeneratedColumns $e) {
             $this->assertStringContainsString("'" . self::TABLE . "'", $e->getMessage());
@@ -52,7 +79,7 @@ final class Issue547Test extends AbstractPostgresqlTestCase
     {
         $this->createTable();
 
-        $this->generate(__FUNCTION__, null);
+        $this->generate(__FUNCTION__, []);
 
         $path = $this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE;
         $this->assertMatchesRegularExpression(
@@ -60,6 +87,31 @@ final class Issue547Test extends AbstractPostgresqlTestCase
             (string) file_get_contents($path . '.php')
         );
         $this->assertFileDoesNotExist($path . '.dat');
+    }
+
+    /**
+     * The advice of the message: the data of the other tables only
+     */
+    public function testGenerateWithTheDataOfTheOtherTablesWritesTheFiles(): void
+    {
+        $this->createTable();
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::DATA_TABLE . ' (id INTEGER)');
+        $db->execute('INSERT INTO ' . self::DATA_TABLE . ' VALUES (7)');
+
+        $this->generate(
+            __FUNCTION__,
+            ['exportDataFromTables' => [self::DATA_TABLE]],
+            self::TABLE . ',' . self::DATA_TABLE
+        );
+
+        $path = $this->getOutputPath(__FUNCTION__) . '/1.0.0/';
+        $this->assertSame("7\n", file_get_contents($path . self::DATA_TABLE . '.dat'));
+        $this->assertStringNotContainsString(
+            'batchInsert',
+            (string) file_get_contents($path . self::TABLE . '.php')
+        );
+        $this->assertFileDoesNotExist($path . self::TABLE . '.dat');
     }
 
     /**
@@ -73,17 +125,19 @@ final class Issue547Test extends AbstractPostgresqlTestCase
         $db->execute('INSERT INTO ' . self::TABLE . ' DEFAULT VALUES');
     }
 
-    private function generate(string $name, ?string $data): void
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function generate(string $name, array $options, string $tables = self::TABLE): void
     {
         ob_start();
         try {
             Migrations::generate([
                 'config'        => static::getMigrationsConfig(),
                 'migrationsDir' => $this->getOutputDir($name),
-                'tableName'     => self::TABLE,
+                'tableName'     => $tables,
                 'version'       => '1.0.0',
-                'exportData'    => $data,
-            ]);
+            ] + $options);
         } finally {
             ob_end_clean();
         }
