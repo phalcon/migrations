@@ -635,6 +635,12 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 'Unrecognized data type "9000" for column "my_column".',
             ],
+            'UnknownColumnTypeException with a table' => [
+                UnknownColumnTypeException::class,
+                [new Column('tags', ['type' => 'ARRAY']), 'posts'],
+                RuntimeException::class,
+                'Unrecognized data type "ARRAY" for column "tags" of the table "posts".',
+            ],
             'UnknownOption' => [
                 UnknownOption::class,
                 ['migratons', 'migrations'],

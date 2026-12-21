@@ -301,6 +301,19 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * SQLite reads each declared type by its affinity: no type is unknown, and there is no read
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testUnknownColumnTypesNeedNoRead(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->assertSame([], $this->dialect()->unknownColumnTypes($adapter, 'main', 'users'));
+    }
+
+    /**
      * The name "unknown_type" has the NUMERIC affinity on SQLite
      *
      * @see https://github.com/phalcon/migrations/issues/582

@@ -282,6 +282,31 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The columns with a type that is not in the list of the read. The read removes the spaces
+     * at the start and at the end of the name.
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testUnknownColumnTypesAreTheTypesThatTheReadDoesNotKnow(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())
+            ->method('fetchAll')
+            ->with($this->anything(), ['schema' => 'public', 'table' => 'posts'])
+            ->willReturn([
+                ['name' => 'n', 'type' => 'integer'],
+                ['name' => 'a', 'type' => 'ARRAY'],
+                ['name' => 'i', 'type' => 'inet'],
+                ['name' => 'v', 'type' => ' character varying '],
+            ]);
+
+        $this->assertSame(
+            ['a' => 'ARRAY', 'i' => 'inet'],
+            $this->dialect()->unknownColumnTypes($adapter, 'public', 'posts')
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/390
      */
     public function testVarcharWithNoLengthHasNoSize(): void

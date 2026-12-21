@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
@@ -28,7 +29,7 @@ use function ob_start;
 /**
  * MySQL BINARY, VARBINARY and YEAR read as VARCHAR before: the file had TYPE_VARCHAR, and a run
  * made a VARCHAR column (BINARY and VARBINARY), or stopped with 1064 (YEAR, with no size). Now
- * they have their own constants.
+ * they have their own constants. Another type with no constant stops generate.
  *
  * @see https://github.com/phalcon/migrations/issues/582
  */
@@ -50,6 +51,47 @@ final class Issue582Test extends AbstractMysqlTestCase
 
         $this->assertSame('binary(1)', $this->columnTypes()['b']);
         $this->assertStringNotContainsString('CHANGE COLUMN', $output);
+    }
+
+    /**
+     * PHP gives a column name of digits as an int key: the column of the stop has the name as a
+     * text
+     */
+    public function testGenerateStopsOnAColumnWithANameOfDigits(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, `7` GEOMETRY NULL)'
+        );
+
+        try {
+            $this->generate([]);
+            $this->fail('generate did not stop');
+        } catch (UnknownColumnTypeException $exception) {
+            $this->assertSame('7', $exception->getColumn()->getName());
+        }
+    }
+
+    /**
+     * MySQL GEOMETRY has no constant: generate stops, and the version folder that it made is
+     * removed
+     */
+    public function testGenerateStopsOnAGeometryColumn(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, g GEOMETRY NULL)'
+        );
+
+        try {
+            $this->generate([]);
+            $this->fail('generate did not stop');
+        } catch (UnknownColumnTypeException $exception) {
+            $this->assertSame(
+                'Unrecognized data type "geometry" for column "g" of the table "' . self::TABLE . '".',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDirectoryDoesNotExist($this->getOutputPath(self::DIR) . '/1.0.0');
     }
 
     /**

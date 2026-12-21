@@ -339,6 +339,31 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         }
     }
 
+    /**
+     * The columns with a type that is not in the list of the read, in the order of the columns.
+     * The case of the name is not important.
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testUnknownColumnTypesAreTheTypesThatTheReadDoesNotKnow(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())
+            ->method('fetchAll')
+            ->with($this->anything(), ['schema' => 'shop', 'table' => 'posts'])
+            ->willReturn([
+                ['name' => 'i', 'type' => 'INT'],
+                ['name' => 'g', 'type' => 'geometry'],
+                ['name' => 'b', 'type' => 'binary'],
+                ['name' => 'p', 'type' => 'point'],
+            ]);
+
+        $this->assertSame(
+            ['g' => 'geometry', 'p' => 'point'],
+            $this->dialect()->unknownColumnTypes($adapter, 'shop', 'posts')
+        );
+    }
+
     protected function dialect(): DialectInterface
     {
         return new MysqlDialect();

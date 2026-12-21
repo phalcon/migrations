@@ -201,6 +201,14 @@ final class SqliteDialect extends AbstractDialect
         return array_values(array_intersect($columns, $adapter->listKeyColumns($schema, $table)));
     }
 
+    /**
+     * The read gives each declared type the type of its affinity: no type is unknown (#582)
+     */
+    public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array
+    {
+        return [];
+    }
+
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
     {
         $adapter->execute('PRAGMA foreign_keys = ' . ((int) $previous === 1 ? 'ON' : 'OFF'));
