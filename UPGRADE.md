@@ -455,6 +455,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     that a `run` of an old file made: to add it, make the table again with SQL (a new table with
     `AUTOINCREMENT`, then copy the rows)
     ([#579](https://github.com/phalcon/migrations/issues/579)).
+58. PostgreSQL: examine the files that `generate` of an earlier version made for a column with an
+    expression default with `CURRENT_TIMESTAMP` in it, for example
+    `DEFAULT (CURRENT_TIMESTAMP + INTERVAL '1 day')`. Such a file has no default for the column.
+    The read now gives the default as an expression. Thus a `run` of such a file removes the
+    default of the column. Generate the files of such tables again. If a `run` of such a file made
+    the table, the column has no default, and the new files have no default for it: change the
+    column first if it must have the default. Also, if your PHP code reads the default of such a
+    column from `listColumns()`, expect the expression and `isDefaultExpression()` true, not no
+    default ([#583](https://github.com/phalcon/migrations/issues/583)).
 
 ### Changes you can see
 
@@ -497,6 +506,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     expression, for example `'default' => "_utf8mb4'CURRENT_TIMESTAMP'"` with
     `'defaultExpression' => true` (was no default)
     ([#532](https://github.com/phalcon/migrations/issues/532));
+  - PostgreSQL: an expression default with `CURRENT_TIMESTAMP` in it is in the file, for example
+    `'default' => "(CURRENT_TIMESTAMP + '1 day'::interval)"` with `'defaultExpression' => true`
+    (was no default) ([#583](https://github.com/phalcon/migrations/issues/583));
   - MariaDB: the time function of a `DATETIME` or `TIMESTAMP` column is `CURRENT_TIMESTAMP` or
     `CURRENT_TIMESTAMP(n)` in `default` and `onUpdate` (was `current_timestamp()` or
     `current_timestamp(n)`) ([#537](https://github.com/phalcon/migrations/issues/537));

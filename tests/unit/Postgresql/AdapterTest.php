@@ -1040,12 +1040,12 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
-     * An expression default with CURRENT_TIMESTAMP in it stays out of the
-     * read: the read of #402 does not change it
+     * An expression default with CURRENT_TIMESTAMP in it is read, with its flag. Before, it stayed
+     * out of the read (#402).
      *
-     * @see https://github.com/phalcon/migrations/issues/402
+     * @see https://github.com/phalcon/migrations/issues/583
      */
-    public function testListColumnsKeepsTheRuleOfAnExpressionDefault(): void
+    public function testListColumnsGivesAnExpressionDefaultWithCurrentTimestamp(): void
     {
         $this->adapter->execute(
             "CREATE TABLE pg_expr_default_test (d TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP + interval '1 day')"
@@ -1053,8 +1053,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $column = $this->adapter->listColumns($this->schema, 'pg_expr_default_test')['d'];
 
-        $this->assertFalse($column->hasDefault());
-        $this->assertNull($column->getDefault());
+        $this->assertSame("(CURRENT_TIMESTAMP + '1 day'::interval)", $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
     }
 
     /**
