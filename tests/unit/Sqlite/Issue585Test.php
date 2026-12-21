@@ -30,7 +30,7 @@ use function var_export;
 
 /**
  * The read gives a long default text as a text: the pattern of the text failed on a text of 8190
- * characters or more, and the read gave an expression with the quotes
+ * bytes or more, and the read gave an expression with the quotes
  *
  * @see https://github.com/phalcon/migrations/issues/585
  */
@@ -47,10 +47,11 @@ final class Issue585Test extends AbstractSqliteTestCase
     public static function textProvider(): array
     {
         return [
-            'single quote'                  => ["'", self::longText("'")],
-            'double quote'                  => ['"', self::longText('"')],
-            'backtick'                      => ['`', self::longText('`')],
-            'single quote, 8190 characters' => ["'", str_repeat('x', 8190)],
+            'single quote'                     => ["'", self::longText("'")],
+            'double quote'                     => ['"', self::longText('"')],
+            'backtick'                         => ['`', self::longText('`')],
+            'single quote, 8190 bytes'         => ["'", str_repeat('x', 8190)],
+            'single quote, the time function'  => ["'", str_repeat('x', 10000) . ' CURRENT_TIMESTAMP'],
         ];
     }
 
@@ -71,6 +72,22 @@ final class Issue585Test extends AbstractSqliteTestCase
         $text = $this->fileText();
         $this->assertMatchesRegularExpression("/'t',\s*\[[^\]]*'default' => \"x{100}/", $text);
         $this->assertStringNotContainsString("'defaultExpression' => true", $text);
+    }
+
+    /**
+     * A name in [] is a text too (#511): the other pattern of the read
+     */
+    public function testListColumnsGivesALongTextInBrackets(): void
+    {
+        $text = str_repeat('x', 100000);
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, t TEXT DEFAULT [' . $text . '])'
+        );
+
+        $column = $this->getPhalconDb()->listColumns('', self::TABLE)['t'];
+
+        $this->assertSame($text, $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
     }
 
     #[DataProvider('textProvider')]

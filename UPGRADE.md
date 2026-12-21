@@ -447,7 +447,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#547](https://github.com/phalcon/migrations/issues/547)).
 57. SQLite: examine the files that `generate` of an earlier version made for a table with an
     `AUTOINCREMENT` column, if the `CREATE TABLE` text of the table has a text in quotes of 8192
-    characters or more (for example a long default text; with `pcre.jit` on, the default of PHP).
+    bytes or more (for example a long default text; with `pcre.jit` on, the default of PHP).
     Such a file has no `'autoIncrement' => true` and no `'notNull' => true` for the column. A
     `run` of such a file keeps the table, but a table that a `run` of such a file made has no
     `AUTOINCREMENT`, and the files that `generate` writes for it also have none. Generate the
@@ -540,7 +540,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - SQLite: a default that is a name in double quotes, back quotes or brackets (for example
     `DEFAULT "abc"`) is the text with no quotes (was the name with its quotes)
     ([#511](https://github.com/phalcon/migrations/issues/511));
-  - SQLite: a text default of 8190 characters or more (with `pcre.jit` on, the default of PHP)
+  - SQLite: a text default of 8190 bytes or more (with `pcre.jit` on, the default of PHP)
     is the text with no quotes and no flag (was the text in quotes with
     `'defaultExpression' => true`). A `run` of an old file keeps the live table, and a table
     that it makes has the same default value
