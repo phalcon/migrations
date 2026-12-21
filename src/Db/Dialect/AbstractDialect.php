@@ -172,10 +172,11 @@ abstract class AbstractDialect implements DialectInterface
         $type = $this->normalType($column->getType());
         $size = $this->normalSize($type, $column->getSize());
 
+        // The scale 0 is no scale: DECIMAL(10) is DECIMAL(10,0) (#530)
         $definition = [
             'type'              => $type,
             'size'              => $size,
-            'scale'             => $size === null ? null : $column->getScale(),
+            'scale'             => $size === null ? null : ($column->getScale() ?: null),
             'notNull'           => $column->isNotNull() || $this->isAutoIncrementKey($column),
             'unsigned'          => static::KEEPS_UNSIGNED && $column->isUnsigned(),
             'autoIncrement'     => $column->isAutoIncrement(),

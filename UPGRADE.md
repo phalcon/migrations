@@ -392,6 +392,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   stores as another type, a size that it does not keep, or an attribute that it does not store
   (for example `unsigned` on PostgreSQL) gives no change at each run, and a rename of such a column
   keeps its data ([#342](https://github.com/phalcon/migrations/issues/342)).
+- A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change
+  at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed
+  the column again ([#530](https://github.com/phalcon/migrations/issues/530)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
