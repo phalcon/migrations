@@ -255,6 +255,23 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         }
     }
 
+    /**
+     * PostgreSQL keeps the form of the file: only MySQL and MariaDB show two forms
+     *
+     * @see https://github.com/phalcon/migrations/issues/537
+     */
+    public function testTimeFunctionKeepsItsForm(): void
+    {
+        foreach (['now()', 'current_timestamp()', 'CURRENT_TIMESTAMP(0)'] as $form) {
+            $column = $this->dialect()->normalizeColumn(new Column('field', [
+                'type'    => Column::TYPE_TIMESTAMP,
+                'default' => $form,
+            ]));
+
+            $this->assertSame($form, $column->getDefault());
+        }
+    }
+
     public function testTimeTypesKeepTheirSize(): void
     {
         $dialect = $this->dialect();
