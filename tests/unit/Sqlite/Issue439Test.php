@@ -294,8 +294,8 @@ final class Issue439Test extends AbstractSqliteTestCase
     }
 
     /**
-     * The file keeps the index with a part on an expression: the drop of its column fails as
-     * before (#410)
+     * The file keeps the index with a part on an expression that uses the column: the drop of the
+     * column fails as before (#410). A column part on the column stops the run before (#578).
      */
     public function testIndexWithAnExpressionInTheFileStopsTheDropOfItsColumn(): void
     {
@@ -306,14 +306,14 @@ final class Issue439Test extends AbstractSqliteTestCase
             'issue_439_users',
             "new Index('PRIMARY', ['id'], 'PRIMARY')",
             "new Index('PRIMARY', ['id'], 'PRIMARY'), new Index('issue_439_users_expr',"
-            . " ['code', new \\Phalcon\\Migrations\\Db\\IndexExpression('abs(id)')])"
+            . " ['id', new \\Phalcon\\Migrations\\Db\\IndexExpression('abs(code)')])"
         );
 
         [, $error] = $this->runVersions(['version' => '1.0.0']);
 
         $this->assertNull($error);
 
-        Migration::getAdapter()->execute('CREATE INDEX issue_439_users_expr ON issue_439_users (code, abs(id))');
+        Migration::getAdapter()->execute('CREATE INDEX issue_439_users_expr ON issue_439_users (id, abs(code))');
 
         [, $error] = $this->runVersions();
 

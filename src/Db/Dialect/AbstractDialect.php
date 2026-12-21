@@ -167,6 +167,14 @@ abstract class AbstractDialect implements DialectInterface
         return static::KEEPS_FOREIGN_KEY_INDEX;
     }
 
+    /**
+     * The name with no change: PostgreSQL compares column names exactly (#578)
+     */
+    public function normalColumnName(string $name): string
+    {
+        return $name;
+    }
+
     public function normalizeColumn(Column $column): Column
     {
         [$type, $size, $scale] = $this->normalStorage($column);

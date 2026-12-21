@@ -343,8 +343,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has no such column, and a table
     that a `run` of such a file made has no such column. The read now gives the generated column:
     a `run` of such a file drops the generated columns of the table. The `run` stops when such a
-    column is in a `UNIQUE` constraint, or when the file also adds a column and the table has rows.
-    Generate the files of such tables again
+    column is in a `UNIQUE` constraint or in an index of the file (step 60), or when the file also
+    adds a column and the table has rows. Generate the files of such tables again
     ([#542](https://github.com/phalcon/migrations/issues/542)).
 47. PostgreSQL: examine the files that `generate` of an earlier version made for a table with a
     generated column (`GENERATED ALWAYS AS (...) STORED`, or `VIRTUAL` on PostgreSQL 18). Such a
@@ -473,6 +473,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `'scale' => -2`. Also, if your PHP code reads the scale of such a column from
     `listColumns()`, expect the negative scale, for example -2, not 2046
     ([#581](https://github.com/phalcon/migrations/issues/581)).
+60. SQLite: examine the indexes in your migration files. An index can have a column that its
+    table does not have, for example a name with a typing error, or a column that the file drops.
+    SQLite made such an index on the text of the name, with no error. A `run` or a rollback with
+    such a file now stops with `IndexColumnNotInTable` before it changes the table. Correct the
+    name of the column in the index, or remove it from the index. MySQL and PostgreSQL stopped on
+    such an index before, with an error of the database (`FailedToCreateTable`,
+    `FailedToAddIndex` or `FailedToAddPrimaryKey`); now they also stop with
+    `IndexColumnNotInTable`, before a change of the table
+    ([#578](https://github.com/phalcon/migrations/issues/578)).
 
 ### Changes you can see
 

@@ -48,6 +48,7 @@ use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
@@ -1511,6 +1512,8 @@ class Migration
             return;
         }
 
+        $this->checkIndexColumns($tableName, $tableSchema, $table, $tableExists);
+
         if ($table->hasColumns()) {
             if ($tableExists) {
                 $localFields = self::fieldDefinitions(
@@ -1749,6 +1752,40 @@ class Migration
         );
         if ($droppedKeyColumns !== []) {
             throw new MorphDropsKeyColumn($tableName, $droppedKeyColumns);
+        }
+    }
+
+    /**
+     * Stop before a change of the table when an index of the file has a column that the table
+     * does not have: SQLite makes such an index on a text, with no error (#578). The table has
+     * the columns of the file, or with no columns key, its live columns. The names compare as
+     * the database compares them.
+     */
+    private function checkIndexColumns(
+        string $tableName,
+        string $schema,
+        TableDefinition $table,
+        bool $tableExists
+    ): void {
+        if ($table->hasColumns()) {
+            $columns = $table->columns();
+        } elseif ($tableExists && $table->indexes() !== []) {
+            $columns = self::$database->adapter->listColumns($schema, $tableName);
+        } else {
+            return;
+        }
+
+        $dialect = self::$database->dialect;
+        $names   = array_map(
+            static fn (Column $column): string => $dialect->normalColumnName($column->getName()),
+            $columns
+        );
+        foreach ($table->indexes() as $index) {
+            foreach ($index->getColumns() as $part) {
+                if (is_string($part) && !in_array($dialect->normalColumnName($part), $names, true)) {
+                    throw new IndexColumnNotInTable($tableName, $index->getName(), $part);
+                }
+            }
         }
     }
 

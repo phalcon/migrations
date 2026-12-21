@@ -66,6 +66,12 @@ interface DialectInterface
     public function keepsForeignKeyIndex(): bool;
 
     /**
+     * The form in which the database compares column names: two names with the same form are
+     * one column (#578)
+     */
+    public function normalColumnName(string $name): string;
+
+    /**
      * The column in the form that the database stores it. The morph compares
      * two columns in this form.
      */
