@@ -41,8 +41,12 @@ class Postgresql extends AbstractAdapter
     public const PARTITION_BY    = 'PARTITION_BY';
     public const PARTITION_OF    = 'PARTITION_OF';
 
-    protected const AUTO_INC_SQL = "CASE SUBSTRING(c.column_default FROM 1 FOR 7)"
-        . " WHEN 'nextval' THEN 1 ELSE 0 END";
+    /**
+     * A column with a sequence: a serial column, or an identity column, which has no default
+     * (#535)
+     */
+    protected const AUTO_INC_SQL = "CASE WHEN SUBSTRING(c.column_default FROM 1 FOR 7) = 'nextval'"
+        . " OR c.is_identity = 'YES' THEN 1 ELSE 0 END";
 
     /**
      * The comment of the column. pg_class also has a partitioned table (#443). PostgreSQL 11 gives
