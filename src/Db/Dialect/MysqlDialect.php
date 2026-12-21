@@ -190,17 +190,21 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
-     * MySQL shows the time function as CURRENT_TIMESTAMP, MariaDB as current_timestamp(). Each
-     * form that the package writes with no quotes, also NOW() and the precision 0, is
-     * CURRENT_TIMESTAMP or CURRENT_TIMESTAMP(n) (#537). Only a DATETIME or TIMESTAMP column has
-     * the function: on another column, the name is a text (#526).
+     * MySQL shows the time function as CURRENT_TIMESTAMP, MariaDB as current_timestamp(). Both
+     * store each name of the function in this form, also NOW(), LOCALTIME, LOCALTIMESTAMP and the
+     * precision 0: the normal form is CURRENT_TIMESTAMP or CURRENT_TIMESTAMP(n) (#537). Only a
+     * DATETIME or TIMESTAMP column has the function: on another column, the name is a text (#526).
      */
     protected function normalTime(string $type, mixed $value): mixed
     {
         if (
             !is_string($value)
             || !in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
-            || preg_match('/^(?:CURRENT_TIMESTAMP(?:\((\d?)\))?|NOW\(\))$/i', $value, $matches) !== 1
+            || preg_match(
+                '/^(?:CURRENT_TIMESTAMP|LOCALTIME(?:STAMP)?|NOW(?=\())(?:\((\d?)\))?$/i',
+                $value,
+                $matches
+            ) !== 1
         ) {
             return $value;
         }

@@ -36,6 +36,21 @@ final class Issue537Test extends AbstractMysqlTestCase
     private const TABLE = 'issue_537';
 
     /**
+     * Another precision is a change: MySQL refuses a precision that is not the precision of the
+     * column, so the run stops with the error of the server
+     */
+    public function testRunOfAFileWithAnotherPrecisionSendsTheChange(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+        $this->replace(__FUNCTION__, [['d3', 'default', 'CURRENT_TIMESTAMP(3)', 'CURRENT_TIMESTAMP']]);
+
+        $this->expectExceptionMessage("Invalid default value for 'd3'");
+
+        $this->runMigration(__FUNCTION__);
+    }
+
+    /**
      * On a VARCHAR column, the name of the function is a text (#526): another text is a change
      */
     public function testRunOfAFileWithAnotherTextChangesTheColumn(): void
@@ -56,16 +71,19 @@ final class Issue537Test extends AbstractMysqlTestCase
         $this->generate(__FUNCTION__);
         $this->replace(__FUNCTION__, [
             ['d', 'default', 'CURRENT_TIMESTAMP', 'current_timestamp()'],
-            ['d', 'onUpdate', 'CURRENT_TIMESTAMP', 'now()'],
+            ['d', 'onUpdate', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP'],
             ['d3', 'default', 'CURRENT_TIMESTAMP(3)', 'current_timestamp(3)'],
-            ['d3', 'onUpdate', 'CURRENT_TIMESTAMP(3)', 'current_timestamp(3)'],
+            ['d3', 'onUpdate', 'CURRENT_TIMESTAMP(3)', 'NOW(3)'],
             ['n', 'default', 'CURRENT_TIMESTAMP', 'NOW()'],
         ]);
         $expected = $this->describeTable();
 
-        $output = $this->runMigration(__FUNCTION__);
+        $first = $this->runMigration(__FUNCTION__);
+        $this->getPhalconDb()->execute('DELETE FROM phalcon_migrations');
+        $second = $this->runMigration(__FUNCTION__);
 
-        $this->assertStringNotContainsString('CHANGE COLUMN', $output);
+        $this->assertStringNotContainsString('CHANGE COLUMN', $first);
+        $this->assertStringNotContainsString('CHANGE COLUMN', $second);
         $this->assertSame($expected, $this->describeTable());
     }
 

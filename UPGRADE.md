@@ -433,9 +433,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
 - MySQL and MariaDB: the time function in `default` and `onUpdate` of a `DATETIME` or
-  `TIMESTAMP` column compares in one form: `CURRENT_TIMESTAMP`, `current_timestamp()`, `NOW()`
-  and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form of the other server
-  changed the column at each run ([#537](https://github.com/phalcon/migrations/issues/537)).
+  `TIMESTAMP` column compares in one form: for example `CURRENT_TIMESTAMP`, `current_timestamp()`,
+  `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form
+  of the other server changed the column at each run
+  ([#537](https://github.com/phalcon/migrations/issues/537)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
