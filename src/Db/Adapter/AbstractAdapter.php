@@ -439,7 +439,7 @@ abstract class AbstractAdapter implements AdapterInterface
         // A CURRENT_TIMESTAMP default is read in its plain form and with a
         // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
         // CURRENT_TIMESTAMP in it needs more than the default, so it stays out,
-        // except where the adapter reads it (#532).
+        // except where the adapter reads it: MySQL (#532) and PostgreSQL (#583).
         // A text with CURRENT_TIMESTAMP in it is a default (#402).
         // The flag of an expression default is for an adapter that cannot see it
         // in the text (#511).
