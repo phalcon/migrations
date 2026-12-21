@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,6 +29,7 @@ use function ob_get_clean;
 use function ob_start;
 use function sprintf;
 use function str_replace;
+use function substr_count;
 
 /**
  * The SQL writes the default of a BIT column, for example b'101', as a bit literal with no
@@ -56,6 +58,22 @@ final class Issue577Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The type of the column, the bit literal in the file, the default as MySQL shows it and the
+     * value of a new row
+     *
+     * @return array<string, array{0: string, 1: string, 2: string, 3: int}>
+     */
+    public static function fileProvider(): array
+    {
+        return [
+            'the form of the server' => ['BIT(3)', "b'101'", "b'101'", 5],
+            'a capital letter'       => ['BIT(3)', "B'101'", "b'101'", 5],
+            'leading zeros'          => ['BIT(8)', "b'00000001'", "b'1'", 1],
+            'zero'                   => ['BIT(1)', "b'0'", "b'0'", 0],
+        ];
+    }
+
+    /**
      * The default in the file and the default in the SQL
      *
      * @return array<string, array{0: string, 1: string}>
@@ -66,6 +84,28 @@ final class Issue577Test extends AbstractMysqlTestCase
             'small letter'   => ["b'101'", " DEFAULT b'101'"],
             'capital letter' => ["B'101'", " DEFAULT B'101'"],
             'zero'           => ["b'0'", " DEFAULT b'0'"],
+        ];
+    }
+
+    /**
+     * The definition of the column and the default of its normal form
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
+     */
+    public static function normalProvider(): array
+    {
+        return [
+            'the form of the server' => [['type' => Column::TYPE_BIT, 'default' => "b'101'"], "b'101'"],
+            'a capital letter'       => [['type' => Column::TYPE_BIT, 'default' => "B'101'"], "b'101'"],
+            'leading zeros'          => [['type' => Column::TYPE_BIT, 'default' => "b'0101'"], "b'101'"],
+            'only zeros'             => [['type' => Column::TYPE_BIT, 'default' => "b'000'"], "b'0'"],
+            'not a bit'              => [['type' => Column::TYPE_BIT, 'default' => "b'012'"], "b'012'"],
+            'a text column'          => [['type' => Column::TYPE_VARCHAR, 'default' => "B'0101'"], "B'0101'"],
+            'an expression'          => [
+                ['type' => Column::TYPE_BIT, 'default' => "B'0101'", 'defaultExpression' => true],
+                "B'0101'",
+            ],
+            'the time function'      => [['type' => Column::TYPE_DATETIME, 'default' => 'now()'], 'CURRENT_TIMESTAMP'],
         ];
     }
 
@@ -98,9 +138,39 @@ final class Issue577Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The live column has no default, and the file has one: the run changes the column
+     * The compare finds no change between a bit literal of a file and the form of the server
+     *
+     * @param array<string, mixed> $definition
      */
-    #[DataProvider('bitProvider')]
+    #[DataProvider('normalProvider')]
+    public function testNormalizeColumnGivesTheDefaultOfTheServer(array $definition, string $default): void
+    {
+        $column = (new MysqlDialect())->normalizeColumn(new Column('b', $definition));
+
+        $this->assertSame($default, $column->getDefault());
+    }
+
+    /**
+     * The live table has no column b: the run adds it with the default
+     */
+    public function testRunOfAFileWithABitDefaultAddsTheColumn(): void
+    {
+        $this->createTable('BIT(3)', " DEFAULT b'101'");
+        $this->generate();
+        $this->getPhalconDb()->execute('ALTER TABLE ' . self::TABLE . ' DROP COLUMN b');
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString("ADD COLUMN `b` BIT(3) NULL DEFAULT b'101'", $output);
+        $this->assertSame("b'101'", $this->columnDefault());
+        $this->assertSame(5, $this->newRowValue());
+    }
+
+    /**
+     * The live column has no default, and the file has one: the run of 1.0.0 changes the column.
+     * The run of 1.0.1, with the same file, finds no change.
+     */
+    #[DataProvider('fileProvider')]
     public function testRunOfAFileWithABitDefaultChangesTheColumn(
         string $type,
         string $default,
@@ -109,20 +179,23 @@ final class Issue577Test extends AbstractMysqlTestCase
     ): void {
         $this->createTable($type, '');
         $this->generate();
-        $file  = $this->getOutputPath(self::DIR . '/1.0.0/' . self::TABLE . '.php');
+        $dir   = $this->getOutputPath(self::DIR);
         $count = 0;
         $code  = str_replace(
             "'type' => Column::TYPE_BIT,",
-            "'type' => Column::TYPE_BIT,\n'default' => \"" . $shown . '",',
-            (string) file_get_contents($file),
+            "'type' => Column::TYPE_BIT,\n'default' => \"" . $default . '",',
+            (string) file_get_contents($dir . '/1.0.0/' . self::TABLE . '.php'),
             $count
         );
         $this->assertSame(1, $count);
-        file_put_contents($file, $code);
+        file_put_contents($dir . '/1.0.0/' . self::TABLE . '.php', $code);
+        mkdir($dir . '/1.0.1');
+        file_put_contents($dir . '/1.0.1/' . self::TABLE . '.php', $code);
 
         $output = $this->runMigration();
 
-        $this->assertStringContainsString('CHANGE COLUMN `b`', $output);
+        $this->assertSame(1, substr_count($output, 'CHANGE COLUMN `b`'));
+        $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
         $this->assertSame($shown, $this->columnDefault());
         $this->assertSame($value, $this->newRowValue());
     }
