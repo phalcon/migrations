@@ -53,6 +53,11 @@ abstract class AbstractAdapter implements AdapterInterface
     protected const ON_UPDATE_SQL = 'NULL';
 
     /**
+     * The read keeps an expression default with CURRENT_TIMESTAMP in its text (#532)
+     */
+    protected const READS_TIME_EXPRESSION = false;
+
+    /**
      * An SQL condition that is true when the database keeps the value of the generated column
      * "c" (STORED) (#525)
      */
@@ -428,11 +433,13 @@ abstract class AbstractAdapter implements AdapterInterface
         $generated  = static::GENERATED_SQL;
         $onUpdate   = static::ON_UPDATE_SQL;
         $stored     = static::STORED_SQL;
+        $timeRule   = static::READS_TIME_EXPRESSION ? 'FALSE' : 'TRUE';
         $unsigned   = static::UNSIGNED_SQL;
 
         // A CURRENT_TIMESTAMP default is read in its plain form and with a
         // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
-        // CURRENT_TIMESTAMP in it needs more than the default, so it stays out.
+        // CURRENT_TIMESTAMP in it needs more than the default, so it stays out,
+        // except where the adapter reads it (#532).
         // A text with CURRENT_TIMESTAMP in it is a default (#402).
         // The flag of an expression default is for an adapter that cannot see it
         // in the text (#511).
@@ -454,7 +461,8 @@ abstract class AbstractAdapter implements AdapterInterface
                         c.column_default IS NULL
                         OR c.column_default = 'NULL'
                         OR (
-                            $expression
+                            $timeRule
+                            AND $expression
                             AND POSITION('CURRENT_TIMESTAMP' IN UPPER(c.column_default)) > 0
                             AND UPPER(c.column_default) NOT IN (
                                 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', 'CURRENT_TIMESTAMP(0)',

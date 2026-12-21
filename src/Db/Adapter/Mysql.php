@@ -62,6 +62,13 @@ class Mysql extends AbstractAdapter
         . " ',', 1), NULL)";
 
     /**
+     * MySQL shows the time function in an expression as now(): CURRENT_TIMESTAMP in an expression
+     * default is in a text, for example ('CURRENT_TIMESTAMP') (#532). MariaDB has no
+     * DEFAULT_GENERATED, so the rule of the read does not apply to it.
+     */
+    protected const READS_TIME_EXPRESSION = true;
+
+    /**
      * The extra of a generated column is VIRTUAL GENERATED or STORED GENERATED, also with
      * INVISIBLE after it (#525)
      */
@@ -430,12 +437,12 @@ class Mysql extends AbstractAdapter
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
         // An expression default. MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now()
-        // as an expression. The read SQL keeps no other text with CURRENT_TIMESTAMP in it (#511).
+        // as an expression (#511). A text with CURRENT_TIMESTAMP in it is an expression (#532).
         $default = $row['default_value'] ?? null;
         if (
             (bool) ($row['is_default_expression'] ?? false)
             && is_string($default)
-            && !str_contains($default, 'CURRENT_TIMESTAMP')
+            && preg_match('/^CURRENT_TIMESTAMP(?:\(\d?\))?\z/', $default) !== 1
         ) {
             $definition['default']           = $this->expressionText($default);
             $definition['defaultExpression'] = true;
