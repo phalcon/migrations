@@ -82,9 +82,10 @@ final class MysqlDialect extends AbstractDialect
     ];
 
     protected const DEFAULT_SIZES = [
-        Column::TYPE_BINARY => 1,
-        Column::TYPE_BIT    => 1,
-        Column::TYPE_CHAR   => 1,
+        Column::TYPE_BINARY  => 1,
+        Column::TYPE_BIT     => 1,
+        Column::TYPE_CHAR    => 1,
+        Column::TYPE_DECIMAL => 10,
     ];
 
     /**
