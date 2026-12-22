@@ -544,13 +544,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ends with a backslash stops the `run`
     ([#611](https://github.com/phalcon/migrations/issues/611)).
 67. SQLite: examine the tables that a `run` of an earlier version loaded from a data file. An
-    empty text or an empty blob in a column that the package reads as a numeric or a boolean type
-    (for example `STRING`, `JSON`, `BINARY(16)`, `INTEGER` or `BOOLEAN`) came back as SQL `NULL`,
-    and in a `NOT NULL` column the `run` stopped. Generate the data files of such tables again: a
-    data file of SQLite now has an empty value of each column as an empty field, and a `run`
-    gives it back as an empty text. Also, on SQLite an empty field of a boolean column now loads
-    as an empty text, not as `false`: a data file from PostgreSQL of an earlier version must have
-    `0` for `false` ([#615](https://github.com/phalcon/migrations/issues/615)).
+    empty text or an empty blob in an integer or a decimal column (for example `INTEGER`,
+    `NUMERIC` or `DECIMAL`) came back as SQL `NULL`, and in a `NOT NULL` column the `run`
+    stopped. Generate the data files of such tables again: a data file of SQLite now has an
+    empty value of each column as an empty field, and a `run` gives it back as an empty text. On
+    SQLite, an empty field of a boolean column loads as an empty text, as before: the rule that
+    such a field is `false` is only for MySQL and PostgreSQL. A data file from PostgreSQL of an
+    earlier version must have `0` for `false` before a `run` on SQLite
+    ([#615](https://github.com/phalcon/migrations/issues/615)).
 
 ### Changes you can see
 

@@ -14,8 +14,13 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 
+use function file_get_contents;
+use function file_put_contents;
+use function mkdir;
 use function ob_end_clean;
 use function ob_start;
 
@@ -31,6 +36,35 @@ final class Issue615Test extends AbstractSqliteTestCase
 {
     private const DIR   = 'sqlite-test/issue-615';
     private const TABLE = 'issue_615';
+
+    /**
+     * A table that keeps its BOOLEAN column at the load: an empty field is an empty text, not
+     * false (the rule of a data file of PostgreSQL)
+     */
+    public function testLoadKeepsAnEmptyFieldOfABooleanColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, f BOOLEAN)');
+        $dir = $this->getOutputDir(self::DIR);
+        mkdir($dir . '/1.0.0');
+        file_put_contents($dir . '/1.0.0/' . self::TABLE . '.dat', "1,\n2,1\n3,0\n4,NULL\n");
+
+        Migration::setup(static::getMigrationsConfig());
+        Migration::setMigrationPath($dir . '/');
+        $migration = new MigrationFake();
+        $migration->setVersion('1.0.0');
+        $migration->batchInsert(self::TABLE, ['id', 'f']);
+
+        $this->assertSame(
+            [
+                ['id' => 1, 'f' => "''", 'ft' => 'text'],
+                ['id' => 2, 'f' => '1', 'ft' => 'integer'],
+                ['id' => 3, 'f' => '0', 'ft' => 'integer'],
+                ['id' => 4, 'f' => 'NULL', 'ft' => 'null'],
+            ],
+            $db->fetchAll('SELECT id, quote(f) AS f, typeof(f) AS ft FROM ' . self::TABLE . ' ORDER BY id')
+        );
+    }
 
     public function testRunKeepsAnEmptyTextOfANotNullColumn(): void
     {
@@ -138,6 +172,10 @@ final class Issue615Test extends AbstractSqliteTestCase
 
         $this->roundTrip();
 
+        $this->assertSame(
+            "\n1\n0\nNULL\n",
+            file_get_contents($this->getOutputPath(self::DIR . '/1.0.0/' . self::TABLE . '.dat'))
+        );
         $this->assertSame(
             [
                 ['f' => "''", 'ft' => 'text'],
