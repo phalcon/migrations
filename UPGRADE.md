@@ -550,6 +550,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     such a field is `false` is only for MySQL and PostgreSQL. A data file from PostgreSQL of an
     earlier version must have `0` for `false` before a `run` on SQLite
     ([#615](https://github.com/phalcon/migrations/issues/615)).
+68. PostgreSQL: find the migration files that use the column class of Phalcon
+    (`Phalcon\Db\Column`) with `Column::TYPE_UUID`. A `run` of an earlier version made such a
+    column as `CHARACTER VARYING`, and changed a live `UUID` column to `CHARACTER VARYING`. A
+    `run` now makes a `UUID` column. PostgreSQL does not cast `CHARACTER VARYING` to `UUID` by
+    itself, so a `run` stops on a column that an earlier `run` changed. Before the `run`, change
+    each such column back:
+    `ALTER TABLE <table> ALTER COLUMN <column> TYPE UUID USING <column>::uuid`
+    ([#617](https://github.com/phalcon/migrations/issues/617)).
 
 ### Changes you can see
 
