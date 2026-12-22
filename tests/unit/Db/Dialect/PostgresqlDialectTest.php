@@ -293,18 +293,22 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
      *
      * @see https://github.com/phalcon/migrations/issues/594
      */
-    public function testTimeFunctionKeepsItsForm(): void
+    public function testTimeFunctionHasTheFormOfTheServer(): void
     {
         $cases = [
-            'now()'                => 'now()',
-            'NOW()'                => 'now()',
-            'NoW()'                => 'now()',
-            'CURRENT_TIMESTAMP'    => 'CURRENT_TIMESTAMP',
-            'current_timestamp'    => 'CURRENT_TIMESTAMP',
-            'CURRENT_TIMESTAMP()'  => 'CURRENT_TIMESTAMP',
-            'current_timestamp()'  => 'CURRENT_TIMESTAMP',
-            'CURRENT_TIMESTAMP(0)' => 'CURRENT_TIMESTAMP(0)',
-            'current_timestamp(3)' => 'CURRENT_TIMESTAMP(3)',
+            'now()'                 => 'now()',
+            'NOW()'                 => 'now()',
+            'NoW()'                 => 'now()',
+            'CURRENT_TIMESTAMP'     => 'CURRENT_TIMESTAMP',
+            'current_timestamp'     => 'CURRENT_TIMESTAMP',
+            'CURRENT_TIMESTAMP()'   => 'CURRENT_TIMESTAMP',
+            'current_timestamp()'   => 'CURRENT_TIMESTAMP',
+            'CURRENT_TIMESTAMP(0)'  => 'CURRENT_TIMESTAMP(0)',
+            'current_timestamp(3)'  => 'CURRENT_TIMESTAMP(3)',
+            // Other texts do not change
+            'LOCALTIMESTAMP'        => 'LOCALTIMESTAMP',
+            'NOW ()'                => 'NOW ()',
+            'CURRENT_TIMESTAMP(10)' => 'CURRENT_TIMESTAMP(10)',
         ];
         $types = [
             Column::TYPE_DATETIME,
@@ -325,6 +329,14 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
                 $this->assertSame($expected, $column->getDefault(), $type . ' ' . $form);
             }
         }
+
+        // A value that is not a text does not change
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'    => Column::TYPE_INTEGER,
+            'default' => 0,
+        ]));
+
+        $this->assertSame(0, $column->getDefault());
     }
 
     public function testTimeTypesKeepTheirSize(): void
