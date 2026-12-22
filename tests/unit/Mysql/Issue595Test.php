@@ -36,11 +36,12 @@ final class Issue595Test extends AbstractMysqlTestCase
     private const TABLE = 'issue_595';
 
     /**
-     * The other direction: a file with no size is DECIMAL(10,0), so a DECIMAL(12,2) column changes
+     * The other direction: a file with no size is DECIMAL(10,0), so a DECIMAL(12,0) column changes.
+     * The scale is the same, so only the size gives the change.
      */
     public function testRunOfAFileWithNoSizeChangesAColumnWithAnotherSize(): void
     {
-        $this->createTable('DECIMAL(12,2)');
+        $this->createTable('DECIMAL(12,0)');
         $this->generate(__FUNCTION__);
         $this->removeDecimalSize(__FUNCTION__);
 

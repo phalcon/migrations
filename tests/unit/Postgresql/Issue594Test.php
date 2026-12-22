@@ -28,7 +28,8 @@ use function substr_count;
 use function var_export;
 
 /**
- * A time-function default in another form: a run of the same file changes no column
+ * The time function in a default on PostgreSQL: another form of the same function changes no
+ * column, and a change of the function or of the precision changes the column
  *
  * @see https://github.com/phalcon/migrations/issues/594
  */
@@ -38,17 +39,24 @@ final class Issue594Test extends AbstractPostgresqlTestCase
     private const TABLE = 'issue_594';
 
     /**
-     * A real change of the form (NOW() to CURRENT_TIMESTAMP(3)) still sends one statement
+     * A real change of the form (NOW() to CURRENT_TIMESTAMP(3) or to CURRENT_TIMESTAMP) still sends
+     * one statement for each column
      */
     public function testRunOfAChangedFormChangesTheColumn(): void
     {
         $output = $this->runVersions(
-            $this->fileCode([$this->column('ts', 'Column::TYPE_TIMESTAMP', 'NOW()')]),
-            $this->fileCode([$this->column('ts', 'Column::TYPE_TIMESTAMP', 'CURRENT_TIMESTAMP(3)')])
+            $this->fileCode([
+                $this->column('ts', 'Column::TYPE_TIMESTAMP', 'NOW()'),
+                $this->column('ts2', 'Column::TYPE_TIMESTAMP', 'NOW()'),
+            ]),
+            $this->fileCode([
+                $this->column('ts', 'Column::TYPE_TIMESTAMP', 'CURRENT_TIMESTAMP(3)'),
+                $this->column('ts2', 'Column::TYPE_TIMESTAMP', 'CURRENT_TIMESTAMP'),
+            ])
         );
 
-        $this->assertSame(1, substr_count($output, 'ALTER COLUMN'));
-        $this->assertSame(['ts' => 'CURRENT_TIMESTAMP(3)'], $this->defaults());
+        $this->assertSame(2, substr_count($output, 'ALTER COLUMN'));
+        $this->assertSame(['ts' => 'CURRENT_TIMESTAMP(3)', 'ts2' => 'CURRENT_TIMESTAMP'], $this->defaults());
     }
 
     public function testRunOfTheSameFileChangesNoColumn(): void
