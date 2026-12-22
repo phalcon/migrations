@@ -83,6 +83,7 @@ Version 6.0 changes some behavior of version 5.0. To upgrade:
 - A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed the column again.
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the default at each run.
 - MySQL and MariaDB: the time function in `default` and `onUpdate` of a `DATETIME` or `TIMESTAMP` column compares in one form: for example `CURRENT_TIMESTAMP`, `current_timestamp()`, `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form of the other server changed the column at each run.
+- PostgreSQL: the time function in `default` of each column type compares in the form PostgreSQL shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column at each run.
 - The files of `generate` can change one time. `generate` then writes one new version for each changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a `VARCHAR` with no length has no size (was `1`);
   - PostgreSQL: a `REAL` column is `TYPE_FLOAT` with `'size' => 24` (was `TYPE_FLOAT` with no size), and a table that `run` makes from the file has a `REAL` column (was `DOUBLE PRECISION`);

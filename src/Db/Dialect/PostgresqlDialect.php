@@ -20,6 +20,9 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 
 use function bin2hex;
+use function is_string;
+use function preg_match;
+use function strcasecmp;
 
 /**
  * The rules of PostgreSQL
@@ -229,6 +232,30 @@ final class PostgresqlDialect extends AbstractDialect
         }
 
         return parent::normalStorage($column);
+    }
+
+    /**
+     * PostgreSQL shows the time function in one form on each column type: NOW() as now(),
+     * CURRENT_TIMESTAMP (also with ()) as CURRENT_TIMESTAMP, and current_timestamp(n) as
+     * CURRENT_TIMESTAMP(n).
+     */
+    protected function normalTime(string $type, mixed $value): mixed
+    {
+        if (!is_string($value)) {
+            return parent::normalTime($type, $value);
+        }
+
+        if (strcasecmp($value, 'NOW()') === 0) {
+            return 'now()';
+        }
+
+        if (preg_match('/^CURRENT_TIMESTAMP(?:\((\d?)\))?$/i', $value, $matches) !== 1) {
+            return parent::normalTime($type, $value);
+        }
+
+        $precision = $matches[1] ?? '';
+
+        return $precision === '' ? 'CURRENT_TIMESTAMP' : 'CURRENT_TIMESTAMP(' . $precision . ')';
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void
