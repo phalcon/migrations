@@ -344,11 +344,12 @@ class Migration
                        ->addAfterCreateTable($table, $exportData);
 
         if ($exportData === 'always' || $exportData === 'oncreate') {
-            // The numeric columns come from the columns of the table (#345)
+            // The numeric columns come from the columns of the table (#345). SQLite has none: a
+            // column of each type can hold a text (#615)
             $connection = self::$database->adapter->getConnection();
             (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
                 $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
-                Columns::fromIterable($columns)->numeric()
+                $dialect->hasDataTypeRules() ? Columns::fromIterable($columns)->numeric() : []
             );
         }
 
@@ -1439,7 +1440,10 @@ class Migration
         $pointer  = 1;
         $dialect  = $connection->getConnection()->getDialect();
         $types    = $this->fieldTypes($dialect, $tableName, $fields);
-        $booleans = array_fill_keys(array_keys($types, Column::TYPE_BOOLEAN, true), true);
+        // SQLite has no boolean fields: a column of each type can hold a text (#615)
+        $booleans = $dialect->hasDataTypeRules()
+            ? array_fill_keys(array_keys($types, Column::TYPE_BOOLEAN, true), true)
+            : [];
         try {
             // DELETE, not TRUNCATE: on MySQL, TRUNCATE ends the transaction
             if (self::$truncate) {
