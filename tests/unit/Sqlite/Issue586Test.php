@@ -22,6 +22,7 @@ use function file_put_contents;
 use function ob_end_clean;
 use function ob_start;
 use function preg_replace;
+use function str_repeat;
 
 /**
  * The read finds AUTOINCREMENT only out of texts, names in quotes and comments: a quote in a
@@ -110,6 +111,16 @@ final class Issue586Test extends AbstractSqliteTestCase
     }
 
     /**
+     * The pattern of a comment is possessive: else it fails on a long comment
+     */
+    public function testListColumnsGivesTheAutoIncrementAfterALongComment(): void
+    {
+        $this->createTable('(a TEXT /* ' . str_repeat('x', 1000000) . ' */, id INTEGER PRIMARY KEY AUTOINCREMENT)');
+
+        $this->assertTrue($this->getPhalconDb()->listColumns('', self::TABLE)['id']->isAutoIncrement());
+    }
+
+    /**
      * A file that an earlier version wrote has autoIncrement and notNull: its run keeps the table
      */
     public function testRunOfAnOldFileKeepsTheTable(): void
@@ -127,6 +138,7 @@ final class Issue586Test extends AbstractSqliteTestCase
                 $this->fileText()
             )
         );
+        $this->assertStringContainsString("'autoIncrement' => true", $this->fileText());
         $before = $this->tableSql();
 
         $this->runMigration();

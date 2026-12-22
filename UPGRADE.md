@@ -504,13 +504,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     write the migration of such a table with SQL (see "Custom SQL" in the docs)
     ([#582](https://github.com/phalcon/migrations/issues/582)).
 63. SQLite: examine the files that `generate` of an earlier version made for a table whose
-    `CREATE TABLE` text has a single quote in a name or in a comment before `AUTOINCREMENT`, or
-    the word `AUTOINCREMENT` in a name or in a comment. In the first case, the file has no
-    `'autoIncrement' => true` and no `'notNull' => true` for the key column. In the second case,
-    the table has no `AUTOINCREMENT`, but the file has them. A `run` of such a file keeps the
-    live table, but a table that a `run` of such a file made is not the same as the live table.
-    Generate the files of such tables again. A `run` does not add or remove `AUTOINCREMENT` on a
-    live table: to change it, make the table again with SQL
+    `CREATE TABLE` text has a single quote before `AUTOINCREMENT` in a name, in a comment or in
+    a text in double quotes, back quotes or brackets, or the word `AUTOINCREMENT` in a name or
+    in a comment. In the first case, the file can have no `'autoIncrement' => true` and no
+    `'notNull' => true` for the key column. In the second case, the table has no `AUTOINCREMENT`,
+    but the file has them. A `run` of such a file keeps the live table, but a table that a `run` of
+    such a file made is not the same as the live table. Generate the files of such tables again. A
+    `run` does not add or remove `AUTOINCREMENT` on a live table: to change it, make the table
+    again with SQL
     ([#586](https://github.com/phalcon/migrations/issues/586)).
 
 ### Changes you can see

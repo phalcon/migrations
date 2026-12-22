@@ -252,12 +252,13 @@ class Sqlite extends AbstractAdapter
 
         // SQLite allows AUTOINCREMENT only on the INTEGER PRIMARY KEY column, so
         // the keyword marks the one primary key column. A text, a name in quotes and a comment
-        // do not count (#586). The pattern is possessive: else it fails on a long text (#579)
+        // do not count (#586). The pattern is possessive: else it fails on a long text (#579) or
+        // a long comment (#586)
         $autoIncrement = preg_match(
             '/(?<![\w$\x80-\xFF])AUTOINCREMENT(?![\w$\x80-\xFF])/i',
             (string) preg_replace(
                 '~\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+"|`(?:[^`]++|``)*+`|\[[^\]]*+\]'
-                . '|--[^\n]*+|/\*.*?(?:\*/|\z)~s',
+                . '|--[^\n]*+|/\*(?:(?!\*/).)*+(?:\*/)?+~s',
                 ' ',
                 $createSql
             )
