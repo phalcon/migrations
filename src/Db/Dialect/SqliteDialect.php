@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Column;
 
 use function array_intersect;
 use function array_values;
+use function bin2hex;
 use function str_contains;
 use function strcasecmp;
 use function strtolower;
@@ -147,6 +148,19 @@ final class SqliteDialect extends AbstractDialect
     protected const REFERENCES_HAVE_SCHEMA = false;
 
     protected const STORES_SIZE = false;
+
+    /**
+     * A value of a BLOB column is a blob literal. quote() cuts a value at its first 0x00 byte (PHP
+     * 8.4 and earlier) or stops (PHP 8.5 and later), and a quoted value is a text (#607).
+     */
+    public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
+    {
+        if ($type !== null && $this->normalType($type) === Column::TYPE_BLOB) {
+            return "X'" . bin2hex($value) . "'";
+        }
+
+        return parent::dataLiteral($adapter, $type, $value);
+    }
 
     public function defaultSchema(string $dbname): ?string
     {

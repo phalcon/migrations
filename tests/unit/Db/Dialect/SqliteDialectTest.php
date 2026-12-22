@@ -153,6 +153,37 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertFalse($plain->isNotNull());
     }
 
+    /**
+     * A value of a BLOB column is a blob literal with all its bytes, with no quote()
+     *
+     * @see https://github.com/phalcon/migrations/issues/607
+     */
+    public function testDataLiteralOfABlobIsAHexLiteral(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method('quote');
+        $dialect = $this->dialect();
+
+        $this->assertSame("X'00ff0a22'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff\x0a\x22"));
+        $this->assertSame("X'6100ff'", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, "a\x00\xff"));
+        $this->assertSame("X''", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
+    }
+
+    /**
+     * A value of another column, or of a field with no column, is a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/607
+     */
+    public function testDataLiteralOfAnotherTypeIsAText(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->exactly(2))->method('quote')->with('x')->willReturn("'q'");
+        $dialect = $this->dialect();
+
+        $this->assertSame("'q'", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, 'x'));
+        $this->assertSame("'q'", $dialect->dataLiteral($adapter, null, 'x'));
+    }
+
     public function testDefaultSchema(): void
     {
         $this->assertSame(null, $this->dialect()->defaultSchema('phalcon'));
