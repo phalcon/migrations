@@ -33,6 +33,12 @@ interface DialectInterface
     public function changesKeys(): bool;
 
     /**
+     * The SQL literal of one value of a data file, for a column of the type (null: the field has
+     * no column in the table) (#607)
+     */
+    public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string;
+
+    /**
      * True when the DDL of the type has a size
      */
     public function ddlHasSize(string $type): bool;

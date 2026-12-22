@@ -75,9 +75,11 @@ use Throwable;
 
 use function array_diff;
 use function array_diff_key;
+use function array_fill_keys;
 use function array_filter;
 use function array_intersect;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function class_exists;
@@ -1435,7 +1437,9 @@ class Migration
 
         $str      = '';
         $pointer  = 1;
-        $booleans = $this->booleanFields($tableName, $fields);
+        $dialect  = $connection->getConnection()->getDialect();
+        $types    = $this->fieldTypes($dialect, $tableName, $fields);
+        $booleans = array_fill_keys(array_keys($types, Column::TYPE_BOOLEAN, true), true);
         try {
             // DELETE, not TRUNCATE: on MySQL, TRUNCATE ends the transaction
             if (self::$truncate) {
@@ -1443,10 +1447,13 @@ class Migration
             }
 
             foreach ($dataFile->read($booleans) as $line) {
-                $values = array_map(
-                    static fn (?string $value): string => $value === null ? 'NULL' : $connection->quote($value),
-                    $line
-                );
+                // The literal of a value is a rule of the dialect: for example a blob on SQLite (#607)
+                $values = [];
+                foreach ($line as $position => $value) {
+                    $values[] = $value === null
+                        ? 'NULL'
+                        : $dialect->dataLiteral($connection, $types[$position] ?? null, $value);
+                }
 
                 $str .= sprintf('(%s),', implode(',', $values));
                 if ($pointer === $size) {
@@ -1702,24 +1709,6 @@ class Migration
         } catch (Throwable $e) {
             throw new FailedToAttachPartition($tableName, $parent, $this->getMigrationName(), $e);
         }
-    }
-
-    /**
-     * The positions of the fields of a boolean column of the table
-     */
-    private function booleanFields(string $tableName, array $fields): array
-    {
-        $schema   = self::$database->schema;
-        $columns  = self::$database->adapter->listColumns($schema ?? '', $tableName);
-        $booleans = [];
-        foreach ($fields as $position => $field) {
-            $name = trim((string) $field, '`"');
-            if (isset($columns[$name]) && $columns[$name]->getType() === Column::TYPE_BOOLEAN) {
-                $booleans[$position] = true;
-            }
-        }
-
-        return $booleans;
     }
 
     /**
@@ -2018,6 +2007,33 @@ class Migration
         }
 
         self::keepDroppedKey($tableName, $schemaName, $primaryKey);
+    }
+
+    /**
+     * The type of the column of each field of the table, by the position of the field. A field
+     * with no column in the table has no type. A name in quotes is the name of the column, and
+     * the names compare with the rule of the database, for example with no case on SQLite. A
+     * name in brackets has no type.
+     *
+     * @return array<int, string>
+     */
+    private function fieldTypes(DialectInterface $dialect, string $tableName, array $fields): array
+    {
+        $schema  = self::$database->schema;
+        $columns = [];
+        foreach (self::$database->adapter->listColumns($schema ?? '', $tableName) as $column) {
+            $columns[$dialect->normalColumnName($column->getName())] = $column->getType();
+        }
+
+        $types = [];
+        foreach ($fields as $position => $field) {
+            $name = $dialect->normalColumnName(trim((string) $field, '`"'));
+            if (isset($columns[$name])) {
+                $types[$position] = $columns[$name];
+            }
+        }
+
+        return $types;
     }
 
     /**

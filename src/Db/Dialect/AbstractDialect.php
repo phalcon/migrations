@@ -156,6 +156,14 @@ abstract class AbstractDialect implements DialectInterface
         return static::CHANGES_KEYS;
     }
 
+    /**
+     * A text: the database gives it the type of the column (#607)
+     */
+    public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
+    {
+        return $adapter->quote($value);
+    }
+
     public function ddlHasSize(string $type): bool
     {
         return static::DDL_WRITES_SIZE && !in_array($type, static::DDL_NO_SIZE, true);

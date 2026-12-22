@@ -117,6 +117,19 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         ];
     }
 
+    /**
+     * MySQL keeps all the bytes of a quoted value: a value of a BLOB column is a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/607
+     */
+    public function testDataLiteralIsAText(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())->method('quote')->with("\x00\xff")->willReturn("'q'");
+
+        $this->assertSame("'q'", $this->dialect()->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff"));
+    }
+
     public function testDefaultSchema(): void
     {
         $this->assertSame('phalcon', $this->dialect()->defaultSchema('phalcon'));
