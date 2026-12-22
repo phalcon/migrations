@@ -138,14 +138,16 @@ final class Issue582Test extends AbstractMysqlTestCase
 
     /**
      * MySQL shows the literal default of a BINARY or VARBINARY column as a hex literal, for
-     * example 0x7879 for 'xy': the run writes it with no quotes, and the next run changes nothing
+     * example 0x7879 for 'xy': the run writes it with no quotes, and the next run changes nothing.
+     * An empty binary default, and a text default that looks like a hex literal, stay in quotes.
      */
     public function testRunOfTheGeneratedFileKeepsTheBinaryDefaults(): void
     {
         $db = $this->getPhalconDb();
         $db->execute(
             'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL PRIMARY KEY, vb VARBINARY(8) NULL DEFAULT 'xy',"
-            . " b BINARY(4) NOT NULL DEFAULT 'ab', b1 BINARY(1) NOT NULL DEFAULT 0x01)"
+            . " b BINARY(4) NOT NULL DEFAULT 'ab', b1 BINARY(1) NOT NULL DEFAULT 0x01,"
+            . " e VARBINARY(8) NOT NULL DEFAULT '', t VARCHAR(8) NOT NULL DEFAULT '0x12')"
         );
         $this->generate([]);
         $dir = $this->getOutputPath(self::DIR);
@@ -156,11 +158,16 @@ final class Issue582Test extends AbstractMysqlTestCase
         $this->runMigration('1.0.0');
         $output = $this->runMigration();
         $db->execute('INSERT INTO ' . self::TABLE . ' (id) VALUES (1)');
-        $row = $db->fetchOne('SELECT HEX(vb) AS vb, HEX(b) AS b, HEX(b1) AS b1 FROM ' . self::TABLE);
+        $row = $db->fetchOne(
+            'SELECT HEX(vb) AS vb, HEX(b) AS b, HEX(b1) AS b1, HEX(e) AS e, HEX(t) AS t FROM ' . self::TABLE
+        );
 
         $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
         $this->assertStringNotContainsString('CHANGE COLUMN', $output);
-        $this->assertSame(['7879', '61620000', '01'], [$row['vb'], $row['b'], $row['b1']]);
+        $this->assertSame(
+            ['7879', '61620000', '01', '', '30783132'],
+            [$row['vb'], $row['b'], $row['b1'], $row['e'], $row['t']]
+        );
     }
 
     public function testRunOfTheGeneratedFileMakesTheTypes(): void
