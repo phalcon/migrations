@@ -109,8 +109,9 @@ final class DataFile
 
     /**
      * One list of fields for each line. A field is null for SQL NULL. An empty
-     * field at a position of $booleanFields is '0': an older file wrote a
-     * boolean false as an empty field.
+     * line is one empty field (#613). An empty field at a position of
+     * $booleanFields is '0': an older file wrote a boolean false as an empty
+     * field.
      *
      * @param array<int, true> $booleanFields
      *
@@ -193,7 +194,10 @@ final class DataFile
 
     private function readField(?string $field, bool $boolean): ?string
     {
-        if ($field === null || $field === 'NULL') {
+        // fgetcsv() gives null only for an empty line: a table with one data column writes an
+        // empty text as an empty line. SQL NULL is the field NULL (#613).
+        $field ??= '';
+        if ($field === 'NULL') {
             return null;
         }
 
