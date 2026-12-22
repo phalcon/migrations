@@ -21,6 +21,7 @@ use function file_put_contents;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function preg_match;
 use function preg_replace;
 use function sprintf;
 
@@ -34,9 +35,23 @@ final class Issue595Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_595';
 
+    /**
+     * The other direction: a file with no size is DECIMAL(10,0), so a DECIMAL(12,2) column changes
+     */
+    public function testRunOfAFileWithNoSizeChangesAColumnWithAnotherSize(): void
+    {
+        $this->createTable('DECIMAL(12,2)');
+        $this->generate(__FUNCTION__);
+        $this->removeDecimalSize(__FUNCTION__);
+
+        $output = $this->runMigration(__FUNCTION__);
+
+        $this->assertStringContainsString('CHANGE COLUMN', $output);
+    }
+
     public function testRunOfAFileWithNoSizeChangesNoColumn(): void
     {
-        $this->createTable();
+        $this->createTable('DECIMAL');
         $this->generate(__FUNCTION__);
         $this->removeDecimalSize(__FUNCTION__);
 
@@ -45,10 +60,10 @@ final class Issue595Test extends AbstractMysqlTestCase
         $this->assertStringNotContainsString('CHANGE COLUMN', $output);
     }
 
-    private function createTable(): void
+    private function createTable(string $type): void
     {
         $this->getPhalconDb()->execute(
-            sprintf('CREATE TABLE %s (id INT PRIMARY KEY, d DECIMAL NOT NULL)', self::TABLE)
+            sprintf('CREATE TABLE %s (id INT PRIMARY KEY, d %s NOT NULL)', self::TABLE, $type)
         );
     }
 
@@ -67,14 +82,18 @@ final class Issue595Test extends AbstractMysqlTestCase
         }
     }
 
+    /**
+     * Removes the size and the scale of the column d from the file of generate
+     */
     private function removeDecimalSize(string $name): void
     {
         $file = $this->getOutputPath($name) . '/1.0.0/' . self::TABLE . '.php';
         $code = (string) file_get_contents($file);
-        $code = (string) preg_replace("/,\s*'size' => 10/", '', $code, 1);
-        $code = (string) preg_replace("/,\s*'scale' => 0/", '', $code, 1);
-        $this->assertMatchesRegularExpression("/'d',\s*\[\s*'type' => Column::TYPE_DECIMAL/s", $code);
-        $this->assertStringNotContainsString("'size' => 10", $code);
+        $code = (string) preg_replace("/('d',\s*\[[^\]]*?),\s*'size' => \d+/", '$1', $code, 1);
+        $code = (string) preg_replace("/('d',\s*\[[^\]]*?),\s*'scale' => \d+/", '$1', $code, 1);
+        $this->assertSame(1, preg_match("/'d',\s*\[\s*('type' => Column::TYPE_DECIMAL[^\]]*)\]/", $code, $matches));
+        $this->assertStringNotContainsString("'size'", $matches[1]);
+        $this->assertStringNotContainsString("'scale'", $matches[1]);
         file_put_contents($file, $code);
     }
 
