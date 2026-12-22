@@ -101,8 +101,31 @@ final class Issue609Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * With standard_conforming_strings off, a backslash in a text is an escape: the literal has
+     * the E prefix, so the bytes are the same. A new connection gets the setting of the role:
+     * the run has it, the connection of the test does not.
+     */
+    public function testRunWithNoStandardConformingStringsKeepsTheBytes(): void
+    {
+        $this->createTable();
+        $before = $this->rows();
+        $this->generate();
+        $db = $this->getPhalconDb();
+        $db->execute('DROP TABLE ' . self::TABLE);
+        $db->execute('ALTER ROLE CURRENT_USER SET standard_conforming_strings = off');
+        try {
+            $this->runMigration();
+        } finally {
+            $db->execute('ALTER ROLE CURRENT_USER RESET standard_conforming_strings');
+        }
+
+        $this->assertSame($before, $this->rows());
+    }
+
+    /**
      * A 0x00 byte at the start, in the middle and at the end, bytes that are not valid UTF-8,
-     * quotes and a backslash, NULL, an empty value, the bytes of the text NULL, and a text
+     * quotes and a backslash, NULL, an empty value, the bytes of the text NULL, a text, a
+     * backslash before a double quote, a carriage return before a line feed, and only a backslash
      */
     private function createTable(): void
     {
@@ -111,7 +134,8 @@ final class Issue609Test extends AbstractPostgresqlTestCase
         $db->execute(
             'INSERT INTO ' . self::TABLE . " VALUES (1, '\\x00FF0A22', 'a'), (2, '\\x6100FF', 'b'),"
             . " (3, '\\x61FF00', 'c'), (4, '\\x01FF', 'd'), (5, '\\x27225C', 'e'), (6, NULL, 'f'),"
-            . " (7, '\\x', 'g'), (8, '\\x4E554C4C', 'h'), (9, '\\x616263', 'i')"
+            . " (7, '\\x', 'g'), (8, '\\x4E554C4C', 'h'), (9, '\\x616263', 'i'), (10, '\\x5C22', 'j'),"
+            . " (11, '\\x0D0A', 'k'), (12, '\\x5C', 'l')"
         );
     }
 

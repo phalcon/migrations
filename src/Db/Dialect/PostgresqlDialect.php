@@ -192,12 +192,13 @@ final class PostgresqlDialect extends AbstractDialect
 
     /**
      * A value of a BYTEA column is a hex literal: a text into BYTEA is read in the escape format,
-     * so a backslash changes the bytes, and a text cannot have a 0x00 byte (#609)
+     * so a backslash changes the bytes, and a text cannot have a 0x00 byte (#609). The E prefix
+     * makes the literal the same with standard_conforming_strings on or off.
      */
     public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
     {
         if ($type !== null && $this->normalType($type) === Column::TYPE_BLOB) {
-            return "'\\x" . bin2hex($value) . "'::bytea";
+            return "E'\\\\x" . bin2hex($value) . "'::bytea";
         }
 
         return parent::dataLiteral($adapter, $type, $value);

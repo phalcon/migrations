@@ -117,7 +117,8 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * A value of a BYTEA column is a hex literal with all its bytes, with no quote()
+     * A value of a BYTEA column is a hex literal with all its bytes, with no quote(). The literal
+     * has the E prefix: it is the same with standard_conforming_strings on or off.
      *
      * @see https://github.com/phalcon/migrations/issues/609
      */
@@ -127,9 +128,9 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $adapter->expects($this->never())->method('quote');
         $dialect = $this->dialect();
 
-        $this->assertSame("'\\x00ff5c27'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff\\'"));
-        $this->assertSame("'\\x'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
-        $this->assertSame("'\\x616263'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, 'abc'));
+        $this->assertSame("E'\\\\x00ff5c27'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff\\'"));
+        $this->assertSame("E'\\\\x'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
+        $this->assertSame("E'\\\\x616263'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, 'abc'));
     }
 
     /**
