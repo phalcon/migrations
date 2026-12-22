@@ -199,6 +199,20 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * A file saved on Windows has "\r\n" at the end of each line, and a file written by hand can
+     * have no line end after the last line
+     *
+     * @see https://github.com/phalcon/migrations/issues/613
+     */
+    public function testReadOfAnEmptyLineWithACarriageReturnGivesOneEmptyField(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/crlf.dat';
+        file_put_contents($path, "a\r\n\r\nb");
+
+        $this->assertSame([['a'], [''], ['b']], iterator_to_array((new DataFile($path))->read()));
+    }
+
+    /**
      * An older file wrote a boolean false as an empty field: '0' in a boolean column only
      */
     public function testReadOfAnOldFileGivesZeroForAnEmptyBooleanField(): void
