@@ -561,6 +561,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     rows first. MySQL and SQLite have no type for `Column::TYPE_UUID`: in a file for these
     databases, change the type to `Column::TYPE_CHAR` or `Column::TYPE_VARCHAR` with a size
     ([#617](https://github.com/phalcon/migrations/issues/617)).
+69. Find the migration files that use the column class of Phalcon (`Phalcon\Db\Column`) with
+    `Column::TYPE_BYTEA`, or with another type that the package does not have, for example
+    `Column::TYPE_INET`, a PostgreSQL range type or a MySQL spatial type such as
+    `Column::TYPE_POINT`. A `run` of an earlier version gave such a column the type `VARCHAR`
+    (on PostgreSQL `CHARACTER VARYING`), and changed a live column of such a type to it. A `run`
+    now makes a `BYTEA` column for `Column::TYPE_BYTEA`. For each other such type, it stops with
+    `Db\UnknownColumnTypeException` before it changes the table. The message has the table, the
+    column and the number of the type. Write the migration of such a table with SQL (see
+    "Custom SQL" in the docs). PostgreSQL: a `run` of an earlier version changed a live `BYTEA`
+    column to `CHARACTER VARYING`, and the bytes became a text, for example `\xdeadbeef`. A
+    `run` now stops on such a column. Before the `run`, change each such column back. This
+    gives back the bytes:
+    `ALTER TABLE <table> ALTER COLUMN <column> TYPE BYTEA USING <column>::bytea`
+    ([#619](https://github.com/phalcon/migrations/issues/619)).
 
 ### Changes you can see
 
