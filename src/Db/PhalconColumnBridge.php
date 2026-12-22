@@ -22,6 +22,7 @@ use function method_exists;
  * Converts a Phalcon\Db\ColumnInterface (integer type constants) to our
  * Column (string type constants) so that migration files generated before
  * this library removed its Phalcon\Db dependency continue to work unchanged.
+ * A type that the package does not have stops (#619).
  */
 final class PhalconColumnBridge
 {
@@ -75,12 +76,12 @@ final class PhalconColumnBridge
         $rawType = $column->getType();
         if (is_int($rawType) && !isset(self::TYPE_MAP[$rawType])) {
             throw new UnknownColumnTypeException(
-                new Column((string) $column->getName(), ['type' => (string) $rawType]),
+                new Column((string) $column->getName(), ['type' => $rawType]),
                 $table
             );
         }
 
-        $type = is_int($rawType) ? self::TYPE_MAP[$rawType] : (string) $rawType;
+        $type = is_int($rawType) ? self::TYPE_MAP[$rawType] : $rawType;
 
         $definition = [
             'type'          => $type,
