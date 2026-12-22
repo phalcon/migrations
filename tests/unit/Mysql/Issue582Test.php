@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
@@ -112,6 +113,54 @@ final class Issue582Test extends AbstractMysqlTestCase
 
         $this->assertStringContainsString('CHANGE COLUMN `b`', $output);
         $this->assertSame('varchar(16)', $this->columnTypes()['b']);
+    }
+
+    /**
+     * generate of an earlier version wrote a YEAR column as TYPE_VARCHAR with no size: the run of
+     * such a file now stops (upgrade step 61), and the column does not change
+     */
+    public function testRunOfAnOldFileStopsOnAYearColumn(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, y YEAR NULL)'
+        );
+        $this->writeFile('1.0.0', "new Column('y', ['type' => Column::TYPE_VARCHAR, 'notNull' => false])");
+
+        try {
+            $this->runMigration();
+            $this->fail('The run did not stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertStringContainsString("'y'", $exception->getMessage());
+        }
+
+        $this->assertSame('year', $this->columnTypes()['y']);
+    }
+
+    /**
+     * MySQL shows the literal default of a BINARY or VARBINARY column as a hex literal, for
+     * example 0x7879 for 'xy': the run writes it with no quotes, and the next run changes nothing
+     */
+    public function testRunOfTheGeneratedFileKeepsTheBinaryDefaults(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL PRIMARY KEY, vb VARBINARY(8) NULL DEFAULT 'xy',"
+            . " b BINARY(4) NOT NULL DEFAULT 'ab', b1 BINARY(1) NOT NULL DEFAULT 0x01)"
+        );
+        $this->generate([]);
+        $dir = $this->getOutputPath(self::DIR);
+        mkdir($dir . '/1.0.1');
+        copy($dir . '/1.0.0/' . self::TABLE . '.php', $dir . '/1.0.1/' . self::TABLE . '.php');
+        $db->execute('DROP TABLE ' . self::TABLE);
+
+        $this->runMigration('1.0.0');
+        $output = $this->runMigration();
+        $db->execute('INSERT INTO ' . self::TABLE . ' (id) VALUES (1)');
+        $row = $db->fetchOne('SELECT HEX(vb) AS vb, HEX(b) AS b, HEX(b1) AS b1 FROM ' . self::TABLE);
+
+        $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
+        $this->assertStringNotContainsString('CHANGE COLUMN', $output);
+        $this->assertSame(['7879', '61620000', '01'], [$row['vb'], $row['b'], $row['b1']]);
     }
 
     public function testRunOfTheGeneratedFileMakesTheTypes(): void

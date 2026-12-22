@@ -38,7 +38,7 @@ final class Issue582Test extends AbstractPostgresqlTestCase
      */
     private const DATA_TABLE = 'data_582';
     private const DIR        = 'pg-test/issue-582';
-    private const MESSAGE    = 'Unrecognized data type "ARRAY" for column "tags" of the table "issue_582".';
+    private const MESSAGE    = 'Unrecognized data type "text[]" for column "tags" of the table "issue_582".';
     private const TABLE      = 'issue_582';
 
     /**
@@ -60,6 +60,21 @@ final class Issue582Test extends AbstractPostgresqlTestCase
         $this->createTable();
 
         $this->assertStop([]);
+    }
+
+    /**
+     * information_schema gives USER-DEFINED for an enum: the message has the name of the type
+     */
+    public function testGenerateStopsOnAnEnumColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute("CREATE TYPE issue_582_mood AS ENUM ('a', 'b')");
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER, m issue_582_mood)');
+
+        $this->assertStop(
+            [],
+            'Unrecognized data type "issue_582_mood" for column "m" of the table "issue_582".'
+        );
     }
 
     /**
@@ -115,7 +130,7 @@ final class Issue582Test extends AbstractPostgresqlTestCase
      *
      * @param array<string, mixed> $options
      */
-    private function assertStop(array $options): void
+    private function assertStop(array $options, string $message = self::MESSAGE): void
     {
         ob_start();
         try {
@@ -127,7 +142,7 @@ final class Issue582Test extends AbstractPostgresqlTestCase
             ]);
             $this->fail('generate did not stop');
         } catch (UnknownColumnTypeException $exception) {
-            $this->assertSame(self::MESSAGE, $exception->getMessage());
+            $this->assertSame($message, $exception->getMessage());
         } finally {
             ob_end_clean();
         }

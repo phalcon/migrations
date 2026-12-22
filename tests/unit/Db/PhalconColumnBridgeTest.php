@@ -41,6 +41,21 @@ final class PhalconColumnBridgeTest extends AbstractTestCase
         $this->assertNull($col->getScale());
     }
 
+    /**
+     * Phalcon has TYPE_BINARY (27) and TYPE_VARBINARY (28): the read of MySQL gives these types
+     * now, so a file with them keeps a live binary column
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testFromPhalconCopiesTheBinaryTypes(): void
+    {
+        $binary    = new PhalconColumn('b', ['type' => PhalconColumn::TYPE_BINARY, 'size' => 16]);
+        $varbinary = new PhalconColumn('v', ['type' => PhalconColumn::TYPE_VARBINARY, 'size' => 16]);
+
+        $this->assertSame(Column::TYPE_BINARY, PhalconColumnBridge::fromPhalcon($binary)->getType());
+        $this->assertSame(Column::TYPE_VARBINARY, PhalconColumnBridge::fromPhalcon($varbinary)->getType());
+    }
+
     public function testFromPhalconWithAutoIncrementPrimary(): void
     {
         $phalconCol = new PhalconColumn('id', [

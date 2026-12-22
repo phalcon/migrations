@@ -145,6 +145,12 @@ abstract class AbstractDialect implements DialectInterface
 
     protected const STORES_SIZE = true;
 
+    /**
+     * @var string The SQL of the name of a type, in the read of the types that the package does
+     *             not know (#582)
+     */
+    protected const TYPE_NAME_SQL = 'data_type';
+
     public function changesKeys(): bool
     {
         return static::CHANGES_KEYS;
@@ -307,7 +313,7 @@ abstract class AbstractDialect implements DialectInterface
         /** @var array<array-key, string> $types */
         $types = array_column(
             $adapter->fetchAll(
-                'SELECT column_name AS name, data_type AS type FROM information_schema.columns'
+                'SELECT column_name AS name, ' . static::TYPE_NAME_SQL . ' AS type FROM information_schema.columns'
                 . ' WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position',
                 ['schema' => $schema, 'table' => $table]
             ),

@@ -36,6 +36,30 @@ final class Issue582Test extends AbstractSqliteTestCase
     private const TABLE = 'issue_582';
 
     /**
+     * generate of an earlier version wrote TYPE_TEXT for a column with a declared type that is not
+     * a known name, or with no type. The run of such a file does not change the live column: the
+     * morph on SQLite changes only the name of a column (upgrade step 61).
+     */
+    public function testRunOfAnOldFileChangesNothing(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, c TEXT, n TEXT)');
+        $this->generate('1.0.0', []);
+        $db->execute('DROP TABLE ' . self::TABLE);
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, c INT8, n)');
+        $db->execute('INSERT INTO ' . self::TABLE . ' VALUES (1, 2, 2.5)');
+        $sql = $this->tableSql();
+
+        $this->runMigration();
+
+        $this->assertSame($sql, $this->tableSql());
+        $this->assertSame(
+            ['integer', 'real'],
+            array_values($db->fetchOne('SELECT typeof(c) AS c, typeof(n) AS n FROM ' . self::TABLE))
+        );
+    }
+
+    /**
      * The values come back from the data file with the type of before. A data file gives each
      * value as a text, and a BLOB column keeps a text as a text: for the BLOB columns, the check
      * is the declared type.

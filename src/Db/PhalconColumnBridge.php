@@ -56,6 +56,8 @@ final class PhalconColumnBridge
         24 => Column::TYPE_LONGTEXT,
         25 => Column::TYPE_TINYTEXT,
         26 => Column::TYPE_TINYINTEGER,
+        27 => Column::TYPE_BINARY,
+        28 => Column::TYPE_VARBINARY,
     ];
 
     public static function fromPhalcon(object $column): Column

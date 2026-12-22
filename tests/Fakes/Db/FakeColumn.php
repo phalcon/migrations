@@ -38,6 +38,8 @@ class FakeColumn
     public const TYPE_LONGTEXT      = 24;
     public const TYPE_TINYTEXT      = 25;
     public const TYPE_TINYINTEGER   = 26;
+    public const TYPE_BINARY        = 27;
+    public const TYPE_VARBINARY     = 28;
 
     public function __construct(private string $name, private array $definition)
     {
