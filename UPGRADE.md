@@ -547,6 +547,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form
   of the other server changed the column at each run
   ([#537](https://github.com/phalcon/migrations/issues/537)).
+- PostgreSQL: the time function in `default` of each column type compares in one form: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column at each run ([#594](https://github.com/phalcon/migrations/issues/594)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a

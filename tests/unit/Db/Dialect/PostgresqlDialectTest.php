@@ -289,19 +289,41 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * PostgreSQL keeps the form of the file: only MySQL and MariaDB show two forms
+     * PostgreSQL shows the time function in one form on each column type
      *
-     * @see https://github.com/phalcon/migrations/issues/537
+     * @see https://github.com/phalcon/migrations/issues/594
      */
     public function testTimeFunctionKeepsItsForm(): void
     {
-        foreach (['now()', 'current_timestamp()', 'CURRENT_TIMESTAMP(0)'] as $form) {
-            $column = $this->dialect()->normalizeColumn(new Column('field', [
-                'type'    => Column::TYPE_TIMESTAMP,
-                'default' => $form,
-            ]));
+        $cases = [
+            'now()'                => 'now()',
+            'NOW()'                => 'now()',
+            'NoW()'                => 'now()',
+            'CURRENT_TIMESTAMP'    => 'CURRENT_TIMESTAMP',
+            'current_timestamp'    => 'CURRENT_TIMESTAMP',
+            'CURRENT_TIMESTAMP()'  => 'CURRENT_TIMESTAMP',
+            'current_timestamp()'  => 'CURRENT_TIMESTAMP',
+            'CURRENT_TIMESTAMP(0)' => 'CURRENT_TIMESTAMP(0)',
+            'current_timestamp(3)' => 'CURRENT_TIMESTAMP(3)',
+        ];
+        $types = [
+            Column::TYPE_DATETIME,
+            Column::TYPE_DATE,
+            Column::TYPE_TEXT,
+            Column::TYPE_TIME,
+            Column::TYPE_TIMESTAMP,
+            Column::TYPE_VARCHAR,
+        ];
 
-            $this->assertSame($form, $column->getDefault());
+        foreach ($types as $type) {
+            foreach ($cases as $form => $expected) {
+                $column = $this->dialect()->normalizeColumn(new Column('field', [
+                    'type'    => $type,
+                    'default' => $form,
+                ]));
+
+                $this->assertSame($expected, $column->getDefault(), $type . ' ' . $form);
+            }
         }
     }
 
