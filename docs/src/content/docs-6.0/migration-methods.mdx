@@ -293,12 +293,15 @@ On MySQL and PostgreSQL, the read transaction keeps a lock on each table that it
 
 The `.dat` file is a CSV file. These values have a special form:
 
-| Value in the table                 | Field in the `.dat` file | Value after the import |
-|------------------------------------|--------------------------|------------------------|
-| SQL `NULL`                         | `NULL`                   | SQL `NULL`             |
-| An empty value in a numeric column | `NULL`                   | SQL `NULL`             |
-| The text `NULL`                    | `\NULL`                  | The text `NULL`        |
-| A boolean value                    | `1` or `0`               | `true` or `false`      |
+| Value in the table                                             | Field in the `.dat` file       | Value after the import     |
+|----------------------------------------------------------------|--------------------------------|----------------------------|
+| SQL `NULL`                                                     | `NULL`                         | SQL `NULL`                 |
+| An empty value in a numeric column                             | `NULL`                         | SQL `NULL`                 |
+| The text `NULL`                                                | `\NULL`                        | The text `NULL`            |
+| A boolean value                                                | `1` or `0`                     | `true` or `false`          |
+| A value of a SQLite `BLOB` column, or of a column with no type | Its bytes, with `0x00` as `\0` | A blob with the same bytes |
+
+On SQLite, the import writes each value of a `BLOB` column, or of a column with no type, as a blob (`X'...'`). Thus a text in such a column comes back as a blob, and a compare with a text, for example `WHERE n = 'abc'`, does not find it. A value of a text column with a `0x00` byte is cut at that byte (PHP 8.4 and earlier), or it stops the `run` (PHP 8.5 and later).
 
 A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`.
 
