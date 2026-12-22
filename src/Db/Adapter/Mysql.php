@@ -88,6 +88,12 @@ class Mysql extends AbstractAdapter
     private const BIT_DEFAULT = "/\\Ab'[01]+'\\z/i";
 
     /**
+     * One hex literal, as MySQL shows the default of a BINARY or VARBINARY column, for example
+     * 0x7879 for 'xy' (#582)
+     */
+    private const HEX_DEFAULT = '/\A0x[0-9a-f]+\z/i';
+
+    /**
      * A MariaDB literal: one text in quotes, with '' for a quote and a backslash before a
      * backslash, a new line, a carriage return or a NUL (#549). The literal of a TEXT or BLOB
      * column has \' for a quote and \Z for the byte 0x1A.
@@ -366,6 +372,12 @@ class Mysql extends AbstractAdapter
                 $sql .= ' DEFAULT ' . strtoupper($default);
             } elseif ($type === Column::TYPE_BIT && preg_match(self::BIT_DEFAULT, (string) $default) === 1) {
                 // A text in quotes is not a value of a BIT column: the bit literal has no quotes (#577)
+                $sql .= ' DEFAULT ' . $default;
+            } elseif (
+                in_array($type, [Column::TYPE_BINARY, Column::TYPE_VARBINARY], true)
+                && preg_match(self::HEX_DEFAULT, (string) $default) === 1
+            ) {
+                // The hex literal is the bytes of the default: in quotes, it is a text (#582)
                 $sql .= ' DEFAULT ' . $default;
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);

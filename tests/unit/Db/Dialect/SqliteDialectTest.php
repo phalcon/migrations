@@ -19,6 +19,8 @@ use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function strtoupper;
+
 /**
  * The normal form of a column on SQLite
  *
@@ -26,6 +28,33 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class SqliteDialectTest extends AbstractDialectTestCase
 {
+    /**
+     * A declared name that is not in the list, and the type of its affinity. The rules of SQLite
+     * have an order: "floating point" has "int", so it is an integer.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function affinityProvider(): array
+    {
+        return [
+            'no type'           => ['', Column::TYPE_BLOB],
+            'int8'              => ['int8', Column::TYPE_INTEGER],
+            'unsigned big int'  => ['unsigned big int', Column::TYPE_INTEGER],
+            'mediumint'         => ['mediumint', Column::TYPE_INTEGER],
+            'floating point'    => ['floating point', Column::TYPE_INTEGER],
+            'nvarchar'          => ['nvarchar', Column::TYPE_TEXT],
+            'varying character' => ['varying character', Column::TYPE_TEXT],
+            'clob'              => ['clob', Column::TYPE_TEXT],
+            'tinytext'          => ['tinytext', Column::TYPE_TEXT],
+            'tinyblob'          => ['tinyblob', Column::TYPE_BLOB],
+            'double precision'  => ['double precision', Column::TYPE_FLOAT],
+            'bool'              => ['bool', Column::TYPE_DECIMAL],
+            'number'            => ['number', Column::TYPE_DECIMAL],
+            'json'              => ['json', Column::TYPE_DECIMAL],
+            'uuid'              => ['uuid', Column::TYPE_DECIMAL],
+        ];
+    }
+
     public static function ddlProvider(): array
     {
         return [
@@ -209,6 +238,21 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * A column of the made type has the affinity of the declared name, so it stores the values in
+     * the same way
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    #[DataProvider('affinityProvider')]
+    public function testReadsAnUnknownNameByItsAffinity(string $name, string $type): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame($type, $dialect->readType($name));
+        $this->assertSame($type, $dialect->readType(strtoupper($name)));
+    }
+
+    /**
      * SQLite keeps the form of the file: only MySQL and MariaDB show two forms
      *
      * @see https://github.com/phalcon/migrations/issues/537
@@ -254,6 +298,33 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $adapter->expects($this->never())->method('listKeyColumns');
 
         $this->assertSame([], $this->dialect()->undroppableColumns($adapter, 'main', 'users', []));
+    }
+
+    /**
+     * SQLite reads each declared type by its affinity: no type is unknown, and there is no read
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testUnknownColumnTypesNeedNoRead(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->assertSame([], $this->dialect()->unknownColumnTypes($adapter, 'main', 'users'));
+    }
+
+    /**
+     * The name "unknown_type" has the NUMERIC affinity on SQLite
+     *
+     * @see https://github.com/phalcon/migrations/issues/582
+     */
+    public function testUnknownTypes(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame('UNKNOWN_TYPE', $dialect->ddlType('unknown_type'));
+        $this->assertSame(Column::TYPE_DECIMAL, $dialect->readType('unknown_type'));
+        $this->assertSame('unknown_type', $dialect->normalType('unknown_type'));
     }
 
     protected function dialect(): DialectInterface

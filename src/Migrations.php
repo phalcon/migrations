@@ -28,6 +28,7 @@ use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
@@ -475,9 +476,9 @@ class Migrations
         } else {
             try {
                 $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
-            } catch (TableHasOnlyGeneratedColumns | TableNameNotAFileName $exception) {
+            } catch (TableHasOnlyGeneratedColumns | TableNameNotAFileName | UnknownColumnTypeException $exception) {
                 // The stop comes before the migration files: the version folder that this run made
-                // has only the data files of this run (#558, #547)
+                // has only the data files of this run (#558, #547, #582)
                 if ($madeFolder) {
                     foreach (new DirectoryIterator($migrationPath) as $file) {
                         if ($file->isFile()) {

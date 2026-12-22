@@ -44,7 +44,7 @@ final class Issue580Test extends AbstractSqliteTestCase
         'c_bigint'     => [Column::TYPE_BIGINTEGER, Column::TYPE_INTEGER],
         'c_bit'        => [Column::TYPE_BIT, Column::TYPE_INTEGER],
         'c_boolean'    => [Column::TYPE_BOOLEAN, Column::TYPE_INTEGER],
-        'c_char'       => [Column::TYPE_CHAR, Column::TYPE_VARCHAR],
+        'c_char'       => [Column::TYPE_CHAR, Column::TYPE_TEXT],
         'c_double'     => [Column::TYPE_DOUBLE, Column::TYPE_FLOAT],
         'c_enum'       => [Column::TYPE_ENUM, Column::TYPE_TEXT],
         'c_json'       => [Column::TYPE_JSON, Column::TYPE_TEXT],

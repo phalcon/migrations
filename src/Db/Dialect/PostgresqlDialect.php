@@ -180,6 +180,14 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_UUID,
     ];
 
+    /**
+     * information_schema gives ARRAY for each array and USER-DEFINED for an enum or a type of an
+     * extension: the name of the type is from its oid, for example text[] (#582)
+     */
+    protected const TYPE_NAME_SQL = "CASE WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
+        . " THEN (quote_ident(udt_schema) || '.' || quote_ident(udt_name))::regtype::text"
+        . ' ELSE data_type END';
+
     public function defaultSchema(string $dbname): string
     {
         return 'public';

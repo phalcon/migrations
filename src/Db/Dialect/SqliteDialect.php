@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Column;
 
 use function array_intersect;
 use function array_values;
+use function str_contains;
 use function strcasecmp;
 use function strtolower;
 
@@ -95,7 +96,7 @@ final class SqliteDialect extends AbstractDialect
         Column::TYPE_BIGINTEGER    => Column::TYPE_INTEGER,
         Column::TYPE_BIT           => Column::TYPE_INTEGER,
         Column::TYPE_BOOLEAN       => Column::TYPE_INTEGER,
-        // A CHARACTER column has the text affinity, and it reads as VARCHAR
+        // A CHARACTER column has the text affinity, and it reads as TEXT (#582)
         Column::TYPE_CHAR          => Column::TYPE_TEXT,
         Column::TYPE_DOUBLE        => Column::TYPE_FLOAT,
         Column::TYPE_ENUM          => Column::TYPE_TEXT,
@@ -169,6 +170,26 @@ final class SqliteDialect extends AbstractDialect
     }
 
     /**
+     * A declared name that is not in the list gets the type of its affinity, with the rules of
+     * SQLite in their order: a column of that type stores the values in the same way (#582). A
+     * column with no type has the BLOB affinity.
+     *
+     * @see https://www.sqlite.org/datatype3.html
+     */
+    public function readType(string $databaseType): string
+    {
+        $name = strtolower($databaseType);
+
+        return static::READ_TYPES[$name] ?? match (true) {
+            str_contains($name, 'int') => Column::TYPE_INTEGER,
+            str_contains($name, 'char'), str_contains($name, 'clob'), str_contains($name, 'text') => Column::TYPE_TEXT,
+            $name === '', str_contains($name, 'blob') => Column::TYPE_BLOB,
+            str_contains($name, 'real'), str_contains($name, 'floa'), str_contains($name, 'doub') => Column::TYPE_FLOAT,
+            default => Column::TYPE_DECIMAL,
+        };
+    }
+
+    /**
      * An adapter of another class gets no check and no read
      */
     public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array
@@ -178,6 +199,14 @@ final class SqliteDialect extends AbstractDialect
         }
 
         return array_values(array_intersect($columns, $adapter->listKeyColumns($schema, $table)));
+    }
+
+    /**
+     * The read gives each declared type the type of its affinity: no type is unknown (#582)
+     */
+    public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array
+    {
+        return [];
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void

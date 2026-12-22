@@ -20,13 +20,17 @@ use function sprintf;
 
 class UnknownColumnTypeException extends RuntimeException
 {
-    public function __construct(protected Column $column)
+    /**
+     * With a table, the message has the name of the table (#582)
+     */
+    public function __construct(protected Column $column, string $table = '')
     {
         parent::__construct(
             sprintf(
-                'Unrecognized data type "%s" for column "%s".',
+                'Unrecognized data type "%s" for column "%s"%s.',
                 $column->getType(),
-                $column->getName()
+                $column->getName(),
+                $table === '' ? '' : sprintf(' of the table "%s"', $table)
             )
         );
     }

@@ -44,10 +44,12 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_TEXT,
         Column::TYPE_TINYBLOB,
         Column::TYPE_TINYTEXT,
+        Column::TYPE_YEAR,
     ];
 
     protected const DDL_TYPES = [
         Column::TYPE_BIGINTEGER   => 'BIGINT',
+        Column::TYPE_BINARY       => 'BINARY',
         Column::TYPE_BIT          => 'BIT',
         Column::TYPE_BLOB         => 'BLOB',
         Column::TYPE_BOOLEAN      => 'TINYINT(1)',
@@ -74,12 +76,15 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_TINYBLOB     => 'TINYBLOB',
         Column::TYPE_TINYINTEGER  => 'TINYINT',
         Column::TYPE_TINYTEXT     => 'TINYTEXT',
+        Column::TYPE_VARBINARY    => 'VARBINARY',
         Column::TYPE_VARCHAR      => 'VARCHAR',
+        Column::TYPE_YEAR         => 'YEAR',
     ];
 
     protected const DEFAULT_SIZES = [
-        Column::TYPE_BIT  => 1,
-        Column::TYPE_CHAR => 1,
+        Column::TYPE_BINARY => 1,
+        Column::TYPE_BIT    => 1,
+        Column::TYPE_CHAR   => 1,
     ];
 
     /**
@@ -108,6 +113,7 @@ final class MysqlDialect extends AbstractDialect
 
     protected const READ_TYPES = [
         'bigint'            => Column::TYPE_BIGINTEGER,
+        'binary'            => Column::TYPE_BINARY,
         'bit'               => Column::TYPE_BIT,
         'blob'              => Column::TYPE_BLOB,
         'char'              => Column::TYPE_CHAR,
@@ -132,7 +138,9 @@ final class MysqlDialect extends AbstractDialect
         'tinyblob'          => Column::TYPE_TINYBLOB,
         'tinyint'           => Column::TYPE_TINYINTEGER,
         'tinytext'          => Column::TYPE_TINYTEXT,
+        'varbinary'         => Column::TYPE_VARBINARY,
         'varchar'           => Column::TYPE_VARCHAR,
+        'year'              => Column::TYPE_YEAR,
         // TINYINT(1) is a boolean (the extended type of the read)
         'tinyint(1)'        => Column::TYPE_BOOLEAN,
     ];
@@ -165,6 +173,8 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_TEXT,
         Column::TYPE_TINYBLOB,
         Column::TYPE_TINYTEXT,
+        // MySQL 8.0.19 and later make YEAR(4) as YEAR (#582)
+        Column::TYPE_YEAR,
     ];
 
     /**

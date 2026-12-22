@@ -482,6 +482,37 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `FailedToAddIndex` or `FailedToAddPrimaryKey`); now they also stop with
     `IndexColumnNotInTable`, before a change of the table
     ([#578](https://github.com/phalcon/migrations/issues/578)).
+61. MySQL: examine the files that `generate` of an earlier version made and that the database
+    has not run yet. Such a file has `Column::TYPE_VARCHAR` for a `BINARY`, `VARBINARY` or `YEAR`
+    column. The read now gives `Column::TYPE_BINARY`, `Column::TYPE_VARBINARY` and
+    `Column::TYPE_YEAR`. Thus a `run` or a rollback with such a file now changes a `BINARY` or
+    `VARBINARY` column to `VARCHAR`, or stops (1366) when a value is not a valid text. For a
+    `YEAR` column, it stops (1064). Write the new constant in such a file, or generate the files
+    of such tables again. SQLite: the read of a column with a declared type that is not a known
+    name, for example `INT8`, or with no type, now gives the constant of its affinity, for
+    example `Column::TYPE_INTEGER` for `INT8`, not `Column::TYPE_TEXT`. A `run` or a rollback
+    with a file of an earlier version does not change such a live column. Also, if your PHP code
+    reads the type of such a column from `listColumns()`, expect the new constant, not
+    `Column::TYPE_VARCHAR` or `Column::TYPE_TEXT`
+    ([#582](https://github.com/phalcon/migrations/issues/582)).
+62. MySQL and PostgreSQL: `generate` now stops with `Db\UnknownColumnTypeException` for a column
+    of a type that has no constant, for example a PostgreSQL array, enum, `inet` or `interval`
+    column, or a MySQL spatial column. The message has the table, the column and the type.
+    Before, the file had `Column::TYPE_VARCHAR` for such a column, and a `run` on a new database
+    made a `VARCHAR` column. `generate` removes the version folder that it made. `@` and a prefix
+    do not leave out a table: give `generate` a list of the other tables (`--table=a,b`), and
+    write the migration of such a table with SQL (see "Custom SQL" in the docs)
+    ([#582](https://github.com/phalcon/migrations/issues/582)).
+63. SQLite: examine the files that `generate` of an earlier version made for a table whose
+    `CREATE TABLE` text has a single quote before `AUTOINCREMENT` in a name, in a comment or in
+    a text in double quotes, back quotes or brackets, or the word `AUTOINCREMENT` in a name or
+    in a comment. In the first case, the file can have no `'autoIncrement' => true` and no
+    `'notNull' => true` for the key column. In the second case, the table has no `AUTOINCREMENT`,
+    but the file has them. A `run` of such a file keeps the live table, but a table that a `run` of
+    such a file made is not the same as the live table. Generate the files of such tables again. A
+    `run` does not add or remove `AUTOINCREMENT` on a live table: to change it, make the table
+    again with SQL
+    ([#586](https://github.com/phalcon/migrations/issues/586)).
 
 ### Changes you can see
 

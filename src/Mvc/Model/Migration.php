@@ -292,7 +292,15 @@ class Migration
         $defaultSchema = self::$database->schema;
 
         // Generate prints the normal form of each column (#342)
-        $dialect    = self::$database->dialect;
+        $dialect = self::$database->dialect;
+
+        // The read gives VARCHAR for a type that the package does not know: the first such
+        // column stops generate (#582)
+        $unknown = $dialect->unknownColumnTypes(self::$database->adapter, $defaultSchema ?? '', $table);
+        foreach ($unknown as $name => $type) {
+            throw new UnknownColumnTypeException(new Column((string) $name, ['type' => $type]), $table);
+        }
+
         $columns    = array_map(
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
             self::$database->adapter->listColumns($defaultSchema ?? '', $table)

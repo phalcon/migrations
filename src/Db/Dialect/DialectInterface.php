@@ -130,6 +130,15 @@ interface DialectInterface
     public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array;
 
     /**
+     * The columns of the table with a type that the read does not know, with the type that the
+     * database shows, in the order of the columns. generate stops on such a column (#582). PHP
+     * gives a name of digits as an int key.
+     *
+     * @return array<array-key, string>
+     */
+    public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array;
+
+    /**
      * Runs $callback with the foreign key checks off, then puts back the
      * value of before, also after an error (#343)
      */

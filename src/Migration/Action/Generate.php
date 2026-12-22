@@ -65,6 +65,7 @@ class Generate
 
     protected array $supportedColumnTypes = [
         Column::TYPE_BIGINTEGER   => 'TYPE_BIGINTEGER',
+        Column::TYPE_BINARY       => 'TYPE_BINARY',
         Column::TYPE_BIT          => 'TYPE_BIT',
         Column::TYPE_BLOB         => 'TYPE_BLOB',
         Column::TYPE_BOOLEAN      => 'TYPE_BOOLEAN',
@@ -92,7 +93,9 @@ class Generate
         Column::TYPE_TINYINTEGER  => 'TYPE_TINYINTEGER',
         Column::TYPE_TINYTEXT     => 'TYPE_TINYTEXT',
         Column::TYPE_UUID         => 'TYPE_UUID',
+        Column::TYPE_VARBINARY    => 'TYPE_VARBINARY',
         Column::TYPE_VARCHAR      => 'TYPE_VARCHAR',
+        Column::TYPE_YEAR         => 'TYPE_YEAR',
     ];
 
     /**

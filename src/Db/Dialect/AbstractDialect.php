@@ -19,11 +19,14 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Reference;
 use Throwable;
 
+use function array_column;
+use function array_filter;
 use function count;
 use function in_array;
 use function str_replace;
 use function strtolower;
 use function strtoupper;
+use function trim;
 
 /**
  * The normal form of a column, from the tables and the flags of a dialect.
@@ -141,6 +144,12 @@ abstract class AbstractDialect implements DialectInterface
     protected const STORED_NO_SIZE = [];
 
     protected const STORES_SIZE = true;
+
+    /**
+     * @var string The SQL of the name of a type, in the read of the types that the package does
+     *             not know (#582)
+     */
+    protected const TYPE_NAME_SQL = 'data_type';
 
     public function changesKeys(): bool
     {
@@ -293,6 +302,29 @@ abstract class AbstractDialect implements DialectInterface
     public function undroppableColumns(AdapterInterface $adapter, string $schema, string $table, array $columns): array
     {
         return [];
+    }
+
+    /**
+     * The read gives VARCHAR for a type that is not in the list: a file with it changes the
+     * column (#582)
+     */
+    public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array
+    {
+        /** @var array<array-key, string> $types */
+        $types = array_column(
+            $adapter->fetchAll(
+                'SELECT column_name AS name, ' . static::TYPE_NAME_SQL . ' AS type FROM information_schema.columns'
+                . ' WHERE table_schema = :schema AND table_name = :table ORDER BY ordinal_position',
+                ['schema' => $schema, 'table' => $table]
+            ),
+            'type',
+            'name'
+        );
+
+        return array_filter(
+            $types,
+            static fn (string $type): bool => !isset(static::READ_TYPES[strtolower(trim($type))])
+        );
     }
 
     /**
