@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 
@@ -55,11 +56,40 @@ final class Issue617Test extends AbstractPostgresqlTestCase
         $this->assertSame('uuid', $this->dataType());
     }
 
+    /**
+     * A run of an earlier version changed the column to CHARACTER VARYING. PostgreSQL does not
+     * cast it to UUID by itself, so the run stops. The statement of the upgrade guide changes the
+     * column back, and then the run passes.
+     */
+    public function testRunStopsOnALiveVarcharColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER NOT NULL PRIMARY KEY, u CHARACTER VARYING)');
+        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')");
+
+        try {
+            $this->runFile();
+            $this->fail('The run did not stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertStringContainsString('cannot be cast automatically to type uuid', $exception->getMessage());
+        }
+        $this->assertSame('character varying', $this->dataType());
+
+        $db->execute('ALTER TABLE ' . self::TABLE . ' ALTER COLUMN u TYPE UUID USING u::uuid');
+        $this->runFile();
+
+        $this->assertSame('uuid', $this->dataType());
+        $this->assertSame(
+            [['id' => 1, 'u' => 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11']],
+            $db->fetchAll('SELECT id, u FROM ' . self::TABLE)
+        );
+    }
+
     private function dataType(): string
     {
         $row = $this->getPhalconDb()->fetchOne(
-            "SELECT data_type FROM information_schema.columns WHERE table_name = '" . self::TABLE
-            . "' AND column_name = 'u'"
+            "SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema()"
+            . " AND table_name = '" . self::TABLE . "' AND column_name = 'u'"
         );
 
         return (string) ($row['data_type'] ?? '');
