@@ -237,7 +237,9 @@ final class PostgresqlDialect extends AbstractDialect
     /**
      * PostgreSQL shows the time function in one form on each column type: NOW() as now(),
      * CURRENT_TIMESTAMP (also with ()) as CURRENT_TIMESTAMP, and current_timestamp(n) as
-     * CURRENT_TIMESTAMP(n).
+     * CURRENT_TIMESTAMP(n). These are the same forms as in
+     * AbstractAdapter::isCurrentTimestampDefault() and Postgresql::functionDefaultSql(): a change
+     * of one must also change the others.
      */
     protected function normalTime(string $type, mixed $value): mixed
     {

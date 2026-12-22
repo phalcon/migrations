@@ -538,7 +538,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change
   at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed
   the column again ([#530](https://github.com/phalcon/migrations/issues/530)).
-- MySQL: a `DECIMAL` column with no size in the file (MySQL makes `DECIMAL(10,0)`) gives no change at each run. Before, each `run` changed the column again.
+- MySQL: a `DECIMAL` column with no size in the file (MySQL makes `DECIMAL(10,0)`) gives no
+  change at each run. Before, each `run` changed the column again
+  ([#595](https://github.com/phalcon/migrations/issues/595)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
@@ -547,7 +549,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form
   of the other server changed the column at each run
   ([#537](https://github.com/phalcon/migrations/issues/537)).
-- PostgreSQL: the time function in `default` of each column type compares in one form: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column at each run ([#594](https://github.com/phalcon/migrations/issues/594)).
+- PostgreSQL: the time function in `default` of each column type compares in the form PostgreSQL
+  shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and
+  `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column
+  at each run ([#594](https://github.com/phalcon/migrations/issues/594)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
