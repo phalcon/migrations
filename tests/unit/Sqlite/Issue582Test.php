@@ -113,7 +113,7 @@ final class Issue582Test extends AbstractSqliteTestCase
             'CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, c_none, c_int8 INT8, '
             . 'c_dprec DOUBLE PRECISION, c_clob CLOB, c_bool BOOL, c_blob TINYBLOB)'
         );
-        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, 1, 2, 2.5, 'x', 1, X'00ff')");
+        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, 1, 2, 2.5, 'x', 1, X'01ff')");
     }
 
     /**
