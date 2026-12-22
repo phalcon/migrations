@@ -28,8 +28,11 @@ use function count;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function fopen;
+use function fwrite;
 use function get_resources;
 use function iterator_to_array;
+use function rewind;
 
 /**
  * The format and the path of the data files, and the query of the export (#345). The query tests
@@ -235,6 +238,27 @@ final class DataFileTest extends AbstractTestCase
         (new DataFile($path))->write($data['rows'], Columns::fromIterable($data['columns'])->numeric());
 
         $this->assertFileEquals(dirname(__DIR__, 2) . '/_data/issue-345/old-writer.dat', $path);
+    }
+
+    /**
+     * PDO pgsql gives a BYTEA value as a stream: the field has its bytes, with the rules of a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/609
+     */
+    public function testWriteOfAStreamGivesItsBytes(): void
+    {
+        $rows = [];
+        foreach (['1' => "a\x00b\\'\"\xff", '2' => 'NULL', '3' => ''] as $id => $bytes) {
+            $stream = fopen('php://memory', 'r+');
+            fwrite($stream, $bytes);
+            rewind($stream);
+            $rows[] = ['id' => (string) $id, 'b' => $stream];
+        }
+        $file = new DataFile($this->getOutputDir('data-file') . '/streams.dat');
+
+        $file->write($rows, []);
+
+        $this->assertSame([['1', "a\x00b\\'\"\xff"], ['2', 'NULL'], ['3', '']], iterator_to_array($file->read()));
     }
 
     public function testWriteOfABooleanGivesOneOrZero(): void

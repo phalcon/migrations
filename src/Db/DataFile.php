@@ -28,9 +28,11 @@ use function fputcsv;
 use function implode;
 use function is_array;
 use function is_bool;
+use function is_resource;
 use function is_string;
 use function restore_error_handler;
 use function set_error_handler;
+use function stream_get_contents;
 use function stripslashes;
 use function strrpos;
 use function substr;
@@ -40,7 +42,8 @@ use function substr;
  * row, in the order of the columns of the table (#345)
  *
  * A field is NULL for SQL NULL. The text NULL is \NULL. A text has the
- * slashes of addslashes(). A boolean is 1 or 0.
+ * slashes of addslashes(). A boolean is 1 or 0. A stream is a text of its
+ * bytes (#609).
  *
  * @internal
  */
@@ -202,6 +205,11 @@ final class DataFile
 
     private function writeField(mixed $value, bool $numeric): mixed
     {
+        if (is_resource($value)) {
+            // PDO pgsql gives a BYTEA value as a stream: the field has its bytes (#609)
+            $value = (string) stream_get_contents($value);
+        }
+
         if ($numeric) {
             return $value === '' || $value === null ? 'NULL' : $value;
         }
