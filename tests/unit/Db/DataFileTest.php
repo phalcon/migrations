@@ -240,6 +240,18 @@ final class DataFileTest extends AbstractTestCase
         $this->assertFileEquals(dirname(__DIR__, 2) . '/_data/issue-345/old-writer.dat', $path);
     }
 
+    public function testWriteOfABooleanGivesOneOrZero(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+
+        (new DataFile($path))->write(
+            [['id' => 1, 'flag' => true], ['id' => 2, 'flag' => false]],
+            ['id' => true]
+        );
+
+        $this->assertSame("1,1\n2,0\n", file_get_contents($path));
+    }
+
     /**
      * PDO pgsql gives a BYTEA value as a stream: the field has its bytes, with the rules of a text
      *
@@ -259,18 +271,6 @@ final class DataFileTest extends AbstractTestCase
         $file->write($rows, []);
 
         $this->assertSame([['1', "a\x00b\\'\"\xff"], ['2', 'NULL'], ['3', '']], iterator_to_array($file->read()));
-    }
-
-    public function testWriteOfABooleanGivesOneOrZero(): void
-    {
-        $path = $this->getOutputDir('data-file') . '/users.dat';
-
-        (new DataFile($path))->write(
-            [['id' => 1, 'flag' => true], ['id' => 2, 'flag' => false]],
-            ['id' => true]
-        );
-
-        $this->assertSame("1,1\n2,0\n", file_get_contents($path));
     }
 
     /**
