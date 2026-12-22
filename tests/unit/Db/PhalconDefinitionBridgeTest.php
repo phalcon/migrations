@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\PhalconDefinitionBridge;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
@@ -146,6 +147,21 @@ final class PhalconDefinitionBridgeTest extends AbstractTestCase
         $this->expectExceptionMessage($message);
 
         PhalconDefinitionBridge::fromPhalcon('users', [$kind => ['k' => 'not-an-object']]);
+    }
+
+    /**
+     * An old column with a type that the package does not have stops: the message has the table
+     *
+     * @see https://github.com/phalcon/migrations/issues/619
+     */
+    public function testFromPhalconThrowsForAnUnknownColumnType(): void
+    {
+        $this->expectException(UnknownColumnTypeException::class);
+        $this->expectExceptionMessage('Unrecognized data type "31" for column "c" of the table "users".');
+
+        PhalconDefinitionBridge::fromPhalcon('users', [
+            'columns' => [new FakeColumn('c', ['type' => FakeColumn::TYPE_INET])],
+        ]);
     }
 
     /**

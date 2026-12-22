@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
+
 use function is_int;
 use function method_exists;
 
@@ -59,14 +61,26 @@ final class PhalconColumnBridge
         27 => Column::TYPE_BINARY,
         28 => Column::TYPE_VARBINARY,
         29 => Column::TYPE_UUID,
+        30 => Column::TYPE_BLOB,
     ];
 
-    public static function fromPhalcon(object $column): Column
+    /**
+     * The package has no type for an integer type that is not in the map (for example the
+     * Phalcon types 31 to 47): the run stops, and the message has the table (#619)
+     *
+     * @throws UnknownColumnTypeException
+     */
+    public static function fromPhalcon(object $column, string $table = ''): Column
     {
         $rawType = $column->getType();
-        $type    = is_int($rawType)
-            ? (self::TYPE_MAP[$rawType] ?? Column::TYPE_VARCHAR)
-            : (string) $rawType;
+        if (is_int($rawType) && !isset(self::TYPE_MAP[$rawType])) {
+            throw new UnknownColumnTypeException(
+                new Column((string) $column->getName(), ['type' => (string) $rawType]),
+                $table
+            );
+        }
+
+        $type = is_int($rawType) ? self::TYPE_MAP[$rawType] : (string) $rawType;
 
         $definition = [
             'type'          => $type,

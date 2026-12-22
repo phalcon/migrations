@@ -41,6 +41,8 @@ class FakeColumn
     public const TYPE_BINARY        = 27;
     public const TYPE_VARBINARY     = 28;
     public const TYPE_UUID          = 29;
+    public const TYPE_BYTEA         = 30;
+    public const TYPE_INET          = 31;
 
     public function __construct(private string $name, private array $definition)
     {
