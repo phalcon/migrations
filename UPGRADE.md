@@ -537,11 +537,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (for example a `DATE`, `DATETIME` or `JSON` column) with a `0x00` byte, or with bytes that
     are not valid UTF-8, also comes back as a blob: the data file does not keep the storage
     class. A compare of such a value with a text then does not find it. Also generate again the
-    data files of tables with a text in a column that the package reads as an integer type or as
-    `Column::TYPE_DECIMAL` (for example `INTEGER`, `NUMERIC`, `JSON` or `BINARY(16)`: each
-    declared type that is not a text, blob or real type). Such a file has the text with no
-    slashes: a backslash in it is lost, the text `NULL` comes back as SQL `NULL`, and a text that
-    ends with a backslash stops the `run`
+    data files of tables with a text in an integer or a decimal column (for example `INTEGER`,
+    `INT` or `NUMERIC`). Such a file has the text with no slashes: a backslash in it is lost, the
+    text `NULL` comes back as SQL `NULL`, and a text that ends with a backslash stops the `run`
     ([#611](https://github.com/phalcon/migrations/issues/611)).
 67. SQLite: examine the tables that a `run` of an earlier version loaded from a data file. An
     empty text or an empty blob in an integer or a decimal column (for example `INTEGER`,
