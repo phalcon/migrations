@@ -300,8 +300,11 @@ The `.dat` file is a CSV file. These values have a special form:
 | The text `NULL`                                                                                   | `\NULL`                        | The text `NULL`            |
 | A boolean value                                                                                   | `1` or `0`                     | `true` or `false`          |
 | A value with a `0x00` byte or not valid UTF-8, in a SQLite `BLOB` column or a column with no type | Its bytes, with `0x00` as `\0` | A blob with the same bytes |
+| A value of a PostgreSQL `BYTEA` column                                                            | Its bytes, with `0x00` as `\0` | The same bytes             |
 
 On SQLite, the import writes a value of a `BLOB` column, or of a column with no type, as a blob (`X'...'`) when the value has a `0x00` byte or bytes that are not valid UTF-8. The import writes another value of such a column as a text: the `.dat` file does not keep the storage class of a value. Thus a blob with only valid UTF-8 bytes, for example `X'616263'` or an empty blob, comes back as a text with the same bytes, and a number in such a column comes back as a text. On SQLite, a value with a `0x00` byte in a column of another type, for example a text column, is cut at that byte (PHP 8.4 and earlier), or it stops the `run` (PHP 8.5 and later).
+
+On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
 
 A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`.
 

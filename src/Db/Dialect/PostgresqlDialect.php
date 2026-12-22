@@ -19,6 +19,8 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 
+use function bin2hex;
+
 /**
  * The rules of PostgreSQL
  *
@@ -187,6 +189,20 @@ final class PostgresqlDialect extends AbstractDialect
     protected const TYPE_NAME_SQL = "CASE WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
         . " THEN (quote_ident(udt_schema) || '.' || quote_ident(udt_name))::regtype::text"
         . ' ELSE data_type END';
+
+    /**
+     * A value of a BYTEA column is a hex literal: a text into BYTEA is read in the escape format,
+     * so a backslash changes the bytes, and a text cannot have a 0x00 byte (#609). The E prefix
+     * makes the literal the same with standard_conforming_strings on or off.
+     */
+    public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
+    {
+        if ($type !== null && $this->normalType($type) === Column::TYPE_BLOB) {
+            return "E'\\\\x" . bin2hex($value) . "'::bytea";
+        }
+
+        return parent::dataLiteral($adapter, $type, $value);
+    }
 
     public function defaultSchema(string $dbname): string
     {
