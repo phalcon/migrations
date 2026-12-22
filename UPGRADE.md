@@ -538,6 +538,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - A `DECIMAL` or `NUMERIC` column with the scale 0 (for example `DECIMAL(10,0)`) gives no change
   at each run when the file has no `scale`, as `generate` writes it. Before, each `run` changed
   the column again ([#530](https://github.com/phalcon/migrations/issues/530)).
+- MySQL: a `DECIMAL` column with no size in the file (MySQL makes `DECIMAL(10,0)`) gives no change at each run. Before, each `run` changed the column again.
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).

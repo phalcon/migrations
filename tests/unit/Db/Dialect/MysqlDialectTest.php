@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use Phalcon\Migrations\Db\FieldDefinition;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -128,6 +129,29 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $adapter->expects($this->once())->method('quote')->with("\x00\xff")->willReturn("'q'");
 
         $this->assertSame("'q'", $this->dialect()->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff"));
+    }
+
+    /**
+     * MySQL stores DECIMAL with no size as DECIMAL(10,0), so the read of the column has size 10
+     * and the file with no size is the same column.
+     *
+     * @see https://github.com/phalcon/migrations/issues/595
+     */
+    public function testDecimalWithoutSizeHasTheDefaultPrecision(): void
+    {
+        $dialect = $this->dialect();
+        $file    = new Column('price', ['type' => Column::TYPE_DECIMAL]);
+        $read    = new Column('price', ['type' => Column::TYPE_DECIMAL, 'size' => 10, 'scale' => 0]);
+
+        $normalFile = $dialect->normalizeColumn($file);
+        $normalRead = $dialect->normalizeColumn($read);
+
+        $this->assertSame(10, $normalFile->getSize());
+        $this->assertSame(self::state($normalRead), self::state($normalFile));
+        $this->assertFalse(
+            (new FieldDefinition($file, compareColumn: $normalFile))
+                ->isChangedData(new FieldDefinition($read, compareColumn: $normalRead))
+        );
     }
 
     public function testDefaultSchema(): void
