@@ -208,7 +208,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
 
     /**
      * A value of a text column with a 0x00 byte is a cast of a blob literal to a text: quote() cuts
-     * it or stops, and the cast keeps the storage class text
+     * it or stops, and the cast keeps the storage class text. A TIME column is a text column.
      *
      * @see https://github.com/phalcon/migrations/issues/611
      */
@@ -222,6 +222,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
         $this->assertSame("CAST(X'00' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_VARCHAR, "\x00"));
         $this->assertSame("CAST(X'00ff' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_CHAR, "\x00\xff"));
         $this->assertSame("CAST(X'7800' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_LONGTEXT, "x\x00"));
+        $this->assertSame("CAST(X'0001' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_TIME, "\x00\x01"));
     }
 
     /**

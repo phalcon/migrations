@@ -68,6 +68,30 @@ final class Issue611Test extends AbstractSqliteTestCase
     }
 
     /**
+     * A DATETIME column is not a text column: a text with bytes that are not valid UTF-8, or with a
+     * 0x00 byte, comes back as a blob with the same bytes. Another text comes back as a text.
+     */
+    public function testRunGivesATextInADatetimeColumnBackAsABlob(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, d DATETIME)');
+        $db->execute(
+            'INSERT INTO ' . self::TABLE . " VALUES (1, CAST(X'61FF' AS TEXT)), (2, 'a' || char(0)), (3, '2020-01-01')"
+        );
+
+        $this->roundTrip();
+
+        $this->assertSame(
+            [
+                ['id' => 1, 'd' => '61FF', 'dt' => 'blob'],
+                ['id' => 2, 'd' => '6100', 'dt' => 'blob'],
+                ['id' => 3, 'd' => '323032302D30312D3031', 'dt' => 'text'],
+            ],
+            $db->fetchAll('SELECT id, hex(d) AS d, typeof(d) AS dt FROM ' . self::TABLE . ' ORDER BY id')
+        );
+    }
+
+    /**
      * An INTEGER column can hold a text: a backslash, the text NULL and a backslash at the end come
      * back
      */

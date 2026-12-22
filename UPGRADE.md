@@ -533,10 +533,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `run` stopped (PHP 8.5 and later). In a column of another type that is not a `BLOB` type (for
     example `BINARY(16)`), such a value was cut in the same way, and a blob with bytes that are
     not valid UTF-8 came back as a text. A `run` now gives such a text back as a text, and such a
-    blob as a blob, with all their bytes: the data files have the bytes. Also generate again the
-    data files of tables with a text in a column with a numeric type (for example `INTEGER` or
-    `BINARY(16)`). Such a file has the text with no slashes: a backslash in it is lost, the text
-    `NULL` comes back as SQL `NULL`, and a text that ends with a backslash stops the `run`
+    blob as a blob, with all their bytes: the data files have the bytes. A text in such a column
+    (for example a `DATE`, `DATETIME` or `JSON` column) with a `0x00` byte, or with bytes that
+    are not valid UTF-8, also comes back as a blob: the data file does not keep the storage
+    class. A compare of such a value with a text then does not find it. Also generate again the
+    data files of tables with a text in a column that the package reads as an integer type or as
+    `Column::TYPE_DECIMAL` (for example `INTEGER`, `NUMERIC`, `JSON` or `BINARY(16)`: each
+    declared type that is not a text, blob or real type). Such a file has the text with no
+    slashes: a backslash in it is lost, the text `NULL` comes back as SQL `NULL`, and a text that
+    ends with a backslash stops the `run`
     ([#611](https://github.com/phalcon/migrations/issues/611)).
 
 ### Changes you can see
