@@ -274,6 +274,37 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * On SQLite a column with a numeric type can hold a text: the field has the rules of a text,
+     * because the read removes the slashes of each field. An empty value is still SQL NULL.
+     *
+     * @see https://github.com/phalcon/migrations/issues/611
+     */
+    public function testWriteOfATextInANumericColumnHasTheRulesOfAText(): void
+    {
+        $values = ['a\\b', 'NULL', 'ends\\', "x'\"y\x00", '1.5', '', null];
+        $rows   = [];
+        foreach ($values as $position => $value) {
+            $rows[] = ['id' => (string) ($position + 1), 'n' => $value];
+        }
+        $file = new DataFile($this->getOutputDir('data-file') . '/numeric.dat');
+
+        $file->write($rows, ['id' => true, 'n' => true]);
+
+        $this->assertSame(
+            [
+                ['1', 'a\\b'],
+                ['2', 'NULL'],
+                ['3', 'ends\\'],
+                ['4', "x'\"y\x00"],
+                ['5', '1.5'],
+                ['6', null],
+                ['7', null],
+            ],
+            iterator_to_array($file->read())
+        );
+    }
+
+    /**
      * fopen() decides, not a check before it: the error of the system is in the message, with no
      * PHP warning
      */
