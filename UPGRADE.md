@@ -528,6 +528,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     escape format. Now the `run` stores the characters of the field. Generate such a data file
     from a table that has the values
     ([#609](https://github.com/phalcon/migrations/issues/609)).
+66. SQLite: examine the tables that a `run` of an earlier version loaded from a data file. A
+    value with a `0x00` byte in a text column was cut at that byte (PHP 8.4 and earlier), or the
+    `run` stopped (PHP 8.5 and later). In a column of another type that is not a `BLOB` type (for
+    example `BINARY(16)`), such a value was cut in the same way, and a blob with bytes that are
+    not valid UTF-8 came back as a text. A `run` now gives such a text back as a text, and such a
+    blob as a blob, with all their bytes: the data files have the bytes. Also generate again the
+    data files of tables with a text in a column with a numeric type (for example `INTEGER` or
+    `BINARY(16)`). Such a file has the text with no slashes: a backslash in it is lost, the text
+    `NULL` comes back as SQL `NULL`, and a text that ends with a backslash stops the `run`
+    ([#611](https://github.com/phalcon/migrations/issues/611)).
 
 ### Changes you can see
 
