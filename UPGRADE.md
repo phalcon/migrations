@@ -543,6 +543,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     slashes: a backslash in it is lost, the text `NULL` comes back as SQL `NULL`, and a text that
     ends with a backslash stops the `run`
     ([#611](https://github.com/phalcon/migrations/issues/611)).
+67. SQLite: examine the tables that a `run` of an earlier version loaded from a data file. An
+    empty text or an empty blob in a column that the package reads as a numeric or a boolean type
+    (for example `STRING`, `JSON`, `BINARY(16)`, `INTEGER` or `BOOLEAN`) came back as SQL `NULL`,
+    and in a `NOT NULL` column the `run` stopped. Generate the data files of such tables again: a
+    data file of SQLite now has an empty value of each column as an empty field, and a `run`
+    gives it back as an empty text. Also, on SQLite an empty field of a boolean column now loads
+    as an empty text, not as `false`: a data file from PostgreSQL of an earlier version must have
+    `0` for `false` ([#615](https://github.com/phalcon/migrations/issues/615)).
 
 ### Changes you can see
 
@@ -691,8 +699,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
   ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before,
   with one exception: in a table with one data column, an empty line now loads as an empty text,
-  or as `false` in a boolean column (before: SQL `NULL`). A file that you write by hand must
-  have `NULL` for SQL `NULL` ([#613](https://github.com/phalcon/migrations/issues/613)).
+  or as `false` in a boolean column but not on SQLite (before: SQL `NULL`). A file that you
+  write by hand must have `NULL` for SQL `NULL`
+  ([#613](https://github.com/phalcon/migrations/issues/613)).
   A MySQL or MariaDB table with an `INVISIBLE` column also has the field of that column, and a
   SQLite table with a generated column has no field of that column (see step 44,
   [#545](https://github.com/phalcon/migrations/issues/545)).
