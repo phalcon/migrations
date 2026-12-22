@@ -74,12 +74,6 @@ final class SqliteDialect extends AbstractDialect
     protected const DDL_WRITES_SIZE = false;
 
     /**
-     * A column of each type can hold a text: the data file keeps an empty value of each column as
-     * an empty field, and the read gives it as an empty text (#615)
-     */
-    protected const HAS_DATA_TYPE_RULES = false;
-
-    /**
      * The DDL can be a part of a transaction: a version is one transaction (#350)
      */
     protected const HAS_TRANSACTIONAL_DDL = true;
@@ -186,6 +180,15 @@ final class SqliteDialect extends AbstractDialect
     public function defaultSchema(string $dbname): ?string
     {
         return null;
+    }
+
+    /**
+     * A column of each type can hold a text: the data file keeps an empty value of each column as
+     * an empty field, and the read gives it as an empty text (#615)
+     */
+    public function hasDataTypeRules(): bool
+    {
+        return false;
     }
 
     /**
