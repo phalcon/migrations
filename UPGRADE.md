@@ -520,6 +520,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     and later). A compare of such a value with a text now does not find it. Another value of
     such a column comes back as a text, as before
     ([#607](https://github.com/phalcon/migrations/issues/607)).
+65. PostgreSQL: generate the data files of tables with a `BYTEA` column again. A data file of an
+    earlier version has the text `Resource id #N` for each value of such a column, and a `run` of
+    it stores that text. The data file now has the bytes, and a `run` gives them back
+    ([#609](https://github.com/phalcon/migrations/issues/609)).
 
 ### Changes you can see
 
