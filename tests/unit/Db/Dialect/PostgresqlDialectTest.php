@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
@@ -113,6 +114,37 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         ]));
 
         $this->assertFalse($column->isNotNull());
+    }
+
+    /**
+     * A value of a BYTEA column is a hex literal with all its bytes, with no quote()
+     *
+     * @see https://github.com/phalcon/migrations/issues/609
+     */
+    public function testDataLiteralOfAByteaIsAHexLiteral(): void
+    {
+        $adapter = $this->createMock(Postgresql::class);
+        $adapter->expects($this->never())->method('quote');
+        $dialect = $this->dialect();
+
+        $this->assertSame("'\\x00ff5c27'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff\\'"));
+        $this->assertSame("'\\x'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
+        $this->assertSame("'\\x616263'::bytea", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, 'abc'));
+    }
+
+    /**
+     * A value of another column, or of a field with no column, is a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/609
+     */
+    public function testDataLiteralOfAnotherTypeIsAText(): void
+    {
+        $adapter = $this->createMock(Postgresql::class);
+        $adapter->expects($this->exactly(2))->method('quote')->with('x')->willReturn("'q'");
+        $dialect = $this->dialect();
+
+        $this->assertSame("'q'", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, 'x'));
+        $this->assertSame("'q'", $dialect->dataLiteral($adapter, null, 'x'));
     }
 
     public function testDefaultSchema(): void
