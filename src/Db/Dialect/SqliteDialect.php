@@ -151,18 +151,26 @@ final class SqliteDialect extends AbstractDialect
     protected const STORES_SIZE = false;
 
     /**
-     * A value of a BLOB column with a 0x00 byte, or with bytes that are not valid UTF-8, is a blob
-     * literal: quote() cuts a value at its first 0x00 byte (PHP 8.4 and earlier) or stops (PHP 8.5
-     * and later). Another value is a text, as before: the data file does not keep the storage
-     * class, and such a value is usually a text or a number (#607).
+     * quote() cuts a value at its first 0x00 byte (PHP 8.4 and earlier) or stops (PHP 8.5 and
+     * later). Thus a value of a text column with a 0x00 byte is a cast of a blob literal, which
+     * keeps the storage class text (#611). A value of another column with a 0x00 byte, or with
+     * bytes that are not valid UTF-8, is a blob literal (#607, #611). Another value is a text, as
+     * before: the data file does not keep the storage class, and such a value is usually a text or
+     * a number. A field with no column has no rule.
      */
     public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
     {
-        if (
-            $type !== null
-            && $this->normalType($type) === Column::TYPE_BLOB
-            && (str_contains($value, "\0") || preg_match('//u', $value) !== 1)
-        ) {
+        if ($type === null) {
+            return parent::dataLiteral($adapter, $type, $value);
+        }
+
+        $hasNul = str_contains($value, "\0");
+        $isText = $this->normalType($type) === Column::TYPE_TEXT;
+        if ($isText && $hasNul) {
+            return "CAST(X'" . bin2hex($value) . "' AS TEXT)";
+        }
+
+        if (!$isText && ($hasNul || preg_match('//u', $value) !== 1)) {
             return "X'" . bin2hex($value) . "'";
         }
 

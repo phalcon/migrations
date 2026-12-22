@@ -173,7 +173,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * A value of another column, or of a field with no column, is a text
+     * A text of another column, or of a field with no column, is a text
      *
      * @see https://github.com/phalcon/migrations/issues/607
      */
@@ -185,6 +185,66 @@ final class SqliteDialectTest extends AbstractDialectTestCase
 
         $this->assertSame("'q'", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, 'x'));
         $this->assertSame("'q'", $dialect->dataLiteral($adapter, null, 'x'));
+    }
+
+    /**
+     * A value of a column that is not a text column, with a 0x00 byte or with bytes that are not
+     * valid UTF-8, is a blob literal: quote() cuts it or stops
+     *
+     * @see https://github.com/phalcon/migrations/issues/611
+     */
+    public function testDataLiteralOfBytesInOtherTypeIsAHexLiteral(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method('quote');
+        $dialect = $this->dialect();
+
+        $this->assertSame("X'001122'", $dialect->dataLiteral($adapter, Column::TYPE_DECIMAL, "\x00\x11\x22"));
+        $this->assertSame("X'61ff62'", $dialect->dataLiteral($adapter, Column::TYPE_DECIMAL, "a\xffb"));
+        $this->assertSame("X'00'", $dialect->dataLiteral($adapter, Column::TYPE_INTEGER, "\x00"));
+        $this->assertSame("X'6100'", $dialect->dataLiteral($adapter, Column::TYPE_DATETIME, "a\x00"));
+        $this->assertSame("X'c3'", $dialect->dataLiteral($adapter, Column::TYPE_FLOAT, "\xc3"));
+    }
+
+    /**
+     * A value of a text column with a 0x00 byte is a cast of a blob literal to a text: quote() cuts
+     * it or stops, and the cast keeps the storage class text
+     *
+     * @see https://github.com/phalcon/migrations/issues/611
+     */
+    public function testDataLiteralOfNulInTextIsACast(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->never())->method('quote');
+        $dialect = $this->dialect();
+
+        $this->assertSame("CAST(X'610062' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, "a\x00b"));
+        $this->assertSame("CAST(X'00' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_VARCHAR, "\x00"));
+        $this->assertSame("CAST(X'00ff' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_CHAR, "\x00\xff"));
+        $this->assertSame("CAST(X'7800' AS TEXT)", $dialect->dataLiteral($adapter, Column::TYPE_LONGTEXT, "x\x00"));
+    }
+
+    /**
+     * Another value is a text, as before: a value of a text column with no 0x00 byte, a value of
+     * another column with valid UTF-8 bytes and no 0x00 byte, and each value of a field with no
+     * column
+     *
+     * @see https://github.com/phalcon/migrations/issues/611
+     */
+    public function testDataLiteralOfOtherBytesIsAText(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->exactly(6))
+            ->method('quote')
+            ->willReturnCallback(static fn (string $value): string => "'" . $value . "'");
+        $dialect = $this->dialect();
+
+        $this->assertSame("'a\xffb'", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, "a\xffb"));
+        $this->assertSame("'\u{e9}'", $dialect->dataLiteral($adapter, Column::TYPE_VARCHAR, "\u{e9}"));
+        $this->assertSame("'1.5'", $dialect->dataLiteral($adapter, Column::TYPE_DECIMAL, '1.5'));
+        $this->assertSame("''", $dialect->dataLiteral($adapter, Column::TYPE_INTEGER, ''));
+        $this->assertSame("'\u{e9}'", $dialect->dataLiteral($adapter, Column::TYPE_DECIMAL, "\u{e9}"));
+        $this->assertSame("'a\x00b'", $dialect->dataLiteral($adapter, null, "a\x00b"));
     }
 
     /**
