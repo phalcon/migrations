@@ -210,6 +210,14 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * A MySQL column with a numeric type cannot hold a text (#615)
+     */
+    public function testHasDataTypeRules(): void
+    {
+        $this->assertTrue($this->dialect()->hasDataTypeRules());
+    }
+
+    /**
      * MySQL DDL commits by itself: a version has no transaction (#350)
      */
     public function testHasTransactionalDdl(): void

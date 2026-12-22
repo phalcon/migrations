@@ -54,6 +54,13 @@ interface DialectInterface
     public function defaultSchema(string $dbname): ?string;
 
     /**
+     * True when the data file has the rules of the column types: the export writes an empty value
+     * of a numeric column as NULL, and the read gives false for an empty field of a boolean column
+     * (#615)
+     */
+    public function hasDataTypeRules(): bool;
+
+    /**
      * True when the DDL can be a part of a transaction: each version of a run
      * is then one transaction (#350)
      */

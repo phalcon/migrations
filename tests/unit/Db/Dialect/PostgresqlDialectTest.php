@@ -202,6 +202,15 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * A PostgreSQL column with a numeric type cannot hold a text, and a data file of 5.x has a
+     * boolean false as an empty field (#615)
+     */
+    public function testHasDataTypeRules(): void
+    {
+        $this->assertTrue($this->dialect()->hasDataTypeRules());
+    }
+
+    /**
      * PostgreSQL DDL can be a part of a transaction: a version has a transaction (#350)
      */
     public function testHasTransactionalDdl(): void

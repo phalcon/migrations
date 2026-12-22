@@ -73,6 +73,12 @@ abstract class AbstractDialect implements DialectInterface
     protected const DEFAULT_SIZES = [];
 
     /**
+     * The data file has the rules of the column types: an empty value of a numeric column is NULL,
+     * and an empty field of a boolean column is false (#615)
+     */
+    protected const HAS_DATA_TYPE_RULES = true;
+
+    /**
      * The DDL can be a part of a transaction: a version has a transaction (#350). The default is
      * false, not the value of most dialects: a new dialect has no version transaction until it
      * sets true.
@@ -172,6 +178,11 @@ abstract class AbstractDialect implements DialectInterface
     public function ddlType(string $type): string
     {
         return static::DDL_TYPES[$type] ?? strtoupper($type);
+    }
+
+    public function hasDataTypeRules(): bool
+    {
+        return static::HAS_DATA_TYPE_RULES;
     }
 
     public function hasTransactionalDdl(): bool
