@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Column;
 use function array_intersect;
 use function array_values;
 use function bin2hex;
+use function preg_match;
 use function str_contains;
 use function strcasecmp;
 use function strtolower;
@@ -150,12 +151,18 @@ final class SqliteDialect extends AbstractDialect
     protected const STORES_SIZE = false;
 
     /**
-     * A value of a BLOB column is a blob literal. quote() cuts a value at its first 0x00 byte (PHP
-     * 8.4 and earlier) or stops (PHP 8.5 and later), and a quoted value is a text (#607).
+     * A value of a BLOB column with a 0x00 byte, or with bytes that are not valid UTF-8, is a blob
+     * literal: quote() cuts a value at its first 0x00 byte (PHP 8.4 and earlier) or stops (PHP 8.5
+     * and later). Another value is a text, as before: the data file does not keep the storage
+     * class, and such a value is usually a text or a number (#607).
      */
     public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
     {
-        if ($type !== null && $this->normalType($type) === Column::TYPE_BLOB) {
+        if (
+            $type !== null
+            && $this->normalType($type) === Column::TYPE_BLOB
+            && (str_contains($value, "\0") || preg_match('//u', $value) !== 1)
+        ) {
             return "X'" . bin2hex($value) . "'";
         }
 

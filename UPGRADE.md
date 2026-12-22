@@ -514,10 +514,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     again with SQL
     ([#586](https://github.com/phalcon/migrations/issues/586)).
 64. SQLite: examine the data files of tables with a `BLOB` column or a column with no type. A
-    `run` now loads each value of such a column as a blob, with all its bytes. Before, a value
-    came back as a text, cut at its first `0x00` byte, and on PHP 8.5 and later the `run`
-    stopped. A text in such a column now also comes back as a blob, so a compare with a text,
-    for example `WHERE n = 'abc'`, does not find it. Keep texts in a text column
+    `run` now loads a value of such a column with a `0x00` byte, or with bytes that are not
+    valid UTF-8, as a blob with all its bytes. Before, such a value came back as a text: a value
+    with a `0x00` byte was cut at that byte (PHP 8.4 and earlier), or the `run` stopped (PHP 8.5
+    and later). A compare of such a value with a text now does not find it. Another value of
+    such a column comes back as a text, as before
     ([#607](https://github.com/phalcon/migrations/issues/607)).
 
 ### Changes you can see

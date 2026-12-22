@@ -154,7 +154,8 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * A value of a BLOB column is a blob literal with all its bytes, with no quote()
+     * A value of a BLOB column with a 0x00 byte, or with bytes that are not valid UTF-8, is a blob
+     * literal with all its bytes, with no quote()
      *
      * @see https://github.com/phalcon/migrations/issues/607
      */
@@ -166,7 +167,9 @@ final class SqliteDialectTest extends AbstractDialectTestCase
 
         $this->assertSame("X'00ff0a22'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff\x0a\x22"));
         $this->assertSame("X'6100ff'", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, "a\x00\xff"));
-        $this->assertSame("X''", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
+        $this->assertSame("X'610062'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "a\x00b"));
+        $this->assertSame("X'ff01'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "\xff\x01"));
+        $this->assertSame("X'61c3'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, "a\xc3"));
     }
 
     /**
@@ -182,6 +185,26 @@ final class SqliteDialectTest extends AbstractDialectTestCase
 
         $this->assertSame("'q'", $dialect->dataLiteral($adapter, Column::TYPE_TEXT, 'x'));
         $this->assertSame("'q'", $dialect->dataLiteral($adapter, null, 'x'));
+    }
+
+    /**
+     * A value of a BLOB column with valid UTF-8 bytes and no 0x00 byte is a text, as before: the
+     * data file does not keep the storage class, and such a value is usually a text or a number
+     *
+     * @see https://github.com/phalcon/migrations/issues/607
+     */
+    public function testDataLiteralOfUtf8BytesOfABlobIsAText(): void
+    {
+        $adapter = $this->createMock(Sqlite::class);
+        $adapter->expects($this->exactly(4))
+            ->method('quote')
+            ->willReturnCallback(static fn (string $value): string => "'" . $value . "'");
+        $dialect = $this->dialect();
+
+        $this->assertSame("'abc'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, 'abc'));
+        $this->assertSame("'5'", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, '5'));
+        $this->assertSame("''", $dialect->dataLiteral($adapter, Column::TYPE_BLOB, ''));
+        $this->assertSame("'\u{e9}'", $dialect->dataLiteral($adapter, Column::TYPE_LONGBLOB, "\u{e9}"));
     }
 
     public function testDefaultSchema(): void

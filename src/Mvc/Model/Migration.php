@@ -1437,9 +1437,9 @@ class Migration
 
         $str      = '';
         $pointer  = 1;
-        $types    = $this->fieldTypes($tableName, $fields);
-        $booleans = array_fill_keys(array_keys($types, Column::TYPE_BOOLEAN, true), true);
         $dialect  = $connection->getConnection()->getDialect();
+        $types    = $this->fieldTypes($dialect, $tableName, $fields);
+        $booleans = array_fill_keys(array_keys($types, Column::TYPE_BOOLEAN, true), true);
         try {
             // DELETE, not TRUNCATE: on MySQL, TRUNCATE ends the transaction
             if (self::$truncate) {
@@ -2011,19 +2011,25 @@ class Migration
 
     /**
      * The type of the column of each field of the table, by the position of the field. A field
-     * with no column in the table has no type. A name in quotes is the name of the column.
+     * with no column in the table has no type. A name in quotes is the name of the column, and
+     * the names compare with the rule of the database, for example with no case on SQLite. A
+     * name in brackets has no type.
      *
      * @return array<int, string>
      */
-    private function fieldTypes(string $tableName, array $fields): array
+    private function fieldTypes(DialectInterface $dialect, string $tableName, array $fields): array
     {
         $schema  = self::$database->schema;
-        $columns = self::$database->adapter->listColumns($schema ?? '', $tableName);
-        $types   = [];
+        $columns = [];
+        foreach (self::$database->adapter->listColumns($schema ?? '', $tableName) as $column) {
+            $columns[$dialect->normalColumnName($column->getName())] = $column->getType();
+        }
+
+        $types = [];
         foreach ($fields as $position => $field) {
-            $name = trim((string) $field, '`"');
+            $name = $dialect->normalColumnName(trim((string) $field, '`"'));
             if (isset($columns[$name])) {
-                $types[$position] = $columns[$name]->getType();
+                $types[$position] = $columns[$name];
             }
         }
 
