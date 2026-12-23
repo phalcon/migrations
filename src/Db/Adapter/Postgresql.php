@@ -89,12 +89,30 @@ class Postgresql extends AbstractAdapter
         . " AND pa.attname = CAST(c.column_name AS name)) = 's'";
 
     /**
-     * The cast in USING has no size: a cast with a size cuts a value that is too long, with no
-     * error. A bare CHARACTER or BIT has the size 1, so these types have another name (#622).
+     * The cast in USING for each normal type of the package. The cast has no size: a cast with a
+     * size cuts a value that is too long, with no error. A bare CHARACTER or BIT has the size 1,
+     * so these types have another name. A type that is not in the list, for example a type name of
+     * the file such as 'varchar(3)', gets no USING (#622).
      */
     private const CAST_TYPES = [
-        Column::TYPE_BIT  => 'BIT VARYING',
-        Column::TYPE_CHAR => 'BPCHAR',
+        Column::TYPE_BIGINTEGER   => 'BIGINT',
+        Column::TYPE_BIT          => 'BIT VARYING',
+        Column::TYPE_BLOB         => 'BYTEA',
+        Column::TYPE_BOOLEAN      => 'BOOLEAN',
+        Column::TYPE_CHAR         => 'BPCHAR',
+        Column::TYPE_DATE         => 'DATE',
+        Column::TYPE_DECIMAL      => 'NUMERIC',
+        Column::TYPE_DOUBLE       => 'DOUBLE PRECISION',
+        Column::TYPE_FLOAT        => 'REAL',
+        Column::TYPE_INTEGER      => 'INTEGER',
+        Column::TYPE_JSON         => 'JSON',
+        Column::TYPE_JSONB        => 'JSONB',
+        Column::TYPE_SMALLINTEGER => 'SMALLINT',
+        Column::TYPE_TEXT         => 'TEXT',
+        Column::TYPE_TIME         => 'TIME',
+        Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
+        Column::TYPE_UUID         => 'UUID',
+        Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
     ];
 
     /**
@@ -496,7 +514,11 @@ class Postgresql extends AbstractAdapter
             // (#622).
             $sql      = "ALTER COLUMN {$oldName} TYPE {$ddlType}";
             $castType = $this->castTypeSql($new);
-            if ($current->getGenerated() === null && $castType !== $this->castTypeSql($current)) {
+            if (
+                $castType !== null
+                && $current->getGenerated() === null
+                && $castType !== $this->castTypeSql($current)
+            ) {
                 $drop = $current->hasDefault() ? "ALTER COLUMN {$oldName} DROP DEFAULT, " : '';
                 $sql  = $drop . $sql . " USING {$oldName}::{$castType}";
             }
@@ -706,16 +728,12 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * The base type of the column, with no size, for the cast in USING (#622)
+     * The base type of the column, with no size, for the cast in USING. Null for a type that is not
+     * a type of the package (#622).
      */
-    private function castTypeSql(Column $column): string
+    private function castTypeSql(Column $column): ?string
     {
-        $type = $this->dialect->normalizeColumn($column)->getType();
-        if ($type === Column::TYPE_FLOAT) {
-            return 'REAL';
-        }
-
-        return self::CAST_TYPES[$type] ?? $this->dialect->ddlType($type);
+        return self::CAST_TYPES[$this->dialect->normalizeColumn($column)->getType()] ?? null;
     }
 
     /**

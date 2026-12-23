@@ -1973,6 +1973,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 new Column('x', ['type' => Column::TYPE_INTEGER]),
                 new Column('b', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
                 new Column('f', ['type' => Column::TYPE_INTEGER]),
+                new Column('k', ['type' => Column::TYPE_INTEGER]),
                 new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
                 new Column('r', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
                 new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '1', 'stored' => true]),
@@ -2008,6 +2009,12 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             $this->adapter->modifyColumn(
                 'pg_modbase_test',
                 $this->schema,
+                new Column('k', ['type' => Column::TYPE_BIGINTEGER]),
+                new Column('k', ['type' => Column::TYPE_INTEGER])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
                 new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
                 new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 20])
             );
@@ -2036,6 +2043,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 "{$t} ALTER COLUMN \"x\" TYPE CHARACTER(5) USING \"x\"::BPCHAR",
                 "{$t} ALTER COLUMN \"b\" TYPE BIT(4) USING \"b\"::BIT VARYING",
                 "{$t} ALTER COLUMN \"f\" TYPE REAL USING \"f\"::REAL",
+                "{$t} ALTER COLUMN \"k\" TYPE BIGINT USING \"k\"::BIGINT",
                 "{$t} ALTER COLUMN \"n\" TYPE CHARACTER VARYING(10)",
                 "{$t} ALTER COLUMN \"r\" TYPE INTEGER USING \"r\"::INTEGER",
                 "{$t} RENAME COLUMN \"r\" TO \"r2\"",
@@ -2171,7 +2179,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $t = "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN";
         $this->assertSame(
             [
-                "{$t} \"id\" TYPE INT8 USING \"id\"::INT8",
+                // A type name of the file that is not a type of the package gets no USING (#622)
+                "{$t} \"id\" TYPE INT8",
                 "{$t} \"note\" TYPE TEXT USING \"note\"::TEXT",
             ],
             $logged

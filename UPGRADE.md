@@ -611,9 +611,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `CHARACTER VARYING` to `INTEGER`, or `INTEGER` to `BOOLEAN` (0 is `false`, each other value is
   `true`). Before, such a `run` stopped with 42804 ("cannot be cast automatically"). A value that
   PostgreSQL cannot cast, or a value that is too long, still stops the `run`: the cast has no
-  size. The live default goes in the same statement, and the default of the file comes after it.
-  A change of only the size, and a generated column, have no `USING`
-  ([#622](https://github.com/phalcon/migrations/issues/622)).
+  size. The same statement removes the live default, and the morph then sets the default of the
+  file. A change of only the size, a generated column, and a type name that is not a type of the
+  package (for example `'varchar(3)'`) have no `USING`. `INTEGER` to `BIT` still stops: write
+  this change with SQL ([#622](https://github.com/phalcon/migrations/issues/622)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
