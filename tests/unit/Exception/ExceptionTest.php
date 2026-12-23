@@ -55,6 +55,7 @@ use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
+use Phalcon\Migrations\Exception\JsonColumnAsLongtext;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
 use Phalcon\Migrations\Exception\LogicException;
@@ -393,6 +394,15 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The value 'maybe' of --force is not valid. Use --force, or --force=<value> with "
                 . 'true, false, yes, no, y, n, on, off, 1 or 0.',
+            ],
+            'JsonColumnAsLongtext' => [
+                JsonColumnAsLongtext::class,
+                ['j', 'users'],
+                RuntimeException::class,
+                "The column 'j' of the table 'users' is a JSON column on MariaDB, but the migration file has"
+                . ' Column::TYPE_LONGTEXT: generate of an earlier version wrote this type for such a column, and'
+                . ' the change to LONGTEXT removes the check json_valid() of the column. Write Column::TYPE_JSON,'
+                . ' or run generate again for the table.',
             ],
             'LockWaitNotValid' => [
                 LockWaitNotValid::class,

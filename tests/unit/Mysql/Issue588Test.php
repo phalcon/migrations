@@ -116,7 +116,7 @@ final class Issue588Test extends AbstractMysqlTestCase
                 return $this->buildColumn($row, true, null);
             }
 
-            protected function isMariadb(): bool
+            public function isMariadb(): bool
             {
                 return true;
             }

@@ -17,6 +17,7 @@ use DirectoryIterator;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\ColumnPlan;
@@ -50,6 +51,7 @@ use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
+use Phalcon\Migrations\Exception\JsonColumnAsLongtext;
 use Phalcon\Migrations\Exception\MigrationClassDeclared;
 use Phalcon\Migrations\Exception\MigrationClassNotFound;
 use Phalcon\Migrations\Exception\MigrationNotReturned;
@@ -1594,6 +1596,7 @@ class Migration
                 // SQLite cannot drop a column of a key with ALTER TABLE (#439)
                 $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
                 $this->checkCutBinaryDefaults($tableName, $fields, $plan->pairs);
+                $this->checkJsonColumns($tableName, $fields, $plan->pairs);
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
@@ -1864,6 +1867,30 @@ class Migration
                 if (is_string($part) && !in_array($dialect->normalColumnName($part), $names, true)) {
                     throw new IndexColumnNotInTable($tableName, $index->getName(), $part);
                 }
+            }
+        }
+    }
+
+    /**
+     * Stop before a change of the table when the file has TYPE_LONGTEXT for a JSON column of
+     * MariaDB, as generate of an earlier version wrote it: the change to LONGTEXT removes the
+     * check json_valid() of the column (#602). MySQL keeps no such check: the change is real.
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     */
+    private function checkJsonColumns(string $tableName, array $fields, array $pairs): void
+    {
+        $adapter = self::$database->adapter;
+        foreach ($pairs as $name => $local) {
+            $file = $fields[$name]->getColumn();
+            if (
+                $local?->getColumn()->getType() === Column::TYPE_JSON
+                && $file->getType() === Column::TYPE_LONGTEXT
+                && $adapter instanceof Mysql
+                && $adapter->isMariadb()
+            ) {
+                throw new JsonColumnAsLongtext($file->getName(), $tableName);
             }
         }
     }

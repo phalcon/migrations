@@ -188,6 +188,20 @@ class Mysql extends AbstractAdapter
         return $options;
     }
 
+    /**
+     * The server is MariaDB: its information_schema has the plain text of an expression (#525),
+     * and a JSON column is a LONGTEXT column with a check (#602)
+     */
+    public function isMariadb(): bool
+    {
+        if ($this->mariadb === null) {
+            $version       = $this->fetchOne('SELECT VERSION() AS version')['version'] ?? null;
+            $this->mariadb = is_string($version) && str_contains($version, 'MariaDB');
+        }
+
+        return $this->mariadb;
+    }
+
     public function listIndexes(string $schema, string $table): array
     {
         // A part on an expression has no column name. EXPRESSION has its
@@ -605,19 +619,6 @@ class Mysql extends AbstractAdapter
             && preg_match(self::NUMBER_DEFAULT, $default) !== 1
             && !$this->isCurrentTimestampDefault($default)
             && $this->isMariadb();
-    }
-
-    /**
-     * The server is MariaDB: its information_schema has the plain text of an expression (#525)
-     */
-    protected function isMariadb(): bool
-    {
-        if ($this->mariadb === null) {
-            $version       = $this->fetchOne('SELECT VERSION() AS version')['version'] ?? null;
-            $this->mariadb = is_string($version) && str_contains($version, 'MariaDB');
-        }
-
-        return $this->mariadb;
     }
 
     protected function mapType(string $infoType, string $extended): string

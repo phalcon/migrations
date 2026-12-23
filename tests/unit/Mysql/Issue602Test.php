@@ -16,22 +16,41 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Database;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\JsonColumnAsLongtext;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
 
 use function str_contains;
 
 /**
  * The read of a MariaDB JSON column. MariaDB makes a JSON column as a LONGTEXT column with the
  * column check json_valid() of the column, and information_schema shows the type longtext: the
- * read gave TYPE_LONGTEXT. The test server is MySQL: the adapter of the tests is MariaDB, and it
- * gives the column checks of MariaDB.
+ * read gave TYPE_LONGTEXT. A file of an earlier version has TYPE_LONGTEXT for such a column: its
+ * run stops, because the change to LONGTEXT removes the check. The test server is MySQL: the
+ * adapter of the tests is MariaDB, and it gives the column checks of MariaDB.
  *
  * @see https://github.com/phalcon/migrations/issues/602
  */
 final class Issue602Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_602';
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function jsonFileProvider(): array
+    {
+        return [
+            'json'  => [Column::TYPE_JSON],
+            'jsonb' => [Column::TYPE_JSONB],
+        ];
+    }
 
     /**
      * MariaDB or not, the column LEVEL in CHECK_CONSTRAINTS (null: the real read of the server)
@@ -48,12 +67,75 @@ final class Issue602Test extends AbstractMysqlTestCase
         ];
     }
 
+    public function testGenerateWritesTheJsonType(): void
+    {
+        $this->createTable('j LONGTEXT NULL');
+        $adapter = $this->adapter(true, true, ['json_valid(`j`)']);
+
+        $code = $this->withAdapter(
+            $adapter,
+            static fn (): string => Migration::generate(new IncrementalItem('1.0.0'), self::TABLE)
+        );
+
+        $this->assertStringContainsString("'type' => Column::TYPE_JSON", $code);
+        $this->assertStringNotContainsString('TYPE_LONGTEXT', $code);
+    }
+
+    /**
+     * The file has the JSON type of the live column: the run sends no change. On the MySQL test
+     * server, a change would make the LONGTEXT column a JSON column.
+     */
+    #[DataProvider('jsonFileProvider')]
+    public function testMorphOfAJsonFileChangesNothing(string $type): void
+    {
+        $this->createTable('j LONGTEXT NULL');
+        $adapter = $this->adapter(true, true, ['json_valid(`j`)']);
+
+        $this->morph($adapter, [new Column('j', ['type' => $type, 'notNull' => false])]);
+
+        $this->assertSame(Column::TYPE_LONGTEXT, $this->liveType('j'));
+    }
+
+    /**
+     * MySQL keeps no check of a JSON column: the change to LONGTEXT is a real change
+     */
+    public function testMorphOfALongtextFileOnMysqlChangesTheColumn(): void
+    {
+        $this->createTable('j JSON NULL');
+
+        $this->morph(null, [new Column('j', ['type' => Column::TYPE_LONGTEXT, 'notNull' => false])]);
+
+        $this->assertSame(Column::TYPE_LONGTEXT, $this->liveType('j'));
+    }
+
+    /**
+     * The file changes the column x first, but the run stops before any change of the table
+     */
+    public function testMorphOfALongtextFileStops(): void
+    {
+        $this->createTable('x INT NULL, j LONGTEXT NULL');
+        $adapter = $this->adapter(true, true, ['json_valid(`j`)']);
+
+        try {
+            $this->morph($adapter, [
+                new Column('x', ['type' => Column::TYPE_BIGINTEGER, 'notNull' => false]),
+                new Column('j', ['type' => Column::TYPE_LONGTEXT, 'notNull' => false]),
+            ]);
+            $this->fail('The run did not stop');
+        } catch (JsonColumnAsLongtext $exception) {
+            $this->assertSame(
+                (new JsonColumnAsLongtext('j', self::TABLE))->getMessage(),
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame(Column::TYPE_INTEGER, $this->liveType('x'));
+    }
+
     #[DataProvider('noCheckProvider')]
     public function testReadAsksForNoCheck(bool $mariadb, ?bool $level, string $column): void
     {
-        $this->getPhalconDb()->execute(
-            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, ' . $column . ')'
-        );
+        $this->createTable($column);
         $adapter = $this->adapter($mariadb, $level, ['json_valid(`j`)']);
 
         $read = $adapter->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE)['j'];
@@ -64,9 +146,8 @@ final class Issue602Test extends AbstractMysqlTestCase
 
     public function testReadOfAMariadbJsonColumn(): void
     {
-        $this->getPhalconDb()->execute(
-            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, j LONGTEXT NULL,'
-            . ' jb LONGTEXT NOT NULL, `a``b` LONGTEXT NULL, t LONGTEXT NULL, m MEDIUMTEXT NULL)'
+        $this->createTable(
+            'j LONGTEXT NULL, jb LONGTEXT NOT NULL, `a``b` LONGTEXT NULL, t LONGTEXT NULL, m MEDIUMTEXT NULL'
         );
         $adapter = $this->adapter(
             true,
@@ -133,15 +214,69 @@ final class Issue602Test extends AbstractMysqlTestCase
                 return $rows;
             }
 
+            public function isMariadb(): bool
+            {
+                return $this->mariadb;
+            }
+
             protected function checkConstraintsHaveLevel(): bool
             {
                 return $this->level ?? parent::checkConstraintsHaveLevel();
             }
-
-            protected function isMariadb(): bool
-            {
-                return $this->mariadb;
-            }
         };
+    }
+
+    /**
+     * The test table: the column id, the key and the other columns
+     */
+    private function createTable(string $columns): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, ' . $columns . ')'
+        );
+    }
+
+    /**
+     * The type of the live column, as the MySQL test server has it
+     */
+    private function liveType(string $column): string
+    {
+        return $this->getPhalconDb()->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE)[$column]->getType();
+    }
+
+    /**
+     * The morph of the test table with the column id, the key and the columns
+     *
+     * @param Column[] $columns
+     */
+    private function morph(?Mysql $adapter, array $columns): void
+    {
+        $id = new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]);
+        $this->withAdapter(
+            $adapter,
+            static fn () => (new MigrationFake())->morphTable(self::TABLE, [
+                'columns' => [$id, ...$columns],
+                'indexes' => [new Index('PRIMARY', ['id'], 'PRIMARY')],
+            ])
+        );
+    }
+
+    /**
+     * The work with the adapter in the database of Migration (null: the adapter of the config).
+     * After the work, Migration has the adapter of the config.
+     */
+    private function withAdapter(?Mysql $adapter, callable $work): mixed
+    {
+        $config = static::getMigrationsConfig();
+        Migration::setup($config);
+        if ($adapter !== null) {
+            (new ReflectionProperty(Migration::class, 'database'))->setValue(null, new Database($adapter, $config));
+        }
+
+        try {
+            return $work();
+        } finally {
+            Migration::setup($config);
+        }
     }
 }
