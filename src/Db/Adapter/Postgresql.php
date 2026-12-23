@@ -89,6 +89,15 @@ class Postgresql extends AbstractAdapter
         . " AND pa.attname = CAST(c.column_name AS name)) = 's'";
 
     /**
+     * The cast in USING has no size: a cast with a size cuts a value that is too long, with no
+     * error. A bare CHARACTER or BIT has the size 1, so these types have another name (#622).
+     */
+    private const CAST_TYPES = [
+        Column::TYPE_BIT  => 'BIT VARYING',
+        Column::TYPE_CHAR => 'BPCHAR',
+    ];
+
+    /**
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
      * or a type in quotes), a number, true or false (#512)
      */
@@ -480,9 +489,19 @@ class Postgresql extends AbstractAdapter
         // the same type: send it only for a new type. Compare the normal forms, as the morph does:
         // the read gives TIMESTAMP(6) for a TIMESTAMP of the file (#541).
         if ($this->normalTypeSql($new) !== $this->normalTypeSql($current)) {
-            $this->connection->execute(
-                "ALTER TABLE {$t} ALTER COLUMN {$oldName} TYPE {$ddlType}"
-            );
+            // A new base type gets USING, as the hint of PostgreSQL says: a cast that PostgreSQL
+            // does not do by itself then works, and a value that it cannot cast still stops. The
+            // live default can stop the change also with USING: drop it in the same statement (the
+            // default of the file comes below). PostgreSQL refuses USING on a generated column
+            // (#622).
+            $sql      = "ALTER COLUMN {$oldName} TYPE {$ddlType}";
+            $castType = $this->castTypeSql($new);
+            if ($current->getGenerated() === null && $castType !== $this->castTypeSql($current)) {
+                $drop = $current->hasDefault() ? "ALTER COLUMN {$oldName} DROP DEFAULT, " : '';
+                $sql  = $drop . $sql . " USING {$oldName}::{$castType}";
+            }
+
+            $this->connection->execute("ALTER TABLE {$t} {$sql}");
         }
 
         // The rename first: the changes below use the new name
@@ -684,6 +703,19 @@ class Postgresql extends AbstractAdapter
         }
 
         return parent::processDefault($value, $type);
+    }
+
+    /**
+     * The base type of the column, with no size, for the cast in USING (#622)
+     */
+    private function castTypeSql(Column $column): string
+    {
+        $type = $this->dialect->normalizeColumn($column)->getType();
+        if ($type === Column::TYPE_FLOAT) {
+            return 'REAL';
+        }
+
+        return self::CAST_TYPES[$type] ?? $this->dialect->ddlType($type);
     }
 
     /**

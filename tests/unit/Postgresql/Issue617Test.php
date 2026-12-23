@@ -34,6 +34,25 @@ final class Issue617Test extends AbstractPostgresqlTestCase
     private const DIR   = 'pg-test/issue-617';
     private const TABLE = 'issue_617';
 
+    /**
+     * A run of an earlier version changed the column to CHARACTER VARYING. The run changes it back
+     * with USING, and the value stays (#622).
+     */
+    public function testRunChangesALiveVarcharColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER NOT NULL PRIMARY KEY, u CHARACTER VARYING)');
+        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')");
+
+        $this->runFile();
+
+        $this->assertSame('uuid', $this->dataType());
+        $this->assertSame(
+            [['id' => 1, 'u' => 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11']],
+            $db->fetchAll('SELECT id, u FROM ' . self::TABLE)
+        );
+    }
+
     public function testRunKeepsALiveUuidColumn(): void
     {
         $db = $this->getPhalconDb();
@@ -57,32 +76,22 @@ final class Issue617Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A run of an earlier version changed the column to CHARACTER VARYING. PostgreSQL does not
-     * cast it to UUID by itself, so the run stops. The statement of the upgrade guide changes the
-     * column back, and then the run passes.
+     * A text that is not a UUID, for example an empty text, stops the run, and the column does not
+     * change (#622)
      */
-    public function testRunStopsOnALiveVarcharColumn(): void
+    public function testRunStopsOnAnEmptyText(): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER NOT NULL PRIMARY KEY, u CHARACTER VARYING)');
-        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')");
+        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, '')");
 
         try {
             $this->runFile();
             $this->fail('The run did not stop');
         } catch (FailedToModifyColumn $exception) {
-            $this->assertStringContainsString('cannot be cast automatically to type uuid', $exception->getMessage());
+            $this->assertStringContainsString('invalid input syntax for type uuid', $exception->getMessage());
         }
         $this->assertSame('character varying', $this->dataType());
-
-        $db->execute('ALTER TABLE ' . self::TABLE . ' ALTER COLUMN u TYPE UUID USING u::uuid');
-        $this->runFile();
-
-        $this->assertSame('uuid', $this->dataType());
-        $this->assertSame(
-            [['id' => 1, 'u' => 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11']],
-            $db->fetchAll('SELECT id, u FROM ' . self::TABLE)
-        );
     }
 
     private function dataType(): string
