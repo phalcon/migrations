@@ -377,11 +377,6 @@ class Mysql extends AbstractAdapter
 
         if ($column->hasDefault()) {
             $default = $column->getDefault();
-            if ($type === Column::TYPE_BIT && is_bool($default)) {
-                // A bool default of a BIT column is the number 1 or 0 (#603)
-                $default = (int) $default;
-            }
-
             if ($default === null) {
                 $sql .= ' DEFAULT NULL';
             } elseif ($column->isDefaultExpression()) {
@@ -394,6 +389,9 @@ class Mysql extends AbstractAdapter
                 // MySQL has the function default only on a DATETIME or TIMESTAMP column. On another
                 // column, the name of the function is a text (#526).
                 $sql .= ' DEFAULT ' . strtoupper($default);
+            } elseif ($type === Column::TYPE_BIT && is_bool($default)) {
+                // A bool default of a BIT column is the number 1 or 0 (#603)
+                $sql .= ' DEFAULT ' . (int) $default;
             } elseif ($type === Column::TYPE_BIT && preg_match(self::BIT_DEFAULT, (string) $default) === 1) {
                 // A text in quotes is not a value of a BIT column: the bit literal (#577) and a number
                 // of 0 or more (#603) have no quotes
