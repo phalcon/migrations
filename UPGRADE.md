@@ -590,6 +590,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the first `run`, run `generate` again for such a table, or add the prefix lengths to the file
     as the fourth argument of `Index`, for example `new Index('k', ['v'], '', ['v' => 4])`
     ([#624](https://github.com/phalcon/migrations/issues/624)).
+71. MySQL: find the `BINARY` and `VARBINARY` columns with a default that has a byte `0x00`, for
+    example `DEFAULT 0x00FF`, `DEFAULT 0x6100FF` or `BINARY(3) DEFAULT ''` (`SHOW CREATE TABLE`
+    shows `0x...` or `'\0...'`). `generate` of an earlier version wrote such a default cut at its
+    first byte `0x00`, for example `"0x"` or `"0x61"`. A `run` of such a file now stops with
+    `BinaryDefaultCut` before it changes the table. Run `generate` again for such a table before
+    the first `run`. A `run` of such a file on a new database made a wrong default with no
+    message (the text `0x`, or the bytes before the cut): correct such a default with SQL
+    ([#626](https://github.com/phalcon/migrations/issues/626)).
 
 ### Changes you can see
 
@@ -742,6 +750,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `new Index('k', ['v'], '', ['v' => 4])` (was `new Index('k', ['v'], '')`). A `run` of the
     file makes the prefix index (was an index on the full column, or a stop on a `TEXT` or
     `BLOB` column) ([#624](https://github.com/phalcon/migrations/issues/624));
+  - MySQL: a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for example
+    `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00` is `""`
+    (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));
   - PostgreSQL: a generated column has its expression as the server shows it, for example
     `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain
     column). The data file and the `batchInsert()` of the file have no field for it
