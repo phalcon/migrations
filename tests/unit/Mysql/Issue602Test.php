@@ -27,6 +27,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 
 use function str_contains;
+use function str_replace;
 
 /**
  * The read of a MariaDB JSON column. MariaDB makes a JSON column as a LONGTEXT column with the
@@ -39,6 +40,11 @@ use function str_contains;
  */
 final class Issue602Test extends AbstractMysqlTestCase
 {
+    /**
+     * The table of the tests in place of information_schema.CHECK_CONSTRAINTS of MariaDB
+     */
+    private const CHECKS = 'issue_602_checks';
+
     private const TABLE = 'issue_602';
 
     /**
@@ -144,6 +150,21 @@ final class Issue602Test extends AbstractMysqlTestCase
         $this->assertSame([], $adapter->checkQueries);
     }
 
+    /**
+     * The MySQL test server has no column LEVEL in CHECK_CONSTRAINTS: the adapter asks one time
+     */
+    public function testReadAsksForTheLevelOneTime(): void
+    {
+        $this->createTable('j LONGTEXT NULL');
+        $adapter = $this->adapter(true, null, []);
+
+        $adapter->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+        $adapter->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+
+        $this->assertSame(1, $adapter->levelQueries);
+        $this->assertSame([], $adapter->checkQueries);
+    }
+
     public function testReadOfAMariadbJsonColumn(): void
     {
         $this->createTable(
@@ -172,46 +193,73 @@ final class Issue602Test extends AbstractMysqlTestCase
     }
 
     /**
-     * An adapter that is MariaDB or not, and that gives the column checks of the list for the
-     * query of the column checks. It keeps the values of each such query.
+     * An adapter that is MariaDB or not. The query of the column checks reads the table CHECKS in
+     * place of information_schema.CHECK_CONSTRAINTS: it has the column checks of the list, and a
+     * check json_valid() of the column t of another table, of another schema and of the table
+     * level. The adapter keeps the values of each such query, and the count of the queries of
+     * the column LEVEL.
      *
      * @param string[] $clauses
      */
     private function adapter(bool $mariadb, ?bool $level, array $clauses): Mysql
     {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $db     = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE ' . self::CHECKS . ' (constraint_schema VARCHAR(64), table_name VARCHAR(64),'
+            . ' level VARCHAR(6), check_clause LONGTEXT)'
+        );
+        $rows = [
+            [$schema, 'other', 'Column', 'json_valid(`t`)'],
+            ['other', self::TABLE, 'Column', 'json_valid(`t`)'],
+            [$schema, self::TABLE, 'Table', 'json_valid(`t`)'],
+        ];
+        foreach ($clauses as $clause) {
+            $rows[] = [$schema, self::TABLE, 'Column', $clause];
+        }
+        foreach ($rows as [$checkSchema, $table, $checkLevel, $clause]) {
+            $db->execute(
+                'INSERT INTO ' . self::CHECKS . ' VALUES (:schema, :table, :level, :clause)',
+                ['schema' => $checkSchema, 'table' => $table, 'level' => $checkLevel, 'clause' => $clause]
+            );
+        }
+
         $connection = Connection::fromConfig(static::getMigrationsConfig());
 
-        return new class ($connection, $mariadb, $level, $clauses) extends Mysql {
+        return new class ($connection, self::CHECKS, $mariadb, $level) extends Mysql {
             /**
              * @var array<int, array<string, mixed>>
              */
             public array $checkQueries = [];
 
-            /**
-             * @param string[] $clauses
-             */
+            public int $levelQueries = 0;
+
             public function __construct(
                 Connection $connection,
+                private readonly string $checks,
                 private readonly bool $mariadb,
-                private readonly ?bool $level,
-                private readonly array $clauses
+                private readonly ?bool $level
             ) {
                 parent::__construct($connection);
             }
 
             public function fetchAll(string $sql, array $values = []): array
             {
-                if (!str_contains($sql, 'check_constraints')) {
-                    return parent::fetchAll($sql, $values);
+                if (str_contains($sql, 'information_schema.check_constraints')) {
+                    $this->checkQueries[] = $values;
+                    $sql                  = str_replace('information_schema.check_constraints', $this->checks, $sql);
                 }
 
-                $this->checkQueries[] = $values;
-                $rows                 = [];
-                foreach ($this->clauses as $clause) {
-                    $rows[] = ['clause' => $clause];
+                return parent::fetchAll($sql, $values);
+            }
+
+            public function fetchOne(string $sql, array $values = []): array
+            {
+                if (str_contains($sql, 'CHECK_CONSTRAINTS')) {
+                    $this->levelQueries++;
                 }
 
-                return $rows;
+                return parent::fetchOne($sql, $values);
             }
 
             public function isMariadb(): bool
