@@ -174,6 +174,15 @@ abstract class AbstractDialect implements DialectInterface
         return static::DDL_TYPES[$type] ?? strtoupper($type);
     }
 
+    /**
+     * The data file has the rules of the column types: an empty value of a numeric column is NULL,
+     * and an empty field of a boolean column is false (#615)
+     */
+    public function hasDataTypeRules(): bool
+    {
+        return true;
+    }
+
     public function hasTransactionalDdl(): bool
     {
         return static::HAS_TRANSACTIONAL_DDL;

@@ -319,8 +319,9 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * On SQLite a column with a numeric type can hold a text: the field has the rules of a text,
-     * because the read removes the slashes of each field. An empty value is still SQL NULL.
+     * A text in a numeric column has the rules of a text, because the read removes the slashes of
+     * each field. An empty value is still SQL NULL: the caller gives no numeric columns for SQLite
+     * (#615).
      *
      * @see https://github.com/phalcon/migrations/issues/611
      */

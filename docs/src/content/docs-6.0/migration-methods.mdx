@@ -296,7 +296,7 @@ The `.dat` file is a CSV file. These values have a special form:
 | Value in the table                                                      | Field in the `.dat` file                     | Value after the import     |
 |-------------------------------------------------------------------------|----------------------------------------------|----------------------------|
 | SQL `NULL`                                                              | `NULL`                                       | SQL `NULL`                 |
-| An empty value in a numeric column                                      | `NULL`                                       | SQL `NULL`                 |
+| An empty value in a numeric column (not on SQLite)                      | `NULL`                                       | SQL `NULL`                 |
 | A text (also in a SQLite column with a numeric type)                    | The text, with the slashes of `addslashes()` | The same text              |
 | The text `NULL`                                                         | `\NULL`                                      | The text `NULL`            |
 | A boolean value                                                         | `1` or `0`                                   | `true` or `false`          |
@@ -308,9 +308,11 @@ On SQLite, the import writes a value of a text column with a `0x00` byte as a te
 
 On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
 
-A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`.
+A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`, but on SQLite as an empty text.
 
-An empty line in a `.dat` file is a row with one empty field. Thus, in a table with one data column, an empty line imports as an empty text (or as `false` in a boolean column), not as SQL `NULL`. In a file that you write by hand, write `NULL` for SQL `NULL`, and do not put an empty line at the end of the file.
+On SQLite, a column of each type can hold a text. Thus the `.dat` file has an empty value of each column as an empty field, and the import gives it back as an empty text, also in a column with a numeric or a boolean type.
+
+An empty line in a `.dat` file is a row with one empty field. Thus, in a table with one data column, an empty line imports as an empty text (or as `false` in a boolean column, but not on SQLite), not as SQL `NULL`. In a file that you write by hand, write `NULL` for SQL `NULL`, and do not put an empty line at the end of the file.
 
 `batchInsert()` puts each column name in quotes. Thus a column name that is a reserved word, for example `order`, or a PostgreSQL name with upper case letters, for example `userId`, works. A name in quotes in a file that you wrote does not change.
 

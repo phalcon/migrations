@@ -313,6 +313,14 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * A SQLite column of each type can hold a text (#615)
+     */
+    public function testHasDataTypeRules(): void
+    {
+        $this->assertFalse($this->dialect()->hasDataTypeRules());
+    }
+
+    /**
      * SQLite DDL can be a part of a transaction: a version has a transaction (#350)
      */
     public function testHasTransactionalDdl(): void

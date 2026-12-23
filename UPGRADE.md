@@ -537,12 +537,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (for example a `DATE`, `DATETIME` or `JSON` column) with a `0x00` byte, or with bytes that
     are not valid UTF-8, also comes back as a blob: the data file does not keep the storage
     class. A compare of such a value with a text then does not find it. Also generate again the
-    data files of tables with a text in a column that the package reads as an integer type or as
-    `Column::TYPE_DECIMAL` (for example `INTEGER`, `NUMERIC`, `JSON` or `BINARY(16)`: each
-    declared type that is not a text, blob or real type). Such a file has the text with no
-    slashes: a backslash in it is lost, the text `NULL` comes back as SQL `NULL`, and a text that
-    ends with a backslash stops the `run`
+    data files of tables with a text in an integer or a decimal column (for example `INTEGER`,
+    `INT` or `NUMERIC`). Such a file has the text with no slashes: a backslash in it is lost, the
+    text `NULL` comes back as SQL `NULL`, and a text that ends with a backslash stops the `run`
     ([#611](https://github.com/phalcon/migrations/issues/611)).
+67. SQLite: examine the tables that a `run` of an earlier version loaded from a data file. An
+    empty text or an empty blob in an integer or a decimal column (for example `INTEGER`,
+    `NUMERIC` or `DECIMAL`) came back as SQL `NULL`, and in a `NOT NULL` column the `run`
+    stopped. Generate the data files of such tables again: a data file of SQLite now has an
+    empty value of each column as an empty field, and a `run` gives it back as an empty text. On
+    SQLite, an empty field of a boolean column loads as an empty text, as before: the rule that
+    such a field is `false` is only for MySQL and PostgreSQL. A data file from PostgreSQL of an
+    earlier version must have `0` for `false` before a `run` on SQLite
+    ([#615](https://github.com/phalcon/migrations/issues/615)).
 
 ### Changes you can see
 
@@ -691,8 +698,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
   ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before,
   with one exception: in a table with one data column, an empty line now loads as an empty text,
-  or as `false` in a boolean column (before: SQL `NULL`). A file that you write by hand must
-  have `NULL` for SQL `NULL` ([#613](https://github.com/phalcon/migrations/issues/613)).
+  or as `false` in a boolean column but not on SQLite (before: SQL `NULL`). A file that you
+  write by hand must have `NULL` for SQL `NULL`
+  ([#613](https://github.com/phalcon/migrations/issues/613)).
   A MySQL or MariaDB table with an `INVISIBLE` column also has the field of that column, and a
   SQLite table with a generated column has no field of that column (see step 44,
   [#545](https://github.com/phalcon/migrations/issues/545)).
