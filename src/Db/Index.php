@@ -13,8 +13,15 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Phalcon\Migrations\Exception\IndexPrefixNotValid;
+
 use function array_map;
+use function in_array;
+use function is_int;
+use function ksort;
 use function strtoupper;
+
+use const SORT_STRING;
 
 final class Index
 {
@@ -23,13 +30,36 @@ final class Index
     public const TYPE_UNIQUE      = 'UNIQUE';
 
     /**
-     * @param array<string|IndexExpression> $columns The parts: a column name, or an expression (#410)
+     * @var array<int|string, int>
+     */
+    private readonly array $prefixLengths;
+
+    /**
+     * @param array<string|IndexExpression> $columns       The parts: a column name, or an
+     *                                                     expression (#410)
+     * @param array<int|string, mixed>      $prefixLengths MySQL: the prefix length of a column
+     *                                                     part, by the column name (#624)
+     *
+     * @throws IndexPrefixNotValid
      */
     public function __construct(
         private readonly string $name,
         private readonly array $columns,
         private readonly string $type = '',
+        array $prefixLengths = [],
     ) {
+        // A length is an integer: a text or a float makes an index that differs at each run. PHP
+        // makes a key of digits an int: compare the name as a text.
+        $lengths = [];
+        foreach ($prefixLengths as $column => $length) {
+            if (!is_int($length) || $length < 1 || !in_array((string) $column, $columns, true)) {
+                throw new IndexPrefixNotValid($name, (string) $column);
+            }
+
+            $lengths[$column] = $length;
+        }
+
+        $this->prefixLengths = $lengths;
     }
 
     /**
@@ -48,6 +78,19 @@ final class Index
     }
 
     /**
+     * @param array<int|string, int> $prefixLengths
+     *
+     * @return array<int|string, int>
+     */
+    private static function sortedLengths(array $prefixLengths): array
+    {
+        // As texts: the names 10 and 1e1 are the same number
+        ksort($prefixLengths, SORT_STRING);
+
+        return $prefixLengths;
+    }
+
+    /**
      * @return array<string|IndexExpression>
      */
     public function getColumns(): array
@@ -58,6 +101,14 @@ final class Index
     public function getName(): string
     {
         return $this->name;
+    }
+
+    /**
+     * @return array<int|string, int>
+     */
+    public function getPrefixLengths(): array
+    {
+        return $this->prefixLengths;
     }
 
     public function getType(): string
@@ -80,12 +131,14 @@ final class Index
     }
 
     /**
-     * The same parts in the same order: a column name by its name, an
-     * expression by its text. A name is never an expression (#410).
+     * The same parts in the same order: a column name by its name, an expression by its text. A
+     * name is never an expression (#410). Also the same prefix lengths, in any order of the list:
+     * a name with a length in it, for example v(4), is not the column v with a length (#624).
      */
     public function hasSameParts(Index $other): bool
     {
-        return self::partForms($this->columns) === self::partForms($other->getColumns());
+        return self::partForms($this->columns) === self::partForms($other->getColumns())
+            && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths());
     }
 
     /**

@@ -245,6 +245,24 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testNormalIndexKeepsThePrefixLengths(): void
+    {
+        $dialect = $this->dialect();
+
+        $this->assertSame(
+            ['v' => 4],
+            $dialect->normalizeIndex(new Index('ix', ['v'], '', ['v' => 4]))->getPrefixLengths()
+        );
+        $this->assertSame(
+            ['v' => 8],
+            $dialect->normalizeIndex(new Index('PRIMARY', ['v', 'w'], Index::TYPE_PRIMARY, ['v' => 8]))
+                ->getPrefixLengths()
+        );
+    }
+
+    /**
      * Each form of a primary key gives one normal form: the name and the type
      * are not part of it (#386)
      *

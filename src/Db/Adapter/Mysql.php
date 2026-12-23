@@ -61,6 +61,8 @@ class Mysql extends AbstractAdapter
         . " SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1),"
         . " ',', 1), NULL)";
 
+    protected const PREFIX_LENGTHS = true;
+
     /**
      * MySQL shows the time function in an expression as now(): CURRENT_TIMESTAMP in an expression
      * default is in a text, for example ('CURRENT_TIMESTAMP') (#532). MariaDB has no
@@ -168,11 +170,13 @@ class Mysql extends AbstractAdapter
         // A part on an expression has no column name. EXPRESSION has its
         // text, with a backslash before each quote and each backslash: the
         // read removes them, so that the server accepts the text again (#410).
+        // SUB_PART is the prefix length of a column part, else NULL (#624).
         $expression = $this->statisticsHaveExpression() ? 'EXPRESSION' : 'NULL';
         $rows       = $this->connection->fetchAll(
             "SELECT INDEX_NAME    AS key_name,
                     COLUMN_NAME   AS column_name,
                     {$expression} AS expression,
+                    SUB_PART      AS sub_part,
                     NON_UNIQUE    AS non_unique
              FROM   information_schema.STATISTICS
              WHERE  TABLE_SCHEMA = :schema
@@ -187,6 +191,7 @@ class Mysql extends AbstractAdapter
                 'name'    => $row['key_name'],
                 'part'    => $row['column_name']
                     ?? new IndexExpression(strtr((string) $row['expression'], ['\\\\' => '\\', "\\'" => "'"])),
+                'length'  => $row['sub_part'] === null ? null : (int) $row['sub_part'],
                 'primary' => $row['key_name'] === 'PRIMARY',
                 'unique'  => !$row['non_unique'],
             ];
@@ -291,7 +296,7 @@ class Mysql extends AbstractAdapter
     {
         $t    = $this->qualifyTable($table, $schema);
         $name = $this->connection->quoteIdentifier($index->getName());
-        $cols = $this->quoteColumns($index->getColumns());
+        $cols = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
 
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
@@ -411,15 +416,15 @@ class Mysql extends AbstractAdapter
 
         foreach ($definition['indexes'] ?? [] as $index) {
             if ($index->isPrimary()) {
-                $cols    = $this->quoteColumns($index->getColumns());
+                $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
                 $parts[] = "    PRIMARY KEY ({$cols})";
             } elseif ($index->isUnique()) {
                 $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
+                $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
                 $parts[] = "    UNIQUE KEY {$name} ({$cols})";
             } else {
                 $name    = $this->connection->quoteIdentifier($index->getName());
-                $cols    = $this->quoteColumns($index->getColumns());
+                $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
                 $parts[] = "    KEY {$name} ({$cols})";
             }
         }

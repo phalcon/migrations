@@ -192,13 +192,14 @@ class Generate
 
         $indexes = [];
         foreach ($this->getIndexes() as $indexName => $indexDefinition) {
-            [$fields, $indexType] = $indexDefinition;
+            [$fields, $indexType, $lengths] = $indexDefinition;
             $definitions = implode(", ", $fields);
             $indexes[] = sprintf(
-                $snippet->getIndexTemplate(),
+                $lengths === [] ? $snippet->getIndexTemplate() : $snippet->getIndexWithLengthsTemplate(),
                 $this->wrapText((string) $indexName),
                 $definitions,
-                $this->wrapWithQuotes((string) $indexType)
+                $this->wrapWithQuotes((string) $indexType),
+                implode(', ', $lengths)
             );
         }
 
@@ -355,8 +356,14 @@ class Generate
                     : $this->wrapText($column);
             }
 
+            // The prefix length of each column part (MySQL, #624)
+            $lengths = [];
+            foreach ($index->getPrefixLengths() as $column => $length) {
+                $lengths[] = $this->wrapText((string) $column) . ' => ' . $length;
+            }
+
             if (!empty($definition)) {
-                yield $name => [$definition, $index->getType()];
+                yield $name => [$definition, $index->getType(), $lengths];
             }
         }
     }

@@ -581,6 +581,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     with SQL, for example
     `ALTER TABLE <table> ALTER COLUMN <column> TYPE INET USING <column>::inet`
     ([#619](https://github.com/phalcon/migrations/issues/619)).
+70. MySQL: find the indexes and the primary keys on a prefix of a column, for example
+    `KEY k (v(4))` or `PRIMARY KEY (v(8))` (the rows of `information_schema.STATISTICS` with
+    `SUB_PART IS NOT NULL`). A migration file of an earlier version has no prefix length for
+    such an index, and a `run` of it now drops the index and makes it on the full column. On a
+    `TEXT` or `BLOB` column, or on a `VARCHAR` column that is too long for a full index, MySQL
+    refuses the new index after the drop: the old index comes back and the `run` stops. Before
+    the first `run`, run `generate` again for such a table, or add the prefix lengths to the file
+    as the fourth argument of `Index`, for example `new Index('k', ['v'], '', ['v' => 4])`
+    ([#624](https://github.com/phalcon/migrations/issues/624)).
 
 ### Changes you can see
 
@@ -729,6 +738,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - SQLite: a generated column has its expression as the `CREATE TABLE` has it, for example
     `'generated' => "a * 2"`, and a `STORED` column also has `'stored' => true` (was no column)
     ([#542](https://github.com/phalcon/migrations/issues/542));
+  - MySQL: an index on a prefix of a column has the prefix length, for example
+    `new Index('k', ['v'], '', ['v' => 4])` (was `new Index('k', ['v'], '')`). A `run` of the
+    file makes the prefix index (was an index on the full column, or a stop on a `TEXT` or
+    `BLOB` column) ([#624](https://github.com/phalcon/migrations/issues/624));
   - PostgreSQL: a generated column has its expression as the server shows it, for example
     `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain
     column). The data file and the `batchInsert()` of the file have no field for it

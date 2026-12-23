@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 
@@ -127,6 +128,39 @@ final class AdapterTest extends AbstractTestCase
         $index = $this->adapter->listIndexes('', 'lite_add_expr')['lite_add_expr_mixed'];
         $this->assertEquals(['id', new IndexExpression('lower("email")')], $index->getColumns());
         $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
+    }
+
+    /**
+     * SQLite has no prefix length: the adapter stops before the SQL. SQLite reads "quote"(4) as a
+     * call of the function quote(), and makes a wrong index with no error.
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testAddIndexWithPrefixLengthStops(): void
+    {
+        $this->adapter->createTable('lite_add_prefix', '', [
+            'columns' => [new Column('quote', ['type' => Column::TYPE_TEXT, 'notNull' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $this->assertPrefixLengthStops(
+                'lite_ix_quote',
+                fn () => $this->adapter->addIndex(
+                    'lite_add_prefix',
+                    '',
+                    new Index('lite_ix_quote', ['quote'], '', ['quote' => 4])
+                )
+            );
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertSame([], $logged);
+        $this->assertSame([], $this->adapter->listIndexes('', 'lite_add_prefix'));
     }
 
     public function testAddPrimaryKeyIsNoOp(): void
@@ -495,6 +529,32 @@ final class AdapterTest extends AbstractTestCase
         $columns = $this->adapter->listColumns('', 'lite_defaults_test');
         $this->assertSame('none', $columns['code']->getDefault());
         $this->assertFalse($columns['note']->hasDefault());
+    }
+
+    /**
+     * A primary key and another index with a prefix length: the adapter stops before the SQL,
+     * and there is no table
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testCreateTableWithPrefixLengthStops(): void
+    {
+        $columns = [new Column('quote', ['type' => Column::TYPE_TEXT, 'notNull' => true])];
+        foreach (
+            [
+                new Index('PRIMARY', ['quote'], Index::TYPE_PRIMARY, ['quote' => 4]),
+                new Index('lite_ix_quote', ['quote'], '', ['quote' => 4]),
+            ] as $index
+        ) {
+            $this->assertPrefixLengthStops(
+                $index->getName(),
+                fn () => $this->adapter->createTable('lite_create_prefix', '', [
+                    'columns' => $columns,
+                    'indexes' => [$index],
+                ])
+            );
+            $this->assertFalse($this->adapter->tableExists('lite_create_prefix'));
+        }
     }
 
     public function testCreateTableWithPrimaryIndex(): void
@@ -939,6 +999,23 @@ final class AdapterTest extends AbstractTestCase
         $this->assertTrue($this->adapter->tableExists('lite_exists_test'));
         $this->assertTrue($this->adapter->tableExists('lite_exists_test', 'main'));
         $this->assertFalse($this->adapter->tableExists('lite_missing'));
+    }
+
+    /**
+     * The call stops with IndexPrefixNotSupported for the index (#624)
+     */
+    private function assertPrefixLengthStops(string $index, callable $call): void
+    {
+        try {
+            $call();
+            $this->fail('no stop');
+        } catch (IndexPrefixNotSupported $exception) {
+            $this->assertSame(
+                "The index '{$index}' has a prefix length. Only MySQL has prefix lengths: remove them from the "
+                . 'migration file.',
+                $exception->getMessage()
+            );
+        }
     }
 
     private function createParentAndChildWithRow(): void

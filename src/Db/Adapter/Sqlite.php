@@ -562,7 +562,8 @@ class Sqlite extends AbstractAdapter
         }
 
         if (!$hasColumnPk) {
-            $primaryColumns = Indexes::fromIterable($definition['indexes'] ?? [])->primary()?->getColumns() ?? [];
+            $primary        = Indexes::fromIterable($definition['indexes'] ?? [])->primary();
+            $primaryColumns = $primary?->getColumns() ?? [];
 
             // No primary index: the primary key comes from the columns
             if ($primaryColumns === []) {
@@ -570,7 +571,9 @@ class Sqlite extends AbstractAdapter
             }
 
             if ($primaryColumns !== []) {
-                $parts[] = '    PRIMARY KEY (' . $this->quoteColumns($primaryColumns) . ')';
+                $parts[] = '    PRIMARY KEY ('
+                    . $this->quoteColumns($primaryColumns, $primary === null ? [] : $this->prefixLengths($primary))
+                    . ')';
             }
         }
 
