@@ -129,6 +129,34 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
     }
 
+    /**
+     * SQLite has no prefix length: the statement stops, and there is no index on the full column
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testAddIndexWithPrefixLengthStops(): void
+    {
+        $this->adapter->createTable('lite_add_prefix', '', [
+            'columns' => [new Column('v', ['type' => Column::TYPE_TEXT, 'notNull' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $this->adapter->addIndex('lite_add_prefix', '', new Index('lite_ix_v', ['v'], '', ['v' => 4]));
+            $this->fail('no stop');
+        } catch (PDOException) {
+            // The database refuses the statement
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertSame(['CREATE INDEX IF NOT EXISTS "lite_ix_v" ON "lite_add_prefix" ("v"(4))'], $logged);
+        $this->assertSame([], $this->adapter->listIndexes('', 'lite_add_prefix'));
+    }
+
     public function testAddPrimaryKeyIsNoOp(): void
     {
         $this->adapter->createTable('lite_addpk_test', '', [

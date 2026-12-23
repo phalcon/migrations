@@ -49,6 +49,14 @@ class Snippet
     {
         return "new Index(%s, [%s], %s)";
     }
+
+    /**
+     * An index with the prefix lengths of its column parts (MySQL, #624)
+     */
+    public function getIndexWithLengthsTemplate(): string
+    {
+        return "new Index(%s, [%s], %s, [%s])";
+    }
     public function getMorphTemplate(): string
     {
         return "\$this->morphTable(%s, [\n%s]);";

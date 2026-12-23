@@ -68,6 +68,14 @@ final class SnippetTest extends AbstractTestCase
         $this->assertStringContainsString('%s', $template);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testGetIndexWithLengthsTemplateReturnsString(): void
+    {
+        $this->assertSame('new Index(%s, [%s], %s, [%s])', $this->snippet->getIndexWithLengthsTemplate());
+    }
+
     public function testGetMorphTemplateReturnsString(): void
     {
         $template = $this->snippet->getMorphTemplate();

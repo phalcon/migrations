@@ -279,7 +279,7 @@ abstract class AbstractAdapter implements AdapterInterface
     protected function buildAddPrimaryKeySql(string $table, string $schema, Index $index): string
     {
         $t    = $this->qualifyTable($table, $schema);
-        $cols = $this->quoteColumns($index->getColumns());
+        $cols = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
 
         return "ALTER TABLE {$t} ADD PRIMARY KEY ({$cols})";
     }
@@ -323,7 +323,7 @@ abstract class AbstractAdapter implements AdapterInterface
     ): string {
         $name   = $this->connection->quoteIdentifier($index->getName());
         $t      = $this->qualifyTable($table, $schema);
-        $cols   = $this->quoteColumns($index->getColumns());
+        $cols   = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
         $exists = $ifNotExists ? 'IF NOT EXISTS ' : '';
 
@@ -525,9 +525,15 @@ abstract class AbstractAdapter implements AdapterInterface
 
     /**
      * The indexes of a read, from the parts of each index in their order. The last part of an
-     * index gives its type.
+     * index gives its type. A column part can have a prefix length (MySQL, #624).
      *
-     * @param list<array{name: string, part: string|IndexExpression, primary: bool, unique: bool}> $parts
+     * @param list<array{
+     *     name: string,
+     *     part: string|IndexExpression,
+     *     length?: int|null,
+     *     primary: bool,
+     *     unique: bool
+     * }> $parts
      *
      * @return array<string, Index>
      */
@@ -536,8 +542,12 @@ abstract class AbstractAdapter implements AdapterInterface
         $groups = [];
         foreach ($parts as $part) {
             $groups[$part['name']]['columns'][] = $part['part'];
+            $groups[$part['name']]['lengths'] ??= [];
             $groups[$part['name']]['primary']   = $part['primary'];
             $groups[$part['name']]['unique']    = $part['unique'];
+            if (is_string($part['part']) && isset($part['length'])) {
+                $groups[$part['name']]['lengths'][$part['part']] = $part['length'];
+            }
         }
 
         $indexes = [];
@@ -550,7 +560,7 @@ abstract class AbstractAdapter implements AdapterInterface
                 $type = '';
             }
 
-            $indexes[$name] = new Index($name, $data['columns'], $type);
+            $indexes[$name] = new Index($name, $data['columns'], $type, $data['lengths']);
         }
 
         return $indexes;
@@ -597,17 +607,22 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * A column name in quotes, an expression in parentheses (#410)
+     * A column name in quotes, with its prefix length in parentheses (#624); an expression in
+     * parentheses (#410)
      *
      * @param array<string|IndexExpression> $columns
+     * @param array<int|string, int>        $prefixLengths
      */
-    protected function quoteColumns(array $columns): string
+    protected function quoteColumns(array $columns, array $prefixLengths = []): string
     {
         $quoted = [];
         foreach ($columns as $col) {
-            $quoted[] = $col instanceof IndexExpression
-                ? '(' . $col->getText() . ')'
-                : $this->connection->quoteIdentifier($col);
+            if ($col instanceof IndexExpression) {
+                $quoted[] = '(' . $col->getText() . ')';
+            } else {
+                $quoted[] = $this->connection->quoteIdentifier($col)
+                    . (isset($prefixLengths[$col]) ? '(' . $prefixLengths[$col] . ')' : '');
+            }
         }
 
         return implode(', ', $quoted);

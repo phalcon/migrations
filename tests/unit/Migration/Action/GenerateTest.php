@@ -1216,9 +1216,9 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'probe_pkey'      => [["'id'"], Index::TYPE_PRIMARY],
-                'probe_name_id'   => [["'name'", "'id'"], ''],
-                'probe_id_unique' => [["'id'"], Index::TYPE_UNIQUE],
+                'probe_pkey'      => [["'id'"], Index::TYPE_PRIMARY, []],
+                'probe_name_id'   => [["'name'", "'id'"], '', []],
+                'probe_id_unique' => [["'id'"], Index::TYPE_UNIQUE, []],
             ],
             iterator_to_array($class->getIndexes())
         );
@@ -1253,10 +1253,29 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], ''],
-                'idy' => [["new IndexExpression('lower(t)')"], ''],
+                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], '', []],
+                'idy' => [["new IndexExpression('lower(t)')"], '', []],
             ],
             iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testGetIndexesWritesThePrefixLengths(): void
+    {
+        $indexes = [
+            'ku' => new Index('ku', ['u', 'w'], Index::TYPE_UNIQUE, ['u' => 5]),
+            '7k' => new Index('7k', ['7', 'w'], '', ['7' => 3, 'w' => 2]),
+        ];
+
+        $this->assertSame(
+            [
+                'ku' => [["'u'", "'w'"], Index::TYPE_UNIQUE, ["'u' => 5"]],
+                '7k' => [["'7'", "'w'"], '', ["'7' => 3", "'w' => 2"]],
+            ],
+            iterator_to_array((new Generate('mysql', [], $indexes))->getIndexes())
         );
     }
 

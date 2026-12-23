@@ -248,6 +248,54 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertSame(Index::TYPE_UNIQUE, $index->getType());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testAddIndexWithPrefixLength(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute('CREATE TABLE `adapter_add_prefix` (`id` INT NOT NULL, `v` VARCHAR(100) NOT NULL)');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addIndex('adapter_add_prefix', $schema, new Index('kv', ['v'], '', ['v' => 4]));
+        $this->connection->setLogger(null);
+
+        $this->assertSame(["ALTER TABLE `{$schema}`.`adapter_add_prefix` ADD INDEX `kv` (`v`(4))"], $logged);
+        $this->assertSame(
+            ['v' => 4],
+            $this->adapter->listIndexes($schema, 'adapter_add_prefix')['kv']->getPrefixLengths()
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testAddPrimaryKeyWithPrefixLength(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute('CREATE TABLE `adapter_add_pk_prefix` (`v` VARCHAR(100) NOT NULL)');
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        $this->adapter->addPrimaryKey(
+            'adapter_add_pk_prefix',
+            $schema,
+            new Index('PRIMARY', ['v'], Index::TYPE_PRIMARY, ['v' => 8])
+        );
+        $this->connection->setLogger(null);
+
+        $this->assertSame(["ALTER TABLE `{$schema}`.`adapter_add_pk_prefix` ADD PRIMARY KEY (`v`(8))"], $logged);
+        $this->assertSame(
+            ['v' => 8],
+            $this->adapter->listIndexes($schema, 'adapter_add_pk_prefix')['PRIMARY']->getPrefixLengths()
+        );
+    }
+
     public function testBeginCommitRollback(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -703,6 +751,34 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertContains('adapter_full_test', $tables);
     }
 
+    /**
+     * The primary key, a unique key and a key, each with a prefix length
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testCreateTableWithPrefixLengths(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->createTable('adapter_create_prefix', $schema, [
+            'columns' => [
+                new Column('v', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true]),
+                new Column('u', ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'notNull' => false]),
+                new Column('w', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => false]),
+                new Column('t', ['type' => Column::TYPE_TEXT, 'notNull' => false]),
+            ],
+            'indexes' => [
+                new Index('PRIMARY', ['v'], Index::TYPE_PRIMARY, ['v' => 8]),
+                new Index('ku', ['u', 'w'], Index::TYPE_UNIQUE, ['u' => 5]),
+                new Index('kt', ['t'], '', ['t' => 10]),
+            ],
+        ]);
+
+        $indexes = $this->adapter->listIndexes($schema, 'adapter_create_prefix');
+        $this->assertSame(['v' => 8], $indexes['PRIMARY']->getPrefixLengths());
+        $this->assertSame(['u' => 5], $indexes['ku']->getPrefixLengths());
+        $this->assertSame(['t' => 10], $indexes['kt']->getPrefixLengths());
+    }
+
     public function testCreateTableWithUnnamedReference(): void
     {
         $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
@@ -1077,6 +1153,27 @@ final class AdapterTest extends AbstractMysqlTestCase
             [new IndexExpression("concat(`email`,_utf8mb4'a\\\\b',_utf8mb4'it\\'s')")],
             $indexes['adapter_idx_expr_quoted']->getColumns()
         );
+    }
+
+    /**
+     * The prefix length of each column part, also of the primary key. A binary column gives the
+     * length in bytes.
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testListIndexesGivesThePrefixLengths(): void
+    {
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_idx_prefix` (`v` VARCHAR(100) NOT NULL, `u` VARCHAR(20), `w` VARCHAR(10),'
+            . ' `b` VARBINARY(50), PRIMARY KEY (`v`(8)), UNIQUE KEY `ku` (`u`(5), `w`), KEY `kb` (`b`(6)))'
+        );
+
+        $indexes = $this->adapter->listIndexes($_ENV['MYSQL_TEST_DB_DATABASE'], 'adapter_idx_prefix');
+
+        $this->assertSame(['v' => 8], $indexes['PRIMARY']->getPrefixLengths());
+        $this->assertSame(['u', 'w'], $indexes['ku']->getColumns());
+        $this->assertSame(['u' => 5], $indexes['ku']->getPrefixLengths());
+        $this->assertSame(['b' => 6], $indexes['kb']->getPrefixLengths());
     }
 
     /**

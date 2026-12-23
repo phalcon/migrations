@@ -197,6 +197,35 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL has no prefix length: the statement stops, and there is no index on the full
+     * column
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testAddIndexWithPrefixLengthStops(): void
+    {
+        $this->adapter->createTable('pg_add_prefix', $this->schema, [
+            'columns' => [new Column('v', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true])],
+        ]);
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $this->adapter->addIndex('pg_add_prefix', $this->schema, new Index('pg_ix_v', ['v'], '', ['v' => 4]));
+            $this->fail('no stop');
+        } catch (PDOException) {
+            // The database refuses the statement
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertSame(["CREATE INDEX \"pg_ix_v\" ON \"{$this->schema}\".\"pg_add_prefix\" (\"v\"(4))"], $logged);
+        $this->assertSame([], $this->adapter->listIndexes($this->schema, 'pg_add_prefix'));
+    }
+
+    /**
      * A plain table becomes a partition of a partitioned table
      *
      * @see https://github.com/phalcon/migrations/issues/443
