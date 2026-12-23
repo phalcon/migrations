@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
+use function array_column;
 use function array_filter;
 use function array_map;
 use function bin2hex;
@@ -120,6 +121,11 @@ class Mysql extends AbstractAdapter
     private const MARIADB_LITERAL = "/^'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/";
 
     private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?\z/i';
+
+    /**
+     * Null until the first call of checkConstraintsHaveLevel()
+     */
+    private ?bool $checkLevel = null;
 
     /**
      * The session reads the live statistics of information_schema.tables
@@ -478,6 +484,18 @@ class Mysql extends AbstractAdapter
         return $parts !== [] ? ' ' . implode(' ', $parts) : '';
     }
 
+    /**
+     * information_schema.CHECK_CONSTRAINTS of the server has the column LEVEL: the level of a
+     * check, a column or the table (#602). An earlier MariaDB version does not have it.
+     */
+    protected function checkConstraintsHaveLevel(): bool
+    {
+        return $this->checkLevel ??= $this->fetchOne(
+            "SELECT 1 AS level FROM information_schema.columns WHERE table_schema = 'information_schema'"
+            . " AND table_name = 'CHECK_CONSTRAINTS' AND column_name = 'LEVEL'"
+        ) !== [];
+    }
+
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
         $definition = parent::columnDefinition($row, $isFirst, $previous);
@@ -539,11 +557,16 @@ class Mysql extends AbstractAdapter
      * first byte 0x00, for example 0x61 for 0x6100FF. SHOW CREATE TABLE has each byte: one
      * statement for the table (#626). A BINARY default has no pad bytes 0x00 at its end, as
      * information_schema shows it. No bytes is an empty default. MariaDB shows such a default in
-     * another form: its read does not change.
+     * another form: its read does not change. On MariaDB, a LONGTEXT column can be a JSON column
+     * (#602).
      */
     protected function fetchColumnRows(string $schema, string $table): array
     {
-        $rows   = parent::fetchColumnRows($schema, $table);
+        $rows = parent::fetchColumnRows($schema, $table);
+        if (in_array('longtext', array_column($rows, 'type'), true) && $this->isMariadb()) {
+            return $this->jsonRows($rows, $schema, $table);
+        }
+
         $binary = array_filter(
             $rows,
             static fn (array $row): bool => in_array($row['type'], ['binary', 'varbinary'], true)
@@ -731,6 +754,42 @@ class Mysql extends AbstractAdapter
     private function isVirtual(Column $column): bool
     {
         return $column->getGenerated() !== null && !$column->isStored();
+    }
+
+    /**
+     * MariaDB makes a JSON column as a LONGTEXT column with the column check json_valid() of the
+     * column, and information_schema shows the type longtext. Such a column gets the type json
+     * and no size, as the MySQL read of a JSON column (#602). A check of the table does not
+     * change the type. With no column LEVEL in CHECK_CONSTRAINTS, the type stays longtext.
+     *
+     * @param array<int|string, array<string, mixed>> $rows
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function jsonRows(array $rows, string $schema, string $table): array
+    {
+        if (!$this->checkConstraintsHaveLevel()) {
+            return $rows;
+        }
+
+        $clauses = array_column(
+            $this->fetchAll(
+                'SELECT check_clause AS clause FROM information_schema.check_constraints'
+                . " WHERE constraint_schema = :schema AND table_name = :table AND level = 'Column'",
+                ['schema' => $schema, 'table' => $table]
+            ),
+            'clause'
+        );
+        foreach ($rows as $key => $row) {
+            $check = 'json_valid(' . $this->connection->quoteIdentifier((string) $row['name']) . ')';
+            if ($row['type'] === 'longtext' && in_array($check, $clauses, true)) {
+                $rows[$key]['type']     = 'json';
+                $rows[$key]['extended'] = 'json';
+                $rows[$key]['size']     = null;
+            }
+        }
+
+        return $rows;
     }
 
     /**
