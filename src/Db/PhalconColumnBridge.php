@@ -58,6 +58,7 @@ final class PhalconColumnBridge
         26 => Column::TYPE_TINYINTEGER,
         27 => Column::TYPE_BINARY,
         28 => Column::TYPE_VARBINARY,
+        29 => Column::TYPE_UUID,
     ];
 
     public static function fromPhalcon(object $column): Column

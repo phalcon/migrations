@@ -40,6 +40,7 @@ class FakeColumn
     public const TYPE_TINYINTEGER   = 26;
     public const TYPE_BINARY        = 27;
     public const TYPE_VARBINARY     = 28;
+    public const TYPE_UUID          = 29;
 
     public function __construct(private string $name, private array $definition)
     {

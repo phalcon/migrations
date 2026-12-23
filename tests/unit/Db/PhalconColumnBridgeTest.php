@@ -56,6 +56,18 @@ final class PhalconColumnBridgeTest extends AbstractTestCase
         $this->assertSame(Column::TYPE_VARBINARY, PhalconColumnBridge::fromPhalcon($varbinary)->getType());
     }
 
+    /**
+     * Phalcon has TYPE_UUID (29): a PostgreSQL UUID column
+     *
+     * @see https://github.com/phalcon/migrations/issues/617
+     */
+    public function testFromPhalconCopiesTheUuidType(): void
+    {
+        $uuid = new PhalconColumn('u', ['type' => PhalconColumn::TYPE_UUID]);
+
+        $this->assertSame(Column::TYPE_UUID, PhalconColumnBridge::fromPhalcon($uuid)->getType());
+    }
+
     public function testFromPhalconWithAutoIncrementPrimary(): void
     {
         $phalconCol = new PhalconColumn('id', [
