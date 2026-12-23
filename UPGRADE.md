@@ -561,6 +561,28 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     rows first. MySQL and SQLite have no type for `Column::TYPE_UUID`: in a file for these
     databases, change the type to `Column::TYPE_CHAR` or `Column::TYPE_VARCHAR` with a size
     ([#617](https://github.com/phalcon/migrations/issues/617)).
+69. Find the migration files that use the column class of Phalcon (`Phalcon\Db\Column`) with
+    `Column::TYPE_BYTEA`, or with another type that the package does not have, for example
+    `Column::TYPE_INET`, a PostgreSQL range type or a MySQL spatial type such as
+    `Column::TYPE_POINT`. A `run` of an earlier version gave such a column the type `VARCHAR`
+    (on PostgreSQL `CHARACTER VARYING`), and changed a live column of such a type to it. On
+    MySQL, this is only for a column with a size in the file: with no size, the `run` stopped on
+    a new database (1064), and did not change a live column. Now `Column::TYPE_BYTEA` makes a
+    `BYTEA` column (MySQL and SQLite: a `BLOB` column). For each other such type, a `run` and a
+    rollback stop with `Db\UnknownColumnTypeException` before they change a table of the
+    version. `export` stops in the same way, and `generate` too when the database does not have
+    the table of such a file. The message has the table, the column and the number of the type.
+    Write the migration of such a table with SQL (see "Custom SQL" in the docs). PostgreSQL: a
+    `run` of an earlier version changed a live `BYTEA` column to `CHARACTER VARYING`, and the
+    bytes became a text, for example `\xdeadbeef`. A `run` now stops on such a column. Before
+    the `run`, change each such column back. This gives back the bytes:
+    `ALTER TABLE <table> ALTER COLUMN <column> TYPE BYTEA USING <column>::bytea`. The statement
+    stops when a row has a text with a backslash that is not in the form of PostgreSQL for
+    `BYTEA`, and it keeps each other text as its bytes: correct such rows first. A live column
+    of another such type that an earlier `run` changed stays `CHARACTER VARYING`: change it back
+    with SQL, for example
+    `ALTER TABLE <table> ALTER COLUMN <column> TYPE INET USING <column>::inet`
+    ([#619](https://github.com/phalcon/migrations/issues/619)).
 
 ### Changes you can see
 

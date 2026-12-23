@@ -388,12 +388,7 @@ class Migrations
         $migrationPath = $helper->getMigrationsPath($versionItem, $migrationsDir, true, $force);
 
         // With data, always a new version. The export of the data writes into the folder.
-        $compare    = $exportData === null && $exportTables === [];
-        $madeFolder = false;
-        if (!$compare && !$dry) {
-            $madeFolder = !is_dir($migrationPath);
-            self::makeFolder($migrationPath);
-        }
+        $compare = $exportData === null && $exportTables === [];
 
         // Try to connect to the DB
         if ($optionStack->offsetGet('config')->adapter === null) {
@@ -430,6 +425,13 @@ class Migrations
 
         $dirs    = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
         $dropped = self::droppedTables($dirs, $scope, $prefix, $options);
+
+        // The read of the files of the dropped tables can stop: the folder is made after it (#619)
+        $madeFolder = false;
+        if (!$compare && !$dry) {
+            $madeFolder = !is_dir($migrationPath);
+            self::makeFolder($migrationPath);
+        }
 
         $generateTables = static function () use (
             $optionStack,

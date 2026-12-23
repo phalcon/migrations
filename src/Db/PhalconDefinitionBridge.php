@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Exception\ColumnNotValid;
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
@@ -86,6 +87,7 @@ final class PhalconDefinitionBridge
      * @throws IndexNotValid
      * @throws ReferenceNotValid
      * @throws TableHasNoColumns
+     * @throws UnknownColumnTypeException
      */
     public static function fromPhalcon(string $tableName, array $definition): array
     {
@@ -105,7 +107,7 @@ final class PhalconDefinitionBridge
 
                 // A migration file from before the upgrade can have old Phalcon objects: each one
                 // becomes the object of the package
-                $definition[$kind][$key] = self::change($kind, $item);
+                $definition[$kind][$key] = self::change($tableName, $kind, $item);
             }
         }
 
@@ -113,9 +115,12 @@ final class PhalconDefinitionBridge
     }
 
     /**
-     * The object of the package for an old Phalcon object of the kind
+     * The object of the package for an old Phalcon object of the kind. The table is for the
+     * message of a column type that the package does not have (#619)
+     *
+     * @throws UnknownColumnTypeException
      */
-    private static function change(string $kind, mixed $item): Column|Index|Reference
+    private static function change(string $tableName, string $kind, mixed $item): Column|Index|Reference
     {
         return match ($kind) {
             'indexes'    => new Index($item->getName(), $item->getColumns(), (string) $item->getType()),
@@ -127,7 +132,7 @@ final class PhalconDefinitionBridge
                 'onUpdate'          => $item->getOnUpdate(),
                 'onDelete'          => $item->getOnDelete(),
             ]),
-            default      => PhalconColumnBridge::fromPhalcon($item),
+            default      => PhalconColumnBridge::fromPhalcon($item, $tableName),
         };
     }
 

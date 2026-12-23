@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\PhalconColumnBridge;
+use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Tests\Fakes\Db\FakeColumn as PhalconColumn;
 
@@ -57,6 +58,18 @@ final class PhalconColumnBridgeTest extends AbstractTestCase
     }
 
     /**
+     * Phalcon has TYPE_BYTEA (30): a PostgreSQL BYTEA column
+     *
+     * @see https://github.com/phalcon/migrations/issues/619
+     */
+    public function testFromPhalconCopiesTheByteaType(): void
+    {
+        $bytea = new PhalconColumn('b', ['type' => PhalconColumn::TYPE_BYTEA]);
+
+        $this->assertSame(Column::TYPE_BLOB, PhalconColumnBridge::fromPhalcon($bytea)->getType());
+    }
+
+    /**
      * Phalcon has TYPE_UUID (29): a PostgreSQL UUID column
      *
      * @see https://github.com/phalcon/migrations/issues/617
@@ -66,6 +79,32 @@ final class PhalconColumnBridgeTest extends AbstractTestCase
         $uuid = new PhalconColumn('u', ['type' => PhalconColumn::TYPE_UUID]);
 
         $this->assertSame(Column::TYPE_UUID, PhalconColumnBridge::fromPhalcon($uuid)->getType());
+    }
+
+    /**
+     * An integer type that is not in the map stops: before, it gave TYPE_VARCHAR with no message
+     *
+     * @see https://github.com/phalcon/migrations/issues/619
+     */
+    public function testFromPhalconStopsOnAnUnknownIntegerType(): void
+    {
+        $this->expectException(UnknownColumnTypeException::class);
+        $this->expectExceptionMessage('Unrecognized data type "999" for column "col".');
+
+        PhalconColumnBridge::fromPhalcon(new PhalconColumn('col', ['type' => 999]));
+    }
+
+    /**
+     * The package has no type for the Phalcon types 31 to 47: the message has the table
+     *
+     * @see https://github.com/phalcon/migrations/issues/619
+     */
+    public function testFromPhalconStopsOnTheInetType(): void
+    {
+        $this->expectException(UnknownColumnTypeException::class);
+        $this->expectExceptionMessage('Unrecognized data type "31" for column "c" of the table "users".');
+
+        PhalconColumnBridge::fromPhalcon(new PhalconColumn('c', ['type' => PhalconColumn::TYPE_INET]), 'users');
     }
 
     public function testFromPhalconWithAutoIncrementPrimary(): void
@@ -268,16 +307,5 @@ final class PhalconColumnBridgeTest extends AbstractTestCase
 
         $this->assertSame('varchar', $col->getType());
         $this->assertSame('my_col', $col->getName());
-    }
-
-    public function testFromPhalconWithUnknownIntegerTypeDefaultsToVarchar(): void
-    {
-        $phalconCol = new PhalconColumn('col', [
-            'type' => 999,
-        ]);
-
-        $col = PhalconColumnBridge::fromPhalcon($phalconCol);
-
-        $this->assertSame(Column::TYPE_VARCHAR, $col->getType());
     }
 }
