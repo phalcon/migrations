@@ -512,6 +512,21 @@ The index <name> of the table <table>: the database makes the expression '<file 
 
 On SQLite, the text of an expression keeps its `ASC` or `DESC`, for example `lower(email) DESC`. SQLite refuses such a text in parentheses: the morph fails with a syntax error on a new database. Remove `ASC` or `DESC` from the text in the migration file.
 
+On MySQL, a column part of an index can have a prefix length: the index has only the first characters of the column (the first bytes of a binary column), for example `KEY k (v(4))`. An index on a `TEXT` or `BLOB` column must have a prefix length. The fourth argument of `Index` gives the prefix length of each such column, by the column name:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+
+$indexes = [
+    new Index('users_name_prefix', ['name'], '', ['name' => 4]),
+    new Index('posts_body_title', ['body', 'title'], 'UNIQUE', ['body' => 100]),
+];
+```
+
+`generate` writes the prefix lengths that MySQL gives. The morph compares them: a new prefix length, or a prefix length that the file does not have, makes the index again. A prefix length is an integer above 0, for a column of the index. Else the morph of the file stops with `IndexPrefixNotValid`. MySQL makes a full index for a prefix length that is the length of the column, for example `10` on a `VARCHAR(10)` column: write no prefix length for such a column, else each run makes the index again. PostgreSQL and SQLite have no prefix length: they refuse the statement of such an index.
+
 ## Foreign key definition
 
 `new Reference($name, $definition)` defines a foreign key in the `references` key of the definition. The `$definition` argument has these keys:
