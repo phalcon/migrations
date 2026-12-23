@@ -52,13 +52,14 @@ final class Issue603Test extends AbstractMysqlTestCase
     public static function fileProvider(): array
     {
         return [
-            'a text'           => ['BIT(8)', '5', "b'101'", '5'],
-            'an integer'       => ['BIT(8)', 5, "b'101'", '5'],
-            'zero'             => ['BIT(8)', '0', "b'0'", '0'],
-            'true'             => ['BIT(8)', true, "b'1'", '1'],
-            'false'            => ['BIT(8)', false, "b'0'", '0'],
-            'three bits'       => ['BIT(3)', '5', "b'101'", '5'],
-            'over PHP_INT_MAX' => ['BIT(64)', self::MAX, "b'" . str_repeat('1', 64) . "'", self::MAX],
+            'a text'             => ['BIT(8)', '5', "b'101'", '5'],
+            'an integer'         => ['BIT(8)', 5, "b'101'", '5'],
+            'zeros at the start' => ['BIT(8)', '005', "b'101'", '5'],
+            'zero'               => ['BIT(8)', '0', "b'0'", '0'],
+            'true'               => ['BIT(8)', true, "b'1'", '1'],
+            'false'              => ['BIT(8)', false, "b'0'", '0'],
+            'three bits'         => ['BIT(3)', '5', "b'101'", '5'],
+            'over PHP_INT_MAX'   => ['BIT(64)', self::MAX, "b'" . str_repeat('1', 64) . "'", self::MAX],
         ];
     }
 
@@ -75,6 +76,7 @@ final class Issue603Test extends AbstractMysqlTestCase
             'zeros at the start' => [['type' => Column::TYPE_BIT, 'default' => '005'], "b'101'"],
             'zero text'          => [['type' => Column::TYPE_BIT, 'default' => '0'], "b'0'"],
             'zero'               => [['type' => Column::TYPE_BIT, 'default' => 0], "b'0'"],
+            'a float'            => [['type' => Column::TYPE_BIT, 'default' => 5.0], "b'101'"],
             'false'              => [['type' => Column::TYPE_BIT, 'default' => false], "b'0'"],
             'true'               => [['type' => Column::TYPE_BIT, 'default' => true], "b'1'"],
             'over PHP_INT_MAX'   => [
@@ -88,6 +90,9 @@ final class Issue603Test extends AbstractMysqlTestCase
             'negative text'      => [['type' => Column::TYPE_BIT, 'default' => '-1'], '-1'],
             'negative'           => [['type' => Column::TYPE_BIT, 'default' => -1], -1],
             'a decimal'          => [['type' => Column::TYPE_BIT, 'default' => '5.0'], '5.0'],
+            'a space'            => [['type' => Column::TYPE_BIT, 'default' => ' 5'], ' 5'],
+            'hex'                => [['type' => Column::TYPE_BIT, 'default' => '0x05'], '0x05'],
+            'a new line'         => [['type' => Column::TYPE_BIT, 'default' => "5\n"], "5\n"],
             'a text column'      => [['type' => Column::TYPE_VARCHAR, 'default' => '5'], '5'],
         ];
     }
@@ -104,6 +109,7 @@ final class Issue603Test extends AbstractMysqlTestCase
             'an integer'         => [5, ' DEFAULT 5'],
             'zeros at the start' => ['005', ' DEFAULT 005'],
             'zero'               => ['0', ' DEFAULT 0'],
+            'a float'            => [5.0, ' DEFAULT 5'],
             'true'               => [true, ' DEFAULT 1'],
             'false'              => [false, ' DEFAULT 0'],
             'over PHP_INT_MAX'   => [self::MAX, ' DEFAULT ' . self::MAX],

@@ -604,8 +604,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 72. MySQL and MariaDB: find the `Column::TYPE_BIT` columns with a number default in the
     migration files, for example `'default' => '5'`, `5` or `true`. An earlier version wrote
     such a default in quotes, so the live default is the code of the characters (`'5'` is
-    `b'110101'`, 53), or the `run` stopped with 1067 on a column of fewer than 8 bits. Now the
-    default is the number (`b'101'`): the next `run` changes such a live column one time. The
+    `b'110101'`, 53), or the `run` stopped with 1067 on a column with too few bits for the
+    characters (fewer than 8 for one digit). Now the default is the number (`b'101'`): the
+    `run` of a version with such a file changes such a live column one time. To keep the old
+    value, write it as a bit literal in the file, for example `'default' => "b'110101'"`. The
     rows that the old default made keep their values: correct them with SQL if necessary
     ([#603](https://github.com/phalcon/migrations/issues/603)).
 

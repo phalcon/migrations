@@ -93,7 +93,8 @@ class Mysql extends AbstractAdapter
         END";
 
     /**
-     * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577)
+     * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577), or
+     * one number of 0 or more in decimal digits, for example 5 (#603)
      */
     private const BIT_DEFAULT = "/\\A(?:b'[01]+'|\\d+)\\z/i";
 
