@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Exception;
 use PDOException;
 use Phalcon\Migrations\Contracts\Exceptions\MigrationsThrowable;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
@@ -123,6 +124,22 @@ final class ExceptionTest extends AbstractTestCase
     public static function childProvider(): array
     {
         return [
+            'BinaryDefaultCut' => [
+                BinaryDefaultCut::class,
+                ['x', 'users', '0x61', '0x6100FF'],
+                RuntimeException::class,
+                "The default of the column 'x' of the table 'users' in the migration file is 0x61, but the database"
+                . ' has 0x6100FF: a migration file of an earlier version cuts such a default at its first byte 0x00.'
+                . ' Run generate again for the table, or write the full default.',
+            ],
+            'BinaryDefaultCut with no live column' => [
+                BinaryDefaultCut::class,
+                ['x', 'users', '0x'],
+                RuntimeException::class,
+                "The default of the column 'x' of the table 'users' in the migration file is 0x: a migration file of"
+                . ' an earlier version cuts such a default at its first byte 0x00, and the SQL sends 0x with no'
+                . ' digits as a text. Write the full default.',
+            ],
             'BoolOptionNotValid' => [
                 BoolOptionNotValid::class,
                 ['dry', "'no'"],

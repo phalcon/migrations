@@ -299,6 +299,7 @@ The children of `RuntimeException`:
 
 | Class                             | Cause                                                                                                      |
 |-----------------------------------|------------------------------------------------------------------------------------------------------------|
+| `BinaryDefaultCut`                | A `BINARY` or `VARBINARY` default of the file is cut at its first byte `0x00` (a file of an old version)   |
 | `CannotWriteDirectory`            | The package cannot write to a directory                                                                    |
 | `CannotWriteFile`                 | The package cannot write the file log, or the lock file of a SQLite database                               |
 | `ConfigFileNotValid`              | PHP cannot read the configuration file as its format, for example a PHP file that does not return an array |
