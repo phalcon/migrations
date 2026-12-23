@@ -28,6 +28,7 @@ final class IndexTest extends AbstractTestCase
     public function testGetPrefixLengths(): void
     {
         $this->assertSame(['v' => 4], (new Index('ix', ['v', 'w'], '', ['v' => 4]))->getPrefixLengths());
+        $this->assertSame(['v' => 1], (new Index('ix', ['v'], '', ['v' => 1]))->getPrefixLengths());
         $this->assertSame([], (new Index('ix', ['v']))->getPrefixLengths());
     }
 
@@ -55,6 +56,10 @@ final class IndexTest extends AbstractTestCase
             (new Index('ix', ['v', 'w'], '', ['v' => 4, 'w' => 2]))
                 ->hasSameParts(new Index('ix', ['v', 'w'], '', ['w' => 2, 'v' => 4]))
         );
+
+        // A column with the name v(4) is not the column v with the prefix length 4
+        $this->assertFalse((new Index('ix', ['v(4)']))->hasSameParts($index));
+        $this->assertFalse((new Index('ix', ['v(4)', 'w']))->hasSameParts($index));
     }
 
     public function testHasSamePartsComparesTheTexts(): void

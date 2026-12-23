@@ -17,6 +17,7 @@ use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 
 use function array_map;
 use function in_array;
+use function ksort;
 use function strtoupper;
 
 final class Index
@@ -49,18 +50,29 @@ final class Index
 
     /**
      * @param array<string|IndexExpression> $parts
-     * @param array<int|string, int>        $prefixLengths
      *
      * @return array<string>
      */
-    private static function partForms(array $parts, array $prefixLengths): array
+    private static function partForms(array $parts): array
     {
         return array_map(
             static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
                 ? 'expression ' . $part->getText()
-                : 'column ' . $part . (isset($prefixLengths[$part]) ? '(' . $prefixLengths[$part] . ')' : ''),
+                : 'column ' . $part,
             $parts
         );
+    }
+
+    /**
+     * @param array<int|string, int> $prefixLengths
+     *
+     * @return array<int|string, int>
+     */
+    private static function sortedLengths(array $prefixLengths): array
+    {
+        ksort($prefixLengths);
+
+        return $prefixLengths;
     }
 
     /**
@@ -104,13 +116,14 @@ final class Index
     }
 
     /**
-     * The same parts in the same order: a column name by its name and its prefix length (#624),
-     * an expression by its text. A name is never an expression (#410).
+     * The same parts in the same order: a column name by its name, an expression by its text. A
+     * name is never an expression (#410). Also the same prefix lengths, in any order of the list:
+     * a name with a length in it, for example v(4), is not the column v with a length (#624).
      */
     public function hasSameParts(Index $other): bool
     {
-        return self::partForms($this->columns, $this->prefixLengths)
-            === self::partForms($other->getColumns(), $other->getPrefixLengths());
+        return self::partForms($this->columns) === self::partForms($other->getColumns())
+            && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths());
     }
 
     /**
