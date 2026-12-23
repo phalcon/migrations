@@ -2159,10 +2159,11 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             );
         });
 
+        $t = "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN";
         $this->assertSame(
             [
-                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"id\" TYPE INT8 USING \"id\"::INT8",
-                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"note\" TYPE TEXT USING \"note\"::TEXT",
+                "{$t} \"id\" TYPE INT8 USING \"id\"::INT8",
+                "{$t} \"note\" TYPE TEXT USING \"note\"::TEXT",
             ],
             $logged
         );
