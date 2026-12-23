@@ -689,7 +689,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - The data files (`.dat`) of `generate --data` can change one time: the rows are in the order of
   the primary key ([#329](https://github.com/phalcon/migrations/issues/329)), a boolean is `1` or
   `0` ([#327](https://github.com/phalcon/migrations/issues/327)), and the text `NULL` is `\NULL`
-  ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before.
+  ([#328](https://github.com/phalcon/migrations/issues/328)). The older files load as before,
+  with one exception: in a table with one data column, an empty line now loads as an empty text,
+  or as `false` in a boolean column (before: SQL `NULL`). A file that you write by hand must
+  have `NULL` for SQL `NULL` ([#613](https://github.com/phalcon/migrations/issues/613)).
   A MySQL or MariaDB table with an `INVISIBLE` column also has the field of that column, and a
   SQLite table with a generated column has no field of that column (see step 44,
   [#545](https://github.com/phalcon/migrations/issues/545)).

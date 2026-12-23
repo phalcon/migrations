@@ -310,6 +310,8 @@ On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal
 
 A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`.
 
+An empty line in a `.dat` file is a row with one empty field. Thus, in a table with one data column, an empty line imports as an empty text (or as `false` in a boolean column), not as SQL `NULL`. In a file that you write by hand, write `NULL` for SQL `NULL`, and do not put an empty line at the end of the file.
+
 `batchInsert()` puts each column name in quotes. Thus a column name that is a reserved word, for example `order`, or a PostgreSQL name with upper case letters, for example `userId`, works. A name in quotes in a file that you wrote does not change.
 
 :::warning[WARNING]

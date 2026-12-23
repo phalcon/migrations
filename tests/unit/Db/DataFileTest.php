@@ -171,14 +171,45 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * A hand-edited file can have an empty line: one SQL NULL field, as batchInsert() reads it
+     * A table with one data column writes an empty text as an empty line: one empty field. SQL NULL
+     * is the field NULL.
+     *
+     * @see https://github.com/phalcon/migrations/issues/613
      */
-    public function testReadOfAnEmptyLineGivesOneNullField(): void
+    public function testReadOfAnEmptyLineGivesOneEmptyField(): void
     {
         $path = $this->getOutputDir('data-file') . '/users.dat';
         file_put_contents($path, "1,a\n\n");
 
-        $this->assertSame([['1', 'a'], [null]], iterator_to_array((new DataFile($path))->read()));
+        $this->assertSame([['1', 'a'], ['']], iterator_to_array((new DataFile($path))->read()));
+    }
+
+    /**
+     * An older file wrote a boolean false as an empty field, and so as an empty line in a table
+     * with one data column
+     *
+     * @see https://github.com/phalcon/migrations/issues/613
+     */
+    public function testReadOfAnEmptyLineOfABooleanColumnGivesZero(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/flags.dat';
+        file_put_contents($path, "\n1\n");
+
+        $this->assertSame([['0'], ['1']], iterator_to_array((new DataFile($path))->read([0 => true])));
+    }
+
+    /**
+     * A file saved on Windows has "\r\n" at the end of each line, and a file written by hand can
+     * have no line end after the last line
+     *
+     * @see https://github.com/phalcon/migrations/issues/613
+     */
+    public function testReadOfAnEmptyLineWithACarriageReturnGivesOneEmptyField(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/crlf.dat';
+        file_put_contents($path, "a\r\n\r\nb");
+
+        $this->assertSame([['a'], [''], ['b']], iterator_to_array((new DataFile($path))->read()));
     }
 
     /**
@@ -215,6 +246,20 @@ final class DataFileTest extends AbstractTestCase
             ],
             iterator_to_array($file->read())
         );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/613
+     */
+    public function testRoundTripOfOneColumnGivesBackAnEmptyText(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/one.dat';
+        $file = new DataFile($path);
+
+        $file->write([['t' => ''], ['t' => 'a'], ['t' => null]], []);
+
+        $this->assertSame("\na\nNULL\n", file_get_contents($path));
+        $this->assertSame([[''], ['a'], [null]], iterator_to_array($file->read()));
     }
 
     public function testWriteEmptiesAnOldFile(): void
