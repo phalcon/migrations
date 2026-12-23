@@ -24,6 +24,7 @@ use function bin2hex;
 use function explode;
 use function implode;
 use function in_array;
+use function is_bool;
 use function is_string;
 use function mb_check_encoding;
 use function mb_convert_encoding;
@@ -94,7 +95,7 @@ class Mysql extends AbstractAdapter
     /**
      * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577)
      */
-    private const BIT_DEFAULT = "/\\Ab'[01]+'\\z/i";
+    private const BIT_DEFAULT = "/\\A(?:b'[01]+'|\\d+)\\z/i";
 
     /**
      * The first literal default of a column line of SHOW CREATE TABLE: a hex literal, or a text in
@@ -376,6 +377,11 @@ class Mysql extends AbstractAdapter
 
         if ($column->hasDefault()) {
             $default = $column->getDefault();
+            if ($type === Column::TYPE_BIT && is_bool($default)) {
+                // A bool default of a BIT column is the number 1 or 0 (#603)
+                $default = (int) $default;
+            }
+
             if ($default === null) {
                 $sql .= ' DEFAULT NULL';
             } elseif ($column->isDefaultExpression()) {
@@ -389,7 +395,8 @@ class Mysql extends AbstractAdapter
                 // column, the name of the function is a text (#526).
                 $sql .= ' DEFAULT ' . strtoupper($default);
             } elseif ($type === Column::TYPE_BIT && preg_match(self::BIT_DEFAULT, (string) $default) === 1) {
-                // A text in quotes is not a value of a BIT column: the bit literal has no quotes (#577)
+                // A text in quotes is not a value of a BIT column: the bit literal (#577) and a number
+                // of 0 or more (#603) have no quotes
                 $sql .= ' DEFAULT ' . $default;
             } elseif (
                 in_array($type, [Column::TYPE_BINARY, Column::TYPE_VARBINARY], true)
