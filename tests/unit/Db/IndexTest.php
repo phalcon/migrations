@@ -56,6 +56,10 @@ final class IndexTest extends AbstractTestCase
             (new Index('ix', ['v', 'w'], '', ['v' => 4, 'w' => 2]))
                 ->hasSameParts(new Index('ix', ['v', 'w'], '', ['w' => 2, 'v' => 4]))
         );
+        $this->assertFalse(
+            (new Index('ix', ['v', 'w'], '', ['v' => 4, 'w' => 2]))
+                ->hasSameParts(new Index('ix', ['v', 'w'], '', ['w' => 3, 'v' => 4]))
+        );
 
         // A column with the name v(4) is not the column v with the prefix length 4
         $this->assertFalse((new Index('ix', ['v(4)']))->hasSameParts($index));
