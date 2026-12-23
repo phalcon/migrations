@@ -13,15 +13,23 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function copy;
 use function file_get_contents;
+use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function str_contains;
+use function str_starts_with;
+use function strpos;
+use function substr;
+use function var_export;
 
 /**
  * MySQL: information_schema shows a BINARY or VARBINARY default only up to its first byte 0x00.
@@ -35,6 +43,39 @@ final class Issue626Test extends AbstractMysqlTestCase
     private const DIR   = 'mysql-test/issue-626';
     private const TABLE = 'issue_626';
 
+    /**
+     * The type of the live column, its default, the default of the old file, and the live bytes
+     *
+     * @return array<string, array{string, string, string, string}>
+     */
+    public static function cutProvider(): array
+    {
+        return [
+            'binary'       => ['BINARY(3)', '0x6100FF', '0x61', '6100FF'],
+            'varbinary'    => ['VARBINARY(4)', '0x00FF', '0x', '00FF'],
+            'binary empty' => ['BINARY(3)', "''", '0x', '000000'],
+            'lower case'   => ['VARBINARY(4)', '0xAB00CD', '0xab', 'AB00CD'],
+        ];
+    }
+
+    /**
+     * The type of the live column, its default, the default of the file, the bytes after the
+     * run, and a change of the column
+     *
+     * @return array<string, array{string, string, string, string, bool}>
+     */
+    public static function noStopProvider(): array
+    {
+        return [
+            'text'           => ['VARBINARY(4)', "'xy'", '0x7879', '7879', false],
+            'binary pad'     => ['BINARY(4)', "'ab'", '0x6162', '61620000', false],
+            'empty'          => ['VARBINARY(4)', "''", '', '', false],
+            'another byte'   => ['VARBINARY(4)', '0x6100FF', '0x6101', '6101', true],
+            'no zero byte'   => ['VARBINARY(4)', '0x61FF', '0x61', '61', true],
+            'longer in file' => ['VARBINARY(4)', '0x61', '0x6100', '6100', true],
+        ];
+    }
+
     public function testGenerateWritesEachByte(): void
     {
         $this->createTable();
@@ -46,6 +87,56 @@ final class Issue626Test extends AbstractMysqlTestCase
         $this->assertMatchesRegularExpression("/'b',\s*\[[^\]]*'default' => \"0x6100FF\"/", $code);
         $this->assertMatchesRegularExpression("/'e',\s*\[[^\]]*'default' => \"\"/", $code);
         $this->assertMatchesRegularExpression("/'n',\s*\[[^\]]*'default' => \"0x00FF\"/", $code);
+    }
+
+    /**
+     * A default that is not the live bytes cut at a byte 0x00 does not stop: the same default
+     * makes no change, another default changes the column
+     */
+    #[DataProvider('noStopProvider')]
+    public function testRunOfAFileWithNoCutDefaultDoesNotStop(
+        string $type,
+        string $live,
+        string $file,
+        string $after,
+        bool $changes
+    ): void {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL PRIMARY KEY, x {$type} DEFAULT {$live})"
+        );
+        $this->writeFile($type, $file);
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString('1.0.0 was successfully migrated', $output);
+        $this->assertSame($changes, str_contains($output, 'CHANGE COLUMN'));
+        $this->assertSame($after, $this->liveBytes());
+    }
+
+    /**
+     * An old file has the live default cut at its first byte 0x00: the run stops before a change
+     */
+    #[DataProvider('cutProvider')]
+    public function testRunOfAnOldFileStops(string $type, string $live, string $file, string $bytes): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL PRIMARY KEY, x {$type} DEFAULT {$live})"
+        );
+        $this->writeFile($type, $file);
+
+        try {
+            $this->runMigration();
+            $this->fail('The run did not stop');
+        } catch (BinaryDefaultCut $exception) {
+            $this->assertSame(
+                "The default of the column 'x' of the table '" . self::TABLE . "' in the migration file is {$file}, but"
+                . " the database has 0x{$bytes}: a migration file of an earlier version cuts such a default at its"
+                . ' first byte 0x00. Run generate again for the table, or write the full default.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame($bytes, $this->liveBytes());
     }
 
     public function testRunOfTheGeneratedFileMakesEachByte(): void
@@ -102,6 +193,17 @@ final class Issue626Test extends AbstractMysqlTestCase
         }
     }
 
+    /**
+     * The bytes of the default of the column x, in a new row
+     */
+    private function liveBytes(): string
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('INSERT INTO ' . self::TABLE . ' (id) VALUES (1)');
+
+        return (string) $db->fetchOne('SELECT HEX(x) AS x FROM ' . self::TABLE)['x'];
+    }
+
     private function runMigration(?string $version = null): string
     {
         $options = [
@@ -122,5 +224,28 @@ final class Issue626Test extends AbstractMysqlTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * The file of the version 1.0.0: the table with the columns id and x, of the type of the live
+     * column (BINARY(3) or VARBINARY(4) as the database writes it), with the default
+     */
+    private function writeFile(string $type, string $default): void
+    {
+        $dir      = $this->getOutputDir(self::DIR);
+        $constant = str_starts_with($type, 'BINARY') ? 'TYPE_BINARY' : 'TYPE_VARBINARY';
+        $size     = (int) substr($type, (int) strpos($type, '(') + 1, -1);
+        mkdir($dir . '/1.0.0');
+        file_put_contents(
+            $dir . '/1.0.0/' . self::TABLE . '.php',
+            "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Db\\Index;\n"
+            . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
+            . "return new class extends Migration {\n    public function morph(): void\n    {\n"
+            . "        \$this->morphTable('" . self::TABLE . "', ['columns' => [\n"
+            . "            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),\n"
+            . "            new Column('x', ['type' => Column::{$constant}, 'size' => {$size}, 'notNull' => false,"
+            . " 'default' => " . var_export($default, true) . "]),\n"
+            . "        ], 'indexes' => [new Index('PRIMARY', ['id'], 'PRIMARY')]]);\n    }\n};\n"
+        );
     }
 }

@@ -34,6 +34,7 @@ use Phalcon\Migrations\Db\KeyDiff;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Db\References;
 use Phalcon\Migrations\Db\TableDefinition;
+use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
@@ -82,6 +83,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_values;
+use function bin2hex;
 use function class_exists;
 use function count;
 use function file_exists;
@@ -96,8 +98,11 @@ use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
+use function str_pad;
+use function str_starts_with;
 use function strpbrk;
 use function strtolower;
+use function strtoupper;
 use function trim;
 
 use const DIRECTORY_SEPARATOR;
@@ -811,6 +816,35 @@ class Migration
         }
 
         return null;
+    }
+
+    /**
+     * The live bytes as 0x<hex> when the default of the file is the live default of a BINARY or
+     * VARBINARY column cut at its first byte 0x00 (#626), else null. The default of the file is
+     * 0x and the bytes before the cut, and it is not the live value: the SQL writes 0x with no
+     * digits as a text. A BINARY value has its pad bytes 0x00 at its end.
+     */
+    private static function cutBinaryDefault(Column $file, Column $live): ?string
+    {
+        $types   = [Column::TYPE_BINARY, Column::TYPE_VARBINARY];
+        $default = $file->getDefault();
+        if (
+            !in_array($file->getType(), $types, true)
+            || !in_array($live->getType(), $types, true)
+            || $file->isDefaultExpression()
+            || $live->isDefaultExpression()
+            || !is_string($default)
+            || preg_match('/\A0x((?:[0-9a-f]{2})*)\z/i', $default, $cut) !== 1
+            || preg_match('/\A(?:0x((?:[0-9a-f]{2})*))?\z/i', (string) $live->getDefault(), $read) !== 1
+        ) {
+            return null;
+        }
+
+        $size  = $live->getType() === Column::TYPE_BINARY ? 2 * (int) $live->getSize() : 0;
+        $bytes = str_pad(strtoupper($read[1] ?? ''), $size, '0');
+        $value = str_pad(strtoupper($cut[1] === '' ? bin2hex($default) : $cut[1]), $size, '0');
+
+        return $value !== $bytes && str_starts_with($bytes, strtoupper($cut[1]) . '00') ? '0x' . $bytes : null;
     }
 
     /**
@@ -1547,6 +1581,7 @@ class Migration
                 $this->checkRenamedColumns($tableName, $tableSchema, $fields, $plan->pairs, $plan->dropped);
                 // SQLite cannot drop a column of a key with ALTER TABLE (#439)
                 $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
+                $this->checkCutBinaryDefaults($tableName, $fields, $plan->pairs);
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
@@ -1712,6 +1747,29 @@ class Migration
             self::$database->adapter->attachPartition($tableName, $schemaName, $parent, $bound);
         } catch (Throwable $e) {
             throw new FailedToAttachPartition($tableName, $parent, $this->getMigrationName(), $e);
+        }
+    }
+
+    /**
+     * Stop before a change of the table when the file has the default of a BINARY or VARBINARY
+     * column cut at its first byte 0x00, as generate of an earlier version wrote it on MySQL: the
+     * run would change the live default (#626)
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     */
+    private function checkCutBinaryDefaults(string $tableName, array $fields, array $pairs): void
+    {
+        foreach ($pairs as $name => $local) {
+            if ($local === null) {
+                continue;
+            }
+
+            $file = $fields[$name]->getColumn();
+            $live = self::cutBinaryDefault($file, $local->getColumn());
+            if ($live !== null) {
+                throw new BinaryDefaultCut($file->getName(), $tableName, (string) $file->getDefault(), $live);
+            }
         }
     }
 
