@@ -67,6 +67,26 @@ final class Issue619Test extends AbstractPostgresqlTestCase
         $this->assertDirectoryDoesNotExist($dir . '/1.0.1');
     }
 
+    /**
+     * A run of an earlier version changed a live BYTEA column to CHARACTER VARYING, and the bytes
+     * became a text. The run changes the column back with USING: the text of the bytes gives back
+     * the bytes, and each other text is kept as its bytes (#622).
+     */
+    public function testRunChangesALiveVarcharColumnBackToBytea(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER NOT NULL PRIMARY KEY, b CHARACTER VARYING)');
+        $db->execute('INSERT INTO ' . self::TABLE . " VALUES (1, '\\xdeadbeef'), (2, 'abc')");
+
+        $this->runFile('TYPE_BYTEA');
+
+        $this->assertSame('bytea', $this->dataType());
+        $this->assertSame(
+            [['id' => 1, 'b' => 'deadbeef'], ['id' => 2, 'b' => '616263']],
+            $db->fetchAll("SELECT id, encode(b, 'hex') AS b FROM " . self::TABLE . ' ORDER BY id')
+        );
+    }
+
     public function testRunKeepsALiveByteaColumn(): void
     {
         $db = $this->getPhalconDb();
