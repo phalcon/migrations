@@ -42,7 +42,8 @@ use function substr;
  * row, in the order of the columns of the table (#345)
  *
  * A field is NULL for SQL NULL. The text NULL is \NULL. A text has the
- * slashes of addslashes(). A boolean is 1 or 0. A stream is a text of its
+ * slashes of addslashes(), also in a numeric column (#611). An empty value of
+ * a numeric column is NULL. A boolean is 1 or 0. A stream is a text of its
  * bytes (#609).
  *
  * @internal
@@ -210,8 +211,10 @@ final class DataFile
             $value = (string) stream_get_contents($value);
         }
 
-        if ($numeric) {
-            return $value === '' || $value === null ? 'NULL' : $value;
+        // Another value of a numeric column has the rules below: on SQLite such a column can hold a
+        // text, and the read removes the slashes of each field (#611)
+        if ($numeric && ($value === '' || $value === null)) {
+            return 'NULL';
         }
 
         if (is_string($value)) {
