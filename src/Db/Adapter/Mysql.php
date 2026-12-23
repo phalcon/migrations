@@ -61,6 +61,8 @@ class Mysql extends AbstractAdapter
         . " SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING(c.extra, LOCATE('on update ', LOWER(c.extra)) + 10), ' ', 1),"
         . " ',', 1), NULL)";
 
+    protected const PREFIX_LENGTHS = true;
+
     /**
      * MySQL shows the time function in an expression as now(): CURRENT_TIMESTAMP in an expression
      * default is in a text, for example ('CURRENT_TIMESTAMP') (#532). MariaDB has no

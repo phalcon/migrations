@@ -17,8 +17,11 @@ use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 
 use function array_map;
 use function in_array;
+use function is_int;
 use function ksort;
 use function strtoupper;
+
+use const SORT_STRING;
 
 final class Index
 {
@@ -27,9 +30,14 @@ final class Index
     public const TYPE_UNIQUE      = 'UNIQUE';
 
     /**
+     * @var array<int|string, int>
+     */
+    private readonly array $prefixLengths;
+
+    /**
      * @param array<string|IndexExpression> $columns       The parts: a column name, or an
      *                                                     expression (#410)
-     * @param array<int|string, int>        $prefixLengths MySQL: the prefix length of a column
+     * @param array<int|string, mixed>      $prefixLengths MySQL: the prefix length of a column
      *                                                     part, by the column name (#624)
      *
      * @throws IndexPrefixNotValid
@@ -38,14 +46,20 @@ final class Index
         private readonly string $name,
         private readonly array $columns,
         private readonly string $type = '',
-        private readonly array $prefixLengths = [],
+        array $prefixLengths = [],
     ) {
-        // PHP makes a key of digits an int: compare the name as a text
+        // A length is an integer: a text or a float makes an index that differs at each run. PHP
+        // makes a key of digits an int: compare the name as a text.
+        $lengths = [];
         foreach ($prefixLengths as $column => $length) {
-            if (!in_array((string) $column, $columns, true) || $length < 1) {
+            if (!is_int($length) || $length < 1 || !in_array((string) $column, $columns, true)) {
                 throw new IndexPrefixNotValid($name, (string) $column);
             }
+
+            $lengths[$column] = $length;
         }
+
+        $this->prefixLengths = $lengths;
     }
 
     /**
@@ -70,7 +84,8 @@ final class Index
      */
     private static function sortedLengths(array $prefixLengths): array
     {
-        ksort($prefixLengths);
+        // As texts: the names 10 and 1e1 are the same number
+        ksort($prefixLengths, SORT_STRING);
 
         return $prefixLengths;
     }

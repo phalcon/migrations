@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
+use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
@@ -361,6 +362,13 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The index 'idx_email' has a prefix length for 'email' that is not valid. A prefix length is an "
                 . 'integer above 0, for a column of the index.',
+            ],
+            'IndexPrefixNotSupported' => [
+                IndexPrefixNotSupported::class,
+                ['idx_email'],
+                RuntimeException::class,
+                "The index 'idx_email' has a prefix length. Only MySQL has prefix lengths: remove them from the "
+                . 'migration file.',
             ],
             'InvalidBooleanOption' => [
                 InvalidBooleanOption::class,

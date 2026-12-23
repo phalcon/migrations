@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use ReflectionProperty;
 
@@ -197,31 +198,37 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
-     * PostgreSQL has no prefix length: the statement stops, and there is no index on the full
-     * column
+     * PostgreSQL has no prefix length: the adapter stops before the SQL. PostgreSQL reads
+     * "scale"(4) as a call of the function scale(), and makes a wrong index with no error.
      *
      * @see https://github.com/phalcon/migrations/issues/624
      */
     public function testAddIndexWithPrefixLengthStops(): void
     {
         $this->adapter->createTable('pg_add_prefix', $this->schema, [
-            'columns' => [new Column('v', ['type' => Column::TYPE_VARCHAR, 'size' => 100, 'notNull' => true])],
+            'columns' => [new Column('scale', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
         ]);
 
         $logged = [];
         $this->connection->setLogger(function (string $sql) use (&$logged): void {
             $logged[] = $sql;
         });
+        $index = new Index('pg_ix_scale', ['scale'], '', ['scale' => 4]);
+        $key   = new Index('PRIMARY', ['scale'], Index::TYPE_PRIMARY, ['scale' => 4]);
         try {
-            $this->adapter->addIndex('pg_add_prefix', $this->schema, new Index('pg_ix_v', ['v'], '', ['v' => 4]));
-            $this->fail('no stop');
-        } catch (PDOException) {
-            // The database refuses the statement
+            $this->assertPrefixLengthStops(
+                'pg_ix_scale',
+                fn () => $this->adapter->addIndex('pg_add_prefix', $this->schema, $index)
+            );
+            $this->assertPrefixLengthStops(
+                'PRIMARY',
+                fn () => $this->adapter->addPrimaryKey('pg_add_prefix', $this->schema, $key)
+            );
         } finally {
             $this->connection->setLogger(null);
         }
 
-        $this->assertSame(["CREATE INDEX \"pg_ix_v\" ON \"{$this->schema}\".\"pg_add_prefix\" (\"v\"(4))"], $logged);
+        $this->assertSame([], $logged);
         $this->assertSame([], $this->adapter->listIndexes($this->schema, 'pg_add_prefix'));
     }
 
@@ -691,6 +698,32 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertNull($this->adapter->fetchOne('SELECT note FROM pg_null_default_test')['note']);
         // #305: the read gives no default
         $this->assertFalse($this->adapter->listColumns($this->schema, 'pg_null_default_test')['note']->hasDefault());
+    }
+
+    /**
+     * A primary key and another index with a prefix length: the adapter stops before the SQL,
+     * and there is no table
+     *
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    public function testCreateTableWithPrefixLengthStops(): void
+    {
+        $columns = [new Column('scale', ['type' => Column::TYPE_INTEGER, 'notNull' => true])];
+        foreach (
+            [
+                new Index('PRIMARY', ['scale'], Index::TYPE_PRIMARY, ['scale' => 4]),
+                new Index('pg_ix_scale', ['scale'], '', ['scale' => 4]),
+            ] as $index
+        ) {
+            $this->assertPrefixLengthStops(
+                $index->getName(),
+                fn () => $this->adapter->createTable('pg_create_prefix', $this->schema, [
+                    'columns' => $columns,
+                    'indexes' => [$index],
+                ])
+            );
+            $this->assertFalse($this->adapter->tableExists('pg_create_prefix', $this->schema));
+        }
     }
 
     /**
@@ -2292,6 +2325,23 @@ final class AdapterTest extends AbstractPostgresqlTestCase
 
         $this->assertTrue($this->adapter->tableExists('pg_exists_test', $this->schema));
         $this->assertFalse($this->adapter->tableExists('pg_missing', $this->schema));
+    }
+
+    /**
+     * The call stops with IndexPrefixNotSupported for the index (#624)
+     */
+    private function assertPrefixLengthStops(string $index, callable $call): void
+    {
+        try {
+            $call();
+            $this->fail('no stop');
+        } catch (IndexPrefixNotSupported $exception) {
+            $this->assertSame(
+                "The index '{$index}' has a prefix length. Only MySQL has prefix lengths: remove them from the "
+                . 'migration file.',
+                $exception->getMessage()
+            );
+        }
     }
 
     /**

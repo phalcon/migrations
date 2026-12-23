@@ -640,7 +640,7 @@ class Postgresql extends AbstractAdapter
 
         foreach ($definition['indexes'] ?? [] as $index) {
             if ($index->isPrimary()) {
-                $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
+                $cols    = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
                 $parts[] = "    PRIMARY KEY ({$cols})";
             }
         }

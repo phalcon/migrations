@@ -270,6 +270,7 @@ The children of `InvalidArgumentException`:
 | `DescrNotValid`                 | The description is not in the form of the example `add_users`                                             |
 | `ExportDataNotValid`            | The `exportData` value (`--data`) is not `always` or `oncreate`                                           |
 | `IndexNotValid`                 | An item of the `indexes` of a table definition is not an `Index` object                                   |
+| `IndexPrefixNotValid`           | A prefix length of an index is not an integer above 0, or is for a name that is not a column of the index |
 | `InvalidBooleanOption`          | The value of a boolean CLI option is not a boolean, for example `--force=maybe`                           |
 | `LockWaitNotValid`              | `lock-wait` (`--lock-wait`) is not a whole number of seconds, 0 or more                                   |
 | `MigrationsDirectoryNotDefined` | `generate` has no migrations directory                                                                    |
@@ -320,6 +321,7 @@ The children of `RuntimeException`:
 | `FileLogEmpty`                    | `import-log`: the file log does not exist or has no version                                                |
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
 | `IndexColumnNotInTable`           | An index of the migration file has a column that the table does not have                                   |
+| `IndexPrefixNotSupported`         | An index of the migration file has a prefix length, on a database other than MySQL                         |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
 | `LogImportNoTables`               | `import-log`: the database has no table other than the log table                                           |
 | `LogTableEmptyNextToFileLog`      | The log table is empty, the file log has versions and the database has other tables                        |

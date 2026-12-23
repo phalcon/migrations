@@ -57,6 +57,7 @@ class Snippet
     {
         return "new Index(%s, [%s], %s, [%s])";
     }
+
     public function getMorphTemplate(): string
     {
         return "\$this->morphTable(%s, [\n%s]);";

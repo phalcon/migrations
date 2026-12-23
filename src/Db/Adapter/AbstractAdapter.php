@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 
 use function implode;
 use function in_array;
@@ -51,6 +52,11 @@ abstract class AbstractAdapter implements AdapterInterface
     protected const GENERATED_SQL = 'NULL';
 
     protected const ON_UPDATE_SQL = 'NULL';
+
+    /**
+     * The database has prefix lengths of index parts (#624)
+     */
+    protected const PREFIX_LENGTHS = false;
 
     /**
      * The read keeps an expression default with CURRENT_TIMESTAMP in its text (#532, #583)
@@ -279,7 +285,7 @@ abstract class AbstractAdapter implements AdapterInterface
     protected function buildAddPrimaryKeySql(string $table, string $schema, Index $index): string
     {
         $t    = $this->qualifyTable($table, $schema);
-        $cols = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
+        $cols = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
 
         return "ALTER TABLE {$t} ADD PRIMARY KEY ({$cols})";
     }
@@ -323,7 +329,7 @@ abstract class AbstractAdapter implements AdapterInterface
     ): string {
         $name   = $this->connection->quoteIdentifier($index->getName());
         $t      = $this->qualifyTable($table, $schema);
-        $cols   = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
+        $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
         $exists = $ifNotExists ? 'IF NOT EXISTS ' : '';
 
@@ -582,6 +588,24 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     abstract protected function mapType(string $infoType, string $extended): string;
+
+    /**
+     * The prefix lengths of the index. A database with no prefix length reads "v"(4) as a call
+     * of the function v() and can make a wrong index with no error: stop before the SQL (#624).
+     *
+     * @return array<int|string, int>
+     *
+     * @throws IndexPrefixNotSupported
+     */
+    protected function prefixLengths(Index $index): array
+    {
+        $lengths = $index->getPrefixLengths();
+        if ($lengths !== [] && !static::PREFIX_LENGTHS) {
+            throw new IndexPrefixNotSupported($index->getName());
+        }
+
+        return $lengths;
+    }
 
     protected function processDefault(mixed $value, string $type): mixed
     {

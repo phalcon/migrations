@@ -60,6 +60,11 @@ final class IndexTest extends AbstractTestCase
             (new Index('ix', ['v', 'w'], '', ['v' => 4, 'w' => 2]))
                 ->hasSameParts(new Index('ix', ['v', 'w'], '', ['w' => 3, 'v' => 4]))
         );
+        // The names 10 and 1e1 are the same number: the sort compares them as texts
+        $this->assertTrue(
+            (new Index('ix', ['10', '1e1'], '', ['10' => 1, '1e1' => 2]))
+                ->hasSameParts(new Index('ix', ['10', '1e1'], '', ['1e1' => 2, '10' => 1]))
+        );
 
         // A column with the name v(4) is not the column v with the prefix length 4
         $this->assertFalse((new Index('ix', ['v(4)']))->hasSameParts($index));
@@ -153,6 +158,10 @@ final class IndexTest extends AbstractTestCase
             'v'        => [['v'], ['v' => 0]],
             'w'        => [['w'], ['w' => -2]],
             'lower(v)' => [[new IndexExpression('lower(v)')], ['lower(v)' => 4]],
+            // A text or a float makes an index that differs at each run; true makes a length of 1
+            't'        => [['t'], ['t' => '4']],
+            'f'        => [['f'], ['f' => 4.0]],
+            'b'        => [['b'], ['b' => true]],
         ];
         foreach ($cases as $column => [$parts, $lengths]) {
             try {

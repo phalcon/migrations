@@ -570,10 +570,10 @@ class Sqlite extends AbstractAdapter
                 $primaryColumns = Columns::fromIterable($definition['columns'] ?? [])->primaryNames();
             }
 
-            // SQLite refuses a prefix length (#624)
             if ($primaryColumns !== []) {
                 $parts[] = '    PRIMARY KEY ('
-                    . $this->quoteColumns($primaryColumns, $primary?->getPrefixLengths() ?? []) . ')';
+                    . $this->quoteColumns($primaryColumns, $primary === null ? [] : $this->prefixLengths($primary))
+                    . ')';
             }
         }
 

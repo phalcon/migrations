@@ -525,7 +525,7 @@ $indexes = [
 ];
 ```
 
-`generate` writes the prefix lengths that MySQL gives. The morph compares them: a new prefix length, or a prefix length that the file does not have, makes the index again. A prefix length is an integer above 0, for a column of the index. Else the morph of the file stops with `IndexPrefixNotValid`. MySQL makes a full index for a prefix length that is the length of the column, for example `10` on a `VARCHAR(10)` column: write no prefix length for such a column, else each run makes the index again. PostgreSQL and SQLite have no prefix length: they refuse the statement of such an index.
+`generate` writes the prefix lengths that MySQL gives. The morph compares them: a new prefix length, or a prefix length that the file does not have, makes the index again. A prefix length is an integer above 0, for a column of the index. Else the morph of the file stops with `IndexPrefixNotValid`. MySQL makes a full index for a prefix length that is the length of the column, for example `10` on a `VARCHAR(10)` column: write no prefix length for such a column, else each run makes the index again. PostgreSQL and SQLite have no prefix length: the morph of such an index stops with `IndexPrefixNotSupported` before the SQL.
 
 ## Foreign key definition
 
