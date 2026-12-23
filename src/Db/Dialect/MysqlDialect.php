@@ -208,7 +208,7 @@ final class MysqlDialect extends AbstractDialect
             $digits = ltrim($half, '0');
         } while ($digits !== '');
 
-        return ltrim($bits, '0') ?: '0';
+        return $bits;
     }
 
     public function defaultSchema(string $dbname): string
