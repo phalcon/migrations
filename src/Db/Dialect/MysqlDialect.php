@@ -18,9 +18,14 @@ use Phalcon\Migrations\Db\Column;
 use WeakMap;
 
 use function in_array;
+use function intdiv;
+use function is_bool;
+use function is_scalar;
 use function is_string;
+use function ltrim;
 use function mb_strtolower;
 use function preg_match;
+use function str_split;
 use function strcasecmp;
 
 /**
@@ -183,6 +188,29 @@ final class MysqlDialect extends AbstractDialect
      */
     private static ?WeakMap $lowerCaseTableNames = null;
 
+    /**
+     * The bits of a number in decimal digits, with no zeros at the start. A BIT(64) value can be
+     * over PHP_INT_MAX: the division by 2 is on the digits (#603).
+     */
+    private static function decimalBits(string $digits): string
+    {
+        $bits = '';
+        do {
+            $half  = '';
+            $carry = 0;
+            foreach (str_split($digits) as $digit) {
+                $carry = $carry * 10 + (int) $digit;
+                $half .= intdiv($carry, 2);
+                $carry %= 2;
+            }
+
+            $bits   = $carry . $bits;
+            $digits = ltrim($half, '0');
+        } while ($digits !== '');
+
+        return $bits;
+    }
+
     public function defaultSchema(string $dbname): string
     {
         return $dbname;
@@ -211,16 +239,20 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * MySQL shows the default of a BIT column as a bit literal with a small b and no zeros at the
-     * start, for example b'101' for B'0101' (#577)
+     * start, for example b'101' for B'0101' (#577). A number of 0 or more, in decimal digits, is
+     * the bit literal of its value: 5 is b'101', true is b'1' and false is b'0' (#603).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
-        if (
-            $type === Column::TYPE_BIT
-            && is_string($value)
-            && preg_match("/\\Ab'0*([01]+)'\\z/i", $value, $matches) === 1
-        ) {
-            return "b'" . $matches[1] . "'";
+        if ($type === Column::TYPE_BIT && is_scalar($value)) {
+            $text = (string) (is_bool($value) ? (int) $value : $value);
+            if (preg_match('/\A\d+\z/', $text) === 1) {
+                return "b'" . self::decimalBits($text) . "'";
+            }
+
+            if (preg_match("/\\Ab'0*([01]+)'\\z/i", $text, $matches) === 1) {
+                return "b'" . $matches[1] . "'";
+            }
         }
 
         return parent::normalDefault($type, $value);

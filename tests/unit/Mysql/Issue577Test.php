@@ -121,7 +121,6 @@ final class Issue577Test extends AbstractMysqlTestCase
             'more after the bits'   => [Column::TYPE_BIT, "b'101' OR 1", " DEFAULT 'b\\'101\\' OR 1'"],
             'not a bit'             => [Column::TYPE_BIT, "b'12'", " DEFAULT 'b\\'12\\''"],
             'a new line at the end' => [Column::TYPE_BIT, "b'101'\n", " DEFAULT 'b\\'101\\'\\n'"],
-            'a number'              => [Column::TYPE_BIT, '5', " DEFAULT '5'"],
         ];
     }
 
