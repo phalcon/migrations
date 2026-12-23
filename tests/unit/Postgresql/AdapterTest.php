@@ -1972,6 +1972,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 new Column('c', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'default' => '5']),
                 new Column('x', ['type' => Column::TYPE_INTEGER]),
                 new Column('b', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+                new Column('f', ['type' => Column::TYPE_INTEGER]),
                 new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
                 new Column('r', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
                 new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '1', 'stored' => true]),
@@ -1996,6 +1997,13 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 $this->schema,
                 new Column('b', ['type' => Column::TYPE_BIT, 'size' => 4]),
                 new Column('b', ['type' => Column::TYPE_VARCHAR, 'size' => 10])
+            );
+            // FLOAT with the size 24 is REAL: FLOAT alone is DOUBLE PRECISION
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('f', ['type' => Column::TYPE_FLOAT, 'size' => 24]),
+                new Column('f', ['type' => Column::TYPE_INTEGER])
             );
             $this->adapter->modifyColumn(
                 'pg_modbase_test',
@@ -2027,6 +2035,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 "{$t} ALTER COLUMN \"c\" DROP DEFAULT",
                 "{$t} ALTER COLUMN \"x\" TYPE CHARACTER(5) USING \"x\"::BPCHAR",
                 "{$t} ALTER COLUMN \"b\" TYPE BIT(4) USING \"b\"::BIT VARYING",
+                "{$t} ALTER COLUMN \"f\" TYPE REAL USING \"f\"::REAL",
                 "{$t} ALTER COLUMN \"n\" TYPE CHARACTER VARYING(10)",
                 "{$t} ALTER COLUMN \"r\" TYPE INTEGER USING \"r\"::INTEGER",
                 "{$t} RENAME COLUMN \"r\" TO \"r2\"",
