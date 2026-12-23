@@ -23,8 +23,9 @@ use function str_repeat;
 
 /**
  * The read of a long MariaDB text default. The pattern of a MariaDB literal failed on a text of
- * 8191 characters or more ("JIT stack limit exhausted"), so the read took the text in quotes as
- * an expression.
+ * 8191 bytes or more ("JIT stack limit exhausted"), so the read took the text in quotes as an
+ * expression. The MySQL read of a BINARY or VARBINARY default from SHOW CREATE TABLE (#626) uses
+ * the same pattern.
  *
  * @see https://github.com/phalcon/migrations/issues/588
  */
@@ -56,6 +57,7 @@ final class Issue588Test extends AbstractMysqlTestCase
             'over the limit'     => ['text', "'" . str_repeat('x', 9000) . "'", str_repeat('x', 9000)],
             'far over the limit' => ['text', "'" . str_repeat('x', 100000) . "'", str_repeat('x', 100000)],
             'quotes'             => ['varchar', "'" . str_repeat("it''s", 3000) . "'", str_repeat("it's", 3000)],
+            'two bytes a letter' => ['text', "'" . str_repeat('é', 5000) . "'", str_repeat('é', 5000)],
             'escapes'            => [
                 'text',
                 "'" . str_repeat("a\\\\b\\nc\\'d\\Ze''f", 800) . "'",
@@ -79,6 +81,23 @@ final class Issue588Test extends AbstractMysqlTestCase
         $column = $this->column($type, $default);
 
         $this->assertSame($expected, $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
+    }
+
+    /**
+     * MySQL: SHOW CREATE TABLE shows a text default of a VARBINARY column in quotes. The read
+     * gives each byte in hex.
+     */
+    public function testReadOfALongMysqlBinaryDefault(): void
+    {
+        $this->getPhalconDb()->execute(
+            "CREATE TABLE issue_588 (id INT NOT NULL PRIMARY KEY, vb VARBINARY(10000) DEFAULT '"
+            . str_repeat('x', 9000) . "')"
+        );
+
+        $column = $this->getPhalconDb()->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], 'issue_588')['vb'];
+
+        $this->assertSame('0x' . str_repeat('78', 9000), $column->getDefault());
         $this->assertFalse($column->isDefaultExpression());
     }
 

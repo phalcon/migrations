@@ -610,8 +610,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     value, write it as a bit literal in the file, for example `'default' => "b'110101'"`. The
     rows that the old default made keep their values: correct them with SQL if necessary
     ([#603](https://github.com/phalcon/migrations/issues/603)).
-73. MariaDB: find the text defaults of 8191 characters or more. `generate` of an earlier version
-    wrote such a default in quotes, with `'defaultExpression' => true`, for example
+73. MariaDB: find the text defaults of 8191 bytes or more. `generate` of an earlier version can
+    have written such a default in quotes, with `'defaultExpression' => true`, for example
     `'default' => "'xx...x'"`. Now the read gives the text, so a `run` of a version with such a
     file sends `CHANGE COLUMN` with `DEFAULT ('xx...x')`. The default and the rows do not change.
     Generate the files of such tables again, or write the text with no quotes and with no
@@ -771,9 +771,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL (not MariaDB): a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for
     example `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00`
     is `""` (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));
-  - MariaDB: a text default of 8191 characters or more is the text, for example
-    `'default' => "xx...x"` (was the text in quotes with `'defaultExpression' => true`)
-    ([#588](https://github.com/phalcon/migrations/issues/588));
+  - MariaDB: a text default of 8191 bytes or more is the text, for example
+    `'default' => "xx...x"` (was, for some of them, the text in quotes with
+    `'defaultExpression' => true`) ([#588](https://github.com/phalcon/migrations/issues/588));
   - PostgreSQL: a generated column has its expression as the server shows it, for example
     `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain
     column). The data file and the `batchInsert()` of the file have no field for it

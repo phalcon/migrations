@@ -114,7 +114,8 @@ class Mysql extends AbstractAdapter
      * A MariaDB literal: one text in quotes, with '' for a quote and a backslash before a
      * backslash, a new line, a carriage return or a NUL (#549). The literal of a TEXT or BLOB
      * column has \' for a quote and \Z for the byte 0x1A. The possessive form does not go back
-     * into a part, so a text of 8191 characters or more does not stop the pattern (#588).
+     * into a part, so a text of 8191 bytes or more does not stop the pattern (#588). The MySQL
+     * read of SHOW CREATE TABLE also uses this pattern (#626).
      */
     private const MARIADB_LITERAL = "/^'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/";
 
