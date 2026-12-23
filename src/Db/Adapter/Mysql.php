@@ -540,7 +540,7 @@ class Mysql extends AbstractAdapter
             $rows,
             static fn (array $row): bool => in_array($row['type'], ['binary', 'varbinary'], true)
                 && $row['default_value'] !== null
-                && !(bool) $row['is_default_expression']
+                && !$row['is_default_expression']
         );
         if ($binary === [] || $this->isMariadb()) {
             return $rows;

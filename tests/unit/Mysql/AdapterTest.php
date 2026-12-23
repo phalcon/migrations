@@ -1120,7 +1120,9 @@ final class AdapterTest extends AbstractMysqlTestCase
             . ' `h` VARBINARY(4) DEFAULT NULL, `i` VARBINARY(4) DEFAULT (0x0102),'
             . " `j k``DEFAULT` VARBINARY(4) DEFAULT 0x0041 COMMENT 'x DEFAULT 0x99',"
             . " `k` BINARY(4) NOT NULL DEFAULT 'ab', `l` VARBINARY(4) NOT NULL DEFAULT 0x00FF,"
-            . ' `m` VARBINARY(8) DEFAULT 0x270A0D5C091A0041)'
+            . ' `m` VARBINARY(8) DEFAULT 0x270A0D5C091A0041,'
+            . " `n DEFAULT 'z'` VARBINARY(4) DEFAULT 0x00FF, `o``` VARBINARY(4) DEFAULT 0x01,"
+            . ' `o` VARBINARY(4) DEFAULT 0x00FF)'
         );
 
         $columns = $this->adapter->listColumns($schema, 'adapter_binary_default_test');
@@ -1131,19 +1133,22 @@ final class AdapterTest extends AbstractMysqlTestCase
         }
         $this->assertSame(
             [
-                'a'           => '0x00FF',
-                'b'           => '0x6100FF',
-                'c'           => '0x7879',
-                'd'           => '0x6162',
-                'e'           => '',
-                'f'           => '',
-                'g'           => '0x6100',
-                'h'           => null,
-                'i'           => '0x0102',
-                'j k`DEFAULT' => '0x0041',
-                'k'           => '0x6162',
-                'l'           => '0x00FF',
-                'm'           => '0x270A0D5C091A0041',
+                'a'             => '0x00FF',
+                'b'             => '0x6100FF',
+                'c'             => '0x7879',
+                'd'             => '0x6162',
+                'e'             => '',
+                'f'             => '',
+                'g'             => '0x6100',
+                'h'             => null,
+                'i'             => '0x0102',
+                'j k`DEFAULT'   => '0x0041',
+                'k'             => '0x6162',
+                'l'             => '0x00FF',
+                'm'             => '0x270A0D5C091A0041',
+                "n DEFAULT 'z'" => '0x00FF',
+                'o`'            => '0x01',
+                'o'             => '0x00FF',
             ],
             $defaults
         );

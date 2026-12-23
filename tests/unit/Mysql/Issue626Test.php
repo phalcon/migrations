@@ -34,7 +34,7 @@ use function var_export;
 /**
  * MySQL: information_schema shows a BINARY or VARBINARY default only up to its first byte 0x00.
  * generate wrote 0x for 0x00FF, and a run of the file on a new database made the text 0x. Now
- * the read gets each byte with DEFAULT().
+ * the read gets each byte from SHOW CREATE TABLE, and a run of an old file stops.
  *
  * @see https://github.com/phalcon/migrations/issues/626
  */
@@ -55,6 +55,7 @@ final class Issue626Test extends AbstractMysqlTestCase
             'varbinary'    => ['VARBINARY(4)', '0x00FF', '0x', '00FF'],
             'binary empty' => ['BINARY(3)', "''", '0x', '000000'],
             'lower case'   => ['VARBINARY(4)', '0xAB00CD', '0xab', 'AB00CD'],
+            'upper case'   => ['VARBINARY(4)', '0xAB00CD', '0xAB', 'AB00CD'],
         ];
     }
 
@@ -73,6 +74,8 @@ final class Issue626Test extends AbstractMysqlTestCase
             'another byte'   => ['VARBINARY(4)', '0x6100FF', '0x6101', '6101', true],
             'no zero byte'   => ['VARBINARY(4)', '0x61FF', '0x61', '61', true],
             'longer in file' => ['VARBINARY(4)', '0x61', '0x6100', '6100', true],
+            'expression'     => ['VARBINARY(4)', '(0x6100FF)', '0x61', '61', true],
+            'lower case'     => ['BINARY(3)', '0xAB', '0xab', 'AB0000', true],
         ];
     }
 
@@ -87,6 +90,24 @@ final class Issue626Test extends AbstractMysqlTestCase
         $this->assertMatchesRegularExpression("/'b',\s*\[[^\]]*'default' => \"0x6100FF\"/", $code);
         $this->assertMatchesRegularExpression("/'e',\s*\[[^\]]*'default' => \"\"/", $code);
         $this->assertMatchesRegularExpression("/'n',\s*\[[^\]]*'default' => \"0x00FF\"/", $code);
+    }
+
+    /**
+     * The live column is not BINARY or VARBINARY: its text default is not live bytes, and the run
+     * changes the type
+     */
+    public function testRunOfAFileWithAnotherTypeDoesNotStop(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL PRIMARY KEY, x VARCHAR(8) DEFAULT '0x6100FF')"
+        );
+        $this->writeFile('VARBINARY(4)', '0x61');
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString('1.0.0 was successfully migrated', $output);
+        $this->assertStringContainsString('CHANGE COLUMN', $output);
+        $this->assertSame('61', $this->liveBytes());
     }
 
     /**
@@ -137,6 +158,21 @@ final class Issue626Test extends AbstractMysqlTestCase
         }
 
         $this->assertSame($bytes, $this->liveBytes());
+    }
+
+    /**
+     * A new column of the file before the column with the cut default does not stop the check
+     */
+    public function testRunOfAnOldFileWithANewColumnStops(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, x VARBINARY(4) DEFAULT 0x6100FF)'
+        );
+        $this->writeFile('VARBINARY(4)', '0x61', true);
+
+        $this->expectException(BinaryDefaultCut::class);
+
+        $this->runMigration();
     }
 
     public function testRunOfTheGeneratedFileMakesEachByte(): void
@@ -228,13 +264,15 @@ final class Issue626Test extends AbstractMysqlTestCase
 
     /**
      * The file of the version 1.0.0: the table with the columns id and x, of the type of the live
-     * column (BINARY(3) or VARBINARY(4) as the database writes it), with the default
+     * column (BINARY(3) or VARBINARY(4) as the database writes it), with the default. With
+     * $newColumn, the file also has the new column w before x.
      */
-    private function writeFile(string $type, string $default): void
+    private function writeFile(string $type, string $default, bool $newColumn = false): void
     {
         $dir      = $this->getOutputDir(self::DIR);
         $constant = str_starts_with($type, 'BINARY') ? 'TYPE_BINARY' : 'TYPE_VARBINARY';
         $size     = (int) substr($type, (int) strpos($type, '(') + 1, -1);
+        $new      = $newColumn ? "            new Column('w', ['type' => Column::TYPE_INTEGER]),\n" : '';
         mkdir($dir . '/1.0.0');
         file_put_contents(
             $dir . '/1.0.0/' . self::TABLE . '.php',
@@ -243,6 +281,7 @@ final class Issue626Test extends AbstractMysqlTestCase
             . "return new class extends Migration {\n    public function morph(): void\n    {\n"
             . "        \$this->morphTable('" . self::TABLE . "', ['columns' => [\n"
             . "            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),\n"
+            . $new
             . "            new Column('x', ['type' => Column::{$constant}, 'size' => {$size}, 'notNull' => false,"
             . " 'default' => " . var_export($default, true) . "]),\n"
             . "        ], 'indexes' => [new Index('PRIMARY', ['id'], 'PRIMARY')]]);\n    }\n};\n"
