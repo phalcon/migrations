@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
+use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
@@ -353,6 +354,13 @@ final class ExceptionTest extends AbstractTestCase
                 ['users', 'email'],
                 InvalidArgumentException::class,
                 "The item 'email' of the indexes of the table 'users' is not an Index object.",
+            ],
+            'IndexPrefixNotValid' => [
+                IndexPrefixNotValid::class,
+                ['idx_email', 'email'],
+                InvalidArgumentException::class,
+                "The index 'idx_email' has a prefix length for 'email' that is not valid. A prefix length is an "
+                . 'integer above 0, for a column of the index.',
             ],
             'InvalidBooleanOption' => [
                 InvalidBooleanOption::class,

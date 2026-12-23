@@ -139,6 +139,19 @@ final class KeyDiffTest extends AbstractTestCase
         $this->assertSame([], $diff->dropIndexes);
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/624
+     */
+    #[DataProvider('dialectProvider')]
+    public function testChangedPrefixLengthOfAnIndex(DialectInterface $dialect): void
+    {
+        $file = new Index('ix_v', ['v'], '', ['v' => 6]);
+        $diff = self::diff($dialect, [$file], null, [new Index('ix_v', ['v'], '', ['v' => 4])], []);
+
+        $this->assertSame(['ix_v'], $diff->dropIndexes);
+        $this->assertSame([$file], $diff->addIndexes);
+    }
+
     #[DataProvider('dialectProvider')]
     public function testChangedReferencedSchemaOfAForeignKey(DialectInterface $dialect): void
     {

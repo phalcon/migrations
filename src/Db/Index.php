@@ -13,7 +13,10 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Phalcon\Migrations\Exception\IndexPrefixNotValid;
+
 use function array_map;
+use function in_array;
 use function strtoupper;
 
 final class Index
@@ -23,26 +26,39 @@ final class Index
     public const TYPE_UNIQUE      = 'UNIQUE';
 
     /**
-     * @param array<string|IndexExpression> $columns The parts: a column name, or an expression (#410)
+     * @param array<string|IndexExpression> $columns       The parts: a column name, or an
+     *                                                     expression (#410)
+     * @param array<int|string, int>        $prefixLengths MySQL: the prefix length of a column
+     *                                                     part, by the column name (#624)
+     *
+     * @throws IndexPrefixNotValid
      */
     public function __construct(
         private readonly string $name,
         private readonly array $columns,
         private readonly string $type = '',
+        private readonly array $prefixLengths = [],
     ) {
+        // PHP makes a key of digits an int: compare the name as a text
+        foreach ($prefixLengths as $column => $length) {
+            if (!in_array((string) $column, $columns, true) || $length < 1) {
+                throw new IndexPrefixNotValid($name, (string) $column);
+            }
+        }
     }
 
     /**
      * @param array<string|IndexExpression> $parts
+     * @param array<int|string, int>        $prefixLengths
      *
      * @return array<string>
      */
-    private static function partForms(array $parts): array
+    private static function partForms(array $parts, array $prefixLengths): array
     {
         return array_map(
             static fn (string|IndexExpression $part): string => $part instanceof IndexExpression
                 ? 'expression ' . $part->getText()
-                : 'column ' . $part,
+                : 'column ' . $part . (isset($prefixLengths[$part]) ? '(' . $prefixLengths[$part] . ')' : ''),
             $parts
         );
     }
@@ -58,6 +74,14 @@ final class Index
     public function getName(): string
     {
         return $this->name;
+    }
+
+    /**
+     * @return array<int|string, int>
+     */
+    public function getPrefixLengths(): array
+    {
+        return $this->prefixLengths;
     }
 
     public function getType(): string
@@ -80,12 +104,13 @@ final class Index
     }
 
     /**
-     * The same parts in the same order: a column name by its name, an
-     * expression by its text. A name is never an expression (#410).
+     * The same parts in the same order: a column name by its name and its prefix length (#624),
+     * an expression by its text. A name is never an expression (#410).
      */
     public function hasSameParts(Index $other): bool
     {
-        return self::partForms($this->columns) === self::partForms($other->getColumns());
+        return self::partForms($this->columns, $this->prefixLengths)
+            === self::partForms($other->getColumns(), $other->getPrefixLengths());
     }
 
     /**

@@ -15,14 +15,22 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 /**
  * @see https://github.com/phalcon/migrations/issues/391
  * @see https://github.com/phalcon/migrations/issues/410
+ * @see https://github.com/phalcon/migrations/issues/624
  */
 final class IndexTest extends AbstractTestCase
 {
+    public function testGetPrefixLengths(): void
+    {
+        $this->assertSame(['v' => 4], (new Index('ix', ['v', 'w'], '', ['v' => 4]))->getPrefixLengths());
+        $this->assertSame([], (new Index('ix', ['v']))->getPrefixLengths());
+    }
+
     public function testHasExpressionForAnExpressionPart(): void
     {
         $this->assertTrue((new Index('ix_lower', [new IndexExpression('lower(email)')]))->hasExpression());
@@ -33,6 +41,20 @@ final class IndexTest extends AbstractTestCase
     {
         $this->assertFalse((new Index('ix_id', ['id']))->hasExpression());
         $this->assertFalse((new Index('ix_none', []))->hasExpression());
+    }
+
+    public function testHasSamePartsComparesThePrefixLengths(): void
+    {
+        $index = new Index('ix', ['v', 'w'], '', ['v' => 4]);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['v', 'w'], '', ['v' => 4])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v', 'w'], '', ['v' => 6])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v', 'w'])));
+        $this->assertFalse((new Index('ix', ['v', 'w']))->hasSameParts($index));
+        $this->assertTrue(
+            (new Index('ix', ['v', 'w'], '', ['v' => 4, 'w' => 2]))
+                ->hasSameParts(new Index('ix', ['v', 'w'], '', ['w' => 2, 'v' => 4]))
+        );
     }
 
     public function testHasSamePartsComparesTheTexts(): void
@@ -98,5 +120,42 @@ final class IndexTest extends AbstractTestCase
         $this->assertFalse((new Index('pk', ['id'], Index::TYPE_PRIMARY))->isUnique());
         $this->assertFalse((new Index('ux', ['id'], 'UNIQUE KEY'))->isUnique());
         $this->assertFalse((new Index('UNIQUE', ['id'], ''))->isUnique());
+    }
+
+    /**
+     * PHP makes the key '7' an int: the check and the compare still find the column
+     */
+    public function testPrefixLengthOfANameOfDigits(): void
+    {
+        $index = new Index('ix', ['7'], '', ['7' => 4]);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['7'], '', ['7' => 4])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['7'])));
+    }
+
+    /**
+     * A prefix length for a name that is not a column of the index, a length below 1: the file
+     * has an error
+     */
+    public function testPrefixLengthStops(): void
+    {
+        $cases = [
+            'x'        => [['v'], ['x' => 4]],
+            'v'        => [['v'], ['v' => 0]],
+            'w'        => [['w'], ['w' => -2]],
+            'lower(v)' => [[new IndexExpression('lower(v)')], ['lower(v)' => 4]],
+        ];
+        foreach ($cases as $column => [$parts, $lengths]) {
+            try {
+                new Index('ix', $parts, '', $lengths);
+                $this->fail('no stop for ' . $column);
+            } catch (IndexPrefixNotValid $exception) {
+                $this->assertSame(
+                    "The index 'ix' has a prefix length for '{$column}' that is not valid. A prefix "
+                    . 'length is an integer above 0, for a column of the index.',
+                    $exception->getMessage()
+                );
+            }
+        }
     }
 }
