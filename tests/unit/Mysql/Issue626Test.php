@@ -18,6 +18,7 @@ use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_column;
 use function copy;
 use function file_get_contents;
 use function file_put_contents;
@@ -26,8 +27,8 @@ use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
 use function str_contains;
-use function str_starts_with;
 use function strpos;
+use function strstr;
 use function substr;
 use function var_export;
 
@@ -56,6 +57,34 @@ final class Issue626Test extends AbstractMysqlTestCase
             'binary empty' => ['BINARY(3)', "''", '0x', '000000'],
             'lower case'   => ['VARBINARY(4)', '0xAB00CD', '0xab', 'AB00CD'],
             'upper case'   => ['VARBINARY(4)', '0xAB00CD', '0xAB', 'AB00CD'],
+        ];
+    }
+
+    /**
+     * The type of the column and the default of an old file: 0x with no digits
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function emptyHexProvider(): array
+    {
+        return [
+            'varbinary'  => ['VARBINARY(4)', '0x'],
+            'binary'     => ['BINARY(3)', '0x'],
+            'upper case' => ['VARBINARY(4)', '0X'],
+        ];
+    }
+
+    /**
+     * The type of the column, the default of the file, and the bytes of the new table
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function newDatabaseProvider(): array
+    {
+        return [
+            'part of the bytes' => ['VARBINARY(4)', '0x61', '61'],
+            'binary empty'      => ['BINARY(3)', '', '000000'],
+            'text column'       => ['VARCHAR(4)', '0x', '3078'],
         ];
     }
 
@@ -90,6 +119,21 @@ final class Issue626Test extends AbstractMysqlTestCase
         $this->assertMatchesRegularExpression("/'b',\s*\[[^\]]*'default' => \"0x6100FF\"/", $code);
         $this->assertMatchesRegularExpression("/'e',\s*\[[^\]]*'default' => \"\"/", $code);
         $this->assertMatchesRegularExpression("/'n',\s*\[[^\]]*'default' => \"0x00FF\"/", $code);
+    }
+
+    /**
+     * With no live column, only the default 0x with no digits stops: a cut such as 0x61 can be a
+     * real default, and a text column can have the text 0x
+     */
+    #[DataProvider('newDatabaseProvider')]
+    public function testRunOfAFileOnANewDatabaseDoesNotStop(string $type, string $file, string $bytes): void
+    {
+        $this->writeFile($type, $file);
+
+        $output = $this->runMigration();
+
+        $this->assertStringContainsString('1.0.0 was successfully migrated', $output);
+        $this->assertSame($bytes, $this->liveBytes());
     }
 
     /**
@@ -135,6 +179,29 @@ final class Issue626Test extends AbstractMysqlTestCase
     }
 
     /**
+     * An old file with the default 0x on a new database: the run stops before it makes the table
+     */
+    #[DataProvider('emptyHexProvider')]
+    public function testRunOfAnOldFileOnANewDatabaseStops(string $type, string $file): void
+    {
+        $this->writeFile($type, $file);
+
+        try {
+            $this->runMigration();
+            $this->fail('The run did not stop');
+        } catch (BinaryDefaultCut $exception) {
+            $this->assertSame(
+                "The default of the column 'x' of the table '" . self::TABLE . "' in the migration file is {$file}: a"
+                . ' migration file of an earlier version cuts such a default at its first byte 0x00, and the SQL'
+                . ' sends 0x with no digits as a text. Write the full default.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame([], $this->columnNames());
+    }
+
+    /**
      * An old file has the live default cut at its first byte 0x00: the run stops before a change
      */
     #[DataProvider('cutProvider')]
@@ -158,6 +225,24 @@ final class Issue626Test extends AbstractMysqlTestCase
         }
 
         $this->assertSame($bytes, $this->liveBytes());
+    }
+
+    /**
+     * An old file adds a column with the default 0x: the run stops before it adds the column
+     */
+    public function testRunOfAnOldFileThatAddsAColumnStops(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY)');
+        $this->writeFile('VARBINARY(4)', '0x');
+
+        try {
+            $this->runMigration();
+            $this->fail('The run did not stop');
+        } catch (BinaryDefaultCut $exception) {
+            $this->assertStringContainsString(' in the migration file is 0x: ', $exception->getMessage());
+        }
+
+        $this->assertSame(['id'], $this->columnNames());
     }
 
     /**
@@ -190,6 +275,22 @@ final class Issue626Test extends AbstractMysqlTestCase
         $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
         $this->assertStringNotContainsString('CHANGE COLUMN', $output);
         $this->assertSame(['a' => '00FF', 'b' => '6100FF', 'e' => '000000', 'n' => '00FF'], $this->defaults());
+    }
+
+    /**
+     * The names of the columns of the table: none when the table is not there
+     *
+     * @return array<int, mixed>
+     */
+    private function columnNames(): array
+    {
+        return array_column(
+            $this->getPhalconDb()->fetchAll(
+                'SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()'
+                . " AND TABLE_NAME = '" . self::TABLE . "' ORDER BY ORDINAL_POSITION"
+            ),
+            'name'
+        );
     }
 
     private function createTable(): void
@@ -263,14 +364,14 @@ final class Issue626Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The file of the version 1.0.0: the table with the columns id and x, of the type of the live
-     * column (BINARY(3) or VARBINARY(4) as the database writes it), with the default. With
+     * The file of the version 1.0.0: the table with the columns id and x, of the type (for example
+     * BINARY(3), VARBINARY(4) or VARCHAR(4), as the database writes it), with the default. With
      * $newColumn, the file also has the new column w before x.
      */
     private function writeFile(string $type, string $default, bool $newColumn = false): void
     {
         $dir      = $this->getOutputDir(self::DIR);
-        $constant = str_starts_with($type, 'BINARY') ? 'TYPE_BINARY' : 'TYPE_VARBINARY';
+        $constant = 'TYPE_' . strstr($type, '(', true);
         $size     = (int) substr($type, (int) strpos($type, '(') + 1, -1);
         $new      = $newColumn ? "            new Column('w', ['type' => Column::TYPE_INTEGER]),\n" : '';
         mkdir($dir . '/1.0.0');

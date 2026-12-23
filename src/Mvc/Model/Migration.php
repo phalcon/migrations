@@ -1034,6 +1034,18 @@ class Migration
 
 
     /**
+     * The literal default of a BINARY or VARBINARY column is 0x with no digits (#626): generate
+     * never writes it, and the SQL sends it as the text 0x. A file of an earlier version has it
+     * for a MySQL default that starts with a byte 0x00.
+     */
+    private static function isEmptyHexDefault(Column $column): bool
+    {
+        return in_array($column->getType(), [Column::TYPE_BINARY, Column::TYPE_VARBINARY], true)
+            && !$column->isDefaultExpression()
+            && strtolower((string) $column->getDefault()) === '0x';
+    }
+
+    /**
      * The data of the table goes into the files when its name is in the list.
      * A partition also exports its data when the name of one of its
      * partitioned tables is in the list (#443).
@@ -1665,6 +1677,7 @@ class Migration
                     }
                 }
             } else {
+                $this->checkCutBinaryDefaults($tableName, $fields, array_fill_keys(array_keys($fields), null));
                 $this->createNewTable($tableName, $tableSchema, $table);
             }
         } elseif ($tableExists) {
@@ -1753,19 +1766,26 @@ class Migration
     /**
      * Stop before a change of the table when the file has the default of a BINARY or VARBINARY
      * column cut at its first byte 0x00, as generate of an earlier version wrote it on MySQL: the
-     * run would change the live default (#626)
+     * run would change the live default (#626). A column with no live column (a new table or an
+     * added column) stops only for the default 0x with no digits: a cut such as 0x61 can be a real
+     * default.
      *
      * @param FieldDefinition[]                       $fields The columns of the file, by name
-     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan, or null
+     *                                                        for each column of a new table
      */
     private function checkCutBinaryDefaults(string $tableName, array $fields, array $pairs): void
     {
         foreach ($pairs as $name => $local) {
+            $file = $fields[$name]->getColumn();
             if ($local === null) {
+                if (self::isEmptyHexDefault($file)) {
+                    throw new BinaryDefaultCut($file->getName(), $tableName, (string) $file->getDefault());
+                }
+
                 continue;
             }
 
-            $file = $fields[$name]->getColumn();
             $live = self::cutBinaryDefault($file, $local->getColumn());
             if ($live !== null) {
                 throw new BinaryDefaultCut($file->getName(), $tableName, (string) $file->getDefault(), $live);

@@ -31,8 +31,8 @@ use function preg_match;
 use function str_contains;
 use function str_ends_with;
 use function str_getcsv;
-use function str_starts_with;
 use function strlen;
+use function strpos;
 use function strtolower;
 use function strtoupper;
 use function strtr;
@@ -546,8 +546,7 @@ class Mysql extends AbstractAdapter
             return $rows;
         }
 
-        $create = (string) ($this->fetchOne('SHOW CREATE TABLE ' . $this->qualifyTable($table, $schema))['Create Table']
-            ?? '');
+        $create = $this->createTableText($table, $schema);
         foreach ($binary as $key => $row) {
             $hex = $this->createTableDefault($create, (string) $row['name']);
             if ($hex === null) {
@@ -650,24 +649,54 @@ class Mysql extends AbstractAdapter
 
     /**
      * The bytes in hex (upper case) of the literal default of the column in the text of SHOW
-     * CREATE TABLE: the line of the column starts with its name in quotes, and the first DEFAULT
-     * after the name has the literal (#626). Null for no such default.
+     * CREATE TABLE: the line of the column starts with its name in backticks, and the first
+     * DEFAULT after the name has the literal (#626). A name can have a new line: the search for
+     * the name is in the full text. Null for no such default.
      */
     private function createTableDefault(string $create, string $column): ?string
     {
-        $start = '  ' . $this->connection->quoteIdentifier($column) . ' ';
-        foreach (explode("\n", $create) as $line) {
-            if (
-                str_starts_with($line, $start)
-                && preg_match(self::CREATE_TABLE_DEFAULT, substr($line, strlen($start)), $matches) === 1
-            ) {
-                $text = $this->mariadbText($matches[1]);
-
-                return strtoupper($text === null ? substr($matches[1], 2) : bin2hex($text));
-            }
+        $start = "\n  " . $this->connection->quoteIdentifier($column) . ' ';
+        $at    = strpos($create, $start);
+        if (
+            $at === false
+            || preg_match(
+                self::CREATE_TABLE_DEFAULT,
+                explode("\n", substr($create, $at + strlen($start)), 2)[0],
+                $matches
+            ) !== 1
+        ) {
+            return null;
         }
 
-        return null;
+        // The decode of a MariaDB text also decodes each escape of a MySQL text in SHOW CREATE TABLE
+        $text = $this->mariadbText($matches[1]);
+
+        return strtoupper($text === null ? substr($matches[1], 2) : bin2hex($text));
+    }
+
+    /**
+     * The text of SHOW CREATE TABLE in the form that the parser reads (#626): the bytes with no
+     * conversion to the charset of the connection, and each name in backticks (no ANSI_QUOTES,
+     * sql_quote_show_create on). The session gets its values back after the read.
+     */
+    private function createTableText(string $table, string $schema): string
+    {
+        $session = $this->fetchOne(
+            'SELECT @@character_set_results AS results, @@sql_mode AS mode, @@sql_quote_show_create AS quote'
+        );
+        $this->execute("SET character_set_results = binary, sql_mode = '', sql_quote_show_create = 1");
+        try {
+            $row = $this->fetchOne('SHOW CREATE TABLE ' . $this->qualifyTable($table, $schema));
+
+            return (string) ($row['Create Table'] ?? '');
+        } finally {
+            $this->execute(
+                'SET character_set_results = '
+                . ($session['results'] === null ? 'NULL' : $this->quote((string) $session['results']))
+                . ', sql_mode = ' . $this->quote((string) $session['mode'])
+                . ', sql_quote_show_create = ' . (int) $session['quote']
+            );
+        }
     }
 
     /**
