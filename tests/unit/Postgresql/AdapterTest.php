@@ -1959,6 +1959,101 @@ final class AdapterTest extends AbstractPostgresqlTestCase
         $this->assertArrayNotHasKey('old_name', $cols);
     }
 
+    /**
+     * A new base type gets USING with a cast that has no size, and the live default goes in the
+     * same statement. A change of only the size and a generated column get no USING (#622)
+     *
+     * @see https://github.com/phalcon/migrations/issues/622
+     */
+    public function testModifyColumnSqlOfANewBaseType(): void
+    {
+        $this->adapter->createTable('pg_modbase_test', $this->schema, [
+            'columns' => [
+                new Column('c', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'default' => '5']),
+                new Column('x', ['type' => Column::TYPE_INTEGER]),
+                new Column('b', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+                new Column('f', ['type' => Column::TYPE_INTEGER]),
+                new Column('k', ['type' => Column::TYPE_INTEGER]),
+                new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 20]),
+                new Column('r', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+                new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '1', 'stored' => true]),
+            ],
+        ]);
+
+        $logged = $this->logged(function (): void {
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('c', ['type' => Column::TYPE_INTEGER]),
+                new Column('c', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'default' => '5'])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('x', ['type' => Column::TYPE_CHAR, 'size' => 5]),
+                new Column('x', ['type' => Column::TYPE_INTEGER])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('b', ['type' => Column::TYPE_BIT, 'size' => 4]),
+                new Column('b', ['type' => Column::TYPE_VARCHAR, 'size' => 10])
+            );
+            // FLOAT with the size 24 is REAL: FLOAT alone is DOUBLE PRECISION
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('f', ['type' => Column::TYPE_FLOAT, 'size' => 24]),
+                new Column('f', ['type' => Column::TYPE_INTEGER])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('k', ['type' => Column::TYPE_BIGINTEGER]),
+                new Column('k', ['type' => Column::TYPE_INTEGER])
+            );
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 10]),
+                new Column('n', ['type' => Column::TYPE_VARCHAR, 'size' => 20])
+            );
+            // The type changes before the rename: USING has the old name
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('r2', ['type' => Column::TYPE_INTEGER]),
+                new Column('r', ['type' => Column::TYPE_VARCHAR, 'size' => 10])
+            );
+        });
+        $generated = $this->logged(function (): void {
+            $this->adapter->modifyColumn(
+                'pg_modbase_test',
+                $this->schema,
+                new Column('g', ['type' => Column::TYPE_BIGINTEGER, 'generated' => '1', 'stored' => true]),
+                new Column('g', ['type' => Column::TYPE_INTEGER, 'generated' => '1', 'stored' => true])
+            );
+        });
+
+        $t = "ALTER TABLE \"{$this->schema}\".\"pg_modbase_test\"";
+        $this->assertSame(
+            [
+                "{$t} ALTER COLUMN \"c\" DROP DEFAULT, ALTER COLUMN \"c\" TYPE INTEGER USING \"c\"::INTEGER",
+                "{$t} ALTER COLUMN \"c\" DROP DEFAULT",
+                "{$t} ALTER COLUMN \"x\" TYPE CHARACTER(5) USING \"x\"::BPCHAR",
+                "{$t} ALTER COLUMN \"b\" TYPE BIT(4) USING \"b\"::BIT VARYING",
+                "{$t} ALTER COLUMN \"f\" TYPE REAL USING \"f\"::REAL",
+                "{$t} ALTER COLUMN \"k\" TYPE BIGINT USING \"k\"::BIGINT",
+                "{$t} ALTER COLUMN \"n\" TYPE CHARACTER VARYING(10)",
+                "{$t} ALTER COLUMN \"r\" TYPE INTEGER USING \"r\"::INTEGER",
+                "{$t} RENAME COLUMN \"r\" TO \"r2\"",
+            ],
+            $logged
+        );
+        // PostgreSQL refuses USING on a generated column
+        $this->assertSame("{$t} ALTER COLUMN \"g\" TYPE BIGINT", $generated[0]);
+    }
+
     public function testModifyColumnSqlOfSizeAndScale(): void
     {
         $this->adapter->createTable('pg_modsize_test', $this->schema, [
@@ -2081,10 +2176,12 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             );
         });
 
+        $t = "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN";
         $this->assertSame(
             [
-                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"id\" TYPE INT8",
-                "ALTER TABLE \"{$this->schema}\".\"pg_modsql_test\" ALTER COLUMN \"note\" TYPE TEXT",
+                // A type name of the file that is not a type of the package gets no USING (#622)
+                "{$t} \"id\" TYPE INT8",
+                "{$t} \"note\" TYPE TEXT USING \"note\"::TEXT",
             ],
             $logged
         );

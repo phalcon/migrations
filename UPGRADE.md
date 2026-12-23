@@ -553,10 +553,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 68. PostgreSQL: find the migration files that use the column class of Phalcon
     (`Phalcon\Db\Column`) with `Column::TYPE_UUID`. A `run` of an earlier version made such a
     column as `CHARACTER VARYING`, and changed a live `UUID` column to `CHARACTER VARYING`. A
-    `run` now makes a `UUID` column. PostgreSQL does not cast `CHARACTER VARYING` to `UUID` by
-    itself, so a `run` stops on a column that an earlier `run` changed. Before the `run`, change
-    each such column back:
-    `ALTER TABLE <table> ALTER COLUMN <column> TYPE UUID USING <column>::uuid`. The statement
+    `run` now makes a `UUID` column, and changes a column that an earlier `run` changed back to
+    `UUID` with `USING` ([#622](https://github.com/phalcon/migrations/issues/622)). The `run`
     stops when a row has a text that is not a UUID (for example an empty text): correct such
     rows first. MySQL and SQLite have no type for `Column::TYPE_UUID`: in a file for these
     databases, change the type to `Column::TYPE_CHAR` or `Column::TYPE_VARCHAR` with a size
@@ -574,11 +572,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the table of such a file. The message has the table, the column and the number of the type.
     Write the migration of such a table with SQL (see "Custom SQL" in the docs). PostgreSQL: a
     `run` of an earlier version changed a live `BYTEA` column to `CHARACTER VARYING`, and the
-    bytes became a text, for example `\xdeadbeef`. A `run` now stops on such a column. Before
-    the `run`, change each such column back. This gives back the bytes:
-    `ALTER TABLE <table> ALTER COLUMN <column> TYPE BYTEA USING <column>::bytea`. The statement
-    stops when a row has a text with a backslash that is not in the form of PostgreSQL for
-    `BYTEA`, and it keeps each other text as its bytes: correct such rows first. A live column
+    bytes became a text, for example `\xdeadbeef`. A `run` now changes such a column back to
+    `BYTEA` with `USING`, and this gives back the bytes
+    ([#622](https://github.com/phalcon/migrations/issues/622)). The `run` stops when a row has
+    a text with a backslash that is not in the form of PostgreSQL for `BYTEA`, and it keeps each
+    other text as its bytes: correct such rows first. A live column
     of another such type that an earlier `run` changed stays `CHARACTER VARYING`: change it back
     with SQL, for example
     `ALTER TABLE <table> ALTER COLUMN <column> TYPE INET USING <column>::inet`
@@ -608,6 +606,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and
   `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column
   at each run ([#594](https://github.com/phalcon/migrations/issues/594)).
+- PostgreSQL: a change of the base type of a column writes `USING <column>::<type>`, as the hint
+  of PostgreSQL says. A cast that PostgreSQL does only on request now works, for example
+  `CHARACTER VARYING` to `INTEGER`, or `INTEGER` to `BOOLEAN` (0 is `false`, each other value is
+  `true`). Before, such a `run` stopped with 42804 ("cannot be cast automatically"). A value that
+  PostgreSQL cannot cast, or a value that is too long, still stops the `run`: the cast has no
+  size. The same statement removes the live default, and the morph then sets the default of the
+  file. A change of only the size, a generated column, and a type name that is not a type of the
+  package (for example `'varchar(3)'`) have no `USING`. `INTEGER` to `BIT` still stops: write
+  this change with SQL ([#622](https://github.com/phalcon/migrations/issues/622)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a
