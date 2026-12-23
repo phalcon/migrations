@@ -59,6 +59,17 @@ final class Issue602Test extends AbstractMysqlTestCase
     }
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function longtextFileProvider(): array
+    {
+        return [
+            'constant'   => [Column::TYPE_LONGTEXT],
+            'upper case' => ['LONGTEXT'],
+        ];
+    }
+
+    /**
      * MariaDB or not, the column LEVEL in CHECK_CONSTRAINTS (null: the real read of the server)
      * and the column of the table
      *
@@ -115,9 +126,11 @@ final class Issue602Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The file changes the column x first, but the run stops before any change of the table
+     * The file changes the column x first, but the run stops before any change of the table. The
+     * SQL has the type name in upper case, so a type name in upper case is also LONGTEXT.
      */
-    public function testMorphOfALongtextFileStops(): void
+    #[DataProvider('longtextFileProvider')]
+    public function testMorphOfALongtextFileStops(string $type): void
     {
         $this->createTable('x INT NULL, j LONGTEXT NULL');
         $adapter = $this->adapter(true, true, ['json_valid(`j`)']);
@@ -125,7 +138,7 @@ final class Issue602Test extends AbstractMysqlTestCase
         try {
             $this->morph($adapter, [
                 new Column('x', ['type' => Column::TYPE_BIGINTEGER, 'notNull' => false]),
-                new Column('j', ['type' => Column::TYPE_LONGTEXT, 'notNull' => false]),
+                new Column('j', ['type' => $type, 'notNull' => false]),
             ]);
             $this->fail('The run did not stop');
         } catch (JsonColumnAsLongtext $exception) {
@@ -168,17 +181,27 @@ final class Issue602Test extends AbstractMysqlTestCase
     public function testReadOfAMariadbJsonColumn(): void
     {
         $this->createTable(
-            'j LONGTEXT NULL, jb LONGTEXT NOT NULL, `a``b` LONGTEXT NULL, t LONGTEXT NULL, m MEDIUMTEXT NULL'
+            'j LONGTEXT NULL, jb LONGTEXT NOT NULL, `a``b` LONGTEXT NULL, t LONGTEXT NULL, m MEDIUMTEXT NULL,'
+            . ' q LONGTEXT NULL, n LONGTEXT NULL'
         );
+        // The name in double quotes (sql_mode ANSI_QUOTES), and with no quotes (sql_quote_show_create 0)
         $adapter = $this->adapter(
             true,
             true,
-            ['json_valid(`j`)', 'json_valid(`jb`)', 'json_valid(`a``b`)', 'json_valid(`m`)', "`t` <> ''"]
+            [
+                'json_valid(`j`)',
+                'json_valid(`jb`)',
+                'json_valid(`a``b`)',
+                'json_valid(`m`)',
+                "`t` <> ''",
+                'json_valid("q")',
+                'json_valid(n)',
+            ]
         );
 
         $columns = $adapter->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
 
-        foreach (['j', 'jb', 'a`b'] as $name) {
+        foreach (['j', 'jb', 'a`b', 'q', 'n'] as $name) {
             $this->assertSame(Column::TYPE_JSON, $columns[$name]->getType(), $name);
             $this->assertNull($columns[$name]->getSize(), $name);
         }

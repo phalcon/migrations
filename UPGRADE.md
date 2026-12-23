@@ -616,16 +616,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     file sends `CHANGE COLUMN` with `DEFAULT ('xx...x')`. The default and the rows do not change.
     Generate the files of such tables again, or write the text with no quotes and with no
     `'defaultExpression'` ([#588](https://github.com/phalcon/migrations/issues/588)).
-74. MariaDB: find the `JSON` columns, and the `LONGTEXT` columns with a column check
-    `json_valid()` of the column (the rows of `information_schema.CHECK_CONSTRAINTS` with
-    `LEVEL = 'Column'` and a `CHECK_CLAUSE` such as ``json_valid(`j`)``). `generate` of an
-    earlier version wrote `Column::TYPE_LONGTEXT` for such a column. The read now gives
-    `Column::TYPE_JSON`, and a `run` of a version with such a file stops with
-    `JsonColumnAsLongtext` before it changes the table: the change to `LONGTEXT` removes the
-    check, and the collation `utf8mb4_bin` of a `JSON` column. Before the first `run`, run
-    `generate` again for such a table, or write `Column::TYPE_JSON` in the file. A `run` that
-    makes the table from such a file makes a `LONGTEXT` column with no check, as before. To
-    change such a column to `LONGTEXT`, use SQL
+74. MariaDB: find the columns with a column check `json_valid()` of the column: the `JSON`
+    columns with no check of your own, and the `LONGTEXT` columns with such a check (the rows
+    of `information_schema.CHECK_CONSTRAINTS` with `LEVEL = 'Column'` and a `CHECK_CLAUSE` such
+    as ``json_valid(`j`)``). `generate` of an earlier version wrote `Column::TYPE_LONGTEXT` for
+    such a column. The read now gives `Column::TYPE_JSON`, and a `run` of a version with such a
+    file stops with `JsonColumnAsLongtext` before it changes the table: the change to
+    `LONGTEXT` removes the check, and the collation `utf8mb4_bin` of a `JSON` column. Before
+    the first `run`, run `generate` again for such a table, or write `Column::TYPE_JSON` in the
+    file. A rollback to a version with such a file also stops: write `Column::TYPE_JSON` in the
+    file of that version. A `run` that makes the table from such a file makes a `LONGTEXT`
+    column with no check, as before. To change such a column to `LONGTEXT`, use SQL
     ([#602](https://github.com/phalcon/migrations/issues/602)).
 
 ### Changes you can see
@@ -785,9 +786,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MariaDB: a text default of 8191 bytes or more is the text, for example
     `'default' => "xx...x"` (was, for some of them, the text in quotes with
     `'defaultExpression' => true`) ([#588](https://github.com/phalcon/migrations/issues/588));
-  - MariaDB: a `JSON` column, and a `LONGTEXT` column with the column check `json_valid()` of
-    the column, is `TYPE_JSON` with no size (was `TYPE_LONGTEXT`). A `run` of the file makes a
-    `JSON` column (was a `LONGTEXT` column with no check)
+  - MariaDB: a column with the column check `json_valid()` of the column (a `JSON` column with
+    no check of your own, or a `LONGTEXT` column with such a check) is `TYPE_JSON` with no size
+    (was `TYPE_LONGTEXT`). A `run` of the file makes a `JSON` column, with the collation
+    `utf8mb4_bin` (was a `LONGTEXT` column with no check)
     ([#602](https://github.com/phalcon/migrations/issues/602));
   - PostgreSQL: a generated column has its expression as the server shows it, for example
     `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain

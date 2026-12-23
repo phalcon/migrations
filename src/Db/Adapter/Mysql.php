@@ -20,6 +20,7 @@ use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
 use function array_column;
 use function array_filter;
+use function array_intersect;
 use function array_map;
 use function bin2hex;
 use function explode;
@@ -33,6 +34,7 @@ use function preg_match;
 use function str_contains;
 use function str_ends_with;
 use function str_getcsv;
+use function str_replace;
 use function strlen;
 use function strpos;
 use function strtolower;
@@ -782,8 +784,15 @@ class Mysql extends AbstractAdapter
             'clause'
         );
         foreach ($rows as $key => $row) {
-            $check = 'json_valid(' . $this->connection->quoteIdentifier((string) $row['name']) . ')';
-            if ($row['type'] === 'longtext' && in_array($check, $clauses, true)) {
+            // MariaDB writes the name with the quotes of the session: backticks, double quotes
+            // (sql_mode ANSI_QUOTES), or no quotes for a plain name (sql_quote_show_create 0)
+            $name   = (string) $row['name'];
+            $checks = [
+                'json_valid(' . $this->connection->quoteIdentifier($name) . ')',
+                'json_valid("' . str_replace('"', '""', $name) . '")',
+                'json_valid(' . $name . ')',
+            ];
+            if ($row['type'] === 'longtext' && array_intersect($checks, $clauses) !== []) {
                 $rows[$key]['type']     = 'json';
                 $rows[$key]['extended'] = 'json';
                 $rows[$key]['size']     = null;
