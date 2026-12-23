@@ -28,6 +28,7 @@ use function array_column;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function preg_match;
 use function str_contains;
 use function str_starts_with;
@@ -1100,6 +1101,84 @@ final class AdapterTest extends AbstractMysqlTestCase
 
         $this->assertTrue($column->hasDefault());
         $this->assertSame('Not CURRENT_TIMESTAMP', $column->getDefault());
+    }
+
+    /**
+     * information_schema shows a BINARY or VARBINARY default only up to its first byte 0x00:
+     * SHOW CREATE TABLE has each byte, as a hex literal or as a text in quotes with \0, \n, \r,
+     * \\ and ''. A BINARY default has no pad bytes 0x00 at its end. No bytes is an empty default.
+     *
+     * @see https://github.com/phalcon/migrations/issues/626
+     */
+    public function testListColumnsReadsEachByteOfABinaryDefault(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute(
+            'CREATE TABLE `adapter_binary_default_test` (`a` VARBINARY(4) DEFAULT 0x00FF,'
+            . " `b` BINARY(3) DEFAULT 0x6100FF, `c` VARBINARY(4) DEFAULT 'xy', `d` BINARY(4) DEFAULT 'ab',"
+            . " `e` BINARY(3) DEFAULT '', `f` VARBINARY(4) DEFAULT '', `g` VARBINARY(4) DEFAULT 0x6100,"
+            . ' `h` VARBINARY(4) DEFAULT NULL, `i` VARBINARY(4) DEFAULT (0x0102),'
+            . " `j k``DEFAULT` VARBINARY(4) DEFAULT 0x0041 COMMENT 'x DEFAULT 0x99',"
+            . " `k` BINARY(4) NOT NULL DEFAULT 'ab', `l` VARBINARY(4) NOT NULL DEFAULT 0x00FF,"
+            . ' `m` VARBINARY(8) DEFAULT 0x270A0D5C091A0041)'
+        );
+
+        $columns = $this->adapter->listColumns($schema, 'adapter_binary_default_test');
+
+        $defaults = [];
+        foreach ($columns as $name => $column) {
+            $defaults[$name] = $column->getDefault();
+        }
+        $this->assertSame(
+            [
+                'a'           => '0x00FF',
+                'b'           => '0x6100FF',
+                'c'           => '0x7879',
+                'd'           => '0x6162',
+                'e'           => '',
+                'f'           => '',
+                'g'           => '0x6100',
+                'h'           => null,
+                'i'           => '0x0102',
+                'j k`DEFAULT' => '0x0041',
+                'k'           => '0x6162',
+                'l'           => '0x00FF',
+                'm'           => '0x270A0D5C091A0041',
+            ],
+            $defaults
+        );
+        $this->assertTrue($columns['i']->isDefaultExpression());
+        $this->assertFalse($columns['a']->isDefaultExpression());
+    }
+
+    /**
+     * A table with no literal BINARY or VARBINARY default: no SHOW CREATE TABLE
+     *
+     * @see https://github.com/phalcon/migrations/issues/626
+     */
+    public function testListColumnsWithNoBinaryDefaultSendsNoCreateTableRead(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $this->adapter->execute(
+            "CREATE TABLE `adapter_no_binary_default_test` (`v` VARCHAR(4) DEFAULT 'xy',"
+            . ' `b` VARBINARY(4) DEFAULT NULL, `n` VARBINARY(4) NOT NULL, `x` VARBINARY(4) DEFAULT (0x01))'
+        );
+
+        $logged = [];
+        $this->connection->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $columns = $this->adapter->listColumns($schema, 'adapter_no_binary_default_test');
+        } finally {
+            $this->connection->setLogger(null);
+        }
+
+        $this->assertSame(['v', 'b', 'n', 'x'], array_keys($columns));
+        $this->assertSame(
+            [],
+            array_values(array_filter($logged, fn (string $sql): bool => str_contains($sql, 'SHOW CREATE TABLE')))
+        );
     }
 
     public function testListIndexes(): void

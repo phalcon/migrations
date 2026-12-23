@@ -18,7 +18,10 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
+use function array_filter;
 use function array_map;
+use function bin2hex;
+use function explode;
 use function implode;
 use function in_array;
 use function is_string;
@@ -26,10 +29,14 @@ use function mb_check_encoding;
 use function mb_convert_encoding;
 use function preg_match;
 use function str_contains;
+use function str_ends_with;
 use function str_getcsv;
+use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function strtoupper;
 use function strtr;
+use function substr;
 use function trim;
 
 class Mysql extends AbstractAdapter
@@ -88,6 +95,12 @@ class Mysql extends AbstractAdapter
      * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577)
      */
     private const BIT_DEFAULT = "/\\Ab'[01]+'\\z/i";
+
+    /**
+     * The first literal default of a column line of SHOW CREATE TABLE: a hex literal, or a text in
+     * quotes in the form of a MariaDB literal (#626)
+     */
+    private const CREATE_TABLE_DEFAULT = "/ DEFAULT (0x[0-9A-Fa-f]+|'(?:[^'\\\\]|''|\\\\.)*+')/";
 
     /**
      * One hex literal, as MySQL shows the default of a BINARY or VARBINARY column, for example
@@ -514,6 +527,44 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * information_schema shows the literal default of a BINARY or VARBINARY column only up to its
+     * first byte 0x00, for example 0x61 for 0x6100FF. SHOW CREATE TABLE has each byte: one
+     * statement for the table (#626). A BINARY default has no pad bytes 0x00 at its end, as
+     * information_schema shows it. No bytes is an empty default. MariaDB shows such a default in
+     * another form: its read does not change.
+     */
+    protected function fetchColumnRows(string $schema, string $table): array
+    {
+        $rows   = parent::fetchColumnRows($schema, $table);
+        $binary = array_filter(
+            $rows,
+            static fn (array $row): bool => in_array($row['type'], ['binary', 'varbinary'], true)
+                && $row['default_value'] !== null
+                && !(bool) $row['is_default_expression']
+        );
+        if ($binary === [] || $this->isMariadb()) {
+            return $rows;
+        }
+
+        $create = (string) ($this->fetchOne('SHOW CREATE TABLE ' . $this->qualifyTable($table, $schema))['Create Table']
+            ?? '');
+        foreach ($binary as $key => $row) {
+            $hex = $this->createTableDefault($create, (string) $row['name']);
+            if ($hex === null) {
+                continue;
+            }
+
+            while ($row['type'] === 'binary' && str_ends_with($hex, '00')) {
+                $hex = substr($hex, 0, -2);
+            }
+
+            $rows[$key]['default_value'] = $hex === '' ? '' : '0x' . $hex;
+        }
+
+        return $rows;
+    }
+
+    /**
      * MariaDB has no DEFAULT_GENERATED: a default that is not a literal, a number or the time
      * function is an expression, in its plain text (#544). MySQL uses the flag of the read.
      */
@@ -595,6 +646,28 @@ class Mysql extends AbstractAdapter
         $sql .= $column->isStored() ? ' STORED' : ' VIRTUAL';
 
         return $column->isNotNull() ? $sql . ' NOT NULL' : $sql;
+    }
+
+    /**
+     * The bytes in hex (upper case) of the literal default of the column in the text of SHOW
+     * CREATE TABLE: the line of the column starts with its name in quotes, and the first DEFAULT
+     * after the name has the literal (#626). Null for no such default.
+     */
+    private function createTableDefault(string $create, string $column): ?string
+    {
+        $start = '  ' . $this->connection->quoteIdentifier($column) . ' ';
+        foreach (explode("\n", $create) as $line) {
+            if (
+                str_starts_with($line, $start)
+                && preg_match(self::CREATE_TABLE_DEFAULT, substr($line, strlen($start)), $matches) === 1
+            ) {
+                $text = $this->mariadbText($matches[1]);
+
+                return strtoupper($text === null ? substr($matches[1], 2) : bin2hex($text));
+            }
+        }
+
+        return null;
     }
 
     /**
