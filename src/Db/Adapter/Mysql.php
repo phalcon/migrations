@@ -57,6 +57,13 @@ class Mysql extends AbstractAdapter
      */
     protected const DEFAULT_IS_EXPRESSION = "LOCATE('DEFAULT_GENERATED', c.extra) > 0";
 
+    /**
+     * MariaDB shows no default as the text NULL. MySQL shows the text default 'NULL' and the
+     * expression NULL in this form: the expression is the same as no default (#671).
+     */
+    protected const DEFAULT_SQL = "IF(c.column_default = 'NULL'"
+        . " AND (VERSION() LIKE '%MariaDB%' OR " . self::DEFAULT_IS_EXPRESSION . '), NULL, c.column_default)';
+
     protected const EXTENDED_SQL = 'c.column_type';
 
     /**
