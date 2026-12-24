@@ -20,6 +20,7 @@ use Phalcon\Migrations\Console\OptionStack;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Database;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Db\TableNames;
@@ -28,9 +29,6 @@ use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
-use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
-use Phalcon\Migrations\Exception\DatabaseTableNotFound;
-use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
@@ -46,9 +44,6 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
-use Phalcon\Migrations\Exception\SystemVersionedTable;
-use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
-use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
@@ -96,6 +91,7 @@ use function is_array;
 use function is_bool;
 use function is_dir;
 use function is_file;
+use function is_link;
 use function is_writable;
 use function join;
 use function mkdir;
@@ -429,13 +425,6 @@ class Migrations
         $dirs    = is_array($migrationsDirs) ? $migrationsDirs : [$migrationsDirs];
         $dropped = self::droppedTables($dirs, $scope, $prefix, $options);
 
-        // The read of the files of the dropped tables can stop: the folder is made after it (#619)
-        $madeFolder = false;
-        if (!$compare && !$dry) {
-            $madeFolder = !is_dir($migrationPath);
-            self::makeFolder($migrationPath);
-        }
-
         $generateTables = static function () use (
             $optionStack,
             $versionItem,
@@ -479,29 +468,37 @@ class Migrations
         if ($compare) {
             $migrations = $generateTables();
         } else {
-            try {
-                $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
-            } catch (
-                DatabaseTableHasNoColumns
-                | DatabaseTableNotFound
-                | SystemVersionedTable
-                | TableHasOnlyGeneratedColumns
-                | TableNameNotAFileName
-                | UnknownColumnTypeException $exception
-            ) {
-                // The stop comes before the migration files: the version folder that this run made
-                // has only the data files of this run (#558, #547, #582, #587, #576, #661)
-                if ($madeFolder) {
-                    foreach (new DirectoryIterator($migrationPath) as $file) {
-                        if ($file->isFile()) {
-                            unlink($file->getPathname());
-                        }
-                    }
+            // The data files go to a hidden folder first, and into the version folder only when no
+            // table stops generate: a stop changes no file of the version (#663)
+            $version    = $versionItem->getVersion();
+            $dataFolder = rtrim($migrationsDir, '\\/') . DIRECTORY_SEPARATOR . '.generate-' . $version;
+            if (!is_writable($migrationsDir)) {
+                throw new CannotWriteDirectory($dataFolder);
+            }
 
-                    rmdir($migrationPath);
+            // Of a generate that was killed
+            self::removeFolder($dataFolder);
+            try {
+                if (
+                    file_exists($dataFolder)
+                    || !mkdir($dataFolder . DIRECTORY_SEPARATOR . $version, recursive: true)
+                ) {
+                    throw new DirectoryNotCreated($dataFolder);
                 }
 
-                throw $exception;
+                ModelMigration::setMigrationPath($dataFolder);
+                $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
+
+                self::makeFolder($migrationPath);
+                foreach (array_keys($migrations) as $table) {
+                    $file = DataFile::path($dataFolder . DIRECTORY_SEPARATOR, $version, (string) $table);
+                    if (is_file($file)) {
+                        (new DataFile($file))->moveTo($migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
+                    }
+                }
+            } finally {
+                ModelMigration::setMigrationPath($migrationsDir);
+                self::removeFolder($dataFolder);
             }
         }
         $migrations += self::dropMigrations($dropped, $versionItem);
@@ -1575,6 +1572,34 @@ class Migrations
         }
 
         print Color::info('Dry run: no change to the database or the log');
+    }
+
+    /**
+     * Removes the folder with its files and folders. Of a link, only the link.
+     */
+    private static function removeFolder(string $folder): void
+    {
+        if (is_link($folder)) {
+            unlink($folder);
+        }
+
+        if (!is_dir($folder)) {
+            return;
+        }
+
+        foreach (new DirectoryIterator($folder) as $file) {
+            if ($file->isDot()) {
+                continue;
+            }
+
+            if ($file->isDir()) {
+                self::removeFolder($file->getPathname());
+            } else {
+                unlink($file->getPathname());
+            }
+        }
+
+        rmdir($folder);
     }
 
     /**
