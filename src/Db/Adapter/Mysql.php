@@ -204,6 +204,24 @@ class Mysql extends AbstractAdapter
         return $this->mariadb;
     }
 
+    /**
+     * The table is a MariaDB system-versioned table (WITH SYSTEM VERSIONING). MySQL has no such
+     * table (#587)
+     */
+    public function isSystemVersioned(string $schema, string $table): bool
+    {
+        $row = $this->fetchOne(
+            "SELECT COUNT(*) AS c
+             FROM   information_schema.tables
+             WHERE  table_schema = :schema
+             AND    table_name   = :table
+             AND    UPPER(table_type) = 'SYSTEM VERSIONED'",
+            ['schema' => $schema, 'table' => $table]
+        );
+
+        return (int) ($row['c'] ?? 0) > 0;
+    }
+
     public function listIndexes(string $schema, string $table): array
     {
         // A part on an expression has no column name. EXPRESSION has its

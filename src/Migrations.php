@@ -44,6 +44,7 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\SystemVersionedTable;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -478,9 +479,14 @@ class Migrations
         } else {
             try {
                 $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
-            } catch (TableHasOnlyGeneratedColumns | TableNameNotAFileName | UnknownColumnTypeException $exception) {
+            } catch (
+                SystemVersionedTable
+                | TableHasOnlyGeneratedColumns
+                | TableNameNotAFileName
+                | UnknownColumnTypeException $exception
+            ) {
                 // The stop comes before the migration files: the version folder that this run made
-                // has only the data files of this run (#558, #547, #582)
+                // has only the data files of this run (#558, #547, #582, #587)
                 if ($madeFolder) {
                     foreach (new DirectoryIterator($migrationPath) as $file) {
                         if ($file->isFile()) {
