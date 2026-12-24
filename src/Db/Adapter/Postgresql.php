@@ -519,8 +519,9 @@ class Postgresql extends AbstractAdapter
                 $sql  = $drop . $sql . " USING {$oldName}::{$castType}";
             }
 
-            $this->connection->execute("ALTER TABLE {$t} {$sql}");
+            // The sequence first: when it is over the new range, the column stays as it is (#522)
             $this->changeSequenceType($table, $schema, $new, $current);
+            $this->connection->execute("ALTER TABLE {$t} {$sql}");
         }
 
         // The rename first: the changes below use the new name
@@ -549,8 +550,13 @@ class Postgresql extends AbstractAdapter
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} {$constraint}");
         }
 
-        if ($this->serialType($new) !== null) {
-            // The default is the sequence: the default of the file does not apply, as for a new table
+        if (
+            $generated === null
+            && $this->serialType($new) !== null
+            && !isset($this->listPartitions($schema)[$table])
+        ) {
+            // The default is the sequence: the default of the file does not apply, as for a new table.
+            // A partition gets its rows and its sequence from its partitioned table (#443, #522).
             $this->addSequence($table, $schema, $new);
         } elseif ($new->hasDefault()) {
             if ($new->getDefault() === null) {
@@ -728,41 +734,37 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * An auto increment column with no sequence gets one, with the owner of the table, as a serial
-     * column of a new table (#522). The catalog shows the default also to a role that does not own
-     * the table. A partition gets its rows and its default from its partitioned table (#443). The
-     * default comes last: a stop before it does not change the column.
+     * An auto increment column with no sequence as its default gets one, as a serial column of a new
+     * table: the sequence that it owns, or a new one (#522). The catalog shows the default also to a
+     * role that does not own the table. The next value is after the highest value of the column: a
+     * sequence does not go back, and setval() refuses a value below 1.
      */
     private function addSequence(string $table, string $schema, Column $column): void
     {
-        $t     = $this->qualifyTable($table, $schema);
-        $owner = $this->connection->fetchValue(
-            "SELECT quote_ident(pg_get_userbyid(c.relowner))
+        $t   = $this->qualifyTable($table, $schema);
+        $row = $this->connection->fetchOne(
+            "SELECT quote_ident(pg_get_userbyid(c.relowner)) AS owner,
+                    pg_get_serial_sequence(CAST(CAST(c.oid AS regclass) AS text), a.attname) AS sequence
              FROM   pg_catalog.pg_class c
              JOIN   pg_catalog.pg_attribute a  ON a.attrelid = c.oid
              LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
              WHERE  c.oid = CAST(:table AS regclass)
-             AND    NOT c.relispartition
              AND    a.attname = :column
              AND    a.attidentity = ''
              AND    COALESCE(pg_get_expr(d.adbin, d.adrelid), '') NOT LIKE 'nextval(%'",
             ['table' => $t, 'column' => $column->getName()]
         );
-        if ($owner === false) {
+        if ($row === []) {
             return;
         }
 
         $name     = $this->connection->quoteIdentifier($column->getName());
-        $sequence = $this->sequenceName($table, $schema, $column->getName());
+        $sequence = $row['sequence'] ?? $this->createSequence($table, $schema, $column, $row['owner']);
         $literal  = $this->connection->quote($sequence);
-        $type     = $this->dialect->ddlType($column->getType());
 
-        $this->connection->execute("CREATE SEQUENCE {$sequence} AS {$type}");
-        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNER TO {$owner}");
-        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNED BY {$t}.{$name}");
-        // The next value is after the highest value. setval() refuses a value below 1.
         $this->connection->execute(
-            "SELECT setval({$literal}, MAX({$name})) FROM {$t} HAVING MAX({$name}) > 0"
+            "SELECT setval({$literal}, MAX({$name})) FROM {$t}"
+            . " HAVING MAX({$name}) >= (SELECT last_value FROM {$sequence})"
         );
         $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$name} SET DEFAULT nextval({$literal})");
     }
@@ -808,6 +810,25 @@ class Postgresql extends AbstractAdapter
             $this->connection->quoteIdentifier($column->getName()),
             $comment
         );
+    }
+
+    /**
+     * A new sequence that the column owns, with the owner of the table. The drop of the default needs
+     * the right to change the table: with no such right, the stop comes before the new sequence.
+     */
+    private function createSequence(string $table, string $schema, Column $column, string $owner): string
+    {
+        $t        = $this->qualifyTable($table, $schema);
+        $name     = $this->connection->quoteIdentifier($column->getName());
+        $sequence = $this->sequenceName($table, $schema, $column->getName());
+        $type     = $this->dialect->ddlType($column->getType());
+
+        $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$name} DROP DEFAULT");
+        $this->connection->execute("CREATE SEQUENCE {$sequence} AS {$type}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNER TO {$owner}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNED BY {$t}.{$name}");
+
+        return $sequence;
     }
 
     /**

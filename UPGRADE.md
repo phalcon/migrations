@@ -739,16 +739,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   file. A change of only the size, a generated column, and a type name that is not a type of the
   package (for example `'varchar(3)'`) have no `USING`. `INTEGER` to `BIT` still stops: write
   this change with SQL ([#622](https://github.com/phalcon/migrations/issues/622)).
-- PostgreSQL: a `run` adds the missing sequence to a column of a live table that has
+- PostgreSQL: a `run` adds the missing sequence to an integer column of a live table that has
   `'autoIncrement' => true` in the file, for example the sequence `t_n_seq` for the column `n` of
   the table `t`. The next row gets the number after the highest value of the column. A row with
   `NULL` keeps it. Before, the `run` added no sequence and gave no message. The role of the
-  connection needs the `CREATE` right on the schema. A partition gets no sequence of its own.
-  Also, when the `run` changes the integer type of such a column, the sequence that the column
-  owns gets the new type. Before, the sequence of a key that became `bigint` stopped at
-  2147483647. A sequence with a number that is too high for the new type stops the `run`. The
-  morph ignores the `default` of such a column: before, the `run` replaced the sequence with this
-  default ([#522](https://github.com/phalcon/migrations/issues/522)).
+  connection must own the table, or be a member of its owner, and the owner needs the `CREATE`
+  right on the schema: if not, the `run` stops. Another role that inserts rows needs a right on
+  the new sequence, for example `GRANT USAGE ON SEQUENCE t_n_seq TO <role>;`. A partition gets no
+  sequence of its own. Also, when the `run` changes the integer type of such a column, the
+  sequence that the column owns gets the new type. Before, the sequence of a key that became
+  `bigint` stopped at 2147483647. A sequence with a number that is too high for the new type stops
+  the `run`. The morph ignores the `default` of such a column, but not in a partition: before, the
+  `run` replaced the sequence with this default
+  ([#522](https://github.com/phalcon/migrations/issues/522)).
 - The files of `generate` can change one time. `generate` then writes one new version for each
   changed table:
   - PostgreSQL: a `FLOAT` or `DOUBLE PRECISION` column is `TYPE_DOUBLE` (was `TYPE_FLOAT`), and a

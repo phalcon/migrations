@@ -144,10 +144,16 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
         $sequence = sprintf('"%s"."issue_522_n_seq"', $this->getDefaultSchema());
         $this->assertSame(
             [
+                sprintf('ALTER TABLE %s ALTER COLUMN "n" DROP DEFAULT', $table),
                 sprintf('CREATE SEQUENCE %s AS INTEGER', $sequence),
                 sprintf('ALTER SEQUENCE %s OWNER TO %s', $sequence, $this->owner(self::TABLE)),
                 sprintf('ALTER SEQUENCE %s OWNED BY %s."n"', $sequence, $table),
-                sprintf('SELECT setval(\'%s\', MAX("n")) FROM %s HAVING MAX("n") > 0', $sequence, $table),
+                sprintf(
+                    'SELECT setval(\'%s\', MAX("n")) FROM %s HAVING MAX("n") >= (SELECT last_value FROM %s)',
+                    $sequence,
+                    $table,
+                    $sequence
+                ),
                 sprintf('ALTER TABLE %s ALTER COLUMN "n" SET DEFAULT nextval(\'%s\')', $table, $sequence),
             ],
             $statements
@@ -288,6 +294,26 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A partition has no sequence of its own: the default of the file applies, as for a new partition
+     */
+    public function testRunKeepsTheDefaultOfTheFileForAPartition(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_522_parent (id INTEGER, n INTEGER) PARTITION BY RANGE (id)');
+        $db->execute(
+            sprintf('CREATE TABLE %s PARTITION OF issue_522_parent FOR VALUES FROM (0) TO (100)', self::TABLE)
+        );
+
+        $this->runFile([
+            'id' => self::PLAIN,
+            'n'  => self::PLAIN . ", 'autoIncrement' => true, 'default' => 5",
+        ]);
+
+        $this->assertSame(['n' => 5], $this->insert('id', '1', 'n'));
+        $this->assertSame([], $this->sequences());
+    }
+
+    /**
      * The name of a sequence that is there already gets a number, as PostgreSQL does
      */
     public function testRunNamesTheSequenceWhenTheNameIsTaken(): void
@@ -302,6 +328,22 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
 
         $this->assertSame(['issue_522_n_seq' => 'bigint', 'issue_522_n_seq3' => 'integer'], $this->sequences());
         $this->assertSame(['n' => 8], $this->insert('id', '2', 'n'));
+    }
+
+    /**
+     * A generated column has no default, and thus no sequence
+     */
+    public function testRunOfAFileWithAGeneratedColumnChangesNothing(): void
+    {
+        $this->createTable('id INTEGER PRIMARY KEY, n INTEGER GENERATED ALWAYS AS (id * 2) STORED');
+
+        $statements = $this->runFile([
+            'id' => self::ID,
+            'n'  => self::PLAIN . ", 'autoIncrement' => true, 'generated' => '(id * 2)', 'stored' => true",
+        ]);
+
+        $this->assertSame([], $statements);
+        $this->assertSame([], $this->sequences());
     }
 
     /**
@@ -321,7 +363,7 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
                 ['id' => "'type' => Column::TYPE_INTEGER, " . self::KEY, 'n' => self::PLAIN],
                 self::VERSION,
                 self::TABLE,
-                $this->roleConfig()
+                ['config' => $this->roleConfig()]
             );
         } finally {
             $this->dropRole();
@@ -346,6 +388,52 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
     }
 
     /**
+     * With no transaction, the stop leaves no sequence: the next run would make one more
+     */
+    public function testRunStopsBeforeTheSequenceWithNoRightOnTheTable(): void
+    {
+        $this->createTable('id INTEGER PRIMARY KEY, n INTEGER NOT NULL', '(1, 7)');
+        $this->createRole();
+        try {
+            $this->getPhalconDb()->execute(sprintf('GRANT SELECT ON %s TO %s', self::TABLE, self::ROLE));
+
+            $this->runFile(
+                ['id' => self::ID, 'n' => self::SERIAL],
+                self::VERSION,
+                self::TABLE,
+                ['config' => $this->roleConfig(), 'skip-transaction' => true]
+            );
+            $this->fail('The run did not stop');
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertStringContainsString('must be owner of table issue_522', $exception->getMessage());
+            $this->assertSame([], $this->sequences());
+        } finally {
+            $this->dropRole();
+        }
+    }
+
+    /**
+     * With no transaction, the stop leaves the column as it is: the next run stops too
+     */
+    public function testRunStopsBeforeTheTypeWhenTheSequenceIsOverTheNewRange(): void
+    {
+        $this->createTable('id BIGSERIAL PRIMARY KEY, n INTEGER', '(1, 7)');
+        $this->getPhalconDb()->execute("SELECT setval('issue_522_id_seq', 3000000000)");
+
+        try {
+            $this->runFile(
+                ['id' => "'type' => Column::TYPE_INTEGER, " . self::KEY, 'n' => self::PLAIN],
+                self::VERSION,
+                self::TABLE,
+                ['skip-transaction' => true]
+            );
+            $this->fail('The run did not stop');
+        } catch (FailedToModifyColumn) {
+            $this->assertSame(['id' => 3000000001], $this->insert('n', '1', 'id'));
+        }
+    }
+
+    /**
      * After the change, each insert would stop: the type of the column has no room for the sequence
      */
     public function testRunStopsWhenTheSequenceIsOverTheNewRange(): void
@@ -357,6 +445,26 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
         $this->expectExceptionMessage('3000000000');
 
         $this->runFile(['id' => "'type' => Column::TYPE_INTEGER, " . self::KEY, 'n' => self::PLAIN]);
+    }
+
+    /**
+     * The column owns a sequence that is not its default: it is the default again, with the new
+     * type, and it does not go back
+     */
+    public function testRunUsesTheSequenceThatTheColumnOwns(): void
+    {
+        $this->createTable('id INTEGER PRIMARY KEY, n SERIAL', '(1, 7)');
+        $db = $this->getPhalconDb();
+        $db->execute("SELECT setval('issue_522_n_seq', 20)");
+        $db->execute(sprintf('ALTER TABLE %s ALTER COLUMN n SET DEFAULT 5', self::TABLE));
+
+        $this->runFile([
+            'id' => self::ID,
+            'n'  => "'type' => Column::TYPE_BIGINTEGER, 'notNull' => true, 'autoIncrement' => true",
+        ]);
+
+        $this->assertSame(['issue_522_n_seq' => 'bigint'], $this->sequences());
+        $this->assertSame(['n' => 21], $this->insert('id', '2', 'n'));
     }
 
     /**
@@ -465,11 +573,11 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
         array $columns,
         string $version = self::VERSION,
         string $table = self::TABLE,
-        ?Config $config = null
+        array $options = []
     ): array {
         $code = '';
-        foreach ($columns as $name => $options) {
-            $code .= sprintf("            new Column(%s, [%s]),\n", var_export($name, true), $options);
+        foreach ($columns as $name => $definition) {
+            $code .= sprintf("            new Column(%s, [%s]),\n", var_export($name, true), $definition);
         }
 
         $dir = $version === self::VERSION ? $this->getOutputDir(self::DIR) : $this->getOutputPath(self::DIR);
@@ -485,8 +593,8 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
 
         ob_start();
         try {
-            Migrations::run([
-                'config'         => $config ?? static::getMigrationsConfig(),
+            Migrations::run($options + [
+                'config'         => static::getMigrationsConfig(),
                 'migrationsDir'  => $dir,
                 'migrationsInDb' => true,
                 'verbose'        => true,
