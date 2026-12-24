@@ -649,6 +649,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `NOW()`, `LOCALTIMESTAMP` and `CURRENT_TIMESTAMP(0)` are the same. Before, a file with the form
   of the other server changed the column at each run
   ([#537](https://github.com/phalcon/migrations/issues/537)).
+- MySQL and MariaDB: an expression default with only the time function compares in one form, on
+  each column type: for example `current_timestamp()`, `LOCALTIME()` and `now(0)` are the same as
+  `now()`, and `current_timestamp(3)` is the same as `now(3)`. On MariaDB, such an expression on a
+  `DATETIME` or `TIMESTAMP` column is the plain function, with the precision that MariaDB gives
+  it. Before, a file of the other server changed the column at each run. On MySQL,
+  `DEFAULT (now())` and `DEFAULT CURRENT_TIMESTAMP` stay two different defaults
+  ([#571](https://github.com/phalcon/migrations/issues/571)).
 - PostgreSQL: the time function in `default` of each column type compares in the form PostgreSQL
   shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and
   `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column
@@ -769,10 +776,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MariaDB: a literal default that is not a number is the value with no quotes, for example
     `'default' => "it's"` (was `"'it''s'"`), and an expression default has the expression and
     `'defaultExpression' => true`, for example `'default' => "uuid()"` (was the expression as a
-    text with no flag, or `"0"` for a number column). This is also `"current_timestamp()"` for
+    text with no flag, or `"0"` for a number column). This is also `"now()"` for
     `DEFAULT (NOW())` on a column that is not `DATETIME` or `TIMESTAMP`
     ([#544](https://github.com/phalcon/migrations/issues/544),
-    [#549](https://github.com/phalcon/migrations/issues/549));
+    [#549](https://github.com/phalcon/migrations/issues/549),
+    [#571](https://github.com/phalcon/migrations/issues/571));
   - SQLite: a generated column has its expression as the `CREATE TABLE` has it, for example
     `'generated' => "a * 2"`, and a `STORED` column also has `'stored' => true` (was no column)
     ([#542](https://github.com/phalcon/migrations/issues/542));
