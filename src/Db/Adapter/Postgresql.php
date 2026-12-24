@@ -72,12 +72,6 @@ class Postgresql extends AbstractAdapter
     protected const GENERATED_SQL = 'c.generation_expression';
 
     /**
-     * An expression default with CURRENT_TIMESTAMP in it, for example
-     * (CURRENT_TIMESTAMP + '1 day'::interval), is a default (#583)
-     */
-    protected const READS_TIME_EXPRESSION = true;
-
-    /**
      * The kind of a generated column: attgenerated is "s" for STORED and "v" for VIRTUAL. The
      * read goes through to_jsonb because PostgreSQL 11 has no attgenerated column (#541).
      */

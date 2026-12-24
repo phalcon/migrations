@@ -59,11 +59,6 @@ abstract class AbstractAdapter implements AdapterInterface
     protected const PREFIX_LENGTHS = false;
 
     /**
-     * The read keeps an expression default with CURRENT_TIMESTAMP in its text (#532, #583)
-     */
-    protected const READS_TIME_EXPRESSION = false;
-
-    /**
      * An SQL condition that is true when the database keeps the value of the generated column
      * "c" (STORED) (#525)
      */
@@ -439,14 +434,11 @@ abstract class AbstractAdapter implements AdapterInterface
         $generated  = static::GENERATED_SQL;
         $onUpdate   = static::ON_UPDATE_SQL;
         $stored     = static::STORED_SQL;
-        $timeRule   = static::READS_TIME_EXPRESSION ? 'FALSE' : 'TRUE';
         $unsigned   = static::UNSIGNED_SQL;
 
-        // A CURRENT_TIMESTAMP default is read in its plain form and with a
-        // precision, for example CURRENT_TIMESTAMP(6) (#339). An expression with
-        // CURRENT_TIMESTAMP in it needs more than the default, so it stays out,
-        // except where the adapter reads it: MySQL (#532) and PostgreSQL (#583).
-        // A text with CURRENT_TIMESTAMP in it is a default (#402).
+        // A default with CURRENT_TIMESTAMP in it is read in each form: plain,
+        // with a precision, for example CURRENT_TIMESTAMP(6) (#339), in a text
+        // (#402) and in an expression (#532, #583).
         // The flag of an expression default is for an adapter that cannot see it
         // in the text (#511).
         // The size of a time type is its precision (D1.4).
@@ -466,16 +458,6 @@ abstract class AbstractAdapter implements AdapterInterface
                     WHEN (
                         c.column_default IS NULL
                         OR c.column_default = 'NULL'
-                        OR (
-                            $timeRule
-                            AND $expression
-                            AND POSITION('CURRENT_TIMESTAMP' IN UPPER(c.column_default)) > 0
-                            AND UPPER(c.column_default) NOT IN (
-                                'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP()', 'CURRENT_TIMESTAMP(0)',
-                                'CURRENT_TIMESTAMP(1)', 'CURRENT_TIMESTAMP(2)', 'CURRENT_TIMESTAMP(3)',
-                                'CURRENT_TIMESTAMP(4)', 'CURRENT_TIMESTAMP(5)', 'CURRENT_TIMESTAMP(6)'
-                            )
-                        )
                     ) THEN NULL
                     ELSE c.column_default
                 END              AS default_value,
