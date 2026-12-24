@@ -15,10 +15,13 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_put_contents;
+use function implode;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
@@ -32,10 +35,11 @@ use function ob_start;
 final class Issue576Test extends AbstractPostgresqlTestCase
 {
     /**
-     * A table with data, before the table with no column in the order of the names
+     * The tables with data, before and after the table with no column in the order of the names
      */
-    private const DATA_TABLE = 'data_576';
-    private const TABLE      = 'issue_576';
+    private const DATA_TABLES = ['issue_575_data', 'issue_577_data'];
+    private const ROLE        = 'mig_issue_576';
+    private const TABLE       = 'issue_576';
 
     /**
      * @return array<string, array{0: array<string, mixed>}>
@@ -52,7 +56,18 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The run did not make the folder: the stop does not remove it, and does not change its files
+     * @return array<string, array{0: string}>
+     */
+    public static function scopeProvider(): array
+    {
+        return [
+            'all tables' => ['@'],
+            'a prefix'   => ['issue_57*'],
+        ];
+    }
+
+    /**
+     * The run did not make the folder: the stop does not remove it, or a file of the user in it
      */
     public function testGenerateKeepsAFolderThatWasThere(): void
     {
@@ -71,18 +86,31 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A table that does not exist also gives no column, but it is not a table with no column
+     */
+    public function testGenerateOfATableThatDoesNotExistDoesNotStop(): void
+    {
+        $this->generate($this->getOutputDir(__FUNCTION__), []);
+
+        $this->assertFileExists($this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE . '.php');
+    }
+
+    /**
      * The stop removes the version folder that the run made, also with the data file of a table
      * before the table with no column
      */
-    public function testGenerateOfAllTablesWritesNoFile(): void
+    #[DataProvider('scopeProvider')]
+    public function testGenerateOfManyTablesWritesNoFile(string $tables): void
     {
         $this->createTable();
         $db = $this->getPhalconDb();
-        $db->execute('CREATE TABLE ' . self::DATA_TABLE . ' (id INTEGER)');
-        $db->execute('INSERT INTO ' . self::DATA_TABLE . ' VALUES (7)');
+        foreach (self::DATA_TABLES as $table) {
+            $db->execute('CREATE TABLE ' . $table . ' (id INTEGER)');
+            $db->execute('INSERT INTO ' . $table . ' VALUES (7)');
+        }
 
         try {
-            $this->generate($this->getOutputDir(__FUNCTION__), ['exportData' => 'always'], '@');
+            $this->generate($this->getOutputDir(__FUNCTION__), ['exportData' => 'always'], $tables);
             $this->fail('generate did not stop');
         } catch (DatabaseTableHasNoColumns $e) {
             $this->assertStringContainsString("'" . self::TABLE . "'", $e->getMessage());
@@ -92,13 +120,20 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A table that does not exist also gives no column, but it is not a table with no column
+     * The advice of the message: a list of the other tables
      */
-    public function testGenerateOfATableThatDoesNotExistDoesNotStop(): void
+    public function testGenerateOfTheOtherTablesWritesTheFiles(): void
     {
-        $this->generate($this->getOutputDir(__FUNCTION__), []);
+        $this->createTable();
+        foreach (self::DATA_TABLES as $table) {
+            $this->getPhalconDb()->execute('CREATE TABLE ' . $table . ' (id INTEGER)');
+        }
 
-        $this->assertFileExists($this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE . '.php');
+        $this->generate($this->getOutputDir(__FUNCTION__), [], implode(',', self::DATA_TABLES));
+
+        foreach (self::DATA_TABLES as $table) {
+            $this->assertFileExists($this->getOutputPath(__FUNCTION__) . '/1.0.0/' . $table . '.php');
+        }
     }
 
     /**
@@ -120,6 +155,34 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A role with only DELETE on a table sees the table, but not its columns: the message also
+     * names this cause
+     */
+    public function testGenerateStopsForARoleThatDoesNotSeeTheColumns(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER)');
+        $db->execute('CREATE ROLE ' . self::ROLE . " LOGIN NOSUPERUSER PASSWORD '" . self::ROLE . "'");
+        $db->execute('GRANT USAGE ON SCHEMA "' . $this->getDefaultSchema() . '" TO ' . self::ROLE);
+        $db->execute('GRANT DELETE ON ' . self::TABLE . ' TO ' . self::ROLE);
+
+        try {
+            $this->generate(
+                $this->getOutputDir(__FUNCTION__),
+                ['config' => $this->roleConfig()]
+            );
+            $this->fail('generate did not stop');
+        } catch (DatabaseTableHasNoColumns $e) {
+            $this->assertStringContainsString('the user of the connection has no right', $e->getMessage());
+        } finally {
+            // Close the connection of the role before the drop of the role
+            Migration::setup(static::getMigrationsConfig());
+            $db->execute('DROP OWNED BY ' . self::ROLE);
+            $db->execute('DROP ROLE ' . self::ROLE);
+        }
+    }
+
+    /**
      * The table with no column, and two rows
      */
     private function createTable(): void
@@ -137,14 +200,29 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     {
         ob_start();
         try {
-            Migrations::generate([
+            Migrations::generate($options + [
                 'config'        => static::getMigrationsConfig(),
                 'migrationsDir' => $dir,
                 'tableName'     => $tables,
                 'version'       => '1.0.0',
-            ] + $options);
+            ]);
         } finally {
             ob_end_clean();
         }
+    }
+
+    private function roleConfig(): Config
+    {
+        return Config::fromArray([
+            'database' => [
+                'adapter'  => 'postgresql',
+                'host'     => $_ENV['POSTGRES_TEST_DB_HOST'],
+                'port'     => $_ENV['POSTGRES_TEST_DB_PORT'],
+                'username' => self::ROLE,
+                'password' => self::ROLE,
+                'dbname'   => $_ENV['POSTGRES_TEST_DB_DATABASE'],
+                'schema'   => $_ENV['POSTGRES_TEST_DB_SCHEMA'],
+            ],
+        ]);
     }
 }

@@ -216,8 +216,9 @@ final class ExceptionTest extends AbstractTestCase
                 DatabaseTableHasNoColumns::class,
                 ['empty'],
                 RuntimeException::class,
-                "The table 'empty' has no column in the database: a migration file cannot make it again. Give"
-                . ' generate a list of the other tables, and write the migration of this table with SQL.',
+                "The database shows no column for the table 'empty': the table has no column, or the user of the"
+                . ' connection has no right on its columns. A migration file cannot make a table with no column:'
+                . ' give generate a list of the other tables, and write the migration of this table with SQL.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,

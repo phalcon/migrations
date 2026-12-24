@@ -607,6 +607,8 @@ On MariaDB, the package does not support a system-versioned table (`WITH SYSTEM 
 
 PostgreSQL accepts a table with no column (`CREATE TABLE t ()`). The package does not support such a table: a migration file cannot make it. `generate` stops with `DatabaseTableHasNoColumns` for such a table, also for `@` and a prefix, before it writes a migration file, and removes the version folder that it made. Give `generate` a list of the other tables (`--table=a,b`), and write the migration of such a table with SQL. See [Custom SQL](/6.0/migration-methods#custom-sql).
 
+On PostgreSQL and MySQL, a user with, for example, only the `DELETE` right on a table sees the table, but not its columns. `generate` then also stops with `DatabaseTableHasNoColumns`. Give the user the `SELECT` right on the table.
+
 On PostgreSQL, `generate` writes these options for partitioned tables and partitions:
 
 | Option            | Table               | Value                                                                    |

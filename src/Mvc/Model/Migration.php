@@ -62,6 +62,7 @@ use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SystemVersionedTable;
+use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
@@ -287,6 +288,7 @@ class Migration
     /**
      * @throws DatabaseTableHasNoColumns
      * @throws SystemVersionedTable
+     * @throws TableHasOnlyGeneratedColumns
      * @throws TableNameNotAFileName
      * @throws UnknownColumnTypeException
      */
@@ -326,8 +328,8 @@ class Migration
             self::$database->adapter->listColumns($defaultSchema ?? '', $table)
         );
 
-        // PostgreSQL accepts a table with no column: a run of its file made no table (#576). A
-        // table that does not exist also gives no column.
+        // PostgreSQL accepts a table with no column: a run of its file made no table (#576). The
+        // user can also have no right on the columns. A table that does not exist has no stop.
         if ($columns === [] && self::$database->adapter->tableExists($table, $defaultSchema ?? '')) {
             throw new DatabaseTableHasNoColumns($table);
         }
@@ -386,6 +388,7 @@ class Migration
      *
      * @throws DatabaseTableHasNoColumns
      * @throws SystemVersionedTable
+     * @throws TableHasOnlyGeneratedColumns
      * @throws UnknownColumnTypeException
      */
     public static function generateAll(
