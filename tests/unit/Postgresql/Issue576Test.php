@@ -86,16 +86,6 @@ final class Issue576Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A table that does not exist also gives no column, but it is not a table with no column
-     */
-    public function testGenerateOfATableThatDoesNotExistDoesNotStop(): void
-    {
-        $this->generate($this->getOutputDir(__FUNCTION__), []);
-
-        $this->assertFileExists($this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE . '.php');
-    }
-
-    /**
      * The stop removes the version folder that the run made, also with the data file of a table
      * before the table with no column
      */

@@ -38,6 +38,7 @@ use Phalcon\Migrations\Db\TableDefinition;
 use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
@@ -297,6 +298,7 @@ class Migration
 
     /**
      * @throws DatabaseTableHasNoColumns
+     * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable
      * @throws TableHasOnlyGeneratedColumns
      * @throws TableNameNotAFileName
@@ -339,9 +341,12 @@ class Migration
         );
 
         // PostgreSQL accepts a table with no column: a run of its file made no table (#576). The
-        // user can also have no right on the columns. A table that does not exist has no stop.
-        if ($columns === [] && self::$database->adapter->tableExists($table, $defaultSchema ?? '')) {
-            throw new DatabaseTableHasNoColumns($table);
+        // user can also have no right on the columns. A table that does not exist also shows no
+        // column (#661).
+        if ($columns === []) {
+            throw self::$database->adapter->tableExists($table, $defaultSchema ?? '')
+                ? new DatabaseTableHasNoColumns($table)
+                : new DatabaseTableNotFound($table);
         }
 
         $indexes    = self::$database->adapter->listIndexes($defaultSchema ?? '', $table);
@@ -397,6 +402,7 @@ class Migration
      * @param array $skipTables Tables with no migration (for example the log table)
      *
      * @throws DatabaseTableHasNoColumns
+     * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable
      * @throws TableHasOnlyGeneratedColumns
      * @throws UnknownColumnTypeException
