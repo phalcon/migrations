@@ -375,6 +375,7 @@ class Migration
     /**
      * @param array $skipTables Tables with no migration (for example the log table)
      *
+     * @throws SystemVersionedTable
      * @throws UnknownColumnTypeException
      */
     public static function generateAll(

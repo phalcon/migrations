@@ -639,7 +639,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     not leave out a table: give `generate` a list of the other tables (`--table=a,b`), and write
     the migration of such a table with SQL. Examine the files of such tables that `generate` of
     an earlier version made: a `run` of such a file on a new database can stop with an SQL
-    error, or make the table with no system versioning
+    error, or make the table with no system versioning. `clean` now also drops such a table,
+    also with `--table`, and `clean --data-only` deletes its rows: the history rows of such a
+    table stay. Before, `clean` left such a table out
     ([#587](https://github.com/phalcon/migrations/issues/587)).
 
 ### Changes you can see
