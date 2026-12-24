@@ -29,6 +29,7 @@ use function min;
 use function preg_match;
 use function str_split;
 use function strcasecmp;
+use function strtoupper;
 
 /**
  * The rules of MySQL
@@ -248,7 +249,8 @@ final class MysqlDialect extends AbstractDialect
     /**
      * MySQL shows the default of a BIT column as a bit literal with a small b and no zeros at the
      * start, for example b'101' for B'0101' (#577). A number of 0 or more, in decimal digits, is
-     * the bit literal of its value: 5 is b'101', true is b'1' and false is b'0' (#603).
+     * the bit literal of its value: 5 is b'101', true is b'1' and false is b'0' (#603). MySQL shows
+     * the hex digits of a BINARY or VARBINARY default in upper case (#639).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
@@ -261,6 +263,14 @@ final class MysqlDialect extends AbstractDialect
             if (preg_match("/\\Ab'0*([01]+)'\\z/i", $text, $matches) === 1) {
                 return "b'" . $matches[1] . "'";
             }
+        }
+
+        if (
+            in_array($type, [Column::TYPE_BINARY, Column::TYPE_VARBINARY], true)
+            && is_string($value)
+            && preg_match('/\A0x([0-9a-fA-F]+)\z/', $value, $matches) === 1
+        ) {
+            return '0x' . strtoupper($matches[1]);
         }
 
         return parent::normalDefault($type, $value);
