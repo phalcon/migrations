@@ -190,11 +190,13 @@ final class PostgresqlDialect extends AbstractDialect
      * information_schema gives ARRAY for each array and USER-DEFINED for an enum or a type of an
      * extension: the name of the type is from its oid, for example text[] (#582). It gives the base
      * type for a column of a domain: the name of the domain, with its schema, is never a known type
-     * (#604).
+     * (#604). A cast of the name to regtype needs the USAGE right on the schema of the type (#665).
      */
     protected const TYPE_NAME_SQL = "CASE WHEN domain_name IS NOT NULL THEN domain_schema || '.' || domain_name"
         . " WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
-        . " THEN (quote_ident(udt_schema) || '.' || quote_ident(udt_name))::regtype::text"
+        . ' THEN (SELECT pg_catalog.format_type(t.oid, NULL) FROM pg_catalog.pg_type t'
+        . ' JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace'
+        . ' WHERE n.nspname = udt_schema AND t.typname = udt_name)'
         . ' ELSE data_type END';
 
     /**
