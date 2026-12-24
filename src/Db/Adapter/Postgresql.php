@@ -23,11 +23,13 @@ use function implode;
 use function in_array;
 use function is_numeric;
 use function is_string;
+use function mb_strcut;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function strtoupper;
 use function trim;
@@ -518,6 +520,7 @@ class Postgresql extends AbstractAdapter
             }
 
             $this->connection->execute("ALTER TABLE {$t} {$sql}");
+            $this->changeSequenceType($table, $schema, $new, $current);
         }
 
         // The rename first: the changes below use the new name
@@ -546,7 +549,10 @@ class Postgresql extends AbstractAdapter
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} {$constraint}");
         }
 
-        if ($new->hasDefault()) {
+        if ($this->serialType($new) !== null) {
+            // The default is the sequence: the default of the file does not apply, as for a new table
+            $this->addSequence($table, $schema, $new);
+        } elseif ($new->hasDefault()) {
             if ($new->getDefault() === null) {
                 $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
             } else {
@@ -722,12 +728,71 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
+     * An auto increment column with no sequence gets one, with the owner of the table, as a serial
+     * column of a new table (#522). The catalog shows the default also to a role that does not own
+     * the table. A partition gets its rows and its default from its partitioned table (#443). The
+     * default comes last: a stop before it does not change the column.
+     */
+    private function addSequence(string $table, string $schema, Column $column): void
+    {
+        $t     = $this->qualifyTable($table, $schema);
+        $owner = $this->connection->fetchValue(
+            "SELECT quote_ident(pg_get_userbyid(c.relowner))
+             FROM   pg_catalog.pg_class c
+             JOIN   pg_catalog.pg_attribute a  ON a.attrelid = c.oid
+             LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             WHERE  c.oid = CAST(:table AS regclass)
+             AND    NOT c.relispartition
+             AND    a.attname = :column
+             AND    a.attidentity = ''
+             AND    COALESCE(pg_get_expr(d.adbin, d.adrelid), '') NOT LIKE 'nextval(%'",
+            ['table' => $t, 'column' => $column->getName()]
+        );
+        if ($owner === false) {
+            return;
+        }
+
+        $name     = $this->connection->quoteIdentifier($column->getName());
+        $sequence = $this->sequenceName($table, $schema, $column->getName());
+        $literal  = $this->connection->quote($sequence);
+        $type     = $this->dialect->ddlType($column->getType());
+
+        $this->connection->execute("CREATE SEQUENCE {$sequence} AS {$type}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNER TO {$owner}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNED BY {$t}.{$name}");
+        // The next value is after the highest value. setval() refuses a value below 1.
+        $this->connection->execute(
+            "SELECT setval({$literal}, MAX({$name})) FROM {$t} HAVING MAX({$name}) > 0"
+        );
+        $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$name} SET DEFAULT nextval({$literal})");
+    }
+
+    /**
      * The base type of the column, with no size, for the cast in USING. Null for a type that is not
      * a type of the package (#622).
      */
     private function castTypeSql(Column $column): ?string
     {
         return self::CAST_TYPES[$this->dialect->normalizeColumn($column)->getType()] ?? null;
+    }
+
+    /**
+     * The sequence that the column owns gets the new type of the column: PostgreSQL does so only for
+     * an identity column (#522)
+     */
+    private function changeSequenceType(string $table, string $schema, Column $new, Column $current): void
+    {
+        if ($this->serialType($new) === null) {
+            return;
+        }
+
+        $sequence = $this->connection->fetchValue(
+            'SELECT pg_get_serial_sequence(:table, :column)',
+            ['table' => $this->qualifyTable($table, $schema), 'column' => $current->getName()]
+        );
+        if ($sequence !== null) {
+            $this->connection->execute("ALTER SEQUENCE {$sequence} AS " . $this->dialect->ddlType($new->getType()));
+        }
     }
 
     /**
@@ -807,6 +872,23 @@ class Postgresql extends AbstractAdapter
     private function qualifyTables(array $tables, string $schema): string
     {
         return implode(', ', array_map(fn(string $table) => $this->qualifyTable($table, $schema), $tables));
+    }
+
+    /**
+     * A free name for the sequence of a column, as PostgreSQL makes it: <table>_<column>_seq, then
+     * with a number. PostgreSQL cuts a name to 63 bytes: cut the front part, not the end.
+     */
+    private function sequenceName(string $table, string $schema, string $column): string
+    {
+        $number = '';
+        do {
+            $end    = '_seq' . $number;
+            $front  = mb_strcut($table . '_' . $column, 0, 63 - strlen($end), 'UTF-8');
+            $name   = $this->qualifyTable($front . $end, $schema);
+            $number = (int) $number + 1;
+        } while ($this->connection->fetchValue('SELECT to_regclass(:name)', ['name' => $name]) !== null);
+
+        return $name;
     }
 
     /**
