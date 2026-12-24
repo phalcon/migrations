@@ -52,6 +52,7 @@ final class Issue571Test extends AbstractMysqlTestCase
             'bigger precision, no size'  => [Column::TYPE_DATETIME, null, 'now(3)', 'CURRENT_TIMESTAMP'],
             'bigger precision'           => [Column::TYPE_DATETIME, 2, 'current_timestamp(3)', 'CURRENT_TIMESTAMP(2)'],
             'precision 0'                => [Column::TYPE_DATETIME, 3, 'current_timestamp(0)', 'CURRENT_TIMESTAMP(3)'],
+            'no parentheses'             => [Column::TYPE_DATETIME, 3, 'current_timestamp', 'CURRENT_TIMESTAMP(3)'],
             'TIMESTAMP'                  => [Column::TYPE_TIMESTAMP, 6, 'now()', 'CURRENT_TIMESTAMP(6)'],
             'TIMESTAMP, same precision'  => [Column::TYPE_TIMESTAMP, 6, 'LOCALTIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
         ];
