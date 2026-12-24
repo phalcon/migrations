@@ -59,6 +59,7 @@ use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SystemVersionedTable;
@@ -211,6 +212,14 @@ class Migration
      * @var array<int, array{0: Migration, 1: string, 2: string, 3: string, 4: string}>|null
      */
     private static ?array $versionPartitions = null;
+
+    /**
+     * The new tables of the version of run() on SQLite, for the check of the referenced columns
+     * at the end of the version (#606). With no list, the morph checks at once.
+     *
+     * @var array<int, array{0: string, 1: string}>|null
+     */
+    private static ?array $versionReferences = null;
 
     protected ?string $version = null;
 
@@ -555,7 +564,9 @@ class Migration
      * partition runs after its partitioned table (#443). The foreign key drops of the version come
      * first, before the tables (#438). The tables that the version drops come first, after the
      * foreign key drops (#347). If the version fails with no transaction, the keys that it dropped
-     * come back (#318). The step reads the definition of each table one time (#347).
+     * come back (#318). The step reads the definition of each table one time (#347). On SQLite,
+     * the check of the referenced columns comes last: a table with a later name can add such a
+     * column (#606).
      *
      * @internal
      *
@@ -568,6 +579,8 @@ class Migration
     ): void {
         if (self::$database->dialect->changesKeys()) {
             self::$versionForeignKeys = [];
+        } else {
+            self::$versionReferences = [];
         }
 
         self::$stepCollected      = [];
@@ -594,8 +607,13 @@ class Migration
             foreach (self::$versionForeignKeys ?? [] as [$migration, $tableName, $schemaName, $reference]) {
                 $migration->addForeignKey($tableName, $schemaName, $reference);
             }
+
+            foreach (self::$versionReferences ?? [] as [$tableName, $schemaName]) {
+                self::checkReferencedColumns($tableName, $schemaName);
+            }
         } catch (Throwable $e) {
             self::dropUnattachedPartitions();
+            self::dropWrongReferences();
             self::putBackDroppedKeys();
 
             throw $e;
@@ -604,6 +622,7 @@ class Migration
             self::$versionDroppedKeys = null;
             self::$versionForeignKeys = null;
             self::$versionPartitions  = null;
+            self::$versionReferences  = null;
         }
     }
 
@@ -625,6 +644,7 @@ class Migration
         self::$versionDroppedKeys = null;
         self::$versionForeignKeys = null;
         self::$versionPartitions  = null;
+        self::$versionReferences  = null;
     }
 
     public static function resolveDbSchema(Config $config): ?string
@@ -700,6 +720,41 @@ class Migration
     public static function setTruncate(bool $truncate): void
     {
         self::$truncate = $truncate;
+    }
+
+    /**
+     * SQLite makes a foreign key to a column that the other table does not have, with no error
+     * (#606). The foreign keys come from the database: the version can rename the column, or drop
+     * the table again. No check of a table that does not exist (it has no columns), and of a
+     * foreign key with no referenced column (it refers to the primary key).
+     *
+     * @throws ReferencedColumnNotInTable
+     */
+    private static function checkReferencedColumns(string $tableName, string $schemaName): void
+    {
+        $adapter = self::$database->adapter;
+        $dialect = self::$database->dialect;
+        foreach ($adapter->listReferences($schemaName, $tableName) as $reference) {
+            $referencedTable = $reference->getReferencedTable();
+            $names           = array_map(
+                static fn (Column $column): string => $dialect->normalColumnName($column->getName()),
+                $adapter->listColumns($schemaName, $referencedTable)
+            );
+            foreach ($reference->getReferencedColumns() as $position => $column) {
+                if (
+                    $names !== []
+                    && $column !== null
+                    && !in_array($dialect->normalColumnName($column), $names, true)
+                ) {
+                    throw new ReferencedColumnNotInTable(
+                        $tableName,
+                        $reference->getColumns()[$position],
+                        $referencedTable,
+                        $column
+                    );
+                }
+            }
+        }
     }
 
     /**
@@ -1031,6 +1086,27 @@ class Migration
         // The index of a dropped foreign key can be the key of a foreign key of a later table
         foreach ($dropIndexes as [$migration, $tableName, $name]) {
             $migration->dropIndex($tableName, $schema, $name);
+        }
+    }
+
+    /**
+     * Drops each new table of the version with a wrong foreign key, for any cause of the stop: with
+     * no transaction, the table stays, and the next run makes no check of it (#606). In a
+     * transaction, the rollback gives the same result. An error here is ignored: the caller gets
+     * the first error.
+     */
+    private static function dropWrongReferences(): void
+    {
+        foreach (self::$versionReferences ?? [] as [$tableName, $schemaName]) {
+            try {
+                try {
+                    self::checkReferencedColumns($tableName, $schemaName);
+                } catch (ReferencedColumnNotInTable) {
+                    self::$database->adapter->dropTable($tableName, $schemaName);
+                }
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
         }
     }
 
@@ -1988,7 +2064,8 @@ class Migration
     /**
      * Creates a new table, then calls afterCreateTable(). In the version of run(), the foreign
      * keys of the table go to the end of the version (#344), only when the table is created. A
-     * create that fails leaves no new table: the next run creates it again (#350).
+     * create that fails leaves no new table: the next run creates it again (#350). SQLite makes
+     * the foreign keys in the CREATE TABLE, and does not examine their referenced columns (#606).
      */
     private function createNewTable(string $tableName, string $tableSchema, TableDefinition $table): void
     {
@@ -2008,6 +2085,12 @@ class Migration
                     $this->getMigrationName(),
                     $e
                 );
+            }
+
+            if (self::$versionReferences !== null) {
+                self::$versionReferences[] = [$tableName, $tableSchema];
+            } elseif (!self::$database->dialect->changesKeys()) {
+                self::checkReferencedColumns($tableName, $tableSchema);
             }
 
             $this->reportExpressionTexts($tableName, $tableSchema, $table->indexes());

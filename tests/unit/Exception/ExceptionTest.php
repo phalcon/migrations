@@ -75,6 +75,7 @@ use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
+use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RemovedOption;
@@ -570,6 +571,13 @@ final class ExceptionTest extends AbstractTestCase
                 ['ListTablesDb::listTablesForPrefix'],
                 InvalidArgumentException::class,
                 "Parameters weren't defined in ListTablesDb::listTablesForPrefix",
+            ],
+            'ReferencedColumnNotInTable' => [
+                ReferencedColumnNotInTable::class,
+                ['robots', 'part_id', 'parts', 'nope'],
+                RuntimeException::class,
+                "The foreign key of the column 'part_id' of the table 'robots' refers to the column 'nope', "
+                . "which the table 'parts' does not have.",
             ],
             'ReferenceNotValid' => [
                 ReferenceNotValid::class,
