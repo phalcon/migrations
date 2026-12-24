@@ -171,7 +171,7 @@ Version 1.0.2 drops the table invoice_notes
 ```
 
 * The newest file of a dropped table is its drop file. Thus the next `generate` writes no drop for the table.
-* `--table` with a list of tables: `generate` writes a drop for each table of the list that the database does not have.
+* `--table` with a list of tables: `generate` writes a drop for each table of the migrations in the list that the database does not have. For each other name that the database does not have, for example a table that an earlier version dropped, `generate` stops with `DatabaseTableNotFound` before it writes a file. Remove the name of a dropped table from the list after `generate` wrote its drop file.
 * `--table` with a prefix, for example `--table=inv*`: `generate` writes a drop only for the tables with the prefix. When the database has no table with the prefix, `generate` stops with `TablePrefixNoMatch`. To drop all the tables of a prefix, give a list of the tables.
 * `generate` does not write a drop for the log table. With no `--table`, when the database has no table other than the log table, `generate` writes no drop, and shows `Nothing to generate. You should create tables first.`
 * `generate --dry` prints the lines and writes no file.
