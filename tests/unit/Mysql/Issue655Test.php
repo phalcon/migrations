@@ -73,9 +73,16 @@ final class Issue655Test extends AbstractMysqlTestCase
         $this->assertEquals(['id' => 2, 'a' => 5, 'x' => 9], $this->row(2));
     }
 
-    /**
-     * No row at all is the same: the added row shows that the column is generated
-     */
+    #[DataProvider('nameProvider')]
+    public function testAColumnWithNoRowChanges(string $name): void
+    {
+        $this->createTable('x INT');
+
+        $this->morph([$this->stored($name)]);
+
+        $this->assertTrue($this->columns()[$name]->isStored());
+    }
+
     #[DataProvider('nameProvider')]
     public function testAColumnWithOnlyNullChanges(string $name): void
     {
@@ -144,12 +151,14 @@ final class Issue655Test extends AbstractMysqlTestCase
     /**
      * The table with the columns id and a, one more column, and the rows
      */
-    private function createTable(string $column, string $rows): void
+    private function createTable(string $column, ?string $rows = null): void
     {
         $this->getPhalconDb()->execute(
             'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL PRIMARY KEY, a INT, ' . $column . ')'
         );
-        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . ' ' . $rows);
+        if ($rows !== null) {
+            $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . ' ' . $rows);
+        }
     }
 
     /**
