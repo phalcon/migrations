@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Db\Adapter\Mysql;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +23,7 @@ use function file_get_contents;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function str_replace;
 
 /**
  * MySQL shows the text default 'NULL' as NULL, and MariaDB shows no default as NULL. The read took
@@ -82,6 +85,26 @@ final class Issue671Test extends AbstractMysqlTestCase
         $db->execute('INSERT INTO ' . self::TABLE . ' (id) VALUES (1)');
 
         $this->assertSame([['state' => 'NULL']], $db->fetchAll('SELECT state FROM ' . self::TABLE));
+    }
+
+    /**
+     * The CI has no MariaDB server. MySQL shows this text default as MariaDB shows no default, so
+     * the version of the query decides.
+     */
+    public function testReadAsMariadbTakesTheTextAsNoDefault(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . " (a VARCHAR(10) DEFAULT 'NULL')");
+        $adapter = new class (Connection::fromConfig(static::getMigrationsConfig())) extends Mysql {
+            protected function getListColumnSql(): string
+            {
+                return str_replace('VERSION()', "'11.4.14-MariaDB'", parent::getListColumnSql());
+            }
+        };
+
+        $column = $adapter->listColumns($adapter->getCurrentSchema(), self::TABLE)['a'];
+
+        $this->assertNull($column->getDefault());
+        $this->assertFalse($column->hasDefault());
     }
 
     #[DataProvider('columnProvider')]

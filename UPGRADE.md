@@ -734,8 +734,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     now gives the text as the default. Thus a `run` of such a file removes the default of the
     column. Generate the files of such tables again. If a `run` of such a file made the table, the
     column has no default, and the new files have no default for it: change the column first if it
-    must have the default. A column with `DEFAULT NULL` or with no default does not change, and
-    MariaDB does not change ([#671](https://github.com/phalcon/migrations/issues/671)).
+    must have the default. Also, if your PHP code reads the default of such a column from
+    `listColumns()`, expect the text `NULL` and `hasDefault()` true, not no default. A column with
+    `DEFAULT NULL` or with no default does not change, and MariaDB does not change
+    ([#671](https://github.com/phalcon/migrations/issues/671)).
 
 ### Changes you can see
 
