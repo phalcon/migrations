@@ -158,6 +158,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the MariaDB read of a `TEXT` or `BLOB` default with a tab or a backspace: MariaDB shows them as `\t` and `\b`, and the read gave a backslash and the letter, so a `run` of the file of `generate` on a new database made another default [#633](https://github.com/phalcon/migrations/issues/633)
 - Fixed the `run` on MySQL of a file with a time default that has a smaller precision than the column, for example `CURRENT_TIMESTAMP(2)` on a `DATETIME(3)` column: MariaDB stores such a default, but MySQL refuses it, so each `run` of the file of a MariaDB table stopped with 1067. On MySQL, the default is now the expression `DEFAULT (now(2))`, and the morph compares the two as the same [#636](https://github.com/phalcon/migrations/issues/636)
 - Fixed the morph of a column whose type in the file has another letter case than the constant, for example `'type' => 'VARCHAR'`: the morph compared the name exactly, so each `run` changed the column again on MySQL and PostgreSQL, and a rename of a column with data stopped with `MorphDropsColumnsWithData`. Now the morph compares such a type as the constant [#638](https://github.com/phalcon/migrations/issues/638)
+- Fixed the MySQL morph of a `BINARY` or `VARBINARY` default with hex digits in lower case, for example `"0xab"`: the read gives the digits in upper case, so each `run` changed the column again. Now the morph compares `"0xab"` and `"0xAB"` as the same [#639](https://github.com/phalcon/migrations/issues/639)
 
 ### Changed
 
