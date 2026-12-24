@@ -43,6 +43,25 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         ];
     }
 
+    /**
+     * The type of the column, the default of the file and its normal form
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function hexDefaultProvider(): array
+    {
+        return [
+            'lower case'         => [Column::TYPE_VARBINARY, '0xab', '0xAB'],
+            'mixed case, BINARY' => [Column::TYPE_BINARY, '0xaBc1', '0xABC1'],
+            'upper case'         => [Column::TYPE_VARBINARY, '0xAB', '0xAB'],
+            'no digits'          => [Column::TYPE_VARBINARY, '0x', '0x'],
+            'not a hex digit'    => [Column::TYPE_VARBINARY, '0xabg', '0xabg'],
+            'a text before'      => [Column::TYPE_VARBINARY, 'a0xab', 'a0xab'],
+            'a capital X'        => [Column::TYPE_VARBINARY, '0Xab', '0Xab'],
+            'a text of VARCHAR'  => [Column::TYPE_VARCHAR, '0xab', '0xab'],
+        ];
+    }
+
     public static function readProvider(): array
     {
         $rows = [
@@ -223,6 +242,26 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     public function testHasTransactionalDdl(): void
     {
         $this->assertFalse($this->dialect()->hasTransactionalDdl());
+    }
+
+    /**
+     * MySQL shows the hex digits of a BINARY or VARBINARY default in upper case. An expression
+     * keeps its text.
+     *
+     * @see https://github.com/phalcon/migrations/issues/639
+     */
+    #[DataProvider('hexDefaultProvider')]
+    public function testHexDefaultHasUpperCaseDigits(string $type, string $default, string $expected): void
+    {
+        $normal = fn (bool $isExpression): mixed => $this->dialect()->normalizeColumn(new Column('field', [
+            'type'              => $type,
+            'size'              => 8,
+            'default'           => $default,
+            'defaultExpression' => $isExpression,
+        ]))->getDefault();
+
+        $this->assertSame($expected, $normal(false));
+        $this->assertSame($default, $normal(true));
     }
 
     /**

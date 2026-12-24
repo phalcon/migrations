@@ -104,7 +104,11 @@ final class Issue626Test extends AbstractMysqlTestCase
             'no zero byte'   => ['VARBINARY(4)', '0x61FF', '0x61', '61', true],
             'longer in file' => ['VARBINARY(4)', '0x61', '0x6100', '6100', true],
             'expression'     => ['VARBINARY(4)', '(0x6100FF)', '0x61', '61', true],
-            'lower case'     => ['BINARY(3)', '0xAB', '0xab', 'AB0000', true],
+            'same bytes'     => ['VARBINARY(4)', '(0xAB)', '0xab', 'AB', true],
+            // The compare ignores the letter case of the hex digits (#639)
+            'lower case'     => ['BINARY(3)', '0xAB', '0xab', 'AB0000', false],
+            'other digits'   => ['VARBINARY(4)', '0xAB', '0xac', 'AC', true],
+            'text column'    => ['VARCHAR(4)', "'0xab'", '0xAB', '30784142', true],
         ];
     }
 
