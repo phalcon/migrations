@@ -303,6 +303,28 @@ final class Issue443Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * A partition of a partitioned table in export-data-from-tables gets the code of always, also
+     * with oncreate: on one level and on two levels (#493)
+     */
+    public function testOncreateWritesTheAlwaysCodeForAPartitionOfAListedTable(): void
+    {
+        $this->createSchema();
+
+        $dir = $this->generateAll('1.0.0', [
+            'exportData'           => 'oncreate',
+            'exportDataFromTables' => ['issue_443_orders'],
+        ]);
+        $this->generateAll('1.1.0', ['exportData' => 'always']);
+
+        foreach (['issue_443_a_orders_p1', 'issue_443_orders_p2a'] as $partition) {
+            $this->assertSame(
+                (string) file_get_contents($dir . '/1.1.0/' . $partition . '.php'),
+                (string) file_get_contents($dir . '/1.0.0/' . $partition . '.php')
+            );
+        }
+    }
+
+    /**
      * The rollback of the later version runs the partitioned table before its partitions too
      */
     public function testRollbackOfALaterVersionWorksInAnyNameOrder(): void
