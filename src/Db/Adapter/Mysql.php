@@ -294,13 +294,17 @@ class Mysql extends AbstractAdapter
         return $this->referencesFromColumns($columns);
     }
 
+    /**
+     * The tables of the schema, with no view. A MariaDB system-versioned table is a table: generate
+     * stops for it, and writes no drop file for it (#587)
+     */
     public function listTables(string $schema): array
     {
         return $this->connection->fetchColumn(
             "SELECT table_name
              FROM   information_schema.tables
              WHERE  table_schema = :schema
-             AND    UPPER(table_type) = 'BASE TABLE'
+             AND    UPPER(table_type) IN ('BASE TABLE', 'SYSTEM VERSIONED')
              ORDER BY table_name",
             ['schema' => $schema]
         );
