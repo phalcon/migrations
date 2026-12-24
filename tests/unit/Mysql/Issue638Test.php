@@ -93,13 +93,19 @@ final class Issue638Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The compare finds the live default. A change would write the name of the function as a text.
+     * The compare finds the live default. A change stops: the SQL has the name of the function as
+     * a text, which MySQL refuses.
      */
     public function testTimeDefaultStays(): void
     {
         $this->createTable('c DATETIME NULL DEFAULT CURRENT_TIMESTAMP');
 
         $this->assertSame([], $this->morph('c', ['type' => 'DATETIME', 'default' => 'CURRENT_TIMESTAMP']));
+        $this->assertSame('CURRENT_TIMESTAMP', $this->getPhalconDb()->fetchOne(
+            'SELECT column_default AS d FROM information_schema.columns'
+            . " WHERE table_schema = DATABASE() AND table_name = :table AND column_name = 'c'",
+            ['table' => self::TABLE]
+        )['d']);
     }
 
     private function createTable(string $column): void
