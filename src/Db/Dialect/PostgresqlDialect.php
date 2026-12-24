@@ -191,12 +191,13 @@ final class PostgresqlDialect extends AbstractDialect
      * extension: the name of the type is from its oid, for example text[] (#582). It gives the base
      * type for a column of a domain: the name of the domain, with its schema, is never a known type
      * (#604). A cast of the name to regtype needs the USAGE right on the schema of the type (#665).
+     * The CAST to name lets PostgreSQL 11 use the name index.
      */
     protected const TYPE_NAME_SQL = "CASE WHEN domain_name IS NOT NULL THEN domain_schema || '.' || domain_name"
         . " WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
         . ' THEN (SELECT pg_catalog.format_type(t.oid, NULL) FROM pg_catalog.pg_type t'
         . ' JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace'
-        . ' WHERE n.nspname = udt_schema AND t.typname = udt_name)'
+        . ' WHERE n.nspname = CAST(udt_schema AS name) AND t.typname = CAST(udt_name AS name))'
         . ' ELSE data_type END';
 
     /**

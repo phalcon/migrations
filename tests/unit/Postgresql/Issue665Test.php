@@ -40,6 +40,8 @@ final class Issue665Test extends AbstractPostgresqlTestCase
     {
         parent::setUp();
 
+        // Of a run that stopped before tearDown()
+        $this->dropSchemaAndRole();
         $db = $this->getPhalconDb();
         $db->execute('CREATE SCHEMA ' . self::OTHER_SCHEMA);
         $db->execute('CREATE ROLE ' . self::ROLE . " LOGIN NOSUPERUSER PASSWORD '" . self::ROLE . "'");
@@ -50,21 +52,20 @@ final class Issue665Test extends AbstractPostgresqlTestCase
     {
         // Close the connection of the role before the drop of the role
         Migration::setup(static::getMigrationsConfig());
-        $db = $this->getPhalconDb();
-        $db->execute('DROP SCHEMA ' . self::OTHER_SCHEMA . ' CASCADE');
-        $db->execute('DROP OWNED BY ' . self::ROLE);
-        $db->execute('DROP ROLE ' . self::ROLE);
+        $this->dropSchemaAndRole();
 
         parent::tearDown();
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}> The definition of the type, and the type
-     *                                                    of the column
+     * @return array<string, array{0: string, 1: string, 2?: string}> The definition of the type,
+     *                                                                the type of the column, and the
+     *                                                                tables of generate
      */
     public static function typeProvider(): array
     {
         return [
+            'all the tables'      => ["mood AS ENUM ('a', 'b')", 'mood', '@'],
             'an array of an enum' => ["mood AS ENUM ('a', 'b')", 'mood[]'],
             'an enum'             => ["mood AS ENUM ('a', 'b')", 'mood'],
             'capitals, composite' => ['"Big Pair" AS (x INTEGER, y INTEGER)', '"Big Pair"'],
@@ -72,29 +73,46 @@ final class Issue665Test extends AbstractPostgresqlTestCase
     }
 
     #[DataProvider('typeProvider')]
-    public function testGenerateStopsWithTheNameOfTheType(string $definition, string $type): void
-    {
+    public function testGenerateStopsWithTheNameOfTheType(
+        string $definition,
+        string $type,
+        string $tables = self::TABLE
+    ): void {
         $db   = $this->getPhalconDb();
         $type = self::OTHER_SCHEMA . '.' . $type;
         $db->execute('CREATE TYPE ' . self::OTHER_SCHEMA . '.' . $definition);
         $db->execute(sprintf('CREATE TABLE %s (id INTEGER NOT NULL PRIMARY KEY, c %s)', self::TABLE, $type));
         $db->execute('GRANT SELECT ON ' . self::TABLE . ' TO ' . self::ROLE);
 
-        $this->expectException(UnknownColumnTypeException::class);
-        $this->expectExceptionMessage(
-            sprintf('Unrecognized data type "%s" for column "c" of the table "%s".', $type, self::TABLE)
-        );
-
+        $dir = $this->getOutputDir('issue-665');
         ob_start();
         try {
             Migrations::generate([
                 'config'        => $this->roleConfig(),
-                'migrationsDir' => $this->getOutputDir('issue-665'),
-                'tableName'     => self::TABLE,
+                'migrationsDir' => $dir,
+                'tableName'     => $tables,
                 'version'       => '1.0.0',
             ]);
+            $this->fail('generate did not stop');
+        } catch (UnknownColumnTypeException $exception) {
+            $this->assertSame(
+                sprintf('Unrecognized data type "%s" for column "c" of the table "%s".', $type, self::TABLE),
+                $exception->getMessage()
+            );
         } finally {
             ob_end_clean();
+        }
+
+        $this->assertDirectoryDoesNotExist($dir . '/1.0.0');
+    }
+
+    private function dropSchemaAndRole(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('DROP SCHEMA IF EXISTS ' . self::OTHER_SCHEMA . ' CASCADE');
+        if ($db->fetchAll("SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '" . self::ROLE . "'") !== []) {
+            $db->execute('DROP OWNED BY ' . self::ROLE);
+            $db->execute('DROP ROLE ' . self::ROLE);
         }
     }
 
