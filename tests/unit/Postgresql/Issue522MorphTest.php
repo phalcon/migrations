@@ -295,11 +295,12 @@ final class Issue522MorphTest extends AbstractPostgresqlTestCase
         $db = $this->getPhalconDb();
         $db->execute('CREATE SEQUENCE issue_522_n_seq');
         $db->execute('CREATE TABLE issue_522_n_seq1 (id INTEGER)');
+        $db->execute('CREATE TABLE issue_522_n_seq2 (id INTEGER)');
         $this->createTable('id INTEGER PRIMARY KEY, n INTEGER NOT NULL', '(1, 7)');
 
         $this->runFile(['id' => self::ID, 'n' => self::SERIAL]);
 
-        $this->assertSame(['issue_522_n_seq' => 'bigint', 'issue_522_n_seq2' => 'integer'], $this->sequences());
+        $this->assertSame(['issue_522_n_seq' => 'bigint', 'issue_522_n_seq3' => 'integer'], $this->sequences());
         $this->assertSame(['n' => 8], $this->insert('id', '2', 'n'));
     }
 
