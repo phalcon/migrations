@@ -23,6 +23,6 @@ concurrency:
 
 jobs:
   site:
-    uses: phalcon/assets/.github/workflows/docs-site.yml@f6827e72b34131425e8b68db48f4a185da1c4e4c # kit-v2.5.1
+    uses: phalcon/assets/.github/workflows/docs-site.yml@7b74aadc19093f3179764f90811d86e08163e8ea # kit-v2.5.2
     with:
       node-version: 26

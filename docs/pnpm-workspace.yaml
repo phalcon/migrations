@@ -23,6 +23,9 @@ overrides:
   # nimbus-docs pins cross-spawn 7.0.6, which has known advisories. 7.1.1 has the fix.
   # Remove when nimbus-docs allows cross-spawn 7.1.1 or later.
   cross-spawn: ^7.1.1
+  # svgo 4.1.0 (Astro) allows only css-select ^6, which uses domutils 3. domutils 4.1.0 has the fix of six advisories.
+  # Remove when svgo allows css-select 7.0.0 or later.
+  css-select: ^7.0.0
   # svgo 4.1.0 (Astro) allows only css-what ^7. 8.1.0 has the fix of three advisories.
   # Remove when svgo allows css-what 8.1.0 or later.
   css-what: ^8.1.0
