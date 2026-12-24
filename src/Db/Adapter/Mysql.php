@@ -841,6 +841,8 @@ class Mysql extends AbstractAdapter
             '\\r'  => "\r",
             '\\0'  => "\0",
             '\\Z'  => "\x1A",
+            '\\t'  => "\t",
+            '\\b'  => "\x08",
         ]);
     }
 
