@@ -19,13 +19,16 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Throwable;
 
 use function array_filter;
+use function array_map;
 use function array_values;
 use function count;
 use function implode;
 use function in_array;
+use function is_string;
 use function ksort;
 use function preg_match;
 use function preg_replace;
@@ -154,6 +157,32 @@ class Sqlite extends AbstractAdapter
         // SQLite foreign keys are defined at table creation only.
     }
 
+    /**
+     * SQLite takes a name in double quotes that is not a column as a text, and makes the index with
+     * no error (#605). A table that does not exist has no columns: SQLite gives the error. With no
+     * schema, a temporary table comes first, as in the CREATE INDEX. A prefix length stops first,
+     * before each statement (#624).
+     */
+    public function addIndex(string $table, string $schema, Index $index): void
+    {
+        $sql   = $this->buildAddIndexSql($table, $schema, $index);
+        $names = array_map(
+            fn (array $row): string => $this->dialect->normalColumnName((string) $row['name']),
+            $this->columnRows($schema, $table)
+        );
+        foreach ($index->getColumns() as $part) {
+            if (
+                $names !== []
+                && is_string($part)
+                && !in_array($this->dialect->normalColumnName($part), $names, true)
+            ) {
+                throw new IndexColumnNotInTable($table, $index->getName(), $part);
+            }
+        }
+
+        $this->connection->execute($sql);
+    }
+
     public function addPrimaryKey(string $table, string $schema, Index $index): void
     {
         // SQLite does not support adding a primary key without recreating the table.
@@ -235,14 +264,9 @@ class Sqlite extends AbstractAdapter
 
     public function listColumns(string $schema, string $table): array
     {
-        $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
-        $t       = $this->connection->quoteIdentifier($table);
-        // table_xinfo also gives a generated column. A hidden column of a virtual table stays
-        // out, as with table_info (#542). SQLite before 3.26.0 does not know table_xinfo and
-        // gives no rows: table_info has no hidden value, and no generated column before 3.31.0.
+        // A hidden column of a virtual table stays out, as with table_info (#542)
         $rows      = array_values(array_filter(
-            $this->connection->fetchAll("PRAGMA {$s}.table_xinfo({$t})")
-                ?: $this->connection->fetchAll("PRAGMA {$s}.table_info({$t})"),
+            $this->columnRows($this->schemaName($schema), $table),
             static fn (array $row): bool => (int) ($row['hidden'] ?? 0) !== 1
         ));
         $createSql = $this->getTableSql($this->schemaName($schema), $table);
@@ -590,6 +614,22 @@ class Sqlite extends AbstractAdapter
     protected function mapType(string $infoType, string $extended): string
     {
         return $this->dialect->readType($infoType);
+    }
+
+    /**
+     * The rows of the columns of the table. table_xinfo also gives a generated column (#542).
+     * SQLite before 3.26.0 does not know table_xinfo and gives no rows: table_info has no hidden
+     * value, and no generated column before 3.31.0. With no schema, SQLite looks in temp first.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function columnRows(string $schema, string $table): array
+    {
+        $s = $schema === '' ? '' : $this->connection->quoteIdentifier($schema) . '.';
+        $t = $this->connection->quoteIdentifier($table);
+
+        return $this->connection->fetchAll("PRAGMA {$s}table_xinfo({$t})")
+            ?: $this->connection->fetchAll("PRAGMA {$s}table_info({$t})");
     }
 
     private function getIndexSql(string $schema, string $index): string

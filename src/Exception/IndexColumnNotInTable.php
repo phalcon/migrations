@@ -16,8 +16,8 @@ namespace Phalcon\Migrations\Exception;
 class IndexColumnNotInTable extends RuntimeException
 {
     /**
-     * An index of the migration file has a column that the table does not have. SQLite makes
-     * such an index on a text, with no error (#578).
+     * An index of the migration file, or of a direct addIndex() on SQLite (#605), has a column
+     * that the table does not have. SQLite makes such an index on a text, with no error (#578).
      */
     public function __construct(string $table, string $index, string $column)
     {
