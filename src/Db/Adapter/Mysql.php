@@ -219,7 +219,7 @@ class Mysql extends AbstractAdapter
             ['schema' => $schema, 'table' => $table]
         );
 
-        return (int) ($row['c'] ?? 0) > 0;
+        return (int) $row['c'] > 0;
     }
 
     public function listIndexes(string $schema, string $table): array
