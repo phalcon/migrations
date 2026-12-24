@@ -574,9 +574,9 @@ final class ExceptionTest extends AbstractTestCase
             ],
             'ReferencedColumnNotInTable' => [
                 ReferencedColumnNotInTable::class,
-                ['robots', 'robots_fk', 'parts', 'nope'],
+                ['robots', 'part_id', 'parts', 'nope'],
                 RuntimeException::class,
-                "The foreign key 'robots_fk' of the table 'robots' refers to the column 'nope', "
+                "The foreign key of the column 'part_id' of the table 'robots' refers to the column 'nope', "
                 . "which the table 'parts' does not have.",
             ],
             'ReferenceNotValid' => [

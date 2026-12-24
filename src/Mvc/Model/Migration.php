@@ -214,11 +214,10 @@ class Migration
     private static ?array $versionPartitions = null;
 
     /**
-     * The new tables of the version of run() on SQLite with their foreign keys, for the check of
-     * the referenced columns at the end of the version (#606). With no list, the morph checks at
-     * once.
+     * The new tables of the version of run() on SQLite, for the check of the referenced columns
+     * at the end of the version (#606). With no list, the morph checks at once.
      *
-     * @var array<int, array{0: string, 1: string, 2: Reference[]}>|null
+     * @var array<int, array{0: string, 1: string}>|null
      */
     private static ?array $versionReferences = null;
 
@@ -609,11 +608,12 @@ class Migration
                 $migration->addForeignKey($tableName, $schemaName, $reference);
             }
 
-            foreach (self::$versionReferences ?? [] as [$tableName, $schemaName, $references]) {
-                self::checkReferencedColumns($tableName, $schemaName, $references);
+            foreach (self::$versionReferences ?? [] as [$tableName, $schemaName]) {
+                self::checkReferencedColumns($tableName, $schemaName);
             }
         } catch (Throwable $e) {
             self::dropUnattachedPartitions();
+            self::dropWrongReferences();
             self::putBackDroppedKeys();
 
             throw $e;
@@ -724,26 +724,31 @@ class Migration
 
     /**
      * SQLite makes a foreign key to a column that the other table does not have, with no error
-     * (#606). A table that does not exist has no columns: no check.
-     *
-     * @param Reference[] $references
+     * (#606). The foreign keys come from the database: the version can rename the column, or drop
+     * the table again. No check of a table that does not exist (it has no columns), and of a
+     * foreign key with no referenced column (it refers to the primary key).
      *
      * @throws ReferencedColumnNotInTable
      */
-    private static function checkReferencedColumns(string $tableName, string $schemaName, array $references): void
+    private static function checkReferencedColumns(string $tableName, string $schemaName): void
     {
+        $adapter = self::$database->adapter;
         $dialect = self::$database->dialect;
-        foreach ($references as $reference) {
+        foreach ($adapter->listReferences($schemaName, $tableName) as $reference) {
             $referencedTable = $reference->getReferencedTable();
             $names           = array_map(
                 static fn (Column $column): string => $dialect->normalColumnName($column->getName()),
-                self::$database->adapter->listColumns($schemaName, $referencedTable)
+                $adapter->listColumns($schemaName, $referencedTable)
             );
-            foreach ($reference->getReferencedColumns() as $column) {
-                if ($names !== [] && !in_array($dialect->normalColumnName($column), $names, true)) {
+            foreach ($reference->getReferencedColumns() as $position => $column) {
+                if (
+                    $names !== []
+                    && $column !== null
+                    && !in_array($dialect->normalColumnName($column), $names, true)
+                ) {
                     throw new ReferencedColumnNotInTable(
                         $tableName,
-                        $reference->getName(),
+                        $reference->getColumns()[$position],
                         $referencedTable,
                         $column
                     );
@@ -1081,6 +1086,27 @@ class Migration
         // The index of a dropped foreign key can be the key of a foreign key of a later table
         foreach ($dropIndexes as [$migration, $tableName, $name]) {
             $migration->dropIndex($tableName, $schema, $name);
+        }
+    }
+
+    /**
+     * Drops each new table of the version with a wrong foreign key, for any cause of the stop: with
+     * no transaction, the table stays, and the next run makes no check of it (#606). In a
+     * transaction, the rollback gives the same result. An error here is ignored: the caller gets
+     * the first error.
+     */
+    private static function dropWrongReferences(): void
+    {
+        foreach (self::$versionReferences ?? [] as [$tableName, $schemaName]) {
+            try {
+                try {
+                    self::checkReferencedColumns($tableName, $schemaName);
+                } catch (ReferencedColumnNotInTable) {
+                    self::$database->adapter->dropTable($tableName, $schemaName);
+                }
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
         }
     }
 
@@ -2062,9 +2088,9 @@ class Migration
             }
 
             if (self::$versionReferences !== null) {
-                self::$versionReferences[] = [$tableName, $tableSchema, $table->references()];
+                self::$versionReferences[] = [$tableName, $tableSchema];
             } elseif (!self::$database->dialect->changesKeys()) {
-                self::checkReferencedColumns($tableName, $tableSchema, $table->references());
+                self::checkReferencedColumns($tableName, $tableSchema);
             }
 
             $this->reportExpressionTexts($tableName, $tableSchema, $table->indexes());

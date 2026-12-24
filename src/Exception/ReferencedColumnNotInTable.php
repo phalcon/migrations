@@ -16,14 +16,14 @@ namespace Phalcon\Migrations\Exception;
 class ReferencedColumnNotInTable extends RuntimeException
 {
     /**
-     * A foreign key of the migration file refers to a column that the other table does not have.
-     * SQLite makes such a foreign key with no error (#606).
+     * A foreign key of a new table refers to a column that the other table does not have. SQLite
+     * makes such a foreign key with no error, and gives no name of the foreign key (#606).
      */
-    public function __construct(string $table, string $reference, string $referencedTable, string $column)
+    public function __construct(string $table, string $column, string $referencedTable, string $referencedColumn)
     {
         parent::__construct(
-            "The foreign key '{$reference}' of the table '{$table}' refers to the column '{$column}', "
-            . "which the table '{$referencedTable}' does not have."
+            "The foreign key of the column '{$column}' of the table '{$table}' refers to the column "
+            . "'{$referencedColumn}', which the table '{$referencedTable}' does not have."
         );
     }
 }

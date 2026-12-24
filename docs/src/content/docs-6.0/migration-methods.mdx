@@ -19,7 +19,7 @@ For each table of the version, the package calls:
 2. `up()`.
 3. `afterUp()`, only if the class has an `up()` method.
 
-After all the tables of the version, on PostgreSQL, the package attaches each new partition to its partitioned table (see [Table options](/6.0/migration-files#table-options)). Then, on MySQL and PostgreSQL, it adds the foreign keys that the morphs of the version add. Thus the methods run before these foreign keys exist, and a foreign key can refer to a table of the version with a later name. SQLite keeps the foreign keys of a new table in its `CREATE TABLE`, and does not check the referenced table there: the package examines the referenced columns now (see [Foreign key definition](/6.0/migration-files#foreign-key-definition)). Then the package adds the version to the log. On PostgreSQL and SQLite, the tables, the foreign keys and the log row are one transaction (see [The transaction of a version](#the-transaction-of-a-version)).
+After all the tables of the version, on PostgreSQL, the package attaches each new partition to its partitioned table (see [Table options](/6.0/migration-files#table-options)). Then, on MySQL and PostgreSQL, it adds the foreign keys that the morphs of the version add. Thus the methods run before these foreign keys exist, and a foreign key can refer to a table of the version with a later name. SQLite keeps the foreign keys of a new table in its `CREATE TABLE`, and does not check the referenced table there. At this point, the package examines the referenced columns of the new SQLite tables (see [Foreign key definition](/6.0/migration-files#foreign-key-definition)). Then the package adds the version to the log. On PostgreSQL and SQLite, the tables, the foreign keys and the log row are one transaction (see [The transaction of a version](#the-transaction-of-a-version)).
 
 A row that does not agree with a new foreign key stops the version at the add of that foreign key, with `FailedToAddForeignKey`. On MySQL, `--skip-foreign-checks` also turns off this check. On PostgreSQL, it does not.
 
@@ -129,6 +129,8 @@ With no transaction (MySQL, or `--skip-transaction`):
   ```
 
   A key comes back as the package reads it from the database: its name, its columns and its type (`PRIMARY KEY`, `UNIQUE` or a plain index), and for a foreign key, the referenced table and columns and the `ON UPDATE` and `ON DELETE` rules. Other parts of a key do not come back, for example the `FULLTEXT` or `SPATIAL` type and a prefix length (MySQL), or the index method, a `WHERE` condition, `INCLUDE` columns, `DEFERRABLE` and `NOT VALID` (PostgreSQL).
+
+* On SQLite, if the version stops, the package drops each new table of the version that has a foreign key to a column that the referenced table does not have (see [Foreign key definition](/6.0/migration-files#foreign-key-definition)). The next `run` makes the table again.
 
 * On MySQL and PostgreSQL, the first step of the version drops the foreign keys that the version drops or changes (see Running to up). If the version stops after this step, also when the stop comes from a check of a table before the package changes that table (for example a morph that drops a column with data), the package adds these foreign keys back.
 * If `morphTable()` creates a table, and the create or `afterCreateTable()` fails, the package drops the new table. Thus the next run creates the table and loads its rows again.

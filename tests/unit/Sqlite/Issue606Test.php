@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use PDOException;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -21,6 +22,7 @@ use Phalcon\Migrations\Version\IncrementalItem;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
+use function array_keys;
 use function array_slice;
 use function count;
 use function file_put_contents;
@@ -39,21 +41,34 @@ use function sprintf;
  */
 final class Issue606Test extends AbstractSqliteTestCase
 {
-    private const MESSAGE = "The foreign key 'issue_606_fk' of the table 'issue_606' refers to the column '%s', "
+    private const LATER   = 'issue_606_z';
+    private const MESSAGE = "The foreign key of the column '%s' of the table 'issue_606' refers to the column 'nope', "
         . "which the table '%s' does not have.";
     private const OTHER   = 'issue_606_other';
     private const TABLE   = 'issue_606';
 
     /**
-     * @return array<string, array{0: list<string>, 1: string, 2: list<string>}>
+     * @return array<string, array{0: array<string, bool>}>
+     */
+    public static function optionsProvider(): array
+    {
+        return [
+            'the log in the database' => [[]],
+            'the log in a file'       => [['migrationsInDb' => false]],
+            'skip-foreign-checks'     => [['skip-foreign-checks' => true]],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: list<string>, 1: string, 2: list<string>, 3: string}>
      */
     public static function wrongReferenceProvider(): array
     {
         return [
-            'one wrong column of two' => [['1.0.0'], self::OTHER, ['id', 'nope']],
-            'the other table is new'  => [['1.0.1'], self::OTHER, ['nope']],
-            'the other table is live' => [['1.0.0'], self::OTHER, ['nope']],
-            'the table itself'        => [[], self::TABLE, ['nope']],
+            'one wrong column of two' => [['1.0.0'], self::OTHER, ['id', 'nope'], 'a'],
+            'the other table is new'  => [['1.0.1'], self::OTHER, ['nope'], 'id'],
+            'the other table is live' => [['1.0.0'], self::OTHER, ['nope'], 'id'],
+            'the table itself'        => [[], self::TABLE, ['nope'], 'id'],
         ];
     }
 
@@ -72,7 +87,7 @@ final class Issue606Test extends AbstractSqliteTestCase
             Migration::migrate(self::TABLE, new IncrementalItem('0.0.0'), new IncrementalItem('1.0.0'));
             $this->fail('migrate() did not stop');
         } catch (ReferencedColumnNotInTable $exception) {
-            $this->assertSame(sprintf(self::MESSAGE, 'nope', self::OTHER), $exception->getMessage());
+            $this->assertSame(sprintf(self::MESSAGE, 'id', self::OTHER), $exception->getMessage());
         }
 
         $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE));
@@ -91,7 +106,7 @@ final class Issue606Test extends AbstractSqliteTestCase
         $this->writeTable($dir, '1.0.0', self::TABLE, ['id'], self::OTHER, ['nope']);
 
         try {
-            $this->runMigration($dir, '1.0.0');
+            $this->runMigration($dir, ['version' => '1.0.0']);
             $this->fail('The rollback did not stop');
         } catch (ReferencedColumnNotInTable) {
             $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE));
@@ -114,6 +129,22 @@ final class Issue606Test extends AbstractSqliteTestCase
     }
 
     /**
+     * The file of the other table comes later in the version and renames the column: SQLite
+     * changes the foreign key of the new table
+     */
+    public function testRunOfAColumnThatALaterFileRenamesMakesTheForeignKey(): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->writeTable($dir, '1.0.0', self::OTHER, ['id', 'code']);
+        $this->writeTable($dir, '1.0.1', self::OTHER, ['id', 'number']);
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['code']);
+
+        $this->runMigration($dir);
+
+        $this->assertSame(['number'], $this->referencedColumns());
+    }
+
+    /**
      * SQLite compares the names of the tables and of the columns in any case
      */
     public function testRunOfAnotherLetterCaseMakesTheForeignKey(): void
@@ -128,11 +159,31 @@ final class Issue606Test extends AbstractSqliteTestCase
     }
 
     /**
+     * A later file of the version drops the table, and makes it with a foreign key that has no
+     * columns: SQLite takes the primary key of the other table
+     */
+    public function testRunOfATableThatALaterFileMakesAgainDoesNotStop(): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->writeTable($dir, '1.0.0', self::OTHER, ['id']);
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['nope']);
+        $this->writeFile($dir, '1.0.1', self::LATER, '', 'DROP TABLE ' . self::TABLE, sprintf(
+            'CREATE TABLE %s (id INTEGER REFERENCES %s)',
+            self::TABLE,
+            self::OTHER
+        ));
+
+        $this->runMigration($dir);
+
+        $this->assertSame([null], $this->referencedColumns());
+    }
+
+    /**
      * @param list<string> $versions The versions with a file of the other table
      * @param list<string> $columns
      */
     #[DataProvider('wrongReferenceProvider')]
-    public function testRunStops(array $versions, string $referencedTable, array $columns): void
+    public function testRunStops(array $versions, string $referencedTable, array $columns, string $column): void
     {
         $dir = $this->getOutputDir(__FUNCTION__);
         foreach ($versions as $version) {
@@ -144,10 +195,52 @@ final class Issue606Test extends AbstractSqliteTestCase
             $this->runMigration($dir);
             $this->fail('The run did not stop');
         } catch (ReferencedColumnNotInTable $exception) {
-            $this->assertSame(sprintf(self::MESSAGE, 'nope', $referencedTable), $exception->getMessage());
+            $this->assertSame(sprintf(self::MESSAGE, $column, $referencedTable), $exception->getMessage());
         }
 
         $this->assertFalse($this->getPhalconDb()->tableExists(self::TABLE));
+    }
+
+    /**
+     * The other changes of the version go back, and the corrected version runs
+     *
+     * @param array<string, bool> $options
+     */
+    #[DataProvider('optionsProvider')]
+    public function testRunThatStopsLeavesNoChange(array $options): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->writeTable($dir, '1.0.0', self::OTHER, ['id']);
+        $this->writeTable($dir, '1.0.1', self::OTHER, ['id', 'code']);
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['nope']);
+        $this->writeFile($dir, '1.0.1', self::LATER, '', 'INSERT INTO ' . self::OTHER . ' (id) VALUES (1)');
+
+        $this->assertStops($dir, $options);
+
+        $db = $this->getPhalconDb();
+        $this->assertSame(['id'], array_keys($db->listColumns('', self::OTHER)));
+        $this->assertFalse($db->tableExists(self::TABLE));
+
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['code']);
+        $this->runMigration($dir, $options);
+
+        $this->assertSame(['code'], $this->referencedColumns());
+        $this->assertCount(1, $db->fetchAll('SELECT id FROM ' . self::OTHER));
+    }
+
+    /**
+     * SQL of a method ends the transaction of the version: no rollback removes the table
+     */
+    public function testRunWithACommitDropsTheTable(): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->writeTable($dir, '1.0.0', self::OTHER, ['id']);
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['nope']);
+        $this->writeFile($dir, '1.0.1', self::LATER, '', 'COMMIT');
+
+        $this->assertStops($dir);
+
+        $this->assertSame([self::OTHER], $this->tables());
     }
 
     public function testRunWithNoOtherTableMakesTheForeignKey(): void
@@ -161,34 +254,106 @@ final class Issue606Test extends AbstractSqliteTestCase
     }
 
     /**
-     * The columns that the foreign key of the table refers to
+     * The next run makes no check of a table that exists: each new table with a wrong foreign key
+     * goes, also when the version stops for another cause
+     */
+    public function testRunWithNoTransactionDropsTheTables(): void
+    {
+        $dir     = $this->getOutputDir(__FUNCTION__);
+        $options = ['skip-transaction' => true];
+        $this->writeTable($dir, '1.0.0', self::OTHER, ['id']);
+        $this->writeTable($dir, '1.0.1', self::TABLE, ['id'], self::OTHER, ['nope']);
+        $this->writeTable($dir, '1.0.1', 'issue_606_good', ['id'], self::OTHER, ['id']);
+        $this->writeTable($dir, '1.0.1', 'issue_606_two', ['id'], self::OTHER, ['nope']);
+
+        $this->assertStops($dir, $options);
+        $this->assertSame([self::OTHER, 'issue_606_good'], $this->tables());
+
+        $this->assertStops($dir, $options);
+
+        $this->writeFile($dir, '1.0.1', self::LATER, '', 'SELECT nope');
+        try {
+            $this->runMigration($dir, $options);
+            $this->fail('The run did not stop');
+        } catch (PDOException) {
+            $this->assertSame([self::OTHER, 'issue_606_good'], $this->tables());
+        }
+    }
+
+    /**
+     * @param array<string, bool|string> $options
+     */
+    private function assertStops(string $dir, array $options = []): void
+    {
+        try {
+            $this->runMigration($dir, $options);
+            $this->fail('The run did not stop');
+        } catch (ReferencedColumnNotInTable $exception) {
+            $this->assertSame(sprintf(self::MESSAGE, 'id', self::OTHER), $exception->getMessage());
+        }
+    }
+
+    /**
+     * The columns that the foreign key of the table refers to. The run has its own connection: the
+     * PRAGMA alone gives the old schema, a SELECT reads the schema again.
      *
-     * @return string[]
+     * @return array<int, string|null>
      */
     private function referencedColumns(): array
     {
-        return array_column(
-            $this->getPhalconDb()->fetchAll('PRAGMA foreign_key_list(' . self::TABLE . ')'),
-            'to'
-        );
+        $db = $this->getPhalconDb();
+        $db->fetchAll('SELECT * FROM ' . self::TABLE);
+
+        return array_column($db->fetchAll('PRAGMA foreign_key_list(' . self::TABLE . ')'), 'to');
     }
 
-    private function runMigration(string $dir, ?string $version = null): void
+    /**
+     * @param array<string, bool|string> $options
+     */
+    private function runMigration(string $dir, array $options = []): void
     {
         ob_start();
         try {
-            Migrations::run([
+            Migrations::run($options + [
                 'config'         => static::getMigrationsConfig(),
+                'directory'      => $dir,
                 'migrationsDir'  => $dir,
                 'migrationsInDb' => true,
-            ] + ($version === null ? [] : ['version' => $version]));
+            ]);
         } finally {
             ob_end_clean();
         }
     }
 
-    private function writeFile(string $dir, string $version, string $table, string $morph): void
+    /**
+     * The tables of the test
+     *
+     * @return string[]
+     */
+    private function tables(): array
     {
+        return array_column(
+            $this->getPhalconDb()->fetchAll(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'issue_606%' ORDER BY name DESC"
+            ),
+            'name'
+        );
+    }
+
+    /**
+     * A file with the code of morph(), and the SQL statements of up()
+     */
+    private function writeFile(
+        string $dir,
+        string $version,
+        string $table,
+        string $morph,
+        string ...$statements
+    ): void {
+        $up = '';
+        foreach ($statements as $statement) {
+            $up .= '        $this->getConnection()->execute(\'' . $statement . "');\n";
+        }
         if (!is_dir($dir . '/' . $version)) {
             mkdir($dir . '/' . $version);
         }
@@ -197,7 +362,7 @@ final class Issue606Test extends AbstractSqliteTestCase
             "<?php\n\nuse Phalcon\\Migrations\\Db\\Column;\nuse Phalcon\\Migrations\\Db\\Reference;\n"
             . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
             . "return new class extends Migration {\n    public function morph(): void\n    {\n"
-            . '        ' . $morph . "\n    }\n};\n"
+            . '        ' . $morph . "\n    }\n\n    public function up(): void\n    {\n" . $up . "    }\n};\n"
         );
     }
 

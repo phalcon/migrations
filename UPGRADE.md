@@ -684,11 +684,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 80. SQLite: examine the foreign keys in your migration files. A foreign key can refer to a column
     that the referenced table does not have, for example a name with a typing error. SQLite made
     the table with such a foreign key, with no error. A `run` or a rollback that makes the table
-    now stops with `ReferencedColumnNotInTable`, and the changes of the version go back. Correct
-    the name in `referencedColumns`. When the referenced table does not exist, there is no check.
-    To find such a foreign key in a table that an earlier `run` made, use
+    now stops with `ReferencedColumnNotInTable`, and the changes of the version go back (with
+    `--skip-transaction`, only the new tables with such a foreign key go). Correct the name in
+    `referencedColumns`. When the referenced table does not exist, there is no check. A table that
+    an earlier `run` made keeps its wrong foreign key. With `PRAGMA foreign_keys = ON`, an insert
+    in the table stops with `foreign key mismatch`. To find the foreign key, use
     `PRAGMA foreign_key_list('<table>')`: the value of `to` is not a column of the referenced
-    table. SQLite cannot change a foreign key: to correct it, make the table again
+    table. SQLite cannot change a foreign key, and a corrected file does not change the table: make
+    the table again with SQL in a new migration
     ([#606](https://github.com/phalcon/migrations/issues/606)).
 
 ### Changes you can see
