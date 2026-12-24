@@ -314,9 +314,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     plain column, with no value in a new row. The read now gives the generated column: a `run` of
     such a file changes a `STORED` column to a plain column, and stops with
     `GeneratedColumnChangeNotSupported` before it changes a `VIRTUAL` column (MySQL and MariaDB
-    have no `ALTER TABLE` for this change). Generate the files and the data files of such tables
-    again ([#525](https://github.com/phalcon/migrations/issues/525),
-    [#543](https://github.com/phalcon/migrations/issues/543)).
+    have no `ALTER TABLE` for this change). A `run` of a new file stops on such a plain column:
+    for a `VIRTUAL` column with `GeneratedColumnChangeNotSupported`, and for a `STORED` column
+    with `MorphReplacesColumnData` when the plain column has data. Drop the column, then run
+    again. Generate the files and the data files of such tables again
+    ([#525](https://github.com/phalcon/migrations/issues/525),
+    [#543](https://github.com/phalcon/migrations/issues/543),
+    [#655](https://github.com/phalcon/migrations/issues/655)).
 44. Examine the data files that `generate` of an earlier version made for a MySQL or MariaDB
     table with an `INVISIBLE` column (MySQL 8.0.23 and later, MariaDB 10.3.3 and later), or for
     a SQLite table with a generated column. Such a data file has no value for the `INVISIBLE`
