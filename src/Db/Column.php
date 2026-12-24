@@ -14,6 +14,9 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function array_key_exists;
+use function defined;
+use function strtolower;
+use function strtoupper;
 
 final class Column
 {
@@ -102,7 +105,6 @@ final class Column
         private readonly string $name,
         array $definition = []
     ) {
-        $this->type          = (string) ($definition['type'] ?? self::TYPE_VARCHAR);
         $this->scale         = isset($definition['scale'])  ? (int) $definition['scale'] : null;
         $this->notNull       = (bool) ($definition['notNull']       ?? true);
         $this->unsigned      = (bool) ($definition['unsigned']      ?? false);
@@ -117,6 +119,11 @@ final class Column
         $this->stored        = (bool) ($definition['stored']        ?? false);
 
         $this->defaultExpression = (bool) ($definition['defaultExpression'] ?? false);
+
+        // The name of a TYPE_ constant has no letter case (#659). Another text stays: generate shows
+        // the exact name of an unknown type.
+        $type       = (string) ($definition['type'] ?? self::TYPE_VARCHAR);
+        $this->type = defined(self::class . '::TYPE_' . strtoupper($type)) ? strtolower($type) : $type;
 
         // The exact text of an integer is the integer, as the read gives it (#657). Another text
         // stays: the size of an ENUM can be its values.

@@ -76,7 +76,7 @@ final class Issue638Test extends AbstractPostgresqlTestCase
         $statements = $this->morph('c', ['type' => 'VARCHAR', 'size' => 30]);
 
         $this->assertCount(1, $statements);
-        $this->assertStringContainsString('VARCHAR(30)', $statements[0]);
+        $this->assertStringContainsString('CHARACTER VARYING(30)', $statements[0]);
         $this->assertSame([], $this->morph('c', ['type' => 'VARCHAR', 'size' => 30]));
     }
 
