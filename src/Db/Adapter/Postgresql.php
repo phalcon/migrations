@@ -107,6 +107,7 @@ class Postgresql extends AbstractAdapter
         Column::TYPE_TEXT         => 'TEXT',
         Column::TYPE_TIME         => 'TIME',
         Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
+        Column::TYPE_TIMESTAMPTZ  => 'TIMESTAMPTZ',
         Column::TYPE_UUID         => 'UUID',
         Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
     ];

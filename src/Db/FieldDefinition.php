@@ -88,7 +88,8 @@ class FieldDefinition
         if (
             $possiblePairedField === null
             || isset($ownFieldset[$possiblePairedField->getName()])
-            || $this->compared()->getType() !== $possiblePairedField->compared()->getType()
+            || $this->withTimeZoneOf($possiblePairedField)->compared()->getType()
+                !== $possiblePairedField->compared()->getType()
         ) {
             return null;
         }
@@ -143,6 +144,27 @@ class FieldDefinition
     public function setPrevious(?FieldDefinition $field = null): void
     {
         $this->previousField = $field;
+    }
+
+    /**
+     * This column of the file, for its column of the table. generate of an earlier version wrote
+     * TYPE_TIMESTAMP for a TIMESTAMPTZ column: a file with this type keeps the time zone (#667).
+     */
+    public function withTimeZoneOf(FieldDefinition $live): self
+    {
+        if (
+            $this->compared()->getType() !== Column::TYPE_TIMESTAMP
+            || $live->compared()->getType() !== Column::TYPE_TIMESTAMPTZ
+        ) {
+            return $this;
+        }
+
+        return new self(
+            $this->currentColumn->withType(Column::TYPE_TIMESTAMPTZ),
+            $this->previousField,
+            $this->nextField,
+            $this->compareColumn?->withType(Column::TYPE_TIMESTAMPTZ)
+        );
     }
 
     /**

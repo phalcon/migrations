@@ -89,6 +89,7 @@ class Generate
         Column::TYPE_TEXT         => 'TYPE_TEXT',
         Column::TYPE_TIME         => 'TYPE_TIME',
         Column::TYPE_TIMESTAMP    => 'TYPE_TIMESTAMP',
+        Column::TYPE_TIMESTAMPTZ  => 'TYPE_TIMESTAMPTZ',
         Column::TYPE_TINYBLOB     => 'TYPE_TINYBLOB',
         Column::TYPE_TINYINTEGER  => 'TYPE_TINYINTEGER',
         Column::TYPE_TINYTEXT     => 'TYPE_TINYTEXT',
