@@ -1536,6 +1536,8 @@ class Migration
             if ($str !== '') {
                 $this->executeMultiInsert($tableName, $fields, $str);
             }
+
+            $dialect->moveSequences($connection, $dialect->quoteIdentifier($tableName));
         } catch (Throwable $e) {
             try {
                 $connection->rollback();
@@ -1717,9 +1719,10 @@ class Migration
             $columns
         ));
         $query = sprintf(
-            "INSERT INTO %s (%s) VALUES %s",
+            "INSERT INTO %s (%s)%s VALUES %s",
             $connection->quoteIdentifier($table),
             $cols,
+            $connection->getDialect()->insertOverride(),
             rtrim($values, ',') . ';'
         );
 

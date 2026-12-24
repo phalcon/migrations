@@ -116,6 +116,22 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame($this->keyRules()['foreignKeyName'] ? 'fk_child_parent' : '', $reference->getName());
     }
 
+    /**
+     * MySQL and SQLite write each value, and move their counter with the insert: the import has no
+     * SQL of its own for them. PostgreSQL has its own test.
+     *
+     * @see https://github.com/phalcon/migrations/issues/573
+     */
+    public function testImportOfASequenceColumn(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->dialect()->moveSequences($adapter, '"users"');
+
+        $this->assertSame('', $this->dialect()->insertOverride());
+    }
+
     public function testKeepsTheNameThePositionAndTheDefaultExpression(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('created', [

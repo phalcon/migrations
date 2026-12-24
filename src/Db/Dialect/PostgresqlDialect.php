@@ -195,6 +195,26 @@ final class PostgresqlDialect extends AbstractDialect
         . ' ELSE data_type END';
 
     /**
+     * The integer columns of a table with their sequence: the default is nextval() of the sequence
+     * (a serial column, also in a partition), or the column is an identity column.
+     * pg_get_serial_sequence() gives only the sequence that the column owns (#573).
+     */
+    private const SEQUENCES_SQL = <<<'SQL'
+        SELECT quote_ident(a.attname) AS name, CAST(CAST(s.oid AS regclass) AS text) AS sequence
+        FROM   pg_catalog.pg_attribute a
+        LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+        JOIN   pg_catalog.pg_depend d
+               ON  (d.classid = CAST('pg_catalog.pg_attrdef' AS regclass) AND d.objid = ad.oid
+                    AND pg_get_expr(ad.adbin, ad.adrelid) LIKE 'nextval(%')
+               OR  (d.classid = CAST('pg_catalog.pg_class' AS regclass) AND d.deptype = 'i'
+                    AND d.refobjid = a.attrelid AND d.refobjsubid = a.attnum)
+        JOIN   pg_catalog.pg_class s ON s.relkind = 'S' AND s.oid IN (d.refobjid, d.objid)
+        WHERE  a.attrelid = CAST(:table AS regclass)
+        AND    a.atttypid IN (CAST('int2' AS regtype), CAST('int4' AS regtype), CAST('int8' AS regtype))
+        ORDER BY a.attnum
+        SQL;
+
+    /**
      * A value of a BYTEA column is a hex literal: a text into BYTEA is read in the escape format,
      * so a backslash changes the bytes, and a text cannot have a 0x00 byte (#609). The E prefix
      * makes the literal the same with standard_conforming_strings on or off.
@@ -214,11 +234,37 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
+     * The clause also permits the values of a GENERATED ALWAYS column. PostgreSQL accepts it for
+     * a table with no identity column (#573).
+     */
+    public function insertOverride(): string
+    {
+        return ' OVERRIDING SYSTEM VALUE';
+    }
+
+    /**
      * PostgreSQL keeps the case of a quoted name
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
         return $first === $second;
+    }
+
+    /**
+     * A sequence that is ahead of the values stays, as does one that counts down. setval() refuses
+     * a value over the maximum of the sequence, so such a value moves it to its maximum (#573).
+     */
+    public function moveSequences(AdapterInterface $adapter, string $table): void
+    {
+        foreach ($adapter->fetchAll(self::SEQUENCES_SQL, ['table' => $table]) as $column) {
+            $adapter->execute(
+                'SELECT setval(CAST(s.tableoid AS regclass), LEAST(m.value, q.seqmax))'
+                . ' FROM (SELECT MAX(' . $column['name'] . ') AS value FROM ' . $table . ') m'
+                . ' CROSS JOIN ' . $column['sequence'] . ' s'
+                . ' JOIN pg_catalog.pg_sequence q ON q.seqrelid = s.tableoid'
+                . ' WHERE q.seqincrement > 0 AND m.value >= s.last_value'
+            );
+        }
     }
 
     /**
