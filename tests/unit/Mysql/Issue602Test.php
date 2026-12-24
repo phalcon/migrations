@@ -182,7 +182,7 @@ final class Issue602Test extends AbstractMysqlTestCase
     {
         $this->createTable(
             'j LONGTEXT NULL, jb LONGTEXT NOT NULL, `a``b` LONGTEXT NULL, t LONGTEXT NULL, m MEDIUMTEXT NULL,'
-            . ' q LONGTEXT NULL, n LONGTEXT NULL'
+            . ' q LONGTEXT NULL, n LONGTEXT NULL, `d"q` LONGTEXT NULL'
         );
         // The name in double quotes (sql_mode ANSI_QUOTES), and with no quotes (sql_quote_show_create 0)
         $adapter = $this->adapter(
@@ -196,12 +196,13 @@ final class Issue602Test extends AbstractMysqlTestCase
                 "`t` <> ''",
                 'json_valid("q")',
                 'json_valid(n)',
+                'json_valid("d""q")',
             ]
         );
 
         $columns = $adapter->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
 
-        foreach (['j', 'jb', 'a`b', 'q', 'n'] as $name) {
+        foreach (['j', 'jb', 'a`b', 'q', 'n', 'd"q'] as $name) {
             $this->assertSame(Column::TYPE_JSON, $columns[$name]->getType(), $name);
             $this->assertNull($columns[$name]->getSize(), $name);
         }
