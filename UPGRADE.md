@@ -332,11 +332,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     for `DEFAULT 'abc'`), and an expression default has no `'defaultExpression' => true` and a
     wrong default (for example `"0"` for `DEFAULT (a + 1)` or `DEFAULT (NOW())` on a number
     column). Thus a `run` of such a file changes the default of the column, and each new
-    `generate` and `run` adds quotes. Generate the files of such tables again. If a `run` of such a
-    file changed the column or made the table, the column has the default of the file, and the new
-    files keep it: change the column first if the default must be the real text or the
-    expression. MariaDB 10.2.6 and earlier show a literal default with no quotes, and the read
-    takes such a default as an expression: use MariaDB 10.2.7 or later
+    `generate` and `run` adds quotes. For `DEFAULT (NOW())` on a column that is not `DATETIME` or
+    `TIMESTAMP`, such a file has `"current_timestamp()"` with no flag: a `run` makes this text the
+    default of a text column, and stops with an SQL error (1067) on another column, for example
+    `DATE` ([#571](https://github.com/phalcon/migrations/issues/571)). Generate the files of such
+    tables again. If a `run` of such a file changed the column or made the table, the column has
+    the default of the file, and the new files keep it: change the column first if the default
+    must be the real text or the expression. MariaDB 10.2.6 and earlier show a literal default
+    with no quotes, and the read takes such a default as an expression: use MariaDB 10.2.7 or
+    later
     ([#544](https://github.com/phalcon/migrations/issues/544),
     [#549](https://github.com/phalcon/migrations/issues/549)).
 46. SQLite: examine the files that `generate` of an earlier version made for a table with a

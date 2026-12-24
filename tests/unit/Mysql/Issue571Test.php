@@ -199,6 +199,11 @@ final class Issue571Test extends AbstractMysqlTestCase
 
         $this->assertSame(['c'], $adapter->changed);
         $this->assertSame('CURRENT_TIMESTAMP', $this->liveDefault('c'));
+
+        $again = $this->adapter(false);
+        $this->morph($again, [$this->column('c', Column::TYPE_DATETIME, null, 'CURRENT_TIMESTAMP', false)]);
+
+        $this->assertSame([], $again->changed);
     }
 
     #[DataProvider('mysqlProvider')]

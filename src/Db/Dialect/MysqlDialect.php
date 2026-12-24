@@ -269,7 +269,9 @@ final class MysqlDialect extends AbstractDialect
     /**
      * MySQL shows each name of the time function in an expression as now() or now(n), MariaDB as
      * current_timestamp() or current_timestamp(n), on each column type. The precision 0 is no
-     * precision. The normal form of such an expression is now() or now(n) (#571).
+     * precision. The normal form of such an expression is now() or now(n). With a MariaDB adapter,
+     * on a DATETIME or TIMESTAMP column, it is the plain function, because MariaDB stores it so
+     * (#571).
      */
     protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
     {
