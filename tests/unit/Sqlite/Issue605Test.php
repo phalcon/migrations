@@ -20,12 +20,15 @@ use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_column;
+use function array_keys;
 use function file_put_contents;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
+use function sprintf;
 
 /**
  * SQLite takes a name in double quotes that is not a column as a text. A direct call of addIndex()
@@ -35,7 +38,9 @@ use function ob_start;
  */
 final class Issue605Test extends AbstractSqliteTestCase
 {
-    private const TABLE = 'issue_605';
+    private const MESSAGE = "The index 'idx_605' of the table 'issue_605' has the column '%s', which the table "
+        . 'does not have.';
+    private const TABLE   = 'issue_605';
 
     /**
      * @return array<string, array{0: Index}>
@@ -71,25 +76,53 @@ final class Issue605Test extends AbstractSqliteTestCase
         $this->getPhalconDb()->addIndex(self::TABLE, '', new Index('idx_605', ['a']));
     }
 
-    public function testAddIndexOfOneWrongColumnStops(): void
+    /**
+     * An index on "rowid" is on the text too: its value is the same for each row
+     */
+    #[TestWith(['b'])]
+    #[TestWith(['rowid'])]
+    public function testAddIndexOfOneWrongColumnStops(string $column): void
     {
         $this->createTable();
 
         try {
-            $this->getPhalconDb()->addIndex(self::TABLE, '', new Index('idx_605', ['a', 'b']));
+            $this->getPhalconDb()->addIndex(self::TABLE, '', new Index('idx_605', ['a', $column]));
             $this->fail('addIndex() did not stop');
         } catch (IndexColumnNotInTable $exception) {
-            $this->assertSame(
-                "The index 'idx_605' of the table 'issue_605' has the column 'b', which the table does not have.",
-                $exception->getMessage()
-            );
+            $this->assertSame(sprintf(self::MESSAGE, $column), $exception->getMessage());
         }
 
         $this->assertSame([], $this->indexNames());
     }
 
+    /**
+     * SQLite looks for the table in temp first, then in main: the check reads the same table
+     */
+    public function testAddIndexReadsTheTemporaryTable(): void
+    {
+        $this->createTable();
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TEMPORARY TABLE ' . self::TABLE . ' (b INTEGER)');
+        try {
+            $db->addIndex(self::TABLE, '', new Index('idx_605', ['b']));
+            $this->assertSame(
+                ['b'],
+                array_column($db->fetchAll("PRAGMA temp.index_info('idx_605')"), 'name')
+            );
+
+            $this->expectException(IndexColumnNotInTable::class);
+            $db->addIndex(self::TABLE, '', new Index('idx_605_a', ['a']));
+        } finally {
+            $db->execute('DROP TABLE temp.' . self::TABLE);
+        }
+    }
+
+    /**
+     * The stop takes back the changes of the version: the new column c goes
+     */
     public function testRunOfAFileWithAddIndexInUpStops(): void
     {
+        $this->createTable();
         $dir = $this->getOutputDir(__FUNCTION__);
         mkdir($dir . '/1.0.0');
         file_put_contents(
@@ -98,7 +131,11 @@ final class Issue605Test extends AbstractSqliteTestCase
             . "use Phalcon\\Migrations\\Mvc\\Model\\Migration;\n\n"
             . "return new class extends Migration {\n    public function morph(): void\n    {\n"
             . "        \$this->morphTable('" . self::TABLE . "', ['columns' => [\n"
-            . "            new Column('a', ['type' => Column::TYPE_INTEGER]),\n        ]]);\n    }\n\n"
+            . "            new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),\n"
+            . "            new Column('g', ['type' => Column::TYPE_INTEGER, 'notNull' => false,\n"
+            . "                'generated' => 'a * 2']),\n"
+            . "            new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),\n"
+            . "        ]]);\n    }\n\n"
             . "    public function up(): void\n    {\n"
             . "        \$this->getConnection()->addIndex('" . self::TABLE . "', '', new Index('idx_605', ['b']));\n"
             . "    }\n};\n"
@@ -113,11 +150,12 @@ final class Issue605Test extends AbstractSqliteTestCase
             ]);
             $this->fail('The run did not stop');
         } catch (IndexColumnNotInTable $exception) {
-            $this->assertStringContainsString("'idx_605'", $exception->getMessage());
+            $this->assertSame(sprintf(self::MESSAGE, 'b'), $exception->getMessage());
         } finally {
             ob_end_clean();
         }
 
+        $this->assertSame(['a', 'g'], array_keys($this->getPhalconDb()->listColumns('', self::TABLE)));
         $this->assertSame([], $this->indexNames());
     }
 
