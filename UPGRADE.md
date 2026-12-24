@@ -703,8 +703,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     time: remove its name from the list after that. Remove also a comma at the end of the list.
     Before, `generate` wrote a file with no `'columns'` for such a name, for example for a name with a
     typing error, and said "Success"; with `--data`, it stopped with an SQL error. A `run` of such a
-    file makes no table. Find these files, and remove the ones of versions that did not run yet
-    ([#661](https://github.com/phalcon/migrations/issues/661)).
+    file makes no table. Find these files: their `morph()` calls `morphTable()` with no `'columns'`.
+    Remove the ones of versions that did not run yet. Keep the drop files: their `morph()` calls
+    `dropTable()` ([#661](https://github.com/phalcon/migrations/issues/661)).
 
 ### Changes you can see
 

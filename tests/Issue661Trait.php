@@ -98,7 +98,7 @@ trait Issue661Trait
     }
 
     /**
-     * The table before the missing table has a data file when generate stops
+     * With data, the table before the missing table can have a data file when generate stops
      *
      * @param array<string, mixed> $options
      */

@@ -227,8 +227,9 @@ final class ExceptionTest extends AbstractTestCase
                 DatabaseTableNotFound::class,
                 ['missing'],
                 RuntimeException::class,
-                "The database shows no table 'missing': the name is not correct, the table was dropped, or the user"
-                . ' of the connection has no right on it. Correct the name, or leave it out of generate.',
+                "The database shows no table 'missing': the name is not correct (a comma at the end of the list"
+                . ' gives an empty name), the table was dropped, it is a materialized view or a temporary table, or'
+                . ' the user of the connection has no right on it. Correct the name, or leave it out of generate.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,
