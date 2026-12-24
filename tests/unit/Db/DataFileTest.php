@@ -133,6 +133,23 @@ final class DataFileTest extends AbstractTestCase
         );
     }
 
+    /**
+     * The primary index wins over the primary flags of the columns, also in another order
+     */
+    public function testExportQueryOrdersByThePrimaryIndexBeforeTheColumnFlags(): void
+    {
+        $columns = [
+            new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
+        ];
+        $indexes = [new Index('PRIMARY', ['b', 'a'], Index::TYPE_PRIMARY)];
+
+        $this->assertSame(
+            'SELECT "a", "b" FROM "dump_order" ORDER BY "b", "a"',
+            DataFile::exportQuery($this->connection(), 'dump_order', $indexes, $columns)
+        );
+    }
+
     public function testPathOfTheTable(): void
     {
         $this->assertSame('/m/1.0.0/users.dat', DataFile::path('/m/', '1.0.0', 'users'));
