@@ -39,6 +39,18 @@ final class Issue636Test extends AbstractMysqlTestCase
     private const TABLE = 'issue_636';
 
     /**
+     * @return array<string, array{string}>
+     */
+    public static function otherNameProvider(): array
+    {
+        return [
+            'LOCALTIME'      => ['LOCALTIME(2)'],
+            'LOCALTIMESTAMP' => ['localtimestamp(2)'],
+            'NOW'            => ['NOW(2)'],
+        ];
+    }
+
+    /**
      * The precision of the column, the default of the file and the SQL of the default
      *
      * @return array<string, array{int|null, string, string}>
@@ -59,7 +71,7 @@ final class Issue636Test extends AbstractMysqlTestCase
     /**
      * The type, the precision of the column, the default of the file and its precision
      *
-     * @return array<string, array{string, int, string, int}>
+     * @return array<string, array{string, int|string, string, int}>
      */
     public static function smallerPrecisionProvider(): array
     {
@@ -68,6 +80,7 @@ final class Issue636Test extends AbstractMysqlTestCase
             'DATETIME(2)'  => [Column::TYPE_DATETIME, 2, 'CURRENT_TIMESTAMP(1)', 1],
             'TIMESTAMP(6)' => [Column::TYPE_TIMESTAMP, 6, 'CURRENT_TIMESTAMP(5)', 5],
             'small case'   => [Column::TYPE_DATETIME, 3, 'current_timestamp(2)', 2],
+            'size as text' => [Column::TYPE_DATETIME, '3', 'CURRENT_TIMESTAMP(2)', 2],
         ];
     }
 
@@ -80,6 +93,20 @@ final class Issue636Test extends AbstractMysqlTestCase
             'TIME(3)'     => [Column::TYPE_TIME, 3],
             'VARCHAR(40)' => [Column::TYPE_VARCHAR, 40],
         ];
+    }
+
+    /**
+     * The row of liveColumn()
+     *
+     * @return array<string, string>
+     */
+    private static function live(
+        string $type,
+        string $default,
+        string $nullable = 'YES',
+        string $extra = 'DEFAULT_GENERATED'
+    ): array {
+        return ['type' => $type, 'default' => $default, 'nullable' => $nullable, 'extra' => $extra];
     }
 
     /**
@@ -97,9 +124,27 @@ final class Issue636Test extends AbstractMysqlTestCase
         $this->assertFalse($normal->isDefaultExpression());
     }
 
-    #[DataProvider('smallerPrecisionProvider')]
-    public function testMariadbKeepsThePlainFunction(string $type, int $size, string $default, int $precision): void
+    /**
+     * The compare takes each name of the function (#537). The SQL writes another name than
+     * CURRENT_TIMESTAMP(n) and NOW() as a text, which MySQL refuses.
+     */
+    #[DataProvider('otherNameProvider')]
+    public function testAnotherNameComparesAsTheExpression(string $default): void
     {
+        $this->createTable(', c DATETIME(3) NULL DEFAULT (now(2))');
+        $column = $this->column(Column::TYPE_DATETIME, 3, $default);
+
+        $this->assertSame([], $this->morph($column));
+        $this->assertStringEndsWith(" DEFAULT '" . $default . "'", $this->adapter(false)->definition($column));
+    }
+
+    #[DataProvider('smallerPrecisionProvider')]
+    public function testMariadbKeepsThePlainFunction(
+        string $type,
+        int|string $size,
+        string $default,
+        int $precision
+    ): void {
         $adapter  = $this->adapter(true);
         $column   = $this->column($type, $size, $default);
         $function = 'CURRENT_TIMESTAMP(' . $precision . ')';
@@ -114,17 +159,24 @@ final class Issue636Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The new column of a table with a row
+     * The new TIMESTAMP column, NOT NULL, of a table with a row
      */
     public function testMorphAddsTheColumn(): void
     {
         $this->createTable('');
         $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . ' (id) VALUES (1)');
+        $column = new Column('c', [
+            'type'    => Column::TYPE_TIMESTAMP,
+            'size'    => 6,
+            'notNull' => true,
+            'default' => 'CURRENT_TIMESTAMP(2)',
+        ]);
 
-        $this->morph($this->column(Column::TYPE_DATETIME, 3, 'CURRENT_TIMESTAMP(2)'));
+        $this->morph($column);
 
-        $this->assertSame(['type' => 'datetime(3)', 'default' => 'now(2)'], $this->live());
-        $this->assertSame([], $this->morph($this->column(Column::TYPE_DATETIME, 3, 'CURRENT_TIMESTAMP(2)')));
+        $this->assertSame(self::live('timestamp(6)', 'now(2)', 'NO'), $this->liveColumn());
+        $this->assertNotNull($this->value());
+        $this->assertSame([], $this->morph($column));
     }
 
     /**
@@ -137,7 +189,7 @@ final class Issue636Test extends AbstractMysqlTestCase
         $column = $this->column(Column::TYPE_DATETIME, 3, 'CURRENT_TIMESTAMP(2)');
 
         $this->assertSame(['c'], $this->morph($column));
-        $this->assertSame(['type' => 'datetime(3)', 'default' => 'now(2)'], $this->live());
+        $this->assertSame(self::live('datetime(3)', 'now(2)'), $this->liveColumn());
         $this->assertSame('2026-01-02 03:04:05.123', $this->value());
         $this->assertSame([], $this->morph($column));
     }
@@ -151,7 +203,10 @@ final class Issue636Test extends AbstractMysqlTestCase
 
         $this->morph($column);
 
-        $this->assertSame(['type' => 'datetime(3)', 'default' => 'now(2)'], $this->live());
+        $this->assertSame(
+            self::live('datetime(3)', 'now(2)', 'YES', 'DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)'),
+            $this->liveColumn()
+        );
         $this->assertSame([], $this->morph($column));
     }
 
@@ -171,7 +226,7 @@ final class Issue636Test extends AbstractMysqlTestCase
         }
 
         $this->assertStringContainsString('1067', $message);
-        $this->assertSame(['type' => 'datetime(6)', 'default' => 'CURRENT_TIMESTAMP(6)'], $this->live());
+        $this->assertSame(self::live('datetime(6)', 'CURRENT_TIMESTAMP(6)'), $this->liveColumn());
         $this->assertSame('2026-01-02 03:04:05.123456', $this->value());
     }
 
@@ -191,8 +246,12 @@ final class Issue636Test extends AbstractMysqlTestCase
     }
 
     #[DataProvider('smallerPrecisionProvider')]
-    public function testMysqlWritesTheExpression(string $type, int $size, string $default, int $precision): void
-    {
+    public function testMysqlWritesTheExpression(
+        string $type,
+        int|string $size,
+        string $default,
+        int $precision
+    ): void {
         $adapter = $this->adapter(false);
         $column  = $this->column($type, $size, $default);
         $normal  = DialectFactory::create('mysql')->normalizeColumn($column, $adapter);
@@ -247,8 +306,12 @@ final class Issue636Test extends AbstractMysqlTestCase
     /**
      * The column c of the file. It can be null, and its default has no defaultExpression.
      */
-    private function column(string $type, ?int $size, string $default, ?string $onUpdate = null): Column
-    {
+    private function column(
+        string $type,
+        int|string|null $size,
+        string $default,
+        ?string $onUpdate = null
+    ): Column {
         return new Column('c', [
             'type'     => $type,
             'size'     => $size,
@@ -271,14 +334,15 @@ final class Issue636Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The type and the default of the live column, as information_schema shows them
+     * The live column c, as information_schema shows it
      *
      * @return array<string, mixed>
      */
-    private function live(): array
+    private function liveColumn(): array
     {
         return $this->getPhalconDb()->fetchOne(
-            'SELECT column_type AS type, column_default AS `default` FROM information_schema.columns'
+            'SELECT column_type AS type, column_default AS `default`, is_nullable AS nullable, extra AS extra'
+            . ' FROM information_schema.columns'
             . " WHERE table_schema = DATABASE() AND table_name = :table AND column_name = 'c'",
             ['table' => self::TABLE]
         );
