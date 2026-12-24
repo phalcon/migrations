@@ -710,6 +710,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL: a `DECIMAL` column with no size in the file (MySQL makes `DECIMAL(10,0)`) gives no
   change at each run. Before, each `run` changed the column again
   ([#595](https://github.com/phalcon/migrations/issues/595)).
+- MySQL and MariaDB: a `size` that is the text of an integer, for example `'size' => '20'`, is the
+  same as the integer and gives no change at each run. Before, each `run` changed the column again
+  ([#657](https://github.com/phalcon/migrations/issues/657)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
