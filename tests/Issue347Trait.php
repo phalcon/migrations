@@ -133,7 +133,7 @@ trait Issue347Trait
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
         $this->assertNotContains('issue_347_a', $this->tables());
         $this->assertSame([1], $this->ids('issue_347_b'));
-        if ($this->changesForeignKeys()) {
+        if ($this->changesKeys()) {
             $this->assertSame([], $this->referencedTables('issue_347_b'));
         }
     }
@@ -426,7 +426,7 @@ trait Issue347Trait
         $this->assertStringNotContainsString('did not come back', $output);
         $line = "The foreign key 'fk_issue_347_orders_old_id' of the table 'issue_347_orders' does not "
             . "come back: the table 'issue_347_old' that it refers to does not exist";
-        if ($this->changesForeignKeys()) {
+        if ($this->changesKeys()) {
             $this->assertStringContainsString($line, $output);
         } else {
             $this->assertStringNotContainsString($line, $output);
@@ -516,7 +516,7 @@ trait Issue347Trait
         $this->assertNull($error, $output);
         $this->assertSame(['1.0.0'], $this->logged());
         $this->assertContains('issue_347_a', $this->tables());
-        if ($this->changesForeignKeys()) {
+        if ($this->changesKeys()) {
             $this->assertSame(['issue_347_a'], $this->referencedTables('issue_347_b'));
         }
     }
@@ -540,7 +540,7 @@ trait Issue347Trait
         [$output, $error] = $this->runVersions(['version' => '1.0.0']);
 
         $this->assertSame([1], $this->ids('issue_347_b'));
-        if ($this->changesForeignKeys()) {
+        if ($this->changesKeys()) {
             $this->assertInstanceOf(FailedToAddForeignKey::class, $error, $output);
             $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
         } else {

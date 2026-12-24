@@ -336,6 +336,27 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertCount(1, $rows);
     }
 
+    /**
+     * The read keeps an ON UPDATE of a CURRENT_TIMESTAMP form only
+     */
+    public function testBuildColumnKeepsOnlyACurrentTimestampOnUpdate(): void
+    {
+        $method = new ReflectionMethod($this->adapter, 'buildColumn');
+        $row    = ['name' => 'updated', 'type' => 'timestamp', 'extended' => 'timestamp'];
+
+        /** @var Column $kept */
+        $kept = $method->invoke($this->adapter, [...$row, 'on_update' => 'CURRENT_TIMESTAMP(3)'], true, null);
+        /** @var Column $other */
+        $other = $method->invoke($this->adapter, [...$row, 'on_update' => 'UNIX_TIMESTAMP()'], true, null);
+
+        $this->assertSame('CURRENT_TIMESTAMP(3)', $kept->getOnUpdate());
+        $this->assertNull($other->getOnUpdate());
+    }
+
+    /**
+     * PHP 8.4 and later give a deprecation for str_getcsv() with no escape argument. The values are
+     * the same: only failOnDeprecation="true" of resources/phpunit.xml.dist makes the run fail.
+     */
     public function testBuildColumnParsesEnumOptionsWithoutDeprecation(): void
     {
         $method = new ReflectionMethod($this->adapter, 'buildColumn');
@@ -562,8 +583,8 @@ final class AdapterTest extends AbstractMysqlTestCase
     }
 
     /**
-     * The size and the scale; the values of an ENUM with options and no size; a size in text;
-     * no size for a type with no size
+     * The size and the scale; the values of an ENUM or a SET with options and no size; a size in
+     * text; no size for a type with no size
      */
     public function testCreateTableSqlOfSizeAndScale(): void
     {
@@ -579,6 +600,12 @@ final class AdapterTest extends AbstractMysqlTestCase
                     'notNull' => true,
                 ]),
                 new Column('state', ['type' => Column::TYPE_ENUM, 'size' => "'x','y'", 'notNull' => true]),
+                new Column('tags', [
+                    'type'    => Column::TYPE_SET,
+                    'options' => ['x', 'y'],
+                    'size'    => 5,
+                    'notNull' => true,
+                ]),
                 new Column('body', ['type' => Column::TYPE_TEXT, 'size' => 10, 'notNull' => true]),
             ],
         ]);
@@ -590,6 +617,7 @@ final class AdapterTest extends AbstractMysqlTestCase
                 . "    `code` VARCHAR(20) NOT NULL,\n"
                 . "    `kind` ENUM('a', 'b') NOT NULL,\n"
                 . "    `state` ENUM('x','y') NOT NULL,\n"
+                . "    `tags` SET('x', 'y') NOT NULL,\n"
                 . "    `body` TEXT NOT NULL\n"
                 . ')',
             ],

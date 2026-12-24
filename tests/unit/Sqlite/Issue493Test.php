@@ -41,6 +41,33 @@ final class Issue493Test extends AbstractSqliteTestCase
         }
     }
 
+    /**
+     * export-data-from-tables with no data mode gives a table in the list the code of always
+     */
+    public function testListWithNoDataModeWritesTheAlwaysCodeForATableInTheList(): void
+    {
+        $this->generate('list', ['exportDataFromTables' => ['issue_493_items']]);
+        $this->generate('always', ['exportData' => 'always']);
+
+        $this->assertSame($this->file('always', 'issue_493_items'), $this->file('list', 'issue_493_items'));
+    }
+
+    /**
+     * A table with a primary key: a second load of the rows stops the run (UNIQUE constraint failed)
+     */
+    public function testOncreateLoadsTheRowsOfATableWithAPrimaryKeyOneTime(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE "issue_493_keys" ("id" INTEGER PRIMARY KEY, "name" TEXT)');
+        $db->execute('INSERT INTO "issue_493_keys" ("id", "name") VALUES (1, \'one\'), (2, \'two\')');
+        $this->generate('keys', ['exportData' => 'oncreate', 'exportDataFromTables' => ['issue_493_keys']]);
+        $db->execute('DROP TABLE "issue_493_keys"');
+
+        $this->runFolder('keys');
+
+        $this->assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) AS rows FROM "issue_493_keys"')['rows']);
+    }
+
     public function testOncreateLoadsTheRowsOfEachTableOneTime(): void
     {
         $this->generate('listed', self::LISTED);
@@ -48,16 +75,7 @@ final class Issue493Test extends AbstractSqliteTestCase
         $db->execute('DROP TABLE "issue_493_items"');
         $db->execute('DROP TABLE "issue_493_users"');
 
-        ob_start();
-        try {
-            Migrations::run([
-                'config'         => static::getMigrationsConfig(),
-                'migrationsDir'  => [$this->getOutputPath('sqlite-test/listed')],
-                'migrationsInDb' => true,
-            ]);
-        } finally {
-            ob_get_clean();
-        }
+        $this->runFolder('listed');
 
         $this->assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) AS rows FROM "issue_493_items"')['rows']);
         $this->assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) AS rows FROM "issue_493_users"')['rows']);
@@ -103,6 +121,23 @@ final class Issue493Test extends AbstractSqliteTestCase
         } finally {
             ob_get_clean();
             Migrations::resetStorage();
+        }
+    }
+
+    /**
+     * Run the versions of the folder, with the log in the database
+     */
+    private function runFolder(string $name): void
+    {
+        ob_start();
+        try {
+            Migrations::run([
+                'config'         => static::getMigrationsConfig(),
+                'migrationsDir'  => [$this->getOutputPath('sqlite-test/' . $name)],
+                'migrationsInDb' => true,
+            ]);
+        } finally {
+            ob_get_clean();
         }
     }
 }

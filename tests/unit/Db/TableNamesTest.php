@@ -18,6 +18,8 @@ use Closure;
 use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
+use function iterator_to_array;
+use function str_starts_with;
 use function strcasecmp;
 
 /**
@@ -27,6 +29,22 @@ use function strcasecmp;
  */
 final class TableNamesTest extends AbstractTestCase
 {
+    /**
+     * The compare gets the name of the table first, then the name of the list
+     */
+    public function testCompareGetsTheTableFirst(): void
+    {
+        // The name of the table starts with the name of the list
+        $prefix = static fn (string $table, string $name): bool => str_starts_with($table, $name);
+        $names  = TableNames::fromIterable(['user'], $prefix);
+
+        $this->assertTrue($names->contains('users'));
+        $this->assertFalse($names->contains('use'));
+
+        $tables = TableNames::fromIterable(['users', 'orders'], $prefix);
+        $this->assertSame(['orders'], iterator_to_array($tables->without(['user'])));
+    }
+
     public function testContainsUsesTheCompareOfTheList(): void
     {
         $same   = static fn (string $first, string $second): bool => $first === $second;
@@ -46,7 +64,7 @@ final class TableNamesTest extends AbstractTestCase
     {
         $names = TableNames::fromIterable(new ArrayObject(['x' => 'b', 'y' => 'a', 'z' => 123]), $this->noCase());
 
-        $this->assertSame(['b', 'a', '123'], [...$names]);
+        $this->assertSame(['b', 'a', '123'], iterator_to_array($names));
     }
 
     public function testNamesAreStringsInTheirOrder(): void
@@ -54,15 +72,15 @@ final class TableNamesTest extends AbstractTestCase
         $names = TableNames::fromIterable(['b', 'a', 123], $this->noCase());
 
         $this->assertCount(3, $names);
-        $this->assertSame(['b', 'a', '123'], [...$names]);
+        $this->assertSame(['b', 'a', '123'], iterator_to_array($names));
     }
 
     public function testWithoutKeepsTheOtherNamesInTheirOrder(): void
     {
         $names = TableNames::fromIterable(['Users', 'orders', 'Items'], $this->noCase());
 
-        $this->assertSame(['orders'], [...$names->without(['ITEMS', 'users'])]);
-        $this->assertSame(['Users', 'orders', 'Items'], [...$names->without([])]);
+        $this->assertSame(['orders'], iterator_to_array($names->without(['ITEMS', 'users'])));
+        $this->assertSame(['Users', 'orders', 'Items'], iterator_to_array($names->without([])));
     }
 
     /**

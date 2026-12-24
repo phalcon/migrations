@@ -63,9 +63,10 @@ trait VersionFilesTrait
     }
 
     /**
-     * The dialect adds and drops the foreign keys of a table that exists (MySQL, PostgreSQL)
+     * The dialect adds and drops the foreign keys and the primary key of a table that exists (MySQL,
+     * PostgreSQL)
      */
-    private function changesForeignKeys(): bool
+    private function changesKeys(): bool
     {
         return DialectFactory::create((string) static::getMigrationsConfig()->adapter)->changesKeys();
     }

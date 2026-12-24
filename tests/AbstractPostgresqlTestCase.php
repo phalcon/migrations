@@ -47,15 +47,15 @@ abstract class AbstractPostgresqlTestCase extends AbstractTestCase
     {
         parent::setUp();
 
-        $schema = static::$defaultSchema;
-        self::$db->execute('DROP SCHEMA IF EXISTS "' . $schema . '" CASCADE');
-        self::$db->execute('CREATE SCHEMA "' . $schema . '"');
-        self::$db->execute('SET search_path TO "' . $schema . '"');
+        $schema = $this->quotedSchema();
+        self::$db->execute('DROP SCHEMA IF EXISTS ' . $schema . ' CASCADE');
+        self::$db->execute('CREATE SCHEMA ' . $schema);
+        self::$db->execute('SET search_path TO ' . $schema);
     }
 
     protected function tearDown(): void
     {
-        self::$db->execute('DROP SCHEMA IF EXISTS "' . static::$defaultSchema . '" CASCADE');
+        self::$db->execute('DROP SCHEMA IF EXISTS ' . $this->quotedSchema() . ' CASCADE');
         Migrations::resetStorage();
 
         parent::tearDown();
@@ -110,10 +110,10 @@ abstract class AbstractPostgresqlTestCase extends AbstractTestCase
 
     protected function insertRow(string $table, array $values, array $columns): void
     {
-        $schema = static::$defaultSchema;
+        $schema = $this->quotedSchema();
         $cols   = implode(', ', array_map(fn($c) => '"' . $c . '"', $columns));
         $vals   = implode(', ', array_map(fn($v) => self::$db->quote((string) $v), $values));
-        self::$db->execute(sprintf('INSERT INTO "%s"."%s" (%s) VALUES (%s)', $schema, $table, $cols, $vals));
+        self::$db->execute(sprintf('INSERT INTO %s."%s" (%s) VALUES (%s)', $schema, $table, $cols, $vals));
     }
 
     protected function assertNumRecords(int $expected, string $table): void
@@ -136,5 +136,10 @@ abstract class AbstractPostgresqlTestCase extends AbstractTestCase
         );
 
         return array_column($results, $column);
+    }
+
+    private function quotedSchema(): string
+    {
+        return self::$db->getConnection()->quoteIdentifier(static::$defaultSchema);
     }
 }

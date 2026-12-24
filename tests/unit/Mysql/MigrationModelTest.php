@@ -315,6 +315,9 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     {
         $config = static::getMigrationsConfig();
         Migration::setup($config);
+        $server = Migration::getAdapter()->fetchOne('SELECT @@lower_case_table_names AS value');
+        $this->assertSame(0, (int) $server['value']);
+
         $other    = Config::fromArray(['database' => ['adapter' => 'mysql']]);
         $database = new Database(Migration::getAdapter(), $config);
 

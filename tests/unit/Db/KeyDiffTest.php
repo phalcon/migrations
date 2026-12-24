@@ -34,6 +34,24 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class KeyDiffTest extends AbstractTestCase
 {
+    /**
+     * The morph changes the foreign keys and the primary key of a table that exists: not on SQLite
+     */
+    private const CHANGES_KEYS = [
+        MysqlDialect::class      => true,
+        PostgresqlDialect::class => true,
+        SqliteDialect::class     => false,
+    ];
+
+    /**
+     * The database keeps the index of a dropped foreign key: only MySQL
+     */
+    private const KEEPS_FOREIGN_KEY_INDEX = [
+        MysqlDialect::class      => true,
+        PostgresqlDialect::class => false,
+        SqliteDialect::class     => false,
+    ];
+
     public static function dialectProvider(): array
     {
         return [
@@ -231,7 +249,7 @@ final class KeyDiffTest extends AbstractTestCase
             [$key]
         );
 
-        $this->assertSame($dialect->keepsForeignKeyIndex() ? [] : ['fk_a'], $diff->dropIndexes);
+        $this->assertSame(self::KEEPS_FOREIGN_KEY_INDEX[$dialect::class] ? [] : ['fk_a'], $diff->dropIndexes);
         $this->assertSame([], $diff->dropForeignKeys);
         $this->assertSame([], $diff->addIndexes);
         $this->assertSame([], $diff->addForeignKeys);
@@ -373,8 +391,8 @@ final class KeyDiffTest extends AbstractTestCase
         $this->assertNoSteps(self::diff($dialect, [$file], null, $table, []));
 
         $diff = self::diff($dialect, [$file], null, [new Index('t_pkey', ['id', 'b'], Index::TYPE_PRIMARY)], []);
-        $this->assertSame($dialect->changesKeys(), $diff->dropPrimaryKey);
-        $this->assertSame($dialect->changesKeys() ? $file : null, $diff->addPrimaryKey);
+        $this->assertSame(self::CHANGES_KEYS[$dialect::class], $diff->dropPrimaryKey);
+        $this->assertSame(self::CHANGES_KEYS[$dialect::class] ? $file : null, $diff->addPrimaryKey);
         $this->assertSame([], $diff->dropIndexes);
         $this->assertSame([], $diff->addIndexes);
     }
@@ -390,9 +408,9 @@ final class KeyDiffTest extends AbstractTestCase
             [self::reference('fk_a', ['a_id'])]
         );
 
-        $this->assertSame($dialect->changesKeys() ? ['fk_a'] : [], $diff->dropForeignKeys);
+        $this->assertSame(self::CHANGES_KEYS[$dialect::class] ? ['fk_a'] : [], $diff->dropForeignKeys);
         $this->assertSame(['ix_b'], $diff->dropIndexes);
-        $this->assertSame($dialect->changesKeys(), $diff->dropPrimaryKey);
+        $this->assertSame(self::CHANGES_KEYS[$dialect::class], $diff->dropPrimaryKey);
         $this->assertNull($diff->addPrimaryKey);
         $this->assertSame([], $diff->addIndexes);
         $this->assertSame([], $diff->addForeignKeys);
@@ -426,7 +444,7 @@ final class KeyDiffTest extends AbstractTestCase
      */
     private function assertForeignKeyChange(DialectInterface $dialect, KeyDiff $diff, Reference $file): void
     {
-        $changes = $dialect->changesKeys();
+        $changes = self::CHANGES_KEYS[$dialect::class];
 
         $this->assertSame($changes ? ['fk_a'] : [], $diff->dropForeignKeys);
         $this->assertSame($changes ? [$file] : [], $diff->addForeignKeys);

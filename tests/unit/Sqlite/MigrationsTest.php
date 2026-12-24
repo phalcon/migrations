@@ -1020,7 +1020,15 @@ final class MigrationsTest extends AbstractTestCase
         $output = $this->quiet(fn () => Migrations::listAll($options));
         $this->quiet(fn () => Migrations::run($options));
 
-        $this->assertStringContainsString('│ ' . str_pad($version, 26) . '│            N │', $output);
+        // One row: the version of the other type is not in the list
+        $this->assertSame(
+            '┌───────────────────────────┬──────────────┐' . PHP_EOL
+            . '│ Version                   │  Was applied │' . PHP_EOL
+            . '├───────────────────────────┼──────────────┤' . PHP_EOL
+            . '│ ' . str_pad($version, 26) . '│            N │' . PHP_EOL
+            . '└───────────────────────────┴──────────────┘' . PHP_EOL . PHP_EOL,
+            $output
+        );
         $this->assertSame([$version], array_keys(Migrations::getCompletedVersions($options)));
     }
 

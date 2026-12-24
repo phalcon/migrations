@@ -94,18 +94,6 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     /**
      * @see https://github.com/phalcon/migrations/issues/393
      */
-    public function testForeignKeyFlags(): void
-    {
-        $dialect = $this->dialect();
-        $rules   = $this->keyRules();
-
-        $this->assertSame($rules['changesKeys'], $dialect->changesKeys());
-        $this->assertSame($rules['keepsForeignKeyIndex'], $dialect->keepsForeignKeyIndex());
-    }
-
-    /**
-     * @see https://github.com/phalcon/migrations/issues/393
-     */
     public function testForeignKeyName(): void
     {
         $reference = $this->dialect()->normalizeReference(
@@ -147,6 +135,18 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('id', $column->getAfterPosition());
         $this->assertTrue($column->isDefaultExpression());
         $this->assertSame('(CURRENT_TIMESTAMP + 1)', $column->getDefault());
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/393
+     */
+    public function testKeyFlags(): void
+    {
+        $dialect = $this->dialect();
+        $rules   = $this->keyRules();
+
+        $this->assertSame($rules['changesKeys'], $dialect->changesKeys());
+        $this->assertSame($rules['keepsForeignKeyIndex'], $dialect->keepsForeignKeyIndex());
     }
 
     /**
@@ -463,8 +463,8 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     /**
      * The key rules of the dialect: a primary key of one column is an index,
      * the name of a foreign key is kept, a foreign key has a referenced
-     * schema, the morph changes a foreign key, and the database keeps the
-     * index of a foreign key
+     * schema, the morph changes the keys (the foreign keys and the primary
+     * key), and the database keeps the index of a foreign key
      *
      * @return array{
      *     oneColumnPrimaryKey: bool,

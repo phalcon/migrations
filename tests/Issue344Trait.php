@@ -78,9 +78,9 @@ trait Issue344Trait
         [$output, $error] = $this->runVersions(['verbose' => true]);
 
         $this->assertNull($error);
-        $this->assertSame($this->changesForeignKeys() ? 2 : 0, substr_count($output, 'ADD CONSTRAINT'));
+        $this->assertSame($this->changesKeys() ? 2 : 0, substr_count($output, 'ADD CONSTRAINT'));
         $this->assertSame(
-            $this->changesForeignKeys() ? ['issue_344_accounts', 'issue_344_users'] : ['issue_344_accounts'],
+            $this->changesKeys() ? ['issue_344_accounts', 'issue_344_users'] : ['issue_344_accounts'],
             $this->referencedTables('issue_344_orders')
         );
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
@@ -105,7 +105,7 @@ trait Issue344Trait
 
         $this->assertNull($error);
         $this->assertSame(
-            $this->changesForeignKeys() ? ['issue_344_users'] : [],
+            $this->changesKeys() ? ['issue_344_users'] : [],
             $this->referencedTables('issue_344_orders')
         );
         $this->assertSame(['1.0.0', '1.1.0'], $this->logged());
