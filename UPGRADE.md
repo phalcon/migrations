@@ -346,10 +346,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 46. SQLite: examine the files that `generate` of an earlier version made for a table with a
     generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has no such column, and a table
     that a `run` of such a file made has no such column. The read now gives the generated column:
-    a `run` of such a file drops the generated columns of the table. The `run` stops when such a
-    column is in a `UNIQUE` constraint or in an index of the file (step 60), or when the file also
-    adds a column and the table has rows. Generate the files of such tables again
-    ([#542](https://github.com/phalcon/migrations/issues/542)).
+    a `run` of such a file drops the generated columns of the table, also when the file adds a
+    column. The `run` stops when such a column is in a `UNIQUE` constraint or in an index of the
+    file (step 60). Generate the files of such tables again before the first `run` of 6.0
+    ([#542](https://github.com/phalcon/migrations/issues/542),
+    [#340](https://github.com/phalcon/migrations/issues/340)).
 47. PostgreSQL: examine the files that `generate` of an earlier version made for a table with a
     generated column (`GENERATED ALWAYS AS (...) STORED`, or `VIRTUAL` on PostgreSQL 18). Such a
     file has a plain column, and its data file has the values of the column. A table that a `run`
@@ -929,7 +930,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - A morph that drops a column with data and adds a column to the same table stops before it changes
   the table, with an error that names the columns. Before, the data of the dropped column was lost.
-  To replace a column, drop it in one version and add the new column in the next version
+  To replace a column, drop it in one version and add the new column in the next version. A dropped
+  generated column does not stop the morph: it has no data of its own
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - A morph that renames a column by its place and drops a column with data next to it stops before it
   changes the table. Before, the morph could rename the wrong column, or drop the data. Drop the

@@ -397,8 +397,8 @@ To rename a column, rename it in your development database (`ALTER TABLE ... REN
 
 The morph stops before it changes the table in these cases. A column has data when a row has a value in it that is not `NULL`.
 
-* The morph drops a column that has data and adds a column to the same table. The morph cannot tell a rename from a new column, and the drop deletes the data.
-* The morph renames a column by its place and drops a column with data next to it. The morph cannot tell which of the two columns is the rename. For example, the table has the columns `first`, `middle`, `last` and `email`, and the file has `first`, `surname` and `email`.
+* The morph drops a column that has data and adds a column to the same table. The morph cannot tell a rename from a new column, and the drop deletes the data. A generated column does not count: it has no data of its own.
+* The morph renames a column by its place and drops a column with data next to it. The morph cannot tell which of the two columns is the rename. For example, the table has the columns `first`, `middle`, `last` and `email`, and the file has `first`, `surname` and `email`. Here, a generated column with values counts.
 
 The error names the columns. For example, the file renames `qty` to `quantity` and changes its type from `Column::TYPE_INTEGER` to `Column::TYPE_DECIMAL`:
 
