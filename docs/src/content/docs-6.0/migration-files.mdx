@@ -420,6 +420,8 @@ Do one of these:
 
 These do not stop the morph: an add with no drop, a drop with no add and no rename next to it, and a drop of a column with only `NULL` values.
 
+The morph adds the new columns before it drops a column. On MySQL, when the database refuses the drop of a generated column, for example because another generated column uses it, the new columns stay in the table.
+
 On SQLite and PostgreSQL, a new `NOT NULL` column with no default stops the run when the table has rows.
 
 ## UUID primary keys

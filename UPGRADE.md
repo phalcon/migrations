@@ -347,8 +347,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     generated column (`AS (...) VIRTUAL` or `STORED`). Such a file has no such column, and a table
     that a `run` of such a file made has no such column. The read now gives the generated column:
     a `run` of such a file drops the generated columns of the table, also when the file adds a
-    column. The `run` stops when such a column is in a `UNIQUE` constraint or in an index of the
-    file (step 60). Generate the files of such tables again before the first `run` of 6.0
+    column. The `run` stops when such a column is in a `UNIQUE` constraint, in a foreign key or in
+    an index of the file (step 60), or when a `CHECK`, a view or the `WHERE` of an index uses it.
+    Generate the files of such tables again before the first `run` of 6.0
     ([#542](https://github.com/phalcon/migrations/issues/542),
     [#340](https://github.com/phalcon/migrations/issues/340)).
 47. PostgreSQL: examine the files that `generate` of an earlier version made for a table with a
@@ -930,12 +931,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - A morph that drops a column with data and adds a column to the same table stops before it changes
   the table, with an error that names the columns. Before, the data of the dropped column was lost.
-  To replace a column, drop it in one version and add the new column in the next version. A dropped
-  generated column does not stop the morph: it has no data of its own
+  To replace a column, drop it in one version and add the new column in the next version. A
+  generated column does not count here: it has no data of its own
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - A morph that renames a column by its place and drops a column with data next to it stops before it
   changes the table. Before, the morph could rename the wrong column, or drop the data. Drop the
-  column in one version, and do the rename in the next version
+  column in one version, and do the rename in the next version. Here, a generated column with
+  values counts
   ([#340](https://github.com/phalcon/migrations/issues/340)).
 - A new column before a column with the same definition is a new column. Before, the morph renamed
   that column to the new name when the file also had it by name

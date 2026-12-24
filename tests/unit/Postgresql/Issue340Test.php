@@ -104,6 +104,23 @@ final class Issue340Test extends AbstractPostgresqlTestCase
         $this->assertNull($row['a_new']);
     }
 
+    /**
+     * The stop of a rename counts a generated column
+     */
+    public function testRenameNextToADroppedGeneratedColumnStops(): void
+    {
+        $this->tableWithAGeneratedColumn('issue_340_gen_rename', [$this->int('qty')]);
+        $this->insert('issue_340_gen_rename', '(id, qty) VALUES (1, 7)');
+
+        $message = $this->morphError('issue_340_gen_rename', [$this->int('id'), $this->int('quantity')]);
+
+        $this->assertStringContainsString(
+            "renames the column 'qty' to 'quantity' and drops the column 'twice'",
+            $message
+        );
+        $this->assertSame(['id', 'qty', 'twice'], array_keys($this->columns('issue_340_gen_rename')));
+    }
+
     public function testRenameThatAllowsNullKeepsTheData(): void
     {
         $this->morph('issue_340_null', [$this->int('id'), $this->int('qty')]);
