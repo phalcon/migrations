@@ -434,8 +434,11 @@ class Mysql extends AbstractAdapter
                 && $this->isCurrentTimestampDefault($default)
             ) {
                 // MySQL has the function default only on a DATETIME or TIMESTAMP column. On another
-                // column, the name of the function is a text (#526).
-                $sql .= ' DEFAULT ' . strtoupper($default);
+                // column, the name of the function is a text (#526). With a smaller precision than
+                // the column, the normal form on MySQL is an expression (#636).
+                $normal = $this->dialect->normalizeColumn($column, $this);
+                $sql   .= ' DEFAULT '
+                    . ($normal->isDefaultExpression() ? '(' . $normal->getDefault() . ')' : strtoupper($default));
             } elseif ($type === Column::TYPE_BIT && is_bool($default)) {
                 // A bool default of a BIT column is the number 1 or 0 (#603)
                 $sql .= ' DEFAULT ' . (int) $default;
