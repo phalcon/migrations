@@ -121,7 +121,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
             'type'              => Column::TYPE_TIMESTAMP,
             'first'             => true,
             'after'             => 'id',
-            'default'           => 'CURRENT_TIMESTAMP',
+            'default'           => '(CURRENT_TIMESTAMP + 1)',
             'defaultExpression' => true,
         ]));
 
@@ -129,7 +129,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertTrue($column->isFirst());
         $this->assertSame('id', $column->getAfterPosition());
         $this->assertTrue($column->isDefaultExpression());
-        $this->assertSame('CURRENT_TIMESTAMP', $column->getDefault());
+        $this->assertSame('(CURRENT_TIMESTAMP + 1)', $column->getDefault());
     }
 
     /**
