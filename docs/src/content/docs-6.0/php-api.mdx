@@ -304,6 +304,7 @@ The children of `RuntimeException`:
 | `CannotWriteFile`                 | The package cannot write the file log, or the lock file of a SQLite database                               |
 | `ConfigFileNotValid`              | PHP cannot read the configuration file as its format, for example a PHP file that does not return an array |
 | `ConfigNotFound`                  | The configuration file does not exist                                                                      |
+| `DatabaseTableHasNoColumns`       | `generate`: a PostgreSQL table has no column, or the user has no right on the columns of a table           |
 | `Db\UnknownColumnTypeException`   | `generate` reads a column, or a file has a `Phalcon\Db\Column`, of a type that the package does not know   |
 | `DirectoryNotCreated`             | The package cannot create the directory of the file log                                                    |
 | `DirectoryNotFound`               | The `--migrations` directory of `migrate-files` does not exist                                             |

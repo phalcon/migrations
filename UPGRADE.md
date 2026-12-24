@@ -652,6 +652,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the import of a data file. If the role of the connection does not own the sequences, give it
     the `SELECT` and `UPDATE` rights on them, or the `run` stops
     ([#573](https://github.com/phalcon/migrations/issues/573)).
+77. PostgreSQL: `generate` now stops with `DatabaseTableHasNoColumns` for a table with no column
+    (`CREATE TABLE t ()`), and removes the version folder that it made. The package does not
+    support such a table: a migration file cannot make it. `@` and a prefix do not leave out a
+    table: give `generate` a list of the other tables (`--table=a,b`), and write the migration of
+    such a table with SQL. Find the files of such tables that `generate` of an earlier version
+    made: their `morph()` has no `'columns'`. A `run` of such a file on a new database makes no
+    table, loads no row, and says "Success". Replace such a file with a migration that makes the
+    table with SQL. On PostgreSQL and MySQL, `generate` also stops when the user of the connection
+    sees the table but not its columns: give the user the `SELECT` right on the table
+    ([#576](https://github.com/phalcon/migrations/issues/576)).
 
 ### Changes you can see
 

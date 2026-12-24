@@ -29,6 +29,7 @@ use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
@@ -210,6 +211,14 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The configuration has no database adapter. Set 'adapter' in the 'database' block "
                 . 'to mysql, pgsql, postgresql or sqlite.',
+            ],
+            'DatabaseTableHasNoColumns' => [
+                DatabaseTableHasNoColumns::class,
+                ['empty'],
+                RuntimeException::class,
+                "The database shows no column for the table 'empty': the table has no column, or the user of the"
+                . ' connection has no right on its columns. A migration file cannot make a table with no column:'
+                . ' give generate a list of the other tables, and write the migration of this table with SQL.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,
