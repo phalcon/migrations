@@ -104,7 +104,8 @@ interface DialectInterface
     public function normalizeReference(Reference $reference, string $schema): Reference;
 
     /**
-     * The Column::TYPE_* constant that the database stores for a type
+     * The Column::TYPE_* constant that the database stores for a type. The name of the type can
+     * have another letter case than the constant (#638).
      */
     public function normalType(string $type): string;
 
