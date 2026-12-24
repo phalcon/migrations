@@ -188,9 +188,24 @@ abstract class AbstractDialect implements DialectInterface
         return static::HAS_TRANSACTIONAL_DDL;
     }
 
+    /**
+     * No clause: MySQL and SQLite write each value (#573)
+     */
+    public function insertOverride(): string
+    {
+        return '';
+    }
+
     public function keepsForeignKeyIndex(): bool
     {
         return static::KEEPS_FOREIGN_KEY_INDEX;
+    }
+
+    /**
+     * No SQL: MySQL and SQLite move their counter with the insert (#573)
+     */
+    public function moveSequences(AdapterInterface $adapter, string $table): void
+    {
     }
 
     /**

@@ -67,6 +67,13 @@ interface DialectInterface
     public function hasTransactionalDdl(): bool;
 
     /**
+     * The clause of the INSERT of a data file, between the columns and VALUES, with a space at the
+     * start: the database then writes the values of an identity column. Empty when the database
+     * needs no clause (#573).
+     */
+    public function insertOverride(): string;
+
+    /**
      * True when the two names are one table on the database of the adapter.
      * With no adapter, the rule that needs no connection (#343).
      */
@@ -77,6 +84,14 @@ interface DialectInterface
      * of the foreign key (#393)
      */
     public function keepsForeignKeyIndex(): bool;
+
+    /**
+     * Moves each sequence of the table up to the highest value of its column, after the import of
+     * a data file: the import writes the values, and does not use the sequence. A sequence never
+     * goes back. A partition also moves the sequences of its partitioned tables. $table is the
+     * name for the SQL, in quotes (#573).
+     */
+    public function moveSequences(AdapterInterface $adapter, string $table): void;
 
     /**
      * The form in which the database compares column names: two names with the same form are

@@ -195,6 +195,51 @@ final class PostgresqlDialect extends AbstractDialect
         . ' ELSE data_type END';
 
     /**
+     * The integer columns of a table with their sequence: the default is nextval() of the sequence
+     * (a serial column), or the column is an identity column. pg_get_serial_sequence() gives only
+     * the sequence that the column owns. For a partition, also the sequences of the partitioned
+     * tables above it: a partition of an identity column has no link to the sequence (#573).
+     */
+    private const SEQUENCES_SQL = <<<'SQL'
+        WITH RECURSIVE tables (oid) AS (
+            SELECT CAST(CAST(:table AS regclass) AS oid)
+            UNION
+            SELECT i.inhparent
+            FROM   tables t
+            JOIN   pg_catalog.pg_class c    ON c.oid = t.oid AND c.relispartition
+            JOIN   pg_catalog.pg_inherits i ON i.inhrelid = t.oid
+        ),
+        columns (relation, number, name) AS (
+            SELECT a.attrelid, a.attnum, quote_ident(a.attname)
+            FROM   tables t
+            JOIN   pg_catalog.pg_attribute a ON a.attrelid = t.oid
+            JOIN   pg_catalog.pg_type y      ON y.oid = a.atttypid
+            WHERE  COALESCE(NULLIF(y.typbasetype, 0), y.oid)
+                   IN (CAST('int2' AS regtype), CAST('int4' AS regtype), CAST('int8' AS regtype))
+        ),
+        links (name, sequence) AS (
+            SELECT c.name, d.refobjid
+            FROM   columns c
+            JOIN   pg_catalog.pg_attrdef f ON f.adrelid = c.relation AND f.adnum = c.number
+            JOIN   pg_catalog.pg_depend d
+                   ON  d.classid = CAST('pg_catalog.pg_attrdef' AS regclass) AND d.objid = f.oid
+                   AND d.refclassid = CAST('pg_catalog.pg_class' AS regclass)
+            WHERE  pg_get_expr(f.adbin, f.adrelid) LIKE 'nextval(%'
+            UNION
+            SELECT c.name, d.objid
+            FROM   columns c
+            JOIN   pg_catalog.pg_depend d
+                   ON  d.refclassid = CAST('pg_catalog.pg_class' AS regclass) AND d.refobjid = c.relation
+                   AND d.refobjsubid = c.number AND d.deptype = 'i'
+                   AND d.classid = CAST('pg_catalog.pg_class' AS regclass)
+        )
+        SELECT l.name, CAST(CAST(l.sequence AS regclass) AS text) AS sequence
+        FROM   links l
+        JOIN   pg_catalog.pg_class s ON s.oid = l.sequence AND s.relkind = 'S'
+        ORDER BY l.name, l.sequence
+        SQL;
+
+    /**
      * A value of a BYTEA column is a hex literal: a text into BYTEA is read in the escape format,
      * so a backslash changes the bytes, and a text cannot have a 0x00 byte (#609). The E prefix
      * makes the literal the same with standard_conforming_strings on or off.
@@ -214,11 +259,37 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
+     * The clause also permits the values of a GENERATED ALWAYS column. PostgreSQL accepts it for
+     * a table with no identity column (#573).
+     */
+    public function insertOverride(): string
+    {
+        return ' OVERRIDING SYSTEM VALUE';
+    }
+
+    /**
      * PostgreSQL keeps the case of a quoted name
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
         return $first === $second;
+    }
+
+    /**
+     * A sequence that is ahead of the values stays, as does one that counts down. setval() refuses
+     * a value over the maximum of the sequence, so such a value moves it to its maximum (#573).
+     */
+    public function moveSequences(AdapterInterface $adapter, string $table): void
+    {
+        foreach ($adapter->fetchAll(self::SEQUENCES_SQL, ['table' => $table]) as $column) {
+            $adapter->execute(
+                'SELECT setval(CAST(s.tableoid AS regclass), LEAST(m.value, q.seqmax))'
+                . ' FROM (SELECT MAX(' . $column['name'] . ') AS value FROM ' . $table . ') m'
+                . ' CROSS JOIN ' . $column['sequence'] . ' s'
+                . ' JOIN pg_catalog.pg_sequence q ON q.seqrelid = s.tableoid'
+                . ' WHERE q.seqincrement > 0 AND m.value >= s.last_value'
+            );
+        }
     }
 
     /**

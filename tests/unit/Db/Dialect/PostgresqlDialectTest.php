@@ -236,6 +236,23 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         );
     }
 
+    /**
+     * The import writes the values of an identity column, and a table with no sequence has no
+     * setval(). Issue573Test has the sequences of the server.
+     *
+     * @see https://github.com/phalcon/migrations/issues/573
+     */
+    public function testImportOfASequenceColumn(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->once())->method('fetchAll')->willReturn([]);
+        $adapter->expects($this->never())->method('execute');
+
+        $this->dialect()->moveSequences($adapter, '"users"');
+
+        $this->assertSame(' OVERRIDING SYSTEM VALUE', $this->dialect()->insertOverride());
+    }
+
     public function testIsSameTableName(): void
     {
         $dialect = $this->dialect();
