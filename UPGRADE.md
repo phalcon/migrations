@@ -728,6 +728,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `Column::TYPE_TIMESTAMPTZ`: in a file for these databases, use `Column::TYPE_TIMESTAMP`. Also,
     if your PHP code reads the type of such a column from `listColumns()`, expect the new constant
     ([#667](https://github.com/phalcon/migrations/issues/667)).
+83. MySQL: examine the files that `generate` of an earlier version made for a column with the text
+    default `'NULL'` (the four letters, also with spaces at the end), for example
+    `state VARCHAR(10) NOT NULL DEFAULT 'NULL'`. Such a file has no default for the column. The read
+    now gives the text as the default. Thus a `run` of such a file removes the default of the
+    column. Generate the files of such tables again. If a `run` of such a file made the table, the
+    column has no default, and the new files have no default for it: change the column first if it
+    must have the default. A column with `DEFAULT NULL` or with no default does not change, and
+    MariaDB does not change ([#671](https://github.com/phalcon/migrations/issues/671)).
 
 ### Changes you can see
 
