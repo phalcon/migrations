@@ -312,8 +312,8 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
-     * The primary key from the primary index; the other indexes come after the table, a type in
-     * lower case too
+     * The primary key from the primary index, not from the flags of the columns; the other indexes
+     * come after the table, a type in lower case too
      */
     public function testCreateTableSqlOfPrimaryAndOtherIndexes(): void
     {
@@ -324,7 +324,7 @@ final class AdapterTest extends AbstractTestCase
                 new Column('name', ['type' => Column::TYPE_INTEGER]),
             ],
             'indexes' => [
-                new Index('lite_sql_keys_pkey', ['id'], Index::TYPE_PRIMARY_ALT),
+                new Index('lite_sql_keys_pkey', ['code', 'id'], Index::TYPE_PRIMARY_ALT),
                 new Index('lite_sql_keys_code', ['code'], 'unique'),
                 new Index('lite_sql_keys_name', ['name'], ''),
             ],
@@ -333,7 +333,7 @@ final class AdapterTest extends AbstractTestCase
             . "    \"id\" INTEGER NOT NULL,\n"
             . "    \"code\" INTEGER NOT NULL,\n"
             . "    \"name\" INTEGER NOT NULL,\n"
-            . "    PRIMARY KEY (\"id\")\n"
+            . "    PRIMARY KEY (\"code\", \"id\")\n"
             . ')';
         $indexes    = [
             'CREATE UNIQUE INDEX IF NOT EXISTS "lite_sql_keys_code" ON "lite_sql_keys" ("code")',
@@ -945,8 +945,8 @@ final class AdapterTest extends AbstractTestCase
     }
 
     /**
-     * A name with a quote in it: the schema, the table, the index, the constraint and the
-     * referenced table
+     * A name with a quote in it: the schema, the table, the index (also the SQL of an index on an
+     * expression), the constraint and the referenced table
      */
     public function testReadsOfNamesWithAQuote(): void
     {
@@ -958,7 +958,7 @@ final class AdapterTest extends AbstractTestCase
             'CREATE TABLE "o""ther"."c""q" ("id" INTEGER NOT NULL, "pid" INTEGER NOT NULL,'
             . ' CONSTRAINT "fk""q" FOREIGN KEY ("pid") REFERENCES "p""q" ("id"))'
         );
-        $this->adapter->execute('CREATE INDEX "o""ther"."ix""q" ON "c""q" ("pid")');
+        $this->adapter->execute('CREATE INDEX "o""ther"."ix""q" ON "c""q" ("pid", abs("pid"))');
 
         $indexes    = $this->adapter->listIndexes('o"ther', 'c"q');
         $references = array_values($this->adapter->listReferences('o"ther', 'c"q'));
@@ -977,7 +977,7 @@ final class AdapterTest extends AbstractTestCase
         $this->assertSame(['c"q', 'p"q'], $this->adapter->listTables('o"ther'));
         $this->assertSame(['id', 'pid'], array_keys($this->adapter->listColumns('o"ther', 'c"q')));
         $this->assertSame(['ix"q'], array_keys($indexes));
-        $this->assertSame(['pid'], $indexes['ix"q']->getColumns());
+        $this->assertEquals(['pid', new IndexExpression('abs("pid")')], $indexes['ix"q']->getColumns());
         $this->assertCount(1, $references);
         $this->assertSame('p"q', $references[0]->getReferencedTable());
         $this->assertSame(['pid'], $references[0]->getColumns());

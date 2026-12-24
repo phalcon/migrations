@@ -480,7 +480,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                 new Column('name', ['type' => Column::TYPE_INTEGER]),
             ],
             'indexes' => [
-                new Index('pg_sql_keys_pkey', ['id'], Index::TYPE_PRIMARY_ALT),
+                new Index('pg_sql_keys_pkey', ['code', 'id'], Index::TYPE_PRIMARY_ALT),
                 new Index('pg_sql_keys_code', ['code'], 'unique'),
                 new Index('pg_sql_keys_name', ['name'], ''),
             ],
@@ -489,7 +489,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             . "    \"id\" INTEGER NOT NULL,\n"
             . "    \"code\" INTEGER NOT NULL,\n"
             . "    \"name\" INTEGER NOT NULL,\n"
-            . "    PRIMARY KEY (\"id\")\n"
+            . "    PRIMARY KEY (\"code\", \"id\")\n"
             . ')';
         $indexes    = [
             "CREATE UNIQUE INDEX \"pg_sql_keys_code\" ON \"{$this->schema}\".\"pg_sql_keys\" (\"code\")",
@@ -532,7 +532,8 @@ final class AdapterTest extends AbstractPostgresqlTestCase
     }
 
     /**
-     * An expression, a current timestamp, a text with a quote and null
+     * An expression (also one that is not a string), a current timestamp, a text with a quote and
+     * null
      */
     public function testCreateTableSqlOfTheDefaults(): void
     {
@@ -543,6 +544,12 @@ final class AdapterTest extends AbstractPostgresqlTestCase
                     'type'              => Column::TYPE_INTEGER,
                     'notNull'           => false,
                     'default'           => '(1 + 1)',
+                    'defaultExpression' => true,
+                ]),
+                new Column('m', [
+                    'type'              => Column::TYPE_INTEGER,
+                    'notNull'           => false,
+                    'default'           => 2,
                     'defaultExpression' => true,
                 ]),
                 new Column('t', [
@@ -559,6 +566,7 @@ final class AdapterTest extends AbstractPostgresqlTestCase
             [
                 "CREATE TABLE \"{$this->schema}\".\"pg_default_sql\" (\n"
                 . "    \"n\" INTEGER DEFAULT (1 + 1),\n"
+                . "    \"m\" INTEGER DEFAULT 2,\n"
                 . "    \"t\" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n"
                 . "    \"s\" CHARACTER VARYING(10) DEFAULT 'it''s',\n"
                 . "    \"z\" CHARACTER VARYING(10) DEFAULT NULL\n"
