@@ -60,6 +60,7 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\SystemVersionedTable;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
@@ -283,6 +284,7 @@ class Migration
     }
 
     /**
+     * @throws SystemVersionedTable
      * @throws TableNameNotAFileName
      * @throws UnknownColumnTypeException
      */
@@ -299,6 +301,13 @@ class Migration
         $snippet       = new Snippet();
         $adapter       = strtolower((string) self::$database->config->adapter);
         $defaultSchema = self::$database->schema;
+
+        // The package does not support a MariaDB system-versioned table: a run of its file stopped
+        // on a new database, or made the table with no system versioning (#587)
+        $live = self::$database->adapter;
+        if ($live instanceof Mysql && $live->isMariadb() && $live->isSystemVersioned($defaultSchema ?? '', $table)) {
+            throw new SystemVersionedTable($table);
+        }
 
         // Generate prints the normal form of each column (#342)
         $dialect = self::$database->dialect;
@@ -366,6 +375,7 @@ class Migration
     /**
      * @param array $skipTables Tables with no migration (for example the log table)
      *
+     * @throws SystemVersionedTable
      * @throws UnknownColumnTypeException
      */
     public static function generateAll(

@@ -204,6 +204,24 @@ class Mysql extends AbstractAdapter
         return $this->mariadb;
     }
 
+    /**
+     * The table is a MariaDB system-versioned table (WITH SYSTEM VERSIONING). MySQL has no such
+     * table (#587)
+     */
+    public function isSystemVersioned(string $schema, string $table): bool
+    {
+        $row = $this->fetchOne(
+            "SELECT COUNT(*) AS c
+             FROM   information_schema.tables
+             WHERE  table_schema = :schema
+             AND    table_name   = :table
+             AND    UPPER(table_type) = 'SYSTEM VERSIONED'",
+            ['schema' => $schema, 'table' => $table]
+        );
+
+        return (int) $row['c'] > 0;
+    }
+
     public function listIndexes(string $schema, string $table): array
     {
         // A part on an expression has no column name. EXPRESSION has its
@@ -276,13 +294,17 @@ class Mysql extends AbstractAdapter
         return $this->referencesFromColumns($columns);
     }
 
+    /**
+     * The tables of the schema, with no view. A MariaDB system-versioned table is a table: generate
+     * stops for it, and writes no drop file for it (#587)
+     */
     public function listTables(string $schema): array
     {
         return $this->connection->fetchColumn(
             "SELECT table_name
              FROM   information_schema.tables
              WHERE  table_schema = :schema
-             AND    UPPER(table_type) = 'BASE TABLE'
+             AND    UPPER(table_type) IN ('BASE TABLE', 'SYSTEM VERSIONED')
              ORDER BY table_name",
             ['schema' => $schema]
         );

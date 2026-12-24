@@ -81,6 +81,7 @@ use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
+use Phalcon\Migrations\Exception\SystemVersionedTable;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
@@ -610,6 +611,14 @@ final class ExceptionTest extends AbstractTestCase
                 'The option skip-foreign-checks on PostgreSQL needs a superuser, or on PostgreSQL '
                 . '15 and later the SET privilege on session_replication_role (GRANT SET ON '
                 . 'PARAMETER session_replication_role TO <role>). DB error: SQLSTATE[42501]: denied',
+            ],
+            'SystemVersionedTable' => [
+                SystemVersionedTable::class,
+                ['history'],
+                RuntimeException::class,
+                "The table 'history' is a MariaDB system-versioned table (WITH SYSTEM VERSIONING). The package"
+                . ' does not support such a table: a migration file cannot make it again. Give generate a list'
+                . ' of the other tables, and write the migration of this table with SQL.',
             ],
             'TableHasNoColumns' => [
                 TableHasNoColumns::class,
