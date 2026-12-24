@@ -158,6 +158,7 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 | `Column::TYPE_TEXT`          | `TEXT`       | `TEXT`              | `TEXT`       |
 | `Column::TYPE_TIME`          | `TIME`       | `TIME`              | `TEXT`       |
 | `Column::TYPE_TIMESTAMP`     | `TIMESTAMP`  | `TIMESTAMP`         | `DATETIME`   |
+| `Column::TYPE_TIMESTAMPTZ`   | No mapping   | `TIMESTAMPTZ`       | No mapping   |
 | `Column::TYPE_TINYBLOB`      | `TINYBLOB`   | `BYTEA`             | `BLOB`       |
 | `Column::TYPE_TINYINTEGER`   | `TINYINT`    | `SMALLINT`          | `INTEGER`    |
 | `Column::TYPE_TINYTEXT`      | `TINYTEXT`   | `TEXT`              | `TEXT`       |
@@ -210,6 +211,8 @@ On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and 
 `generate` writes the stored type in the file. In a file that you write, also use the stored type. If the file has a constant that the database stores as a different type, the morph compares the stored types: the first run makes the column with the stored type, and the next runs find no change of the type.
 
 For example, the first run makes a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` as a `SMALLINT` column. The next runs send no statement for this column.
+
+On PostgreSQL, a file with `Column::TYPE_TIMESTAMP` or `Column::TYPE_DATETIME` does not remove the time zone of a live `TIMESTAMPTZ` column: `generate` of an earlier version wrote `Column::TYPE_TIMESTAMP` for such a column. The morph changes the other attributes of the column, for example its precision, and the column stays `TIMESTAMPTZ`. To remove the time zone, use SQL. A file with `Column::TYPE_TIMESTAMPTZ` changes a live `TIMESTAMP` column to `TIMESTAMPTZ`: PostgreSQL reads the values in the time zone of the session.
 
 The name of a type has no letter case: `'type' => 'VARCHAR'` is the same as `Column::TYPE_VARCHAR`, in the compare and in the SQL. Only `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` are different: their SQL has the size, but the SQL of the constant has no size. For example, MySQL makes a `DOUBLE` column from `'type' => 'FLOAT', 'size' => 53`. For these types, write the constant of the column that you want, for example `Column::TYPE_DOUBLE`.
 
@@ -326,6 +329,7 @@ These rules apply to the column definitions of a generated file:
 | Integer                             | On MySQL 8.0.19 and later, `generate` writes no `size`. On MariaDB, the `size` is the display width, for example `11`. The size of an integer is only a display width. The morph does not compare it                                                |
 | `Column::TYPE_BOOLEAN`              | No `size`                                                                                                                                                                                                                                           |
 | JSON and JSONB                      | No `size`                                                                                                                                                                                                                                           |
+| `Column::TYPE_TIMESTAMPTZ`          | PostgreSQL `TIMESTAMPTZ` (`timestamp with time zone`). The `size` is the precision, as for `Column::TYPE_TIMESTAMP`. MySQL and SQLite have no mapping for this type                                                                                 |
 | `Column::TYPE_UUID`                 | PostgreSQL `UUID`. No `size`. MySQL and SQLite have no mapping for this type                                                                                                                                                                        |
 | `Column::TYPE_BINARY`               | MySQL `BINARY`, with the `size`. With no `size`, MySQL makes `BINARY(1)`. PostgreSQL and SQLite have no mapping for this type                                                                                                                       |
 | `Column::TYPE_VARBINARY`            | MySQL `VARBINARY`, with the `size`. PostgreSQL and SQLite have no mapping for this type                                                                                                                                                             |
@@ -660,6 +664,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a MySQL `FLOAT` or `DOUBLE` column or a PostgreSQL `REAL` column with a default of 15 or more significant digits, for example `0.30000000000000004`. The old file has a rounded value, for example `"0.3"`. See step 52 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL `REAL` column. The old file has `Column::TYPE_FLOAT` with no size, which makes a `DOUBLE PRECISION` column. See step 53 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a MySQL column with a text default in parentheses with `CURRENT_TIMESTAMP` in it, for example `DEFAULT ('CURRENT_TIMESTAMP')`. The old file has no default, so its run removes the default from the live column. See step 54 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
+* The table has a PostgreSQL `TIMESTAMPTZ` column. The old file has `Column::TYPE_TIMESTAMP`, so a table that the file creates has a column with no time zone. See step 82 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL column with an expression default with `CURRENT_TIMESTAMP` in it, for example `DEFAULT (CURRENT_TIMESTAMP + INTERVAL '1 day')`. The old file has no default, so its run removes the default from the live column. See step 58 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL `NUMERIC` column with a negative scale, for example `NUMERIC(10,-2)`. The old file has 2048 plus the scale, for example `'scale' => 2046`, so its run on the live table stops (error 22023). See step 59 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL identity column, for example `id INTEGER GENERATED ALWAYS AS IDENTITY`. The old file has no `autoIncrement`, so a table that the file creates has a plain column with no sequence. See step 55 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
