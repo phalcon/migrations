@@ -32,6 +32,10 @@ final class DatabaseTest extends AbstractPostgresqlTestCase
 
     public function testSchemaIsTheSchemaOfTheConfig(): void
     {
-        $this->assertSame($this->getDefaultSchema(), Database::fromConfig(static::getMigrationsConfig())->schema);
+        $config = Config::fromArray([
+            'database' => ['schema' => 'custom'] + static::getMigrationsConfig()->toArray(),
+        ]);
+
+        $this->assertSame('custom', Database::fromConfig($config)->schema);
     }
 }
