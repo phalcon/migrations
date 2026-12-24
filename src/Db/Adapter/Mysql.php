@@ -75,13 +75,6 @@ class Mysql extends AbstractAdapter
     protected const PREFIX_LENGTHS = true;
 
     /**
-     * MySQL shows the time function in an expression as now(): CURRENT_TIMESTAMP in an expression
-     * default is in a text, for example ('CURRENT_TIMESTAMP') (#532). MariaDB has no
-     * DEFAULT_GENERATED, so the rule of the read does not apply to it.
-     */
-    protected const READS_TIME_EXPRESSION = true;
-
-    /**
      * The extra of a generated column is VIRTUAL GENERATED or STORED GENERATED, also with
      * INVISIBLE after it (#525)
      */
