@@ -716,13 +716,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
-  `'VARBINARY'` with the default `0xAB` had this text as its default: the next `run` makes it the
-  byte. **Examine a file with `'TEXT'` or `'BLOB'` and a big size**, for example
-  `'type' => 'TEXT', 'size' => 100000`: on MySQL, this made a `MEDIUMTEXT` column. The SQL now has no
-  size, as for `Column::TYPE_TEXT`, and the `run` changes the column to `TEXT`. A value of more than
-  65535 bytes then stops the `run` with 1406, or MySQL cuts the value when the SQL mode is not
-  strict. Write `Column::TYPE_MEDIUMTEXT` or `Column::TYPE_MEDIUMBLOB` before the first `run`
-  ([#659](https://github.com/phalcon/migrations/issues/659)).
+  `'VARBINARY'` with the default `0xAB` had this text as its default. The next `run` corrects such a
+  default, also for `'BINARY'`, and for `'BIT'` with a number as its default. The rows do not change.
+  A `run` that makes a `'VARBINARY'` or `'BINARY'` column with the default `0x` now stops, as it does
+  for the constant. `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` stay as before: the SQL has the
+  size ([#659](https://github.com/phalcon/migrations/issues/659)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).

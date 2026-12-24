@@ -211,7 +211,7 @@ On PostgreSQL, `Column::TYPE_FLOAT` with `'size' => 24` is a `REAL` column, and 
 
 For example, the first run makes a `Column::TYPE_TINYINTEGER` column `priority` of the PostgreSQL table `invoices` as a `SMALLINT` column. The next runs send no statement for this column.
 
-The name of a type has no letter case: `'type' => 'VARCHAR'` is the same as `Column::TYPE_VARCHAR`, in the compare and in the SQL.
+The name of a type has no letter case: `'type' => 'VARCHAR'` is the same as `Column::TYPE_VARCHAR`, in the compare and in the SQL. Only `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` are different: their SQL has the size, but the SQL of the constant has no size. For example, MySQL makes a `DOUBLE` column from `'type' => 'FLOAT', 'size' => 53`. For these types, write the constant of the column that you want, for example `Column::TYPE_DOUBLE`.
 
 On SQLite, the morph compares a `Column::TYPE_VARCHAR` column of the file as `Column::TYPE_TEXT` with no size. Thus a file from MySQL or PostgreSQL, or a file that you wrote, finds no change for this type, and a rename of the column works. See [Renamed columns](#renamed-columns).
 

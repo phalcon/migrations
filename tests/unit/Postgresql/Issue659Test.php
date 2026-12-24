@@ -47,9 +47,8 @@ final class Issue659Test extends AbstractPostgresqlTestCase
     public static function columnProvider(): array
     {
         return [
-            'BLOB'      => [['type' => 'BLOB'], 'bytea'],
-            'DOUBLE'    => [['type' => 'DOUBLE'], 'double precision'],
-            'FLOAT(10)' => [['type' => 'FLOAT', 'size' => 10], 'double precision'],
+            'BLOB'   => [['type' => 'BLOB'], 'bytea'],
+            'DOUBLE' => [['type' => 'DOUBLE'], 'double precision'],
         ];
     }
 

@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -56,6 +57,40 @@ final class Issue659Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The type and the size in the file, the type that MySQL makes from them, and the SQL of a value
+     *
+     * @return array<string, array{string, int, string, string}>
+     */
+    public static function sizeProvider(): array
+    {
+        return [
+            'BLOB(100000)' => ['BLOB', 100000, 'mediumblob', "REPEAT('x', 70000)"],
+            'FLOAT(53)'    => ['FLOAT', 53, 'double', '123456789.123'],
+            'TEXT(100000)' => ['TEXT', 100000, 'mediumtext', "REPEAT('x', 70000)"],
+        ];
+    }
+
+    /**
+     * The SQL of these types keeps the size of the file: without it, MySQL makes a smaller column
+     */
+    #[DataProvider('sizeProvider')]
+    public function testMorphKeepsTheColumnOfTheSize(string $name, int $size, string $type, string $value): void
+    {
+        $definition = ['type' => $name, 'size' => $size];
+        $this->morph($definition);
+        $this->assertSame($type, $this->liveColumn()['type']);
+        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . " VALUES (1, {$value})");
+
+        $this->morph($definition);
+
+        $this->assertSame($type, $this->liveColumn()['type']);
+        $this->assertEquals(
+            1,
+            $this->getPhalconDb()->fetchOne("SELECT c = {$value} AS same FROM " . self::TABLE)['same']
+        );
+    }
+
+    /**
      * @param array<string, mixed> $definition
      */
     #[DataProvider('columnProvider')]
@@ -80,6 +115,16 @@ final class Issue659Test extends AbstractMysqlTestCase
         $this->assertCount(1, $this->morph($definition));
         $this->assertSame(['type' => 'varbinary(4)', 'default' => '0xAB'], $this->liveColumn());
         $this->assertSame([], $this->morph($definition));
+    }
+
+    /**
+     * The stop of #626 for a default that generate cut
+     */
+    public function testMorphStopsForTheCutDefault(): void
+    {
+        $this->expectException(BinaryDefaultCut::class);
+
+        $this->morph(['type' => 'VARBINARY', 'size' => 4, 'default' => '0x']);
     }
 
     /**

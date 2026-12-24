@@ -137,6 +137,18 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
+     * MySQL makes another column from the size: DOUBLE from FLOAT(53), MEDIUMTEXT from TEXT(100000)
+     *
+     * @see https://github.com/phalcon/migrations/issues/659
+     */
+    public function testConstructorKeepsTheTypeWithASize(): void
+    {
+        foreach (['BLOB', 'FLOAT', 'TEXT'] as $type) {
+            $this->assertSame($type, (new Column('c', ['type' => $type, 'size' => 100]))->getType());
+        }
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/659
      */
     #[DataProvider('typeProvider')]

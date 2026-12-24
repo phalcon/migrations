@@ -23,6 +23,7 @@ use function bin2hex;
 use function is_string;
 use function preg_match;
 use function strcasecmp;
+use function strtolower;
 
 /**
  * The rules of PostgreSQL
@@ -301,7 +302,7 @@ final class PostgresqlDialect extends AbstractDialect
      */
     protected function normalStorage(Column $column): array
     {
-        if ($column->getType() === Column::TYPE_FLOAT && (int) $column->getSize() === self::REAL_SIZE) {
+        if (strtolower($column->getType()) === Column::TYPE_FLOAT && (int) $column->getSize() === self::REAL_SIZE) {
             return [Column::TYPE_FLOAT, self::REAL_SIZE, null];
         }
 
