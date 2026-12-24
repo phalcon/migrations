@@ -198,6 +198,26 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         }
     }
 
+    /**
+     * A schema with no quote in its name is quoted too: the search path keeps the case of its
+     * letters
+     *
+     * @see https://github.com/phalcon/migrations/issues/474
+     */
+    public function testFromConfigQuotesASchemaWithNoQuote(): void
+    {
+        $this->connection->execute('DROP SCHEMA IF EXISTS "Conn_Case" CASCADE');
+        $this->connection->execute('CREATE SCHEMA "Conn_Case"');
+
+        try {
+            $connection = Connection::fromConfig($this->config(['schema' => 'Conn_Case']));
+
+            $this->assertSame('Conn_Case', $connection->fetchValue('SELECT current_schema()'));
+        } finally {
+            $this->connection->execute('DROP SCHEMA IF EXISTS "Conn_Case" CASCADE');
+        }
+    }
+
     public function testFromConfigUsesDefaultPort(): void
     {
         // The test server listens on the default port 5432
@@ -223,6 +243,7 @@ final class ConnectionTest extends AbstractPostgresqlTestCase
         $connection = Connection::fromConfig($this->config(['adapter' => 'pgsql']));
 
         $this->assertSame('pgsql', $connection->getDriverName());
+        $this->assertInstanceOf(Postgresql::class, AdapterFactory::create($connection));
     }
 
     public function testGetDriverName(): void

@@ -20,15 +20,13 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 
 /**
- * Mvc\Model\Migration before the first setup() of the process
+ * Mvc\Model\Migration before the first setup() of the process. The state of the model stays to the
+ * end of the process: each test has its own process. The asserts are also true after a setup() with
+ * another config. Thus the tests pin the case before setup() only while the bootstrap and
+ * AbstractTestCase do not call setup().
  */
 final class MigrationBeforeSetupTest extends AbstractTestCase
 {
-    /**
-     * The state of the model stays to the end of the process: this test has its own process.
-     * The assert is also true after a setup() with another config. Thus the test pins the case
-     * before setup() only while the bootstrap and AbstractTestCase do not call setup().
-     */
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
     public function testGetAdapterForIsNullBeforeSetup(): void
@@ -36,6 +34,8 @@ final class MigrationBeforeSetupTest extends AbstractTestCase
         $this->assertNull(Migration::getAdapterFor(Config::fromArray([])));
     }
 
+    #[PreserveGlobalState(false)]
+    #[RunInSeparateProcess]
     public function testGetDatabaseForIsNullBeforeSetup(): void
     {
         $this->assertNull(Migration::getDatabaseFor(Config::fromArray([])));
