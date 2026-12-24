@@ -697,6 +697,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     table. SQLite cannot change a foreign key, and a corrected file does not change the table: make
     the table again with SQL in a new migration
     ([#606](https://github.com/phalcon/migrations/issues/606)).
+81. Examine the `--table` lists of your `generate` commands, for example in a script. `generate` now
+    stops with `DatabaseTableNotFound` for a name that the database does not have, and removes the
+    version folder that it made. A table that the migrations define still gets its drop file, one
+    time: remove its name from the list after that. Remove also a comma at the end of the list.
+    Before, `generate` wrote a file with no `'columns'` for such a name, for example for a name with a
+    typing error, and said "Success"; with `--data`, it stopped with an SQL error. A `run` of such a
+    file makes no table. Find these files, and remove the ones of versions that did not run yet
+    ([#661](https://github.com/phalcon/migrations/issues/661)).
 
 ### Changes you can see
 
