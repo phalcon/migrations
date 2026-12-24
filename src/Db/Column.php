@@ -118,8 +118,8 @@ final class Column
 
         $this->defaultExpression = (bool) ($definition['defaultExpression'] ?? false);
 
-        // The text of a number is the number, as the read gives it (#657). Another text stays: the
-        // size of an ENUM can be its values.
+        // The exact text of an integer is the integer, as the read gives it (#657). Another text
+        // stays: the size of an ENUM can be its values.
         $size       = $definition['size'] ?? null;
         $this->size = (string) (int) $size === $size ? (int) $size : $size;
 

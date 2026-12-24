@@ -27,6 +27,8 @@ final class ColumnTest extends AbstractTestCase
     public static function sizeProvider(): array
     {
         return [
+            'a decimal number'   => ['20.5', '20.5'],
+            'a leading zero'     => ['020', '020'],
             'a number'           => [20, 20],
             'a number as a text' => ['20', 20],
             'no size'            => [null, null],
@@ -63,8 +65,8 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
-     * The read of a table gives a number: the text of a number is the same size. The size of an ENUM
-     * can be the text of its values.
+     * The read of a table gives an integer: the exact text of an integer is the same size. Another
+     * text stays, for example the values of an ENUM.
      *
      * @see https://github.com/phalcon/migrations/issues/657
      */
