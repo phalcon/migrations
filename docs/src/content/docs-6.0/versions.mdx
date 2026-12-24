@@ -15,7 +15,7 @@ vendor/bin/phalcon-migrations generate --version=2.0.0
 
 A version with fewer than three parts gets zeros. For example, `--version=1.1` creates the version `1.1.0`.
 
-If the version already exists, the command stops with an error. To overwrite the files of the existing version, add `--force`.
+If the version already exists, the command stops with an error. To overwrite the files of the existing version, add `--force`. When `generate --force` stops with an error while it reads the tables or their data, the files of the existing version do not change.
 
 A version with another name can be the same version, for example `1.0.0.0` and `1.0.0` (see [Order of the versions](#order-of-the-versions)). `generate --version=1.0.0.0` next to `1.0.0` stops with the error `Version 1.0.0 already exists`. With `--force`, it overwrites the files of `1.0.0`.
 
