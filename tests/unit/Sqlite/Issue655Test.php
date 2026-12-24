@@ -28,6 +28,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class Issue655Test extends AbstractTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Migration::setup(Config::fromArray([
+            'database' => ['adapter' => 'sqlite', 'dbname' => $this->getOutputDir('issue-655') . '/db.sqlite'],
+        ]));
+    }
+
     /**
      * The name of the generated column in the file. The column of the table is x.
      *
@@ -39,15 +48,6 @@ final class Issue655Test extends AbstractTestCase
             'the same name' => ['x'],
             'a rename'      => ['g'],
         ];
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Migration::setup(Config::fromArray([
-            'database' => ['adapter' => 'sqlite', 'dbname' => $this->getOutputDir('issue-655') . '/db.sqlite'],
-        ]));
     }
 
     #[DataProvider('nameProvider')]

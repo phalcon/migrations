@@ -33,6 +33,12 @@ final class Issue655Test extends AbstractMysqlTestCase
 {
     private const TABLE = 'issue_655';
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Migration::setup(static::getMigrationsConfig());
+    }
+
     /**
      * The name of the generated column in the file. The column of the table is x.
      *
@@ -44,12 +50,6 @@ final class Issue655Test extends AbstractMysqlTestCase
             'the same name' => ['x'],
             'a rename'      => ['g'],
         ];
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        Migration::setup(static::getMigrationsConfig());
     }
 
     #[DataProvider('nameProvider')]
