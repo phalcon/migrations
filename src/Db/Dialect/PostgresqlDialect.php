@@ -188,9 +188,12 @@ final class PostgresqlDialect extends AbstractDialect
 
     /**
      * information_schema gives ARRAY for each array and USER-DEFINED for an enum or a type of an
-     * extension: the name of the type is from its oid, for example text[] (#582)
+     * extension: the name of the type is from its oid, for example text[] (#582). It gives the base
+     * type for a column of a domain: the name of the domain, with its schema, is never a known type
+     * (#604).
      */
-    protected const TYPE_NAME_SQL = "CASE WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
+    protected const TYPE_NAME_SQL = "CASE WHEN domain_name IS NOT NULL THEN domain_schema || '.' || domain_name"
+        . " WHEN data_type IN ('ARRAY', 'USER-DEFINED')"
         . " THEN (quote_ident(udt_schema) || '.' || quote_ident(udt_name))::regtype::text"
         . ' ELSE data_type END';
 

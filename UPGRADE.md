@@ -662,6 +662,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     table with SQL. On PostgreSQL and MySQL, `generate` also stops when the user of the connection
     sees the table but not its columns: give the user the `SELECT` right on the table
     ([#576](https://github.com/phalcon/migrations/issues/576)).
+78. PostgreSQL: `generate` now stops with `Db\UnknownColumnTypeException` for a column of a domain
+    (`CREATE DOMAIN`), and removes the version folder that it made. The message has the table, the
+    column and the domain. Before, the file had the base type of the domain, for example
+    `Column::TYPE_DECIMAL`, or `Column::TYPE_VARCHAR` for a domain over an array, an enum or
+    another domain. So a `run` on a new database made the column with no domain: its `CHECK` and
+    its `DEFAULT` were lost. `@` and a prefix do not leave out a table: give `generate` a list of
+    the other tables (`--table=a,b`), and write the migration of such a table with SQL. Find the
+    columns of a domain (the rows of `information_schema.columns` with `domain_name IS NOT NULL`),
+    and examine the files of their tables. A `run` of such a file does not change a live column of
+    a domain, but makes a new table with no domain: replace the file with a migration that makes
+    the table with SQL ([#604](https://github.com/phalcon/migrations/issues/604)).
 
 ### Changes you can see
 

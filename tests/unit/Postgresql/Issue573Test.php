@@ -99,9 +99,11 @@ final class Issue573Test extends AbstractPostgresqlTestCase
         $db = $this->getPhalconDb();
         $db->execute('CREATE DOMAIN issue_573_domain AS INTEGER');
         $db->execute('CREATE SEQUENCE issue_573_seq');
-        $this->createTable("id issue_573_domain PRIMARY KEY DEFAULT nextval('issue_573_seq'), v TEXT");
+        $this->createTable("id INTEGER PRIMARY KEY DEFAULT nextval('issue_573_seq'), v TEXT");
         $this->insertRows(self::TABLE);
         $this->generate(__FUNCTION__);
+        // generate stops on a column of a domain (#604)
+        $db->execute(sprintf('ALTER TABLE %s ALTER COLUMN id TYPE issue_573_domain', self::TABLE));
 
         $this->runMigration(__FUNCTION__, true);
 
