@@ -601,6 +601,8 @@ The morph drops these indexes, and the indexes on an expression that the file ch
 
 `generate` writes the `options` of the table, for example `ENGINE`, `TABLE_COLLATION`, `AUTO_INCREMENT` and, if the MySQL table sets it, `ROW_FORMAT`. The options apply only when the morph creates the table. The morph does not change the options of a table that exists.
 
+On MariaDB, the package does not support a system-versioned table (`WITH SYSTEM VERSIONING`): a migration file cannot make it again. `generate` stops with `SystemVersionedTable` for such a table, also for `@` and a prefix, before it writes a file, and removes the version folder that it made. Give `generate` a list of the other tables (`--table=a,b`), and write the migration of such a table with SQL. See [Custom SQL](/6.0/migration-methods#custom-sql).
+
 On PostgreSQL, `generate` writes these options for partitioned tables and partitions:
 
 | Option            | Table               | Value                                                                    |
