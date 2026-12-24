@@ -16,6 +16,11 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionClass;
+
+use function str_starts_with;
+use function strtoupper;
+use function ucfirst;
 
 final class ColumnTest extends AbstractTestCase
 {
@@ -35,6 +40,36 @@ final class ColumnTest extends AbstractTestCase
             'the values of ENUM' => ["'1','2'", "'1','2'"],
             'the values 1 and 2' => ['1,2', '1,2'],
             'zero as a text'     => ['0', 0],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function typeProvider(): array
+    {
+        $types = [];
+        foreach ((new ReflectionClass(Column::class))->getConstants() as $name => $type) {
+            if (str_starts_with($name, 'TYPE_')) {
+                $types[$name] = [$type];
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * A text that is not a type of the package
+     *
+     * @return array<string, array{string}>
+     */
+    public static function typeTextProvider(): array
+    {
+        return [
+            'a type with its size'   => ['VARCHAR(20)'],
+            'a type with its values' => ["ENUM('A','b')"],
+            'a type with quotes'     => ['"OrderStatus"'],
+            'an unknown type'        => ['ARRAY'],
         ];
     }
 
@@ -77,6 +112,17 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
+     * generate shows the exact name of an unknown type
+     *
+     * @see https://github.com/phalcon/migrations/issues/659
+     */
+    #[DataProvider('typeTextProvider')]
+    public function testConstructorKeepsAnotherTextOfTheType(string $type): void
+    {
+        $this->assertSame($type, (new Column('c', ['type' => $type]))->getType());
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/525
      */
     public function testConstructorKeepsTheGeneratedColumn(): void
@@ -88,5 +134,28 @@ final class ColumnTest extends AbstractTestCase
         $generated = new Column('c', ['generated' => '(`a` + 1)', 'stored' => 1]);
         $this->assertSame('(`a` + 1)', $generated->getGenerated());
         $this->assertTrue($generated->isStored());
+    }
+
+    /**
+     * MySQL makes another column from the size: DOUBLE from FLOAT(53), MEDIUMTEXT from TEXT(100000)
+     *
+     * @see https://github.com/phalcon/migrations/issues/659
+     */
+    public function testConstructorKeepsTheTypeWithASize(): void
+    {
+        foreach (['BLOB', 'FLOAT', 'TEXT'] as $type) {
+            $this->assertSame($type, (new Column('c', ['type' => $type, 'size' => 100]))->getType());
+        }
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/659
+     */
+    #[DataProvider('typeProvider')]
+    public function testConstructorTakesTheTypeInEachLetterCase(string $type): void
+    {
+        foreach ([$type, strtoupper($type), ucfirst($type)] as $name) {
+            $this->assertSame($type, (new Column('c', ['type' => $name]))->getType());
+        }
     }
 }

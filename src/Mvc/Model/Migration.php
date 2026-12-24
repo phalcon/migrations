@@ -2009,7 +2009,7 @@ class Migration
             $file = $fields[$name]->getColumn();
             if (
                 $local?->getColumn()->getType() === Column::TYPE_JSON
-                && strtolower($file->getType()) === Column::TYPE_LONGTEXT
+                && $file->getType() === Column::TYPE_LONGTEXT
                 && $adapter instanceof Mysql
                 && $adapter->isMariadb()
             ) {

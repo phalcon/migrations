@@ -14,6 +14,10 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use function array_key_exists;
+use function defined;
+use function in_array;
+use function strtolower;
+use function strtoupper;
 
 final class Column
 {
@@ -102,7 +106,6 @@ final class Column
         private readonly string $name,
         array $definition = []
     ) {
-        $this->type          = (string) ($definition['type'] ?? self::TYPE_VARCHAR);
         $this->scale         = isset($definition['scale'])  ? (int) $definition['scale'] : null;
         $this->notNull       = (bool) ($definition['notNull']       ?? true);
         $this->unsigned      = (bool) ($definition['unsigned']      ?? false);
@@ -122,6 +125,15 @@ final class Column
         // stays: the size of an ENUM can be its values.
         $size       = $definition['size'] ?? null;
         $this->size = (string) (int) $size === $size ? (int) $size : $size;
+
+        // The name of a TYPE_ constant has no letter case (#659). Another text stays: generate shows
+        // the exact name of an unknown type. BLOB, FLOAT and TEXT with a size also stay: the SQL of
+        // the constant has no size, and MySQL then makes a smaller column, which can cut a value.
+        $type       = (string) ($definition['type'] ?? self::TYPE_VARCHAR);
+        $lower      = strtolower($type);
+        $keepsSize  = $this->size !== null
+            && in_array($lower, [self::TYPE_BLOB, self::TYPE_FLOAT, self::TYPE_TEXT], true);
+        $this->type = !$keepsSize && defined(self::class . '::TYPE_' . strtoupper($type)) ? $lower : $type;
 
         if (array_key_exists('default', $definition)) {
             $this->default    = $definition['default'];

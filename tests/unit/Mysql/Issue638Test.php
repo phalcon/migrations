@@ -93,8 +93,7 @@ final class Issue638Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The compare finds the live default. A change stops: the SQL has the name of the function as
-     * a text, which MySQL refuses.
+     * The compare finds the live default
      */
     public function testTimeDefaultStays(): void
     {

@@ -713,6 +713,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL and MariaDB: a `size` that is the text of an integer, for example `'size' => '20'`, is the
   same as the integer and gives no change at each run. Before, each `run` changed the column again
   ([#657](https://github.com/phalcon/migrations/issues/657)).
+- The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
+  `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
+  MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
+  `'VARBINARY'` with the default `0xAB` had this text as its default. The next `run` corrects such a
+  default, also for `'BINARY'`, and for `'BIT'` with a number as its default. The rows do not change.
+  A `run` that makes a `'VARBINARY'` or `'BINARY'` column with the default `0x` now stops, as it does
+  for the constant. `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` stay as before: the SQL has the
+  size ([#659](https://github.com/phalcon/migrations/issues/659)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
