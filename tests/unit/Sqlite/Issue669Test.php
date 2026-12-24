@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use ArrayObject;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
@@ -46,8 +47,10 @@ final class Issue669Test extends AbstractSqliteTestCase
     public static function indexProvider(): array
     {
         return [
+            'a capital letter'    => [new Index('idx_669', ['Total'])],
             'a column'            => [new Index('idx_669', ['a'])],
             'a generated column'  => [new Index('idx_669', ['g'])],
+            'a small letter'      => [new Index('idx_669', ['total'])],
             'an expression'       => [new Index('idx_669', [new IndexExpression('abs(a)')])],
             'another letter case' => [new Index('idx_669', ['A'], 'UNIQUE')],
         ];
@@ -99,6 +102,28 @@ final class Issue669Test extends AbstractSqliteTestCase
         $this->assertSame([], $this->names());
     }
 
+    /**
+     * A definition can give the columns and the indexes in a Traversable (#501)
+     */
+    public function testCreateTableTakesTraversables(): void
+    {
+        $columns = new ArrayObject([new Column('a', ['type' => Column::TYPE_INTEGER])]);
+        $db      = $this->getPhalconDb();
+
+        $db->createTable(self::TABLE, '', [
+            'columns' => $columns,
+            'indexes' => new ArrayObject([new Index('idx_669', ['a'])]),
+        ]);
+
+        $this->assertSame(['issue_669', 'idx_669'], $this->names());
+
+        $this->expectException(IndexColumnNotInTable::class);
+        $db->createTable('issue_669_wrong', '', [
+            'columns' => $columns,
+            'indexes' => new ArrayObject([new Index('idx_669', ['b'])]),
+        ]);
+    }
+
     public function testRunOfAFileWithCreateTableInUpStops(): void
     {
         $dir = $this->getOutputDir(__FUNCTION__);
@@ -140,6 +165,7 @@ final class Issue669Test extends AbstractSqliteTestCase
             'columns' => [
                 new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
                 new Column('g', ['type' => Column::TYPE_INTEGER, 'notNull' => false, 'generated' => 'a * 2']),
+                new Column('Total', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
             ],
             'indexes' => $indexes,
         ]);

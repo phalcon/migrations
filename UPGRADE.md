@@ -681,8 +681,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `$this->getConnection()->createTable()` in your migration files, for example in `up()`. For an
     index on a column that the table does not have, SQLite made the index on the text of the name,
     with no error. With a `UNIQUE` index of only this column, the table takes only one row. Such a
-    call now stops with `IndexColumnNotInTable` before it makes the index or the table. Correct the
-    name of the column. To find an index on a text that an earlier `run` made, use
+    call now stops with `IndexColumnNotInTable` before it makes the index or the table.
+    `createTable()` also stops for a primary key index with such a column. Correct the name of the
+    column. To find an index on a text that an earlier `run` made, use
     `PRAGMA index_xinfo('<index>')`: a row with the `cid` -2 is a text or an expression. Drop such
     an index with `$this->getConnection()->dropIndex()` in a new migration, and then add the correct
     index: while an index with the same name exists, `addIndex()` makes no index

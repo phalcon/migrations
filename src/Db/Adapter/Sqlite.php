@@ -182,10 +182,11 @@ class Sqlite extends AbstractAdapter
      */
     public function createTable(string $table, string $schema, array $definition): void
     {
-        $columns = array_map(
-            static fn (Column $column): string => $column->getName(),
-            $definition['columns'] ?? []
-        );
+        $columns = [];
+        foreach ($definition['columns'] ?? [] as $column) {
+            $columns[] = $column->getName();
+        }
+
         foreach ($definition['indexes'] ?? [] as $index) {
             $this->checkIndexColumns($table, $index, $columns);
         }
