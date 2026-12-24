@@ -716,10 +716,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     an old file made the column, the new version changes the column to `TIMESTAMPTZ`. PostgreSQL
     then reads the values in the time zone of the session. If the values are of another time zone,
     first change the column with SQL in an earlier version, for example `ALTER TABLE invoices ALTER
-    COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC'`. MySQL and SQLite have
-    no type for `Column::TYPE_TIMESTAMPTZ`: in a file for these databases, use
-    `Column::TYPE_TIMESTAMP`. Also, if your PHP code reads the type of such a column from
-    `listColumns()`, expect the new constant
+    COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC'`. When a view or a
+    generated column uses the column, PostgreSQL does not change its type, and the `run` stops
+    (0A000): drop the view or the generated column first, and make it again after the change.
+    Examine the `modifyColumn()` calls in your migrations: a call with `Column::TYPE_TIMESTAMP` for
+    a live `TIMESTAMPTZ` column now removes the time zone. MySQL and SQLite have no type for
+    `Column::TYPE_TIMESTAMPTZ`: in a file for these databases, use `Column::TYPE_TIMESTAMP`. Also,
+    if your PHP code reads the type of such a column from `listColumns()`, expect the new constant
     ([#667](https://github.com/phalcon/migrations/issues/667)).
 
 ### Changes you can see

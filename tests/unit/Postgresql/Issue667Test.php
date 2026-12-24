@@ -20,9 +20,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function array_column;
 use function file_get_contents;
 use function file_put_contents;
+use function getenv;
 use function mkdir;
+use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function putenv;
 
 /**
  * generate wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column, so a run of the file made a column with no
@@ -50,6 +53,10 @@ final class Issue667Test extends AbstractPostgresqlTestCase
         ];
     }
 
+    /**
+     * The export has a session in New York, and the load has the session of the server: the data file
+     * has the offset of each value
+     */
     public function testGenerateAndRunKeepTheTimeZone(): void
     {
         $db = $this->getPhalconDb();
@@ -60,18 +67,28 @@ final class Issue667Test extends AbstractPostgresqlTestCase
         $db->execute(
             'INSERT INTO ' . self::TABLE . " VALUES (1, '2026-01-01 12:00:00+05', '2026-07-01 12:00:00.123+00')"
         );
-        $dir = $this->getOutputDir('issue-667');
+        $dir  = $this->getOutputDir('issue-667');
+        $zone = getenv('PGTZ');
 
+        putenv('PGTZ=America/New_York');
         ob_start();
-        Migrations::generate([
-            'config'        => static::getMigrationsConfig(),
-            'migrationsDir' => $dir,
-            'tableName'     => self::TABLE,
-            'version'       => '1.0.0',
-            'exportData'    => 'always',
-        ]);
-        ob_get_clean();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $dir,
+                'tableName'     => self::TABLE,
+                'version'       => '1.0.0',
+                'exportData'    => 'always',
+            ]);
+        } finally {
+            ob_end_clean();
+            putenv($zone === false ? 'PGTZ' : 'PGTZ=' . $zone);
+        }
 
+        $this->assertStringContainsString(
+            '"2026-01-01 02:00:00-05","2026-07-01 08:00:00.123-04"',
+            (string) file_get_contents($dir . '/1.0.0/' . self::TABLE . '.dat')
+        );
         $code = (string) file_get_contents($dir . '/1.0.0/' . self::TABLE . '.php');
         $this->assertMatchesRegularExpression(
             "/'t',\s*\[\s*'type' => Column::TYPE_TIMESTAMPTZ,(?![^\]]*'size')/",
@@ -122,6 +139,21 @@ final class Issue667Test extends AbstractPostgresqlTestCase
         $this->runColumn("new Column('t', ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false, 'size' => 3])");
 
         $this->assertSame(['id' => 'integer', 't' => 'timestamp(3) with time zone'], $this->types());
+    }
+
+    /**
+     * The default of the file is the default of the table: the run sends no change
+     */
+    public function testRunKeepsTheDefault(): void
+    {
+        $this->createTable('TIMESTAMPTZ DEFAULT now()');
+
+        $output = $this->runColumn(
+            "new Column('t', ['type' => Column::TYPE_TIMESTAMP, 'notNull' => false, 'default' => 'now()'])"
+        );
+
+        $this->assertStringNotContainsString('ALTER TABLE', $output);
+        $this->assertSame(['id' => 'integer', 't' => 'timestamp with time zone'], $this->types());
     }
 
     #[DataProvider('fileProvider')]
