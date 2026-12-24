@@ -115,6 +115,22 @@ final class Issue653Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The new column, NOT NULL, of a table with a row: the row gets the time
+     */
+    public function testMorphAddsTheColumn(): void
+    {
+        $this->createTable('DATETIME NULL');
+        $this->getPhalconDb()->execute('ALTER TABLE ' . self::TABLE . ' DROP COLUMN c');
+        $column = $this->column(Column::TYPE_DATETIME, 3, 'NOW(3)', true);
+
+        $this->morph($column);
+
+        $this->assertSame(['default' => 'CURRENT_TIMESTAMP(3)', 'nullable' => 'NO'], $this->liveColumn());
+        $this->assertStringStartsWith('20', (string) $this->value());
+        $this->assertSame([], $this->morph($column));
+    }
+
+    /**
      * Another option of the column changes: the SQL of the change has the default
      */
     #[DataProvider('nameProvider')]

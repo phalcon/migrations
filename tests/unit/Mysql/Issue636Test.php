@@ -65,6 +65,10 @@ final class Issue636Test extends AbstractMysqlTestCase
             'bigger precision'          => [3, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
             'bigger precision, no size' => [null, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
             'bigger precision, size 0'  => [0, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
+            // The other names (#653)
+            'LOCALTIME'                 => [null, 'LOCALTIME', 'LOCALTIME'],
+            'LOCALTIMESTAMP, bigger'    => [3, 'localtimestamp(6)', 'LOCALTIMESTAMP(6)'],
+            'NOW, same precision'       => [3, 'NOW(3)', 'NOW(3)'],
         ];
     }
 

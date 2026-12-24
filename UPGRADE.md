@@ -729,9 +729,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL and MariaDB: `NOW(n)`, `LOCALTIME` and `LOCALTIMESTAMP` in `default` of a `DATETIME` or
   `TIMESTAMP` column are now the time function in the SQL too, for example `DEFAULT NOW(3)`.
   Before, the SQL had the name as a text in quotes, and the `run` stopped with 1067. Write the
-  precision of the column as its `size`: on MariaDB, a file with `NOW(6)` and no `size` now
-  changes a `DATETIME(6)` column to `DATETIME`, as a file with `CURRENT_TIMESTAMP(6)` does, and
-  the values lose their fraction. MySQL still stops such a `run`
+  precision of the column as its `size`: a file with no `size` changes a `DATETIME(6)` column to
+  `DATETIME`, and the values lose their fraction. On MariaDB, this is now also true for a file
+  with `NOW(6)`, as for `CURRENT_TIMESTAMP(6)`. MySQL refuses these two defaults with no `size`
   ([#653](https://github.com/phalcon/migrations/issues/653)).
 - PostgreSQL: the time function in `default` of each column type compares in the form PostgreSQL
   shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and
