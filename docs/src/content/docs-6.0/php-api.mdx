@@ -323,6 +323,7 @@ The children of `RuntimeException`:
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
 | `IndexColumnNotInTable`           | An index of the migration file has a column that the table does not have                                   |
 | `IndexPrefixNotSupported`         | An index of the migration file has a prefix length, on a database other than MySQL                         |
+| `JsonColumnAsLongtext`            | The file has `TYPE_LONGTEXT` for a MariaDB `JSON` column (a file of an old version)                        |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
 | `LogImportNoTables`               | `import-log`: the database has no table other than the log table                                           |
 | `LogTableEmptyNextToFileLog`      | The log table is empty, the file log has versions and the database has other tables                        |

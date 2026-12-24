@@ -88,7 +88,7 @@ final class Issue525Test extends AbstractMysqlTestCase
                 return $this->buildColumn($row, true, null);
             }
 
-            protected function isMariadb(): bool
+            public function isMariadb(): bool
             {
                 return true;
             }
@@ -292,7 +292,7 @@ final class Issue525Test extends AbstractMysqlTestCase
     public function testModifyColumnOfMariadbNamesMariadb(): void
     {
         $adapter = new class (Connection::fromConfig(static::getMigrationsConfig())) extends Mysql {
-            protected function isMariadb(): bool
+            public function isMariadb(): bool
             {
                 return true;
             }
