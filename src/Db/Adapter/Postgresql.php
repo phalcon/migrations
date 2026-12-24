@@ -23,11 +23,13 @@ use function implode;
 use function in_array;
 use function is_numeric;
 use function is_string;
+use function mb_strcut;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function strtolower;
 use function strtoupper;
 use function trim;
@@ -517,6 +519,8 @@ class Postgresql extends AbstractAdapter
                 $sql  = $drop . $sql . " USING {$oldName}::{$castType}";
             }
 
+            // The sequence first: when it is over the new range, the column stays as it is (#522)
+            $this->changeSequenceType($table, $schema, $new, $current);
             $this->connection->execute("ALTER TABLE {$t} {$sql}");
         }
 
@@ -546,7 +550,15 @@ class Postgresql extends AbstractAdapter
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} {$constraint}");
         }
 
-        if ($new->hasDefault()) {
+        if (
+            $generated === null
+            && $this->serialType($new) !== null
+            && !isset($this->listPartitions($schema)[$table])
+        ) {
+            // The default is the sequence: the default of the file does not apply, as for a new table.
+            // A partition gets its rows and its sequence from its partitioned table (#443, #522).
+            $this->addSequence($table, $schema, $new);
+        } elseif ($new->hasDefault()) {
             if ($new->getDefault() === null) {
                 $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
             } else {
@@ -722,12 +734,67 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
+     * An auto increment column with no sequence as its default gets one, as a serial column of a new
+     * table: the sequence that it owns, or a new one (#522). The catalog shows the default also to a
+     * role that does not own the table. The next value is after the highest value of the column: a
+     * sequence does not go back, and setval() refuses a value below 1.
+     */
+    private function addSequence(string $table, string $schema, Column $column): void
+    {
+        $t   = $this->qualifyTable($table, $schema);
+        $row = $this->connection->fetchOne(
+            "SELECT quote_ident(pg_get_userbyid(c.relowner)) AS owner,
+                    pg_get_serial_sequence(CAST(CAST(c.oid AS regclass) AS text), a.attname) AS sequence
+             FROM   pg_catalog.pg_class c
+             JOIN   pg_catalog.pg_attribute a  ON a.attrelid = c.oid
+             LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+             WHERE  c.oid = CAST(:table AS regclass)
+             AND    a.attname = :column
+             AND    a.attidentity = ''
+             AND    COALESCE(pg_get_expr(d.adbin, d.adrelid), '') NOT LIKE 'nextval(%'",
+            ['table' => $t, 'column' => $column->getName()]
+        );
+        if ($row === []) {
+            return;
+        }
+
+        $name     = $this->connection->quoteIdentifier($column->getName());
+        $sequence = $row['sequence'] ?? $this->createSequence($table, $schema, $column, $row['owner']);
+        $literal  = $this->connection->quote($sequence);
+
+        $this->connection->execute(
+            "SELECT setval({$literal}, MAX({$name})) FROM {$t}"
+            . " HAVING MAX({$name}) >= (SELECT last_value FROM {$sequence})"
+        );
+        $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$name} SET DEFAULT nextval({$literal})");
+    }
+
+    /**
      * The base type of the column, with no size, for the cast in USING. Null for a type that is not
      * a type of the package (#622).
      */
     private function castTypeSql(Column $column): ?string
     {
         return self::CAST_TYPES[$this->dialect->normalizeColumn($column)->getType()] ?? null;
+    }
+
+    /**
+     * The sequence that the column owns gets the new type of the column: PostgreSQL does so only for
+     * an identity column (#522)
+     */
+    private function changeSequenceType(string $table, string $schema, Column $new, Column $current): void
+    {
+        if ($this->serialType($new) === null) {
+            return;
+        }
+
+        $sequence = $this->connection->fetchValue(
+            'SELECT pg_get_serial_sequence(:table, :column)',
+            ['table' => $this->qualifyTable($table, $schema), 'column' => $current->getName()]
+        );
+        if ($sequence !== null) {
+            $this->connection->execute("ALTER SEQUENCE {$sequence} AS " . $this->dialect->ddlType($new->getType()));
+        }
     }
 
     /**
@@ -743,6 +810,25 @@ class Postgresql extends AbstractAdapter
             $this->connection->quoteIdentifier($column->getName()),
             $comment
         );
+    }
+
+    /**
+     * A new sequence that the column owns, with the owner of the table. The drop of the default needs
+     * the right to change the table: with no such right, the stop comes before the new sequence.
+     */
+    private function createSequence(string $table, string $schema, Column $column, string $owner): string
+    {
+        $t        = $this->qualifyTable($table, $schema);
+        $name     = $this->connection->quoteIdentifier($column->getName());
+        $sequence = $this->sequenceName($table, $schema, $column->getName());
+        $type     = $this->dialect->ddlType($column->getType());
+
+        $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$name} DROP DEFAULT");
+        $this->connection->execute("CREATE SEQUENCE {$sequence} AS {$type}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNER TO {$owner}");
+        $this->connection->execute("ALTER SEQUENCE {$sequence} OWNED BY {$t}.{$name}");
+
+        return $sequence;
     }
 
     /**
@@ -807,6 +893,23 @@ class Postgresql extends AbstractAdapter
     private function qualifyTables(array $tables, string $schema): string
     {
         return implode(', ', array_map(fn(string $table) => $this->qualifyTable($table, $schema), $tables));
+    }
+
+    /**
+     * A free name for the sequence of a column, as PostgreSQL makes it: <table>_<column>_seq, then
+     * with a number. PostgreSQL cuts a name to 63 bytes: cut the front part, not the end.
+     */
+    private function sequenceName(string $table, string $schema, string $column): string
+    {
+        $number = '';
+        do {
+            $end    = '_seq' . $number;
+            $front  = mb_strcut($table . '_' . $column, 0, 63 - strlen($end), 'UTF-8');
+            $name   = $this->qualifyTable($front . $end, $schema);
+            $number = (int) $number + 1;
+        } while ($this->connection->fetchValue('SELECT to_regclass(:name)', ['name' => $name]) !== null);
+
+        return $name;
     }
 
     /**

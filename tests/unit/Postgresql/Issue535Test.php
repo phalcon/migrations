@@ -164,10 +164,10 @@ final class Issue535Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * A table that a run of an earlier version made from the file has a plain column: the morph
-     * does not add a sequence to a live column
+     * A table that a run of an earlier version made from the file has plain columns: the morph
+     * adds the sequences, as for a new table (#522)
      */
-    public function testRunOfTheFileOnAPlainColumnAddsNoSequence(): void
+    public function testRunOfTheFileOnAPlainColumnAddsTheSequences(): void
     {
         $this->createTable();
         $this->generate(__FUNCTION__);
@@ -180,12 +180,25 @@ final class Issue535Test extends AbstractPostgresqlTestCase
                 self::TABLE
             )
         );
-        $expected = $this->describeTable();
+        $db->execute(sprintf('INSERT INTO %s (id, n, s) VALUES (4, 100, 6)', self::TABLE));
 
-        $output = $this->runMigration(__FUNCTION__);
+        $this->runMigration(__FUNCTION__);
 
-        $this->assertStringNotContainsString('ALTER COLUMN', $output);
-        $this->assertSame($expected, $this->describeTable());
+        $this->assertSame(
+            [
+                ['name' => 'id', 'type' => 'integer', 'nullable' => 'NO', 'identity' => 'NO', 'serial' => true],
+                ['name' => 'n', 'type' => 'bigint', 'nullable' => 'NO', 'identity' => 'NO', 'serial' => true],
+                ['name' => 's', 'type' => 'smallint', 'nullable' => 'NO', 'identity' => 'NO', 'serial' => true],
+                ['name' => 'p', 'type' => 'integer', 'nullable' => 'YES', 'identity' => 'NO', 'serial' => false],
+                ['name' => 'v', 'type' => 'text', 'nullable' => 'YES', 'identity' => 'NO', 'serial' => false],
+            ],
+            $this->describeTable()
+        );
+        $db->execute(sprintf("INSERT INTO %s (v) VALUES ('a')", self::TABLE));
+        $this->assertSame(
+            ['id' => 5, 'n' => 101, 's' => 7],
+            $db->fetchOne(sprintf("SELECT id, n, s FROM %s WHERE v = 'a'", self::TABLE))
+        );
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void
