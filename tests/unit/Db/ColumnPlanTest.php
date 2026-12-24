@@ -130,6 +130,7 @@ final class ColumnPlanTest extends AbstractTestCase
         $this->assertSame('a', $plan->fields['a']->getName());
         $this->assertSame(Column::TYPE_TIMESTAMPTZ, $plan->fields['a']->getColumn()->getType());
         $this->assertFalse($plan->fields['a']->isChanged($table['a']));
+        $this->assertSame(Column::TYPE_TIMESTAMP, $file['a']->getColumn()->getType());
         $this->assertSame($file['b'], $plan->fields['b']);
         $this->assertSame($file['c'], $plan->fields['c']);
         $this->assertSame('new', $plan->fields['new']->getName());

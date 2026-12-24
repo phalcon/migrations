@@ -718,7 +718,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     first change the column with SQL in an earlier version, for example `ALTER TABLE invoices ALTER
     COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC'`. MySQL and SQLite have
     no type for `Column::TYPE_TIMESTAMPTZ`: in a file for these databases, use
-    `Column::TYPE_TIMESTAMP` ([#667](https://github.com/phalcon/migrations/issues/667)).
+    `Column::TYPE_TIMESTAMP`. Also, if your PHP code reads the type of such a column from
+    `listColumns()`, expect the new constant
+    ([#667](https://github.com/phalcon/migrations/issues/667)).
 
 ### Changes you can see
 
