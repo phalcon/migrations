@@ -106,6 +106,40 @@ final class Issue340Test extends AbstractTestCase
         $this->assertSame(['id'], $this->columns('issue_340_drop'));
     }
 
+    /**
+     * A generated column has no data of its own
+     */
+    public function testDropOfAGeneratedColumnAndAnAddDoesNotStop(): void
+    {
+        $this->tableWithAGeneratedColumn('issue_340_gen', [$this->int('qty')]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_gen (id, qty) VALUES (1, 7)');
+
+        $this->morph(
+            'issue_340_gen',
+            [$this->int('id'), $this->int('qty'), $this->varchar('note', ['notNull' => false])]
+        );
+
+        $this->assertSame(['id', 'qty', 'note'], $this->columns('issue_340_gen'));
+        $this->assertSame(7, (int) $this->row('issue_340_gen')['qty']);
+    }
+
+    /**
+     * The message has only the column with data of its own
+     */
+    public function testDropOfAGeneratedColumnAndOfAColumnWithDataStops(): void
+    {
+        $this->tableWithAGeneratedColumn('issue_340_gen_two', [$this->int('qty'), $this->int('old')]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_gen_two (id, qty, old) VALUES (1, 7, 9)');
+
+        $message = $this->morphError(
+            'issue_340_gen_two',
+            [$this->int('id'), $this->int('qty'), $this->varchar('note', ['notNull' => false])]
+        );
+
+        $this->assertSame(sprintf(self::STOP, 'issue_340_gen_two', 'old', 'note'), $message);
+        $this->assertSame(['id', 'qty', 'old', 'twice'], $this->columns('issue_340_gen_two'));
+    }
+
     public function testNewColumnBeforeAColumnWithTheSameDefinitionIsAnAdd(): void
     {
         $this->morph('issue_340_before', [$this->int('id'), $this->int('b', ['notNull' => false])]);
@@ -241,6 +275,24 @@ final class Issue340Test extends AbstractTestCase
 
         $this->assertSame(['id', 'first', 'surname', 'email'], $this->columns('issue_340_blank'));
         $this->assertSame(8, (int) $this->row('issue_340_blank')['surname']);
+    }
+
+    /**
+     * The stop of a rename counts a generated column: MySQL cannot rename a column that a generated
+     * column uses
+     */
+    public function testRenameNextToADroppedGeneratedColumnStops(): void
+    {
+        $this->tableWithAGeneratedColumn('issue_340_gen_rename', [$this->int('qty')]);
+        Migration::getAdapter()->execute('INSERT INTO issue_340_gen_rename (id, qty) VALUES (1, 7)');
+
+        $message = $this->morphError('issue_340_gen_rename', [$this->int('id'), $this->int('quantity')]);
+
+        $this->assertStringContainsString(
+            "renames the column 'qty' to 'quantity' and drops the column 'twice'",
+            $message
+        );
+        $this->assertSame(['id', 'qty', 'twice'], $this->columns('issue_340_gen_rename'));
     }
 
     public function testRenameOfTheFirstColumnWithANewDefaultKeepsTheData(): void
@@ -422,6 +474,20 @@ final class Issue340Test extends AbstractTestCase
     private function row(string $table): array
     {
         return Migration::getAdapter()->fetchOne('SELECT * FROM ' . $table);
+    }
+
+    /**
+     * The columns id, the given columns, and the generated column twice
+     *
+     * @param Column[] $columns
+     */
+    private function tableWithAGeneratedColumn(string $table, array $columns): void
+    {
+        $this->morph($table, [
+            $this->int('id'),
+            ...$columns,
+            $this->int('twice', ['notNull' => false, 'generated' => 'qty * 2', 'stored' => true]),
+        ]);
     }
 
     private function varchar(string $name, array $more = []): Column

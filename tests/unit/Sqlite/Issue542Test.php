@@ -15,7 +15,6 @@ namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
-use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
@@ -402,10 +401,10 @@ final class Issue542Test extends AbstractSqliteTestCase
     }
 
     /**
-     * The file of an earlier version adds a column, and the table has rows: the values of a
-     * generated column count as data (#340), and the run stops
+     * The file of an earlier version adds a column, and the table has rows: a generated column has
+     * no data of its own, so the run does not stop (#340)
      */
-    public function testRunOfAnOlderFileThatAddsAColumnStops(): void
+    public function testRunOfAnOlderFileThatAddsAColumnDropsTheGeneratedColumns(): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE issue_542 (id INTEGER PRIMARY KEY, a INT, d TEXT)');
@@ -414,9 +413,9 @@ final class Issue542Test extends AbstractSqliteTestCase
         $this->createTable();
         $db->execute('INSERT INTO issue_542 (id, a) VALUES (1, 5)');
 
-        $this->expectException(MorphDropsColumnsWithData::class);
-
         $this->runMigration(__FUNCTION__);
+
+        $this->assertEquals(['id' => 1, 'a' => 5, 'd' => null], $db->fetchOne('SELECT * FROM issue_542'));
     }
 
     public function testRunOfTheGeneratedFileChangesNoColumn(): void

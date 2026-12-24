@@ -1696,7 +1696,7 @@ class Migration
                 // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
                 $plan = ColumnPlan::between($fields, $localFields);
 
-                $this->checkDroppedColumns($tableName, $tableSchema, $plan->dropped, $plan->added);
+                $this->checkDroppedColumns($tableName, $tableSchema, $localFields, $plan->dropped, $plan->added);
                 $this->checkRenamedColumns($tableName, $tableSchema, $fields, $plan->pairs, $plan->dropped);
                 // SQLite cannot drop a column of a key with ALTER TABLE (#439)
                 $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
@@ -1911,20 +1911,28 @@ class Migration
 
     /**
      * Stop before a change of the table when the morph drops a column with data
-     * and adds a column: it can be a rename that the morph cannot see (#340)
+     * and adds a column: it can be a rename that the morph cannot see (#340).
+     * A generated column has no data of its own.
      *
-     * @param string[] $dropped
-     * @param string[] $added
+     * @param FieldDefinition[] $localFields The columns of the table, by name
+     * @param string[]          $dropped
+     * @param string[]          $added
      */
-    private function checkDroppedColumns(string $tableName, string $tableSchema, array $dropped, array $added): void
-    {
+    private function checkDroppedColumns(
+        string $tableName,
+        string $tableSchema,
+        array $localFields,
+        array $dropped,
+        array $added
+    ): void {
         if ($added === []) {
             return;
         }
 
         $withData = array_filter(
             $dropped,
-            fn (string $column): bool => $this->columnHasData($tableName, $tableSchema, $column)
+            fn (string $column): bool => $localFields[$column]->getColumn()->getGenerated() === null
+                && $this->columnHasData($tableName, $tableSchema, $column)
         );
         if ($withData !== []) {
             throw new MorphDropsColumnsWithData($tableName, $withData, $added);
