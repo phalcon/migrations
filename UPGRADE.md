@@ -671,6 +671,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   it. Before, a file of the other server changed the column at each run. On MySQL,
   `DEFAULT (now())` and `DEFAULT CURRENT_TIMESTAMP` stay two different defaults
   ([#571](https://github.com/phalcon/migrations/issues/571)).
+- MySQL: a `CURRENT_TIMESTAMP(n)` default with a smaller precision than the column, which a file
+  of a MariaDB table can have, is now the expression `DEFAULT (now(n))`, for example for
+  `CURRENT_TIMESTAMP(2)` on a `DATETIME(3)` column. Before, the `run` stopped with 1067. Each
+  other precision that is not the precision of the column still stops the `run`
+  ([#636](https://github.com/phalcon/migrations/issues/636)).
 - PostgreSQL: the time function in `default` of each column type compares in the form PostgreSQL
   shows: `NOW()` is `now()`, `CURRENT_TIMESTAMP` with or without `()` is `CURRENT_TIMESTAMP`, and
   `current_timestamp(n)` is `CURRENT_TIMESTAMP(n)`. Before, a file with `NOW()` changed the column

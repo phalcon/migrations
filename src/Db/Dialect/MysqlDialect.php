@@ -271,29 +271,40 @@ final class MysqlDialect extends AbstractDialect
      * current_timestamp() or current_timestamp(n), on each column type. The precision 0 is no
      * precision. The normal form of such an expression is now() or now(n). With a MariaDB adapter,
      * on a DATETIME or TIMESTAMP column, it is the plain function, because MariaDB stores it so
-     * (#571).
+     * (#571). With a MySQL adapter, the plain function with a smaller precision than the column is
+     * the expression now(n): MySQL refuses the plain form, which a MariaDB file can have (#636).
      */
     protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
     {
         $definition = parent::normalDefinition($column, $adapter);
         $default    = $definition['default'] ?? null;
-        if (
-            !$column->isDefaultExpression()
-            || !is_string($default)
-            || preg_match(self::TIME_FUNCTION, $default, $matches) !== 1
-        ) {
+        if (!is_string($default) || preg_match(self::TIME_FUNCTION, $default, $matches) !== 1) {
             return $definition;
         }
 
         [$type, $size] = $this->normalStorage($column);
         $precision     = (int) ($matches[1] ?? 0);
+        $isTimeColumn  = in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true);
+        if (!$column->isDefaultExpression()) {
+            // Another precision that is not the precision of the column is an error of the file: it
+            // stays the plain function, and MySQL refuses it
+            if (
+                $isTimeColumn
+                && $precision > 0
+                && $precision < (int) $size
+                && $adapter instanceof Mysql
+                && !$adapter->isMariadb()
+            ) {
+                $definition['default']           = 'now(' . $precision . ')';
+                $definition['defaultExpression'] = true;
+            }
+
+            return $definition;
+        }
+
         // MariaDB stores the plain function on a DATETIME or TIMESTAMP column, with the precision
         // of the column for no precision and for a bigger precision
-        if (
-            in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
-            && $adapter instanceof Mysql
-            && $adapter->isMariadb()
-        ) {
+        if ($isTimeColumn && $adapter instanceof Mysql && $adapter->isMariadb()) {
             $precision = $precision === 0 ? (int) $size : min($precision, (int) $size);
 
             $definition['default']           = $this->normalTime($type, 'CURRENT_TIMESTAMP(' . $precision . ')');
