@@ -27,6 +27,7 @@
     },
     "require": {
         "php": ">=8.2 <9.0",
+        "ext-mbstring": "*",
         "phalcon/cli-options-parser": "^2.0",
         "nette/php-generator": "^4.2.5"
     },

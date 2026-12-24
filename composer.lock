@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d6c6b013dd55d8ab40ffdbb30c84801c",
+    "content-hash": "6f84ee84283a68899940e06b8d1539d2",
     "packages": [
         {
             "name": "nette/php-generator",
@@ -9650,7 +9650,8 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.2 <9.0"
+        "php": ">=8.2 <9.0",
+        "ext-mbstring": "*"
     },
     "platform-dev": {
         "ext-pdo": "*"
