@@ -196,22 +196,47 @@ final class PostgresqlDialect extends AbstractDialect
 
     /**
      * The integer columns of a table with their sequence: the default is nextval() of the sequence
-     * (a serial column, also in a partition), or the column is an identity column.
-     * pg_get_serial_sequence() gives only the sequence that the column owns (#573).
+     * (a serial column), or the column is an identity column. pg_get_serial_sequence() gives only
+     * the sequence that the column owns. For a partition, also the sequences of the partitioned
+     * tables above it: a partition of an identity column has no link to the sequence (#573).
      */
     private const SEQUENCES_SQL = <<<'SQL'
-        SELECT quote_ident(a.attname) AS name, CAST(CAST(s.oid AS regclass) AS text) AS sequence
-        FROM   pg_catalog.pg_attribute a
-        LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
-        JOIN   pg_catalog.pg_depend d
-               ON  (d.classid = CAST('pg_catalog.pg_attrdef' AS regclass) AND d.objid = ad.oid
-                    AND pg_get_expr(ad.adbin, ad.adrelid) LIKE 'nextval(%')
-               OR  (d.classid = CAST('pg_catalog.pg_class' AS regclass) AND d.deptype = 'i'
-                    AND d.refobjid = a.attrelid AND d.refobjsubid = a.attnum)
-        JOIN   pg_catalog.pg_class s ON s.relkind = 'S' AND s.oid IN (d.refobjid, d.objid)
-        WHERE  a.attrelid = CAST(:table AS regclass)
-        AND    a.atttypid IN (CAST('int2' AS regtype), CAST('int4' AS regtype), CAST('int8' AS regtype))
-        ORDER BY a.attnum
+        WITH RECURSIVE tables (oid) AS (
+            SELECT CAST(CAST(:table AS regclass) AS oid)
+            UNION
+            SELECT i.inhparent
+            FROM   tables t
+            JOIN   pg_catalog.pg_class c    ON c.oid = t.oid AND c.relispartition
+            JOIN   pg_catalog.pg_inherits i ON i.inhrelid = t.oid
+        ),
+        columns (relation, number, name) AS (
+            SELECT a.attrelid, a.attnum, quote_ident(a.attname)
+            FROM   tables t
+            JOIN   pg_catalog.pg_attribute a ON a.attrelid = t.oid
+            JOIN   pg_catalog.pg_type y      ON y.oid = a.atttypid
+            WHERE  COALESCE(NULLIF(y.typbasetype, 0), y.oid)
+                   IN (CAST('int2' AS regtype), CAST('int4' AS regtype), CAST('int8' AS regtype))
+        ),
+        links (name, sequence) AS (
+            SELECT c.name, d.refobjid
+            FROM   columns c
+            JOIN   pg_catalog.pg_attrdef f ON f.adrelid = c.relation AND f.adnum = c.number
+            JOIN   pg_catalog.pg_depend d
+                   ON  d.classid = CAST('pg_catalog.pg_attrdef' AS regclass) AND d.objid = f.oid
+                   AND d.refclassid = CAST('pg_catalog.pg_class' AS regclass)
+            WHERE  pg_get_expr(f.adbin, f.adrelid) LIKE 'nextval(%'
+            UNION
+            SELECT c.name, d.objid
+            FROM   columns c
+            JOIN   pg_catalog.pg_depend d
+                   ON  d.refclassid = CAST('pg_catalog.pg_class' AS regclass) AND d.refobjid = c.relation
+                   AND d.refobjsubid = c.number AND d.deptype = 'i'
+                   AND d.classid = CAST('pg_catalog.pg_class' AS regclass)
+        )
+        SELECT l.name, CAST(CAST(l.sequence AS regclass) AS text) AS sequence
+        FROM   links l
+        JOIN   pg_catalog.pg_class s ON s.oid = l.sequence AND s.relkind = 'S'
+        ORDER BY l.name, l.sequence
         SQL;
 
     /**

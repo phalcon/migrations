@@ -154,8 +154,6 @@ class Postgresql extends AbstractAdapter
      * The attach does not copy the column defaults of the partitioned table, for example the
      * nextval() of a serial key, as CREATE TABLE ... PARTITION OF does. Set each default that the
      * partition does not have. The default also goes to the partitions of the partition (#443).
-     * The import of the partition had no sequence to move: move it now, for the values of all
-     * the partitions (#573).
      */
     public function attachPartition(string $table, string $schema, string $parent, string $bound): void
     {
@@ -183,8 +181,6 @@ class Postgresql extends AbstractAdapter
                 . ' SET DEFAULT ' . $default
             );
         }
-
-        $this->connection->getDialect()->moveSequences($this, $this->qualifyTable($parent, $schema));
     }
 
     public function dropForeignKey(string $table, string $schema, string $name): void

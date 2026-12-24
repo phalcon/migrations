@@ -88,7 +88,8 @@ interface DialectInterface
     /**
      * Moves each sequence of the table up to the highest value of its column, after the import of
      * a data file: the import writes the values, and does not use the sequence. A sequence never
-     * goes back. $table is the name for the SQL, in quotes (#573).
+     * goes back. A partition also moves the sequences of its partitioned tables. $table is the
+     * name for the SQL, in quotes (#573).
      */
     public function moveSequences(AdapterInterface $adapter, string $table): void;
 

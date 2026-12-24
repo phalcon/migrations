@@ -1772,7 +1772,8 @@ class Migration
     }
 
     /**
-     * A failed attach gives the name of the migration (#443)
+     * A failed attach gives the name of the migration (#443). The import of a new partition had no
+     * sequence to move: the attach links the partition to it (#573).
      */
     private function attachPartition(string $tableName, string $schemaName, string $parent, string $bound): void
     {
@@ -1781,6 +1782,12 @@ class Migration
         } catch (Throwable $e) {
             throw new FailedToAttachPartition($tableName, $parent, $this->getMigrationName(), $e);
         }
+
+        $adapter = self::$database->adapter;
+        $adapter->getConnection()->getDialect()->moveSequences(
+            $adapter,
+            self::quotedTableName($tableName, $schemaName)
+        );
     }
 
     /**
