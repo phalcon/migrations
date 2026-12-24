@@ -242,6 +242,8 @@ abstract class AbstractDialect implements DialectInterface
 
     public function normalType(string $type): string
     {
+        $type = strtolower($type);
+
         return static::NORMAL_TYPES[$type] ?? $type;
     }
 

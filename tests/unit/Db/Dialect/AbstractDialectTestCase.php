@@ -24,6 +24,7 @@ use RuntimeException;
 
 use function array_map;
 use function strtoupper;
+use function ucfirst;
 
 /**
  * The rules that each dialect keeps: a stable normal form, and a normal form
@@ -130,6 +131,27 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('id', $column->getAfterPosition());
         $this->assertTrue($column->isDefaultExpression());
         $this->assertSame('(CURRENT_TIMESTAMP + 1)', $column->getDefault());
+    }
+
+    /**
+     * A file can have the name of a type in another letter case
+     *
+     * @see https://github.com/phalcon/migrations/issues/638
+     */
+    #[DataProvider('typeProvider')]
+    public function testNormalFormIgnoresTheCaseOfTheType(string $type): void
+    {
+        $dialect = $this->dialect();
+        $state   = static fn (string $name): array => self::state($dialect->normalizeColumn(new Column('field', [
+            'type'    => $name,
+            'size'    => 10,
+            'scale'   => 2,
+            'options' => ['a', 'b'],
+            'default' => 'CURRENT_TIMESTAMP',
+        ])));
+
+        $this->assertSame($state($type), $state(strtoupper($type)));
+        $this->assertSame($state($type), $state(ucfirst($type)));
     }
 
     /**

@@ -289,6 +289,10 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             24,
             $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_FLOAT, 'size' => '24']))->getSize()
         );
+        // The name of the type can have another letter case (#638)
+        $upper = $dialect->normalizeColumn(new Column('field', ['type' => 'FLOAT', 'size' => 24]));
+        $this->assertSame(Column::TYPE_FLOAT, $upper->getType());
+        $this->assertSame(24, $upper->getSize());
 
         foreach ([null, 10, 53] as $size) {
             $column = $dialect->normalizeColumn(new Column('field', ['type' => Column::TYPE_FLOAT, 'size' => $size]));
