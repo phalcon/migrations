@@ -201,39 +201,9 @@ abstract class AbstractDialect implements DialectInterface
         return $name;
     }
 
-    public function normalizeColumn(Column $column): Column
+    public function normalizeColumn(Column $column, ?AdapterInterface $adapter = null): Column
     {
-        [$type, $size, $scale] = $this->normalStorage($column);
-
-        $definition = [
-            'type'              => $type,
-            'size'              => $size,
-            'scale'             => $scale,
-            'notNull'           => $column->isNotNull() || $this->isAutoIncrementKey($column),
-            'unsigned'          => static::KEEPS_UNSIGNED && $column->isUnsigned(),
-            'autoIncrement'     => $column->isAutoIncrement(),
-            'primary'           => static::KEEPS_PRIMARY && $column->isPrimary(),
-            'first'             => $column->isFirst(),
-            'after'             => $column->getAfterPosition(),
-            'comment'           => static::KEEPS_COMMENT ? $column->getComment() : '',
-            'onUpdate'          => static::KEEPS_ON_UPDATE ? $this->normalTime($type, $column->getOnUpdate()) : null,
-            'options'           => in_array($type, [Column::TYPE_ENUM, Column::TYPE_SET], true)
-                ? $column->getOptions()
-                : null,
-            'defaultExpression' => $column->isDefaultExpression(),
-            'generated'         => static::KEEPS_GENERATED ? $column->getGenerated() : null,
-            'stored'            => static::KEEPS_GENERATED && $column->getGenerated() !== null && $column->isStored(),
-        ];
-
-        // A null default is no default: the database stores the same column. An expression keeps
-        // its text.
-        if ($column->hasDefault() && $column->getDefault() !== null) {
-            $definition['default'] = $column->isDefaultExpression()
-                ? $column->getDefault()
-                : $this->normalDefault($type, $column->getDefault());
-        }
-
-        return new Column($column->getName(), $definition);
+        return new Column($column->getName(), $this->normalDefinition($column, $adapter));
     }
 
     /**
@@ -374,6 +344,47 @@ abstract class AbstractDialect implements DialectInterface
     protected function normalDefault(string $type, mixed $value): mixed
     {
         return $this->normalTime($type, $value);
+    }
+
+    /**
+     * The definition of the column in the form that the database stores it. The adapter is for
+     * a rule of its server.
+     *
+     * @return array<string, mixed>
+     */
+    protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
+    {
+        [$type, $size, $scale] = $this->normalStorage($column);
+
+        $definition = [
+            'type'              => $type,
+            'size'              => $size,
+            'scale'             => $scale,
+            'notNull'           => $column->isNotNull() || $this->isAutoIncrementKey($column),
+            'unsigned'          => static::KEEPS_UNSIGNED && $column->isUnsigned(),
+            'autoIncrement'     => $column->isAutoIncrement(),
+            'primary'           => static::KEEPS_PRIMARY && $column->isPrimary(),
+            'first'             => $column->isFirst(),
+            'after'             => $column->getAfterPosition(),
+            'comment'           => static::KEEPS_COMMENT ? $column->getComment() : '',
+            'onUpdate'          => static::KEEPS_ON_UPDATE ? $this->normalTime($type, $column->getOnUpdate()) : null,
+            'options'           => in_array($type, [Column::TYPE_ENUM, Column::TYPE_SET], true)
+                ? $column->getOptions()
+                : null,
+            'defaultExpression' => $column->isDefaultExpression(),
+            'generated'         => static::KEEPS_GENERATED ? $column->getGenerated() : null,
+            'stored'            => static::KEEPS_GENERATED && $column->getGenerated() !== null && $column->isStored(),
+        ];
+
+        // A null default is no default: the database stores the same column. An expression keeps
+        // its text.
+        if ($column->hasDefault() && $column->getDefault() !== null) {
+            $definition['default'] = $column->isDefaultExpression()
+                ? $column->getDefault()
+                : $this->normalDefault($type, $column->getDefault());
+        }
+
+        return $definition;
     }
 
     /**

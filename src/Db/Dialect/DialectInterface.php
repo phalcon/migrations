@@ -86,9 +86,10 @@ interface DialectInterface
 
     /**
      * The column in the form that the database stores it. The morph compares
-     * two columns in this form.
+     * two columns in this form. With the adapter, the form of its server: MariaDB
+     * stores some defaults in another form (#571).
      */
-    public function normalizeColumn(Column $column): Column;
+    public function normalizeColumn(Column $column, ?AdapterInterface $adapter = null): Column;
 
     /**
      * The index in the form that the database gives back. Null for a primary
