@@ -643,6 +643,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     also with `--table`, and `clean --data-only` deletes its rows: the history rows of such a
     table stay. Before, `clean` left such a table out
     ([#587](https://github.com/phalcon/migrations/issues/587)).
+76. PostgreSQL: find the tables with a sequence column (a serial or an identity column) that a
+    `run` of an earlier version filled from a data file. The sequence of such a table can be
+    behind the values: an insert with no value for the column then stops on the primary key, or
+    gives a number that is in the table already. Move the sequence with SQL, for example for the
+    column `id` of the table `t`: `SELECT setval('t_id_seq', MAX(id)) FROM t
+    HAVING MAX(id) >= (SELECT last_value FROM t_id_seq);`. A `run` now moves the sequence after
+    the import of a data file. If the role of the connection does not own the tables, give it
+    the `SELECT` and `UPDATE` rights on their sequences, or the import stops
+    ([#573](https://github.com/phalcon/migrations/issues/573)).
 
 ### Changes you can see
 

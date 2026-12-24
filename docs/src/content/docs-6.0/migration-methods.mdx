@@ -308,6 +308,8 @@ On SQLite, the import writes a value of a text column with a `0x00` byte as a te
 
 On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
 
+On PostgreSQL, the import writes the values of the `.dat` file into a sequence column (a serial or an identity column, or an integer column with the default `nextval(...)`), also when the column is `GENERATED ALWAYS AS IDENTITY`. Then it moves the sequence of the column up to the highest value in the table. Thus the next row with no value for the column gets the next number. A sequence never goes back, and a descending sequence does not move. For a new partition, this occurs when the version attaches the partition to its partitioned table. The role of the connection must have the `SELECT` and `UPDATE` rights on the sequence (the owner of the table has them), or the import stops with an SQL error. MySQL and SQLite move their counter with the insert.
+
 A `.dat` file from an earlier version of the package has the text `NULL` as `NULL`. That field imports as SQL `NULL`. The file can also have a boolean `false` as an empty field. That field imports as `false`, but on SQLite as an empty text.
 
 On SQLite, a column of each type can hold a text. Thus the `.dat` file has an empty value of each column as an empty field, and the import gives it back as an empty text, also in a column with a numeric or a boolean type.
