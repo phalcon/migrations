@@ -677,14 +677,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     and examine the files of their tables. A `run` of such a file does not change a live column of
     a domain, but makes a new table with no domain: replace the file with a migration that makes
     the table with SQL ([#604](https://github.com/phalcon/migrations/issues/604)).
-79. SQLite: examine the calls of `$this->getConnection()->addIndex()` in your migration files, for
-    example in `up()`. For a column that the table does not have, SQLite made the index on the
-    text of the name, with no error. Such a call now stops with `IndexColumnNotInTable` before it
-    makes the index. Correct the name of the column. To find an index on a text that an earlier
-    `run` made, use `PRAGMA index_xinfo('<index>')`: a row with the `cid` -2 is a text or an
-    expression. Drop such an index with `$this->getConnection()->dropIndex()` in a new migration,
-    and then add the correct index: while an index with the same name exists, `addIndex()` makes no
-    index ([#605](https://github.com/phalcon/migrations/issues/605)).
+79. SQLite: examine the calls of `$this->getConnection()->addIndex()` and
+    `$this->getConnection()->createTable()` in your migration files, for example in `up()`. For an
+    index on a column that the table does not have, SQLite made the index on the text of the name,
+    with no error. With a `UNIQUE` index of only this column, the table takes only one row. Such a
+    call now stops with `IndexColumnNotInTable` before it makes the index or the table. Correct the
+    name of the column. To find an index on a text that an earlier `run` made, use
+    `PRAGMA index_xinfo('<index>')`: a row with the `cid` -2 is a text or an expression. Drop such
+    an index with `$this->getConnection()->dropIndex()` in a new migration, and then add the correct
+    index: while an index with the same name exists, `addIndex()` makes no index
+    ([#605](https://github.com/phalcon/migrations/issues/605),
+    [#669](https://github.com/phalcon/migrations/issues/669)).
 80. SQLite: examine the foreign keys in your migration files. A foreign key can refer to a column
     that the referenced table does not have, for example a name with a typing error. SQLite made
     the table with such a foreign key, with no error. A `run` or a rollback that makes the table
