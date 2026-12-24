@@ -59,6 +59,7 @@ use Phalcon\Migrations\Exception\MigrationNotReturned;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\MorphReplacesColumnData;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
@@ -1702,6 +1703,7 @@ class Migration
                 $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
                 $this->checkCutBinaryDefaults($tableName, $fields, $plan->pairs);
                 $this->checkJsonColumns($tableName, $fields, $plan->pairs);
+                $this->checkStoredColumns($tableName, $tableSchema, $fields, $plan->pairs);
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
@@ -2051,6 +2053,34 @@ class Migration
                         $neighbor->getName()
                     );
                 }
+            }
+        }
+    }
+
+    /**
+     * Stop before a change of the table when a plain column with data becomes a STORED generated
+     * column: MySQL and MariaDB write the result of the expression over the data (#655).
+     * PostgreSQL has its own stop, and SQLite keeps the plain column.
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     */
+    private function checkStoredColumns(string $tableName, string $tableSchema, array $fields, array $pairs): void
+    {
+        if (!self::$database->adapter instanceof Mysql) {
+            return;
+        }
+
+        foreach ($pairs as $name => $local) {
+            $file = $fields[$name]->getColumn();
+            if (
+                $local !== null
+                && $file->getGenerated() !== null
+                && $file->isStored()
+                && $local->getColumn()->getGenerated() === null
+                && $this->columnHasData($tableName, $tableSchema, $local->getName())
+            ) {
+                throw new MorphReplacesColumnData($tableName, $local->getName(), $file->getName());
             }
         }
     }

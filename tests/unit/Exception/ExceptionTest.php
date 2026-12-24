@@ -74,6 +74,7 @@ use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
+use Phalcon\Migrations\Exception\MorphReplacesColumnData;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
@@ -565,6 +566,14 @@ final class ExceptionTest extends AbstractTestCase
                 . "drops the column 'nick' next to it, which has data. The morph cannot tell which "
                 . 'of the two columns is the rename. Drop the column in one version, and do the '
                 . 'rename in the next version.',
+            ],
+            'MorphReplacesColumnData' => [
+                MorphReplacesColumnData::class,
+                ['users', 'total', 'sum'],
+                RuntimeException::class,
+                "The morph of the table 'users' changes the column 'total', which has data, to the STORED "
+                . "generated column 'sum'. MySQL and MariaDB write the result of the expression over the data. "
+                . 'To replace the column, drop it in one version and add the generated column in the next version.',
             ],
             'ParametersNotDefined' => [
                 ParametersNotDefined::class,
