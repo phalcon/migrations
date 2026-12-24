@@ -103,7 +103,6 @@ final class Column
         array $definition = []
     ) {
         $this->type          = (string) ($definition['type'] ?? self::TYPE_VARCHAR);
-        $this->size          = $definition['size']          ?? null;
         $this->scale         = isset($definition['scale'])  ? (int) $definition['scale'] : null;
         $this->notNull       = (bool) ($definition['notNull']       ?? true);
         $this->unsigned      = (bool) ($definition['unsigned']      ?? false);
@@ -118,6 +117,11 @@ final class Column
         $this->stored        = (bool) ($definition['stored']        ?? false);
 
         $this->defaultExpression = (bool) ($definition['defaultExpression'] ?? false);
+
+        // The text of a number is the number, as the read gives it (#657). Another text stays: the
+        // size of an ENUM can be its values.
+        $size       = $definition['size'] ?? null;
+        $this->size = (string) (int) $size === $size ? (int) $size : $size;
 
         if (array_key_exists('default', $definition)) {
             $this->default    = $definition['default'];

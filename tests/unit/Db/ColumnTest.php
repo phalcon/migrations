@@ -15,9 +15,27 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class ColumnTest extends AbstractTestCase
 {
+    /**
+     * The size of the file and the size of the column
+     *
+     * @return array<string, array{int|string|null, int|string|null}>
+     */
+    public static function sizeProvider(): array
+    {
+        return [
+            'a number'           => [20, 20],
+            'a number as a text' => ['20', 20],
+            'no size'            => [null, null],
+            'the values of ENUM' => ["'1','2'", "'1','2'"],
+            'the values 1 and 2' => ['1,2', '1,2'],
+            'zero as a text'     => ['0', 0],
+        ];
+    }
+
     /**
      * A migration file or a config can give a number or a text for a flag or
      * the scale. The column keeps a bool and an int.
@@ -42,6 +60,18 @@ final class ColumnTest extends AbstractTestCase
         $this->assertTrue($column->isPrimary());
         $this->assertTrue($column->isFirst());
         $this->assertTrue($column->isDefaultExpression());
+    }
+
+    /**
+     * The read of a table gives a number: the text of a number is the same size. The size of an ENUM
+     * can be the text of its values.
+     *
+     * @see https://github.com/phalcon/migrations/issues/657
+     */
+    #[DataProvider('sizeProvider')]
+    public function testConstructorCastsTheTextOfASize(int|string|null $size, int|string|null $expected): void
+    {
+        $this->assertSame($expected, (new Column('c', ['size' => $size]))->getSize());
     }
 
     /**
