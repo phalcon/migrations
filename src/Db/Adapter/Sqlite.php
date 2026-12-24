@@ -19,13 +19,16 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Throwable;
 
 use function array_filter;
+use function array_map;
 use function array_values;
 use function count;
 use function implode;
 use function in_array;
+use function is_string;
 use function ksort;
 use function preg_match;
 use function preg_replace;
@@ -152,6 +155,31 @@ class Sqlite extends AbstractAdapter
     public function addForeignKey(string $table, string $schema, Reference $reference): void
     {
         // SQLite foreign keys are defined at table creation only.
+    }
+
+    /**
+     * SQLite takes a name in double quotes that is not a column as a text, and makes the index with
+     * no error (#605). A table that does not exist has no columns: SQLite gives the error. A prefix
+     * length stops first, before each statement (#624).
+     */
+    public function addIndex(string $table, string $schema, Index $index): void
+    {
+        $sql   = $this->buildAddIndexSql($table, $schema, $index);
+        $names = array_map(
+            fn (Column $column): string => $this->dialect->normalColumnName($column->getName()),
+            $this->listColumns($schema, $table)
+        );
+        foreach ($index->getColumns() as $part) {
+            if (
+                $names !== []
+                && is_string($part)
+                && !in_array($this->dialect->normalColumnName($part), $names, true)
+            ) {
+                throw new IndexColumnNotInTable($table, $index->getName(), $part);
+            }
+        }
+
+        $this->connection->execute($sql);
     }
 
     public function addPrimaryKey(string $table, string $schema, Index $index): void
