@@ -673,6 +673,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     and examine the files of their tables. A `run` of such a file does not change a live column of
     a domain, but makes a new table with no domain: replace the file with a migration that makes
     the table with SQL ([#604](https://github.com/phalcon/migrations/issues/604)).
+79. SQLite: examine the calls of `$this->getConnection()->addIndex()` in your migration files, for
+    example in `up()`. For a column that the table does not have, SQLite made the index on the
+    text of the name, with no error. Such a call now stops with `IndexColumnNotInTable` before it
+    makes the index. Correct the name of the column. An index on a text that an earlier `run` made
+    stays: drop it, for example with `$this->getConnection()->dropIndex()`
+    ([#605](https://github.com/phalcon/migrations/issues/605)).
 
 ### Changes you can see
 
