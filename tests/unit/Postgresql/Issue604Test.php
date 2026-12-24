@@ -15,7 +15,9 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
+use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function file_put_contents;
@@ -38,6 +40,7 @@ final class Issue604Test extends AbstractPostgresqlTestCase
      */
     private const DATA_TABLE   = 'data_604';
     private const OTHER_SCHEMA = 'issue_604_other';
+    private const ROLE         = 'mig_issue_604';
     private const TABLE        = 'issue_604';
 
     /**
@@ -100,13 +103,20 @@ final class Issue604Test extends AbstractPostgresqlTestCase
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE SCHEMA ' . self::OTHER_SCHEMA);
+        $db->execute('CREATE ROLE ' . self::ROLE . " LOGIN NOSUPERUSER PASSWORD '" . self::ROLE . "'");
         try {
             $db->execute('CREATE DOMAIN ' . self::OTHER_SCHEMA . '.price AS NUMERIC(10,2)');
             $this->createTable('price', self::OTHER_SCHEMA);
+            $db->execute('GRANT USAGE ON SCHEMA "' . $this->getDefaultSchema() . '" TO ' . self::ROLE);
+            $db->execute('GRANT SELECT ON ' . self::TABLE . ' TO ' . self::ROLE);
 
-            $this->assertStop(__FUNCTION__, 'price', [], self::OTHER_SCHEMA);
+            $this->assertStop(__FUNCTION__, 'price', ['config' => $this->roleConfig()], self::OTHER_SCHEMA);
         } finally {
+            // Close the connection of the role before the drop of the role
+            Migration::setup(static::getMigrationsConfig());
             $db->execute('DROP SCHEMA ' . self::OTHER_SCHEMA . ' CASCADE');
+            $db->execute('DROP OWNED BY ' . self::ROLE);
+            $db->execute('DROP ROLE ' . self::ROLE);
         }
     }
 
@@ -204,5 +214,20 @@ final class Issue604Test extends AbstractPostgresqlTestCase
                 $domain
             )
         );
+    }
+
+    private function roleConfig(): Config
+    {
+        return Config::fromArray([
+            'database' => [
+                'adapter'  => 'postgresql',
+                'host'     => $_ENV['POSTGRES_TEST_DB_HOST'],
+                'port'     => $_ENV['POSTGRES_TEST_DB_PORT'],
+                'username' => self::ROLE,
+                'password' => self::ROLE,
+                'dbname'   => $_ENV['POSTGRES_TEST_DB_DATABASE'],
+                'schema'   => $_ENV['POSTGRES_TEST_DB_SCHEMA'],
+            ],
+        ]);
     }
 }
