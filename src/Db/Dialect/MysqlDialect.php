@@ -38,6 +38,12 @@ use function strtoupper;
  */
 final class MysqlDialect extends AbstractDialect
 {
+    /**
+     * One name of the time function, with or without a precision: CURRENT_TIMESTAMP, LOCALTIME,
+     * LOCALTIMESTAMP, NOW(), in any case (#537). The SQL of a column uses it too (#653).
+     */
+    public const TIME_FUNCTION = '/^(?:CURRENT_TIMESTAMP|LOCALTIME(?:STAMP)?|NOW(?=\())(?:\((\d?)\))?$/i';
+
     protected const DDL_NO_SIZE = [
         Column::TYPE_BLOB,
         Column::TYPE_BOOLEAN,
@@ -185,12 +191,6 @@ final class MysqlDialect extends AbstractDialect
         // MySQL 8.0.19 and later make YEAR(4) as YEAR (#582)
         Column::TYPE_YEAR,
     ];
-
-    /**
-     * One name of the time function, with or without a precision: CURRENT_TIMESTAMP, LOCALTIME,
-     * LOCALTIMESTAMP, NOW(), in any case (#537)
-     */
-    private const TIME_FUNCTION = '/^(?:CURRENT_TIMESTAMP|LOCALTIME(?:STAMP)?|NOW(?=\())(?:\((\d?)\))?$/i';
 
     /**
      * @var WeakMap<AdapterInterface, int>|null The lower_case_table_names of the server, by adapter
