@@ -30,6 +30,7 @@ use function is_array;
 use function is_bool;
 use function is_resource;
 use function is_string;
+use function rename;
 use function restore_error_handler;
 use function set_error_handler;
 use function stream_get_contents;
@@ -108,6 +109,19 @@ final class DataFile
     }
 
     /**
+     * Moves the file to the path. A file that is there is replaced.
+     *
+     * @throws CannotWriteFile
+     */
+    public function moveTo(string $path): void
+    {
+        [$moved, $reason] = $this->withReason(fn (): bool => rename($this->path, $path));
+        if (!$moved) {
+            throw new CannotWriteFile($path, $reason);
+        }
+    }
+
+    /**
      * One list of fields for each line. A field is null for SQL NULL. An empty
      * line is one empty field (#613). An empty field at a position of
      * $booleanFields is '0': an older file wrote a boolean false as an empty
@@ -162,8 +176,8 @@ final class DataFile
     }
 
     /**
-     * Opens the file for read ('r') or write ('w'). fopen() decides, with no PHP warning: an
-     * error gives an exception with the reason of the system.
+     * Opens the file for read ('r') or write ('w'). fopen() decides: an error gives an exception
+     * with the reason of the system.
      *
      * @return resource
      *
@@ -172,19 +186,7 @@ final class DataFile
      */
     private function open(string $mode): mixed
     {
-        $reason = '';
-        set_error_handler(static function (int $level, string $message) use (&$reason): bool {
-            // The message is "fopen(<path>): Failed to open stream: <reason>"
-            $reason = substr($message, (int) strrpos($message, ': ') + 2);
-
-            return true;
-        });
-        try {
-            $handle = fopen($this->path, $mode);
-        } finally {
-            restore_error_handler();
-        }
-
+        [$handle, $reason] = $this->withReason(fn (): mixed => fopen($this->path, $mode));
         if ($handle === false) {
             throw $mode === 'r' ? new CannotReadFile($this->path, $reason) : new CannotWriteFile($this->path, $reason);
         }
@@ -206,6 +208,33 @@ final class DataFile
         }
 
         return stripslashes($field);
+    }
+
+    /**
+     * Calls a function of the file system with no PHP warning
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return array{T, string} The result, and the reason of the system for an error
+     */
+    private function withReason(callable $call): array
+    {
+        $reason = '';
+        set_error_handler(static function (int $level, string $message) use (&$reason): bool {
+            // The message is "fopen(<path>): Failed to open stream: <reason>"
+            $reason = substr($message, (int) strrpos($message, ': ') + 2);
+
+            return true;
+        });
+        try {
+            $result = $call();
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$result, $reason];
     }
 
     private function writeField(mixed $value, bool $numeric): mixed

@@ -91,6 +91,7 @@ use function is_array;
 use function is_bool;
 use function is_dir;
 use function is_file;
+use function is_link;
 use function is_writable;
 use function join;
 use function mkdir;
@@ -99,7 +100,6 @@ use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function realpath;
-use function rename;
 use function rmdir;
 use function rtrim;
 use function sort;
@@ -472,10 +472,20 @@ class Migrations
             // table stops generate: a stop changes no file of the version (#663)
             $version    = $versionItem->getVersion();
             $dataFolder = rtrim($migrationsDir, '\\/') . DIRECTORY_SEPARATOR . '.generate-' . $version;
+            if (!is_writable($migrationsDir)) {
+                throw new CannotWriteDirectory($dataFolder);
+            }
+
             // Of a generate that was killed
             self::removeFolder($dataFolder);
             try {
-                mkdir($dataFolder . DIRECTORY_SEPARATOR . $version, recursive: true);
+                if (
+                    file_exists($dataFolder)
+                    || !mkdir($dataFolder . DIRECTORY_SEPARATOR . $version, recursive: true)
+                ) {
+                    throw new DirectoryNotCreated($dataFolder);
+                }
+
                 ModelMigration::setMigrationPath($dataFolder);
                 $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
 
@@ -483,7 +493,7 @@ class Migrations
                 foreach (array_keys($migrations) as $table) {
                     $file = DataFile::path($dataFolder . DIRECTORY_SEPARATOR, $version, (string) $table);
                     if (is_file($file)) {
-                        rename($file, $migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
+                        (new DataFile($file))->moveTo($migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
                     }
                 }
             } finally {
@@ -1565,10 +1575,14 @@ class Migrations
     }
 
     /**
-     * Removes the folder with its files and folders
+     * Removes the folder with its files and folders. Of a link, only the link.
      */
     private static function removeFolder(string $folder): void
     {
+        if (is_link($folder)) {
+            unlink($folder);
+        }
+
         if (!is_dir($folder)) {
             return;
         }
@@ -1578,7 +1592,7 @@ class Migrations
                 continue;
             }
 
-            if ($file->isDir() && !$file->isLink()) {
+            if ($file->isDir()) {
                 self::removeFolder($file->getPathname());
             } else {
                 unlink($file->getPathname());

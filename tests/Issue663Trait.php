@@ -14,18 +14,27 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use DirectoryIterator;
+use Phalcon\Migrations\Exception\CannotWriteDirectory;
+use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
+use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Migrations;
 
 use function array_keys;
 use function array_map;
+use function chmod;
 use function file_get_contents;
 use function file_put_contents;
+use function function_exists;
+use function is_link;
 use function ksort;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
+use function posix_geteuid;
+use function symlink;
+use function unlink;
 
 /**
  * A stop of generate with data replaced the data files of a version folder that was there, and an
@@ -36,25 +45,78 @@ use function ob_start;
 trait Issue663Trait
 {
     /**
-     * With no stop, the new files replace the old ones. Another file of the folder stays.
+     * The data file cannot replace a folder: generate stops, and the migration file stays the old one
      */
-    public function testGenerateWithForceReplacesTheFiles(): void
+    public function testFileThatCannotMoveStopsGenerate(): void
     {
         $dir = $this->getOutputDir(__FUNCTION__);
         $this->createTable('issue_663_a');
         $this->generate($dir, 'issue_663_a');
-        file_put_contents($dir . '/1.0.0/issue_663_old.dat', 'a table of an earlier run');
+        unlink($dir . '/1.0.0/issue_663_a.dat');
+        mkdir($dir . '/1.0.0/issue_663_a.dat');
         $old = $this->files($dir . '/1.0.0');
         $this->changeTable('issue_663_a');
 
-        $this->generate($dir, 'issue_663_a', ['force' => true]);
+        try {
+            $this->generate($dir, 'issue_663_a', ['force' => true]);
+            $this->fail('generate did not stop');
+        } catch (CannotWriteFile $exception) {
+            $this->assertSame(
+                "Unable to write '{$dir}/1.0.0/issue_663_a.dat' file. Is a directory",
+                $exception->getMessage()
+            );
+            $this->assertSame($old, $this->files($dir . '/1.0.0'));
+            $this->assertSame(['1.0.0'], $this->folders($dir));
+        }
+    }
 
-        $new = $this->files($dir . '/1.0.0');
-        $this->assertSame(['issue_663_a.dat', 'issue_663_a.php', 'issue_663_old.dat'], array_keys($new));
-        $this->assertSame("7,NULL\n8,x\n", $new['issue_663_a.dat']);
-        $this->assertNotSame($old['issue_663_a.php'], $new['issue_663_a.php']);
-        $this->assertSame('a table of an earlier run', $new['issue_663_old.dat']);
-        $this->assertSame(['1.0.0'], $this->folders($dir));
+    public function testFileWithTheNameOfTheHiddenFolderStopsGenerate(): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->createTable('issue_663_a');
+        file_put_contents($dir . '/.generate-1.0.0', 'a file of the user');
+
+        try {
+            $this->generate($dir, 'issue_663_a');
+            $this->fail('generate did not stop');
+        } catch (DirectoryNotCreated $exception) {
+            $this->assertSame(
+                "Directory \"{$dir}/.generate-1.0.0\" was not created",
+                $exception->getMessage()
+            );
+            $this->assertSame(['.generate-1.0.0' => 'a file of the user'], $this->files($dir));
+            $this->assertSame([], $this->folders($dir));
+        }
+    }
+
+    /**
+     * The version folder is writable, but the hidden folder needs a writable migrations folder
+     */
+    public function testFolderThatIsNotWritableStopsGenerate(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('The root user can write to a read-only folder');
+        }
+
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->createTable('issue_663_a');
+        $this->generate($dir, 'issue_663_a');
+        $old = $this->files($dir . '/1.0.0');
+        $this->changeTable('issue_663_a');
+        chmod($dir, 0555);
+
+        try {
+            $this->generate($dir, 'issue_663_a', ['force' => true]);
+            $this->fail('generate did not stop');
+        } catch (CannotWriteDirectory $exception) {
+            $this->assertSame(
+                "Unable to write '{$dir}/.generate-1.0.0' directory. Permission denied",
+                $exception->getMessage()
+            );
+            $this->assertSame($old, $this->files($dir . '/1.0.0'));
+        } finally {
+            chmod($dir, 0755);
+        }
     }
 
     /**
@@ -81,6 +143,28 @@ trait Issue663Trait
     }
 
     /**
+     * With no stop, the new files replace the old ones. Another file of the folder stays.
+     */
+    public function testGenerateWithForceReplacesTheFiles(): void
+    {
+        $dir = $this->getOutputDir(__FUNCTION__);
+        $this->createTable('issue_663_a');
+        $this->generate($dir, 'issue_663_a');
+        file_put_contents($dir . '/1.0.0/issue_663_old.dat', 'a table of an earlier run');
+        $old = $this->files($dir . '/1.0.0');
+        $this->changeTable('issue_663_a');
+
+        $this->generate($dir, 'issue_663_a', ['force' => true]);
+
+        $new = $this->files($dir . '/1.0.0');
+        $this->assertSame(['issue_663_a.dat', 'issue_663_a.php', 'issue_663_old.dat'], array_keys($new));
+        $this->assertSame("7,NULL\n8,x\n", $new['issue_663_a.dat']);
+        $this->assertNotSame($old['issue_663_a.php'], $new['issue_663_a.php']);
+        $this->assertSame('a table of an earlier run', $new['issue_663_old.dat']);
+        $this->assertSame(['1.0.0'], $this->folders($dir));
+    }
+
+    /**
      * The name of a table can have only digits, and the path of the migrations folder can have the
      * characters of a pattern
      */
@@ -95,6 +179,32 @@ trait Issue663Trait
         $this->assertSame(['663.dat', '663.php'], array_map('strval', array_keys($this->files($dir . '1.0.0'))));
         $this->assertSame("7\n", $this->files($dir . '1.0.0')['663.dat']);
         $this->assertSame(['1.0.0'], $this->folders($dir));
+    }
+
+    /**
+     * generate removes the link, not the files of the folder that it names
+     */
+    public function testLinkWithTheNameOfTheHiddenFolderKeepsItsTarget(): void
+    {
+        $target = $this->getOutputDir(__FUNCTION__ . '-target');
+        $dir    = $this->getOutputDir(__FUNCTION__);
+        $this->createTable('issue_663_a');
+        file_put_contents($target . '/keep.txt', 'a file of the user');
+        $link = $dir . '/.generate-1.0.0';
+        symlink($target, $link);
+
+        try {
+            $this->generate($dir, 'issue_663_a');
+
+            $this->assertSame(['keep.txt' => 'a file of the user'], $this->files($target));
+            $this->assertSame(['issue_663_a.dat', 'issue_663_a.php'], array_keys($this->files($dir . '/1.0.0')));
+            $this->assertSame(['1.0.0'], $this->folders($dir));
+        } finally {
+            // removeDir() of the next run cannot remove a link
+            if (is_link($link)) {
+                unlink($link);
+            }
+        }
     }
 
     /**

@@ -732,9 +732,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   size ([#659](https://github.com/phalcon/migrations/issues/659)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
-  folder. When `generate` stops, the version folder is the same as before, also with `--force` and
-  after an SQL error. Before, the stop left new `.dat` files next to the old `.php` files. If
-  `generate --force` of an earlier version stopped, generate that version again
+  folder, so the migrations folder must be writable, also with `--force`. When `generate` stops
+  during the read, the version folder is the same as before, also with `--force` and after an SQL
+  error. Before, the stop left new `.dat` files next to the old `.php` files. If
+  `generate --force` of an earlier version of the package stopped, generate that migration version
+  again. `generate` with data first deletes a folder that has the name of its hidden folder. When
+  the process of `generate` was killed, its hidden folder can stay: delete it
   ([#663](https://github.com/phalcon/migrations/issues/663)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
