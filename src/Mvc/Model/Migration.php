@@ -1023,7 +1023,11 @@ class Migration
         $fields   = [];
         $previous = null;
         foreach ($columns as $column) {
-            $field = new FieldDefinition($column, compareColumn: $dialect->normalizeColumn($column));
+            // The form of the server: MariaDB stores some defaults in another form (#571)
+            $field = new FieldDefinition(
+                $column,
+                compareColumn: $dialect->normalizeColumn($column, self::$database->adapter)
+            );
             $field->setPrevious($previous);
             $previous?->setNext($field);
 

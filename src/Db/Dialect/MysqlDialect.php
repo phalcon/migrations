@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Dialect;
 
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use WeakMap;
 
@@ -24,6 +25,7 @@ use function is_scalar;
 use function is_string;
 use function ltrim;
 use function mb_strtolower;
+use function min;
 use function preg_match;
 use function str_split;
 use function strcasecmp;
@@ -281,7 +283,23 @@ final class MysqlDialect extends AbstractDialect
             return $definition;
         }
 
-        $precision             = (int) ($matches[1] ?? 0);
+        [$type, $size] = $this->normalStorage($column);
+        $precision     = (int) ($matches[1] ?? 0);
+        // MariaDB stores the plain function on a DATETIME or TIMESTAMP column, with the precision
+        // of the column for no precision and for a bigger precision
+        if (
+            in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
+            && $adapter instanceof Mysql
+            && $adapter->isMariadb()
+        ) {
+            $precision = $precision === 0 ? (int) $size : min($precision, (int) $size);
+
+            $definition['default']           = $this->normalTime($type, 'CURRENT_TIMESTAMP(' . $precision . ')');
+            $definition['defaultExpression'] = false;
+
+            return $definition;
+        }
+
         $definition['default'] = $precision > 0 ? 'now(' . $precision . ')' : 'now()';
 
         return $definition;

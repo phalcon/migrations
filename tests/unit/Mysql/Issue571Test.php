@@ -37,6 +37,50 @@ final class Issue571Test extends AbstractMysqlTestCase
     private const TABLE = 'issue_571';
 
     /**
+     * MariaDB stores the plain function, with the precision of the column for no precision, for 0
+     * and for a bigger precision (measured on MariaDB 11.4)
+     *
+     * @return array<string, array{string, int|null, string, string}>
+     */
+    public static function mariadbDatetimeProvider(): array
+    {
+        return [
+            'no size'                    => [Column::TYPE_DATETIME, null, 'now()', 'CURRENT_TIMESTAMP'],
+            'size 0'                     => [Column::TYPE_DATETIME, 0, 'now()', 'CURRENT_TIMESTAMP'],
+            'size 3'                     => [Column::TYPE_DATETIME, 3, 'now()', 'CURRENT_TIMESTAMP(3)'],
+            'smaller precision'          => [Column::TYPE_DATETIME, 3, 'now(2)', 'CURRENT_TIMESTAMP(2)'],
+            'bigger precision, no size'  => [Column::TYPE_DATETIME, null, 'now(3)', 'CURRENT_TIMESTAMP'],
+            'bigger precision'           => [Column::TYPE_DATETIME, 2, 'current_timestamp(3)', 'CURRENT_TIMESTAMP(2)'],
+            'precision 0'                => [Column::TYPE_DATETIME, 3, 'current_timestamp(0)', 'CURRENT_TIMESTAMP(3)'],
+            'TIMESTAMP'                  => [Column::TYPE_TIMESTAMP, 6, 'now()', 'CURRENT_TIMESTAMP(6)'],
+            'TIMESTAMP, same precision'  => [Column::TYPE_TIMESTAMP, 6, 'LOCALTIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string, int|null, string, string}>
+     */
+    public static function mariadbExpressionProvider(): array
+    {
+        return [
+            'DATE'           => [Column::TYPE_DATE, null, 'now(3)', 'now(3)'],
+            'VARCHAR'        => [Column::TYPE_VARCHAR, 40, 'current_timestamp()', 'now()'],
+            'sum, DATETIME'  => [Column::TYPE_DATETIME, null, '(now() + interval 1 day)', '(now() + interval 1 day)'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function mysqlProvider(): array
+    {
+        return [
+            'MySQL adapter' => [true],
+            'no adapter'    => [false],
+        ];
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function otherExpressionProvider(): array
@@ -48,6 +92,17 @@ final class Issue571Test extends AbstractMysqlTestCase
             'UTC'            => [Column::TYPE_DATETIME, 'utc_timestamp()'],
             'no parentheses' => [Column::TYPE_VARCHAR, 'now'],
             'text'           => [Column::TYPE_VARCHAR, "_utf8mb4'now()'"],
+        ];
+    }
+
+    /**
+     * @return array<string, array{bool, list<string>}>
+     */
+    public static function serverProvider(): array
+    {
+        return [
+            'MariaDB' => [true, []],
+            'MySQL'   => [false, ['c']],
         ];
     }
 
@@ -73,6 +128,28 @@ final class Issue571Test extends AbstractMysqlTestCase
         ];
     }
 
+    #[DataProvider('mariadbExpressionProvider')]
+    public function testMariadbKeepsTheExpressionOnOtherColumns(
+        string $type,
+        ?int $size,
+        string $default,
+        string $expected
+    ): void {
+        $column = $this->normal($this->column('c', $type, $size, $default, true), $this->adapter(true));
+
+        $this->assertSame($expected, $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
+    }
+
+    #[DataProvider('mariadbDatetimeProvider')]
+    public function testMariadbNormalFormOnDatetime(string $type, ?int $size, string $default, string $expected): void
+    {
+        $column = $this->normal($this->column('c', $type, $size, $default, true), $this->adapter(true));
+
+        $this->assertSame($expected, $column->getDefault());
+        $this->assertFalse($column->isDefaultExpression());
+    }
+
     /**
      * The file has the other form of each expression: no column changes
      */
@@ -93,6 +170,23 @@ final class Issue571Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The test server is MySQL: the live column has the plain function, as the read of MariaDB
+     * gives it. A MySQL file has the expression now() for it.
+     *
+     * @param list<string> $changed
+     */
+    #[DataProvider('serverProvider')]
+    public function testMorphOnMariadbOfAnExpressionOnDatetime(bool $mariadb, array $changed): void
+    {
+        $this->createTable('c DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3)');
+        $adapter = $this->adapter($mariadb);
+
+        $this->morph($adapter, [$this->column('c', Column::TYPE_DATETIME, 3, 'now()', true)]);
+
+        $this->assertSame($changed, $adapter->changed);
+    }
+
+    /**
      * On MySQL, DEFAULT (now()) and DEFAULT CURRENT_TIMESTAMP are two defaults
      */
     public function testMorphOnMysqlChangesAnExpressionToThePlainFunction(): void
@@ -104,6 +198,17 @@ final class Issue571Test extends AbstractMysqlTestCase
 
         $this->assertSame(['c'], $adapter->changed);
         $this->assertSame('CURRENT_TIMESTAMP', $this->liveDefault('c'));
+    }
+
+    #[DataProvider('mysqlProvider')]
+    public function testMysqlKeepsTheExpressionOnDatetime(bool $withAdapter): void
+    {
+        $column = $this->column('c', Column::TYPE_DATETIME, null, 'now()', true);
+
+        $normal = $this->normal($column, $withAdapter ? $this->adapter(false) : null);
+
+        $this->assertSame('now()', $normal->getDefault());
+        $this->assertTrue($normal->isDefaultExpression());
     }
 
     #[DataProvider('timeFunctionProvider')]
