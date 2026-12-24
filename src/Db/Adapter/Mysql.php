@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
@@ -424,11 +425,13 @@ class Mysql extends AbstractAdapter
                 $sql .= ' DEFAULT (' . $default . ')';
             } elseif (
                 in_array($type, [Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP], true)
-                && $this->isCurrentTimestampDefault($default)
+                && is_string($default)
+                && preg_match(MysqlDialect::TIME_FUNCTION, $default) === 1
             ) {
                 // MySQL has the function default only on a DATETIME or TIMESTAMP column. On another
-                // column, the name of the function is a text (#526). With a smaller precision than
-                // the column, the normal form on MySQL is an expression (#636).
+                // column, the name of the function is a text (#526). The names are those of the
+                // compare (#653). With a smaller precision than the column, the normal form on
+                // MySQL is an expression (#636).
                 $normal = $this->dialect->normalizeColumn($column, $this);
                 $sql   .= ' DEFAULT '
                     . ($normal->isDefaultExpression() ? '(' . $normal->getDefault() . ')' : strtoupper($default));

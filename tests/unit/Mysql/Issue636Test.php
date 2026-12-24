@@ -65,6 +65,10 @@ final class Issue636Test extends AbstractMysqlTestCase
             'bigger precision'          => [3, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
             'bigger precision, no size' => [null, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
             'bigger precision, size 0'  => [0, 'CURRENT_TIMESTAMP(6)', 'CURRENT_TIMESTAMP(6)'],
+            // The other names (#653)
+            'LOCALTIME'                 => [null, 'LOCALTIME', 'LOCALTIME'],
+            'LOCALTIMESTAMP, bigger'    => [3, 'localtimestamp(6)', 'LOCALTIMESTAMP(6)'],
+            'NOW, same precision'       => [3, 'NOW(3)', 'NOW(3)'],
         ];
     }
 
@@ -125,17 +129,16 @@ final class Issue636Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The compare takes each name of the function (#537). The SQL writes another name than
-     * CURRENT_TIMESTAMP(n) and NOW() as a text, which MySQL refuses.
+     * The compare (#537) and the SQL (#653) take each name of the function
      */
     #[DataProvider('otherNameProvider')]
-    public function testAnotherNameComparesAsTheExpression(string $default): void
+    public function testAnotherNameIsTheExpression(string $default): void
     {
         $this->createTable(', c DATETIME(3) NULL DEFAULT (now(2))');
         $column = $this->column(Column::TYPE_DATETIME, 3, $default);
 
         $this->assertSame([], $this->morph($column));
-        $this->assertStringEndsWith(" DEFAULT '" . $default . "'", $this->adapter(false)->definition($column));
+        $this->assertStringEndsWith(' DEFAULT (now(2))', $this->adapter(false)->definition($column));
     }
 
     #[DataProvider('smallerPrecisionProvider')]
