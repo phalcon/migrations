@@ -16,7 +16,6 @@ namespace Phalcon\Migrations\Tests\Unit\Migration\Action;
 use Nette\PhpGenerator\PhpFile;
 use Normalizer;
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
@@ -25,11 +24,9 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\MigrationEntityEmpty;
-use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Migration\Action\Generate;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractTestCase;
-use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
@@ -44,13 +41,11 @@ use function class_exists;
 use function constant;
 use function count;
 use function current;
-use function file_get_contents;
 use function file_put_contents;
 use function in_array;
 use function is_array;
 use function iterator_to_array;
 use function method_exists;
-use function mkdir;
 use function property_exists;
 use function str_replace;
 use function strpos;
@@ -72,14 +67,6 @@ final class GenerateTest extends AbstractTestCase
             // The tag of a name of the printer (#554)
             'tag'             => ['t/*(n*/Foo'],
             'tag and a quote' => ["t/*(n*/\\'.PHP_EOL./*(n*/\\'b"],
-        ];
-    }
-
-    public static function upExportDataProvider(): array
-    {
-        return [
-            'always'            => ['always', false],
-            'export from table' => [null, true],
         ];
     }
 
@@ -162,7 +149,7 @@ final class GenerateTest extends AbstractTestCase
             'addAfterCreateTable' => fn (Generate $class) => $class->addAfterCreateTable('test_table', 'oncreate'),
             'addDown'             => fn (Generate $class) => $class->addDown('test_table'),
             'addDropMorph'        => fn (Generate $class) => $class->addDropMorph('test_table'),
-            'addMorph'            => fn (Generate $class) => $class->addMorph(new Snippet(), 'test_table'),
+            'addMorph'            => fn (Generate $class) => $class->addMorph('test_table'),
             'addUp'               => fn (Generate $class) => $class->addUp('test_table'),
             'checkEntityExists'   => fn (Generate $class) => $class->checkEntityExists(),
         ];
@@ -184,7 +171,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns);
         $class->createEntity();
-        $class->addMorph(new Snippet(), 'test_table');
+        $class->addMorph('test_table');
 
         $code = $class->getCode();
 
@@ -203,7 +190,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns);
         $class->createEntity();
-        $class->addMorph(new Snippet(), 'test_table');
+        $class->addMorph('test_table');
 
         $code = $class->getCode();
 
@@ -222,7 +209,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns);
         $class->createEntity();
-        $class->addMorph(new Snippet(), 'test_table');
+        $class->addMorph('test_table');
 
         $code = $class->getCode();
 
@@ -251,7 +238,7 @@ final class GenerateTest extends AbstractTestCase
         $class->createEntity();
 
         // The defaults: the referenced schema is written, the auto increment value is not
-        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+        $code = $class->addMorph('test_table')->getCode();
 
         $this->assertStringContainsString("'referencedSchema' => 'public'", $code);
         $this->assertStringContainsString("'AUTO_INCREMENT' => ''", $code);
@@ -268,7 +255,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns);
         $class->createEntity();
-        $class->addMorph(new Snippet(), 'test_table')
+        $class->addMorph('test_table')
               ->addUp('test_table', 'always')
               ->addDown('test_table', 'always')
               ->addAfterCreateTable('test_table', 'oncreate');
@@ -313,8 +300,27 @@ final class GenerateTest extends AbstractTestCase
         $this->assertStringNotContainsString('batchInsert', $code);
     }
 
-    #[DataProvider('upExportDataProvider')]
-    public function testAddUpWithExportDataWritesEachColumn(?string $exportData, bool $fromTable): void
+    /**
+     * @see https://github.com/phalcon/migrations/issues/543
+     */
+    public function testAddUpLeavesOutAGeneratedColumn(): void
+    {
+        $class = new Generate('mysql', [
+            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
+            new Column('a', ['type' => Column::TYPE_INTEGER]),
+            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
+        ]);
+
+        $this->assertStringContainsString(
+            "\$this->batchInsert(self::TABLE_NAME, [\n            'id',\n            'a',\n        ]);",
+            $class->createEntity()->addUp('test_table', 'always')->getCode()
+        );
+    }
+
+    /**
+     * A second read of the columns does not repeat the names (H2 of the refactoring)
+     */
+    public function testAddUpWithExportDataWritesEachColumnOneTime(): void
     {
         $columns = [
             new Column('id', ['type' => Column::TYPE_INTEGER, 'size' => 11, 'notNull' => true]),
@@ -323,9 +329,9 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns);
         $class->createEntity();
-        foreach ($class->getColumns() as $name => $def) {
-        }
-        $class->addUp('test_table', $exportData, $fromTable);
+        iterator_to_array($class->getColumns());
+        iterator_to_array($class->getColumns());
+        $class->addUp('test_table', 'always');
 
         $this->assertStringContainsString(
             "\$this->batchInsert(self::TABLE_NAME, [\n            'id',\n            'name',\n        ]);",
@@ -450,7 +456,6 @@ final class GenerateTest extends AbstractTestCase
         $this->assertIsObject($class->getIndexes());
         $this->assertIsObject($class->getReferences());
         $this->assertIsArray($class->getOptions(false));
-        $this->assertNull($class->getPrimaryColumnName());
     }
 
     /**
@@ -466,7 +471,6 @@ final class GenerateTest extends AbstractTestCase
         $this->assertIsObject($class->getIndexes());
         $this->assertIsObject($class->getReferences());
         $this->assertIsArray($class->getOptions(false));
-        $this->assertNull($class->getPrimaryColumnName());
     }
 
     /**
@@ -543,9 +547,10 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
-     * DataFile writes the data files: Generate gives only the query
+     * DataFile writes the data files and has the query of the export
      *
      * @see https://github.com/phalcon/migrations/issues/345
+     * @see https://github.com/phalcon/migrations/issues/705
      */
     public function testDataExportMethodsAreRemoved(): void
     {
@@ -553,66 +558,7 @@ final class GenerateTest extends AbstractTestCase
         $this->assertFalse(method_exists(Generate::class, 'getNumericColumns'));
         $this->assertFalse(property_exists(Generate::class, 'numericColumns'));
         $this->assertFalse(property_exists(Generate::class, 'numericColumnTypes'));
-        $this->assertTrue((new ReflectionMethod(Generate::class, 'exportQuery'))->isPublic());
-    }
-
-    /**
-     * The rows in the order of the primary key: two exports of the same data
-     * give the same file
-     *
-     * @see https://github.com/phalcon/migrations/issues/329
-     */
-    public function testExportQueryOrdersByThePrimaryKey(): void
-    {
-        $connection = Connection::fromConfig(Config::fromArray([
-            'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
-        ]));
-        // A text primary key: SQLite gives the rows in the order of the inserts
-        $connection->execute('CREATE TABLE dump_order (code TEXT NOT NULL PRIMARY KEY, n INTEGER)');
-        $connection->execute("INSERT INTO dump_order VALUES ('c', 3), ('a', 1), ('b', 2)");
-        $columns = [
-            new Column('code', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true, 'primary' => true]),
-            new Column('n', ['type' => Column::TYPE_INTEGER, 'notNull' => false]),
-        ];
-        $dir = $this->getOutputDir('generate-dump-order');
-
-        // The primary key from the column, and from an index of each kind
-        $generates = [
-            '1.0.0' => new Generate('sqlite', $columns),
-            '1.0.1' => new Generate('sqlite', [], [new Index('pk_order', ['code'], Index::TYPE_PRIMARY)]),
-            '1.0.2' => new Generate('sqlite', [], [new Index('pk_order', ['code'], Index::TYPE_PRIMARY_ALT)]),
-            '1.0.3' => new Generate('sqlite', [], [new Index('PRIMARY', ['code'], '')]),
-        ];
-        foreach ($generates as $version => $generate) {
-            mkdir($dir . '/' . $version);
-            (new DataFile(DataFile::path($dir . '/', $version, 'dump_order')))->write(
-                $connection->iterate($generate->exportQuery($connection, 'dump_order')),
-                []
-            );
-
-            $this->assertSame("a,1\nb,2\nc,3\n", file_get_contents($dir . '/' . $version . '/dump_order.dat'));
-        }
-    }
-
-    /**
-     * The ORDER BY has the columns of the primary index, not of an index before it, in quotes
-     *
-     * @see https://github.com/phalcon/migrations/issues/345
-     */
-    public function testExportQueryQuotesTheColumnsOfThePrimaryIndex(): void
-    {
-        $connection = Connection::fromConfig(Config::fromArray([
-            'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
-        ]));
-        $generate   = new Generate('sqlite', [], [
-            new Index('idx_n', ['n'], ''),
-            new Index('pk_order', ['code', 'n'], Index::TYPE_PRIMARY),
-        ]);
-
-        $this->assertSame(
-            'SELECT * FROM "dump_order" ORDER BY "code", "n"',
-            $generate->exportQuery($connection, 'dump_order')
-        );
+        $this->assertFalse(method_exists(Generate::class, 'exportQuery'));
     }
 
     /**
@@ -651,7 +597,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('mysql', $columns, $indexes, $references, ['TABLE_COLLATION' => "x'y"]);
         $class->createEntity();
-        $class->addMorph(new Snippet(), "o'brien")
+        $class->addMorph("o'brien")
               ->addUp("o'brien", 'always')
               ->addDown("o'brien", 'always');
 
@@ -690,7 +636,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('postgresql', $columns);
         $class->createEntity();
-        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+        $code = $class->addMorph('test_table')->getCode();
 
         $this->assertStringContainsString("'comment' => \"e\u{0301}\"", $code);
     }
@@ -732,7 +678,7 @@ final class GenerateTest extends AbstractTestCase
     {
         $class = new Generate('mysql', [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])]);
         $class->createEntity();
-        $class->addMorph(new Snippet(), $table);
+        $class->addMorph($table);
 
         $fileName = $this->getOutputDir('issue-87-names') . '/' . $this->dataName() . '.php';
         file_put_contents($fileName, $class->getCode());
@@ -838,7 +784,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('postgresql', $columns);
         $class->createEntity();
-        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+        $code = $class->addMorph('test_table')->getCode();
 
         $this->assertStringContainsString('\'comment\' => "e\xCC\x81"', $code);
         $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
@@ -860,7 +806,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('postgresql', $columns);
         $class->createEntity();
-        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+        $code = $class->addMorph('test_table')->getCode();
 
         $this->assertStringContainsString('\'comment\' => "a\xFFb"', $code);
         $this->assertStringContainsString("'comment' => \"\u{00E9}\"", $code);
@@ -887,7 +833,7 @@ final class GenerateTest extends AbstractTestCase
 
         $class = new Generate('postgresql', $columns);
         $class->createEntity();
-        $code = $class->addMorph(new Snippet(), 'test_table')->getCode();
+        $code = $class->addMorph('test_table')->getCode();
 
         $this->assertStringContainsString('\'comment\' => "see /\x2A(n*/Foo"', $code);
         $this->assertStringContainsString('\'comment\' => "/\x2A(c*/Bar"', $code);
@@ -1295,96 +1241,6 @@ final class GenerateTest extends AbstractTestCase
         );
     }
 
-    /**
-     * @throws UnknownColumnTypeException
-     */
-    public function testGetPrimaryColumnNameIsTheLastPrimaryColumn(): void
-    {
-        $columns = [
-            new Column('a', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
-            new Column('b', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
-            new Column('c', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
-        ];
-
-        $class = new Generate('mysql', $columns);
-        iterator_to_array($class->getColumns());
-
-        $this->assertSame('b', $class->getPrimaryColumnName());
-    }
-
-    public function testGetPrimaryColumnNameWithNoReadOfTheColumns(): void
-    {
-        $columns = [
-            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
-            new Column('name', ['type' => Column::TYPE_VARCHAR, 'size' => 10, 'notNull' => true]),
-        ];
-
-        $this->assertSame('id', (new Generate('mysql', $columns))->getPrimaryColumnName());
-    }
-
-    /**
-     * @throws UnknownColumnTypeException
-     */
-    public function testGetQuoteWrappedColumns(): void
-    {
-        $columns = [
-            new Column('column1', [
-                'type'    => Column::TYPE_INTEGER,
-                'size'    => 10,
-                'notNull' => true,
-            ]),
-            new Column('column2', [
-                'type'    => Column::TYPE_VARCHAR,
-                'size'    => 255,
-                'notNull' => true,
-            ]),
-        ];
-
-        $class           = new Generate('mysql', $columns);
-        $preparedColumns = [];
-        foreach ($class->getColumns() as $name => $definition) {
-            $preparedColumns[$name] = $definition;
-        }
-
-        $this->assertSame(count($columns), count($preparedColumns));
-        $this->assertSame(count($columns), count($class->getQuoteWrappedColumns()));
-        $this->assertSame("'column1'", $class->getQuoteWrappedColumns()[0]);
-        $this->assertSame("'column2'", $class->getQuoteWrappedColumns()[1]);
-    }
-
-    /**
-     * A second read of the columns does not repeat the names (H2 of the refactoring)
-     *
-     * @throws UnknownColumnTypeException
-     */
-    public function testGetQuoteWrappedColumnsAfterTwoReadsHasEachColumnOneTime(): void
-    {
-        $columns = [
-            new Column('column1', ['type' => Column::TYPE_INTEGER, 'size' => 10, 'notNull' => true]),
-            new Column('column2', ['type' => Column::TYPE_VARCHAR, 'size' => 255, 'notNull' => true]),
-        ];
-
-        $class = new Generate('mysql', $columns);
-        iterator_to_array($class->getColumns());
-        iterator_to_array($class->getColumns());
-
-        $this->assertSame(["'column1'", "'column2'"], $class->getQuoteWrappedColumns());
-    }
-
-    /**
-     * @see https://github.com/phalcon/migrations/issues/543
-     */
-    public function testGetQuoteWrappedColumnsLeavesOutAGeneratedColumn(): void
-    {
-        $columns = [
-            new Column('id', ['type' => Column::TYPE_INTEGER, 'primary' => true]),
-            new Column('a', ['type' => Column::TYPE_INTEGER]),
-            new Column('b', ['type' => Column::TYPE_INTEGER, 'generated' => '(`a` * 2)']),
-        ];
-
-        $this->assertSame(["'id'", "'a'"], (new Generate('mysql', $columns))->getQuoteWrappedColumns());
-    }
-
     public function testGetReferences(): void
     {
         $references = [
@@ -1550,6 +1406,25 @@ final class GenerateTest extends AbstractTestCase
         }
     }
 
+    /**
+     * Members that only the tests called
+     *
+     * @see https://github.com/phalcon/migrations/issues/705
+     */
+    public function testUnusedMembersAreRemoved(): void
+    {
+        $names = static fn (string $method): array => array_map(
+            static fn (ReflectionParameter $parameter): string => $parameter->getName(),
+            (new ReflectionMethod(Generate::class, $method))->getParameters()
+        );
+
+        $this->assertFalse(method_exists(Generate::class, 'getPrimaryColumnName'));
+        $this->assertTrue((new ReflectionMethod(Generate::class, 'getQuoteWrappedColumns'))->isPrivate());
+        $this->assertSame(['table', 'exportData'], $names('addDown'));
+        $this->assertSame(['table', 'skipRefSchema', 'skipAI'], $names('addMorph'));
+        $this->assertSame(['table', 'exportData'], $names('addUp'));
+    }
+
     public function testWrapWithQuotes(): void
     {
         $class = new Generate('mysql');
@@ -1616,7 +1491,7 @@ final class GenerateTest extends AbstractTestCase
         $class = new Generate('postgresql', $columns, $indexes, $references);
         $class->createEntity();
 
-        return $class->addMorph(new Snippet(), 'test_table')
+        return $class->addMorph('test_table')
                      ->addUp('test_table', 'always')
                      ->getCode();
     }

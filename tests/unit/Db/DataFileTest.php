@@ -102,6 +102,21 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * An index is the primary key by its type or by its name
+     *
+     * @see https://github.com/phalcon/migrations/issues/329
+     */
+    public function testExportQueryOrdersByEachKindOfPrimaryIndex(): void
+    {
+        foreach ([['pk', Index::TYPE_PRIMARY], ['pk', Index::TYPE_PRIMARY_ALT], ['PRIMARY', '']] as [$name, $type]) {
+            $this->assertSame(
+                'SELECT * FROM "dump_order" ORDER BY "code"',
+                DataFile::exportQuery($this->connection(), 'dump_order', [new Index($name, ['code'], $type)], [])
+            );
+        }
+    }
+
+    /**
      * The columns of the primary index, not of an index before it, in quotes
      */
     public function testExportQueryOrdersByTheColumnsOfThePrimaryIndex(): void

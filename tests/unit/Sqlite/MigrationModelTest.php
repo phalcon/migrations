@@ -33,6 +33,7 @@ use function array_map;
 use function array_values;
 use function file_put_contents;
 use function implode;
+use function method_exists;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
@@ -129,17 +130,8 @@ final class MigrationModelTest extends AbstractTestCase
     }
 
     /**
-     * An action uses the adapter of setup() only for the same config object (decision D4.4)
+     * An action uses the database of setup() only for the same config object (decision D4.4)
      */
-    public function testGetAdapterForGivesTheAdapterOfTheSameConfigOnly(): void
-    {
-        $config = $this->config();
-        Migration::setup($config);
-
-        $this->assertSame(Migration::getAdapter(), Migration::getAdapterFor($config));
-        $this->assertNull(Migration::getAdapterFor($this->config()));
-    }
-
     public function testGetDatabaseForGivesTheDatabaseOfTheSameConfigOnly(): void
     {
         $config = $this->config();
@@ -199,19 +191,6 @@ final class MigrationModelTest extends AbstractTestCase
             'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true])],
         ]);
         $this->assertTrue(Migration::getAdapter()->tableExists('mm_after_error'));
-    }
-
-    public function testIsSameTableOnPostgresqlKeepsTheCase(): void
-    {
-        foreach (['postgresql', 'PostgreSQL'] as $adapter) {
-            $config = Config::fromArray(['database' => ['adapter' => $adapter]]);
-
-            $this->assertFalse(Migration::isSameTable($config, 'Users', 'users'));
-            $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
-        }
-
-        $mysql = Config::fromArray(['database' => ['adapter' => 'mysql']]);
-        $this->assertTrue(Migration::isSameTable($mysql, 'Users', 'users'));
     }
 
     public function testMigrateToSameVersionDoesNothing(): void
@@ -509,6 +488,18 @@ final class MigrationModelTest extends AbstractTestCase
         $output = (string) ob_get_clean();
 
         $this->assertStringContainsString(': SELECT 1  => ', $output);
+    }
+
+    /**
+     * Methods that only the tests called: Db\Database has their rules
+     *
+     * @see https://github.com/phalcon/migrations/issues/705
+     */
+    public function testUnusedMembersAreRemoved(): void
+    {
+        $this->assertFalse(method_exists(Migration::class, 'getAdapterFor'));
+        $this->assertFalse(method_exists(Migration::class, 'isSameTable'));
+        $this->assertFalse(method_exists(Migration::class, 'resolveDbSchema'));
     }
 
     private function config(string $adapter = 'sqlite'): Config

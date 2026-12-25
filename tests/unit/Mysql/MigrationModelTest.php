@@ -14,7 +14,6 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use PDOException;
-use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\Index;
@@ -307,24 +306,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
     }
 
     /**
-     * The test server has lower_case_table_names 0. With the connection of the model for the
-     * config, the case of a table name matters; with no connection for the config, it does not
-     * (#347, #478).
+     * The test server has lower_case_table_names 0: it keeps the case of a table name (decision
+     * D2.4, #343, #478)
      */
-    public function testDatabaseComparesTheTableNamesAsIsSameTable(): void
+    public function testDatabaseComparesTheTableNamesAsTheServer(): void
     {
         $config = static::getMigrationsConfig();
         Migration::setup($config);
         $server = Migration::getAdapter()->fetchOne('SELECT @@lower_case_table_names AS value');
         $this->assertSame(0, (int) $server['value']);
 
-        $other    = Config::fromArray(['database' => ['adapter' => 'mysql']]);
         $database = new Database(Migration::getAdapter(), $config);
 
-        $this->assertFalse(Migration::isSameTable($config, 'Users', 'users'));
-        $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
-        $this->assertTrue(Migration::isSameTable($other, 'Users', 'users'));
-        $this->assertTrue(Migration::isSameTable($other, 'users', 'users'));
         $this->assertFalse($database->isSameTable('Users', 'users'));
         $this->assertTrue($database->isSameTable('users', 'users'));
     }
@@ -425,47 +418,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $schema = Migration::getSchema();
 
         $this->assertSame($_ENV['MYSQL_TEST_DB_DATABASE'], $schema);
-    }
-
-    /**
-     * The test server has lower_case_table_names 0: it keeps the case of a
-     * table name (decision D2.4)
-     *
-     * @see https://github.com/phalcon/migrations/issues/343
-     */
-    public function testIsSameTableFollowsTheServer(): void
-    {
-        $config = static::getMigrationsConfig();
-        Migration::setup($config);
-        $server = Migration::getAdapter()->fetchOne('SELECT @@lower_case_table_names AS value');
-        $this->assertSame(0, (int) $server['value']);
-
-        $this->assertFalse(Migration::isSameTable($config, 'Phalcon_Migrations', 'phalcon_migrations'));
-        $this->assertTrue(Migration::isSameTable($config, 'users', 'users'));
-    }
-
-    /**
-     * A config that is not the config of setup() uses the adapter of the
-     * caller. With no adapter, the case does not matter, as before. The
-     * adapter of the caller comes before the adapter of setup().
-     *
-     * @see https://github.com/phalcon/migrations/issues/343
-     */
-    public function testIsSameTableUsesTheAdapterOfTheCaller(): void
-    {
-        $config = Config::fromArray(['database' => ['adapter' => 'mysql']]);
-
-        $this->assertFalse(Migration::isSameTable($config, 'Users', 'users', Migration::getAdapter()));
-        $this->assertTrue(Migration::isSameTable($config, 'Users', 'users'));
-
-        // A server with lower_case_table_names 1, and the config of setup() (0)
-        $setup = static::getMigrationsConfig();
-        Migration::setup($setup);
-        $caller = $this->createMock(AdapterInterface::class);
-        $caller->method('fetchOne')->willReturn(['value' => '1']);
-
-        $this->assertTrue(Migration::isSameTable($setup, 'Users', 'users', $caller));
-        $this->assertFalse(Migration::isSameTable($setup, 'Users', 'users'));
     }
 
     public function testMigrateWithoutSkipForeignChecksChecksTheForeignKeys(): void
@@ -1833,58 +1785,6 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertContains('id', $columnNames);
         $this->assertContains('username', $columnNames);
         $this->assertContains('email', $columnNames);
-    }
-
-    public function testResolveDbSchemaReturnsDbnameForMysql(): void
-    {
-        $config = Config::fromArray([
-            'database' => ['adapter' => 'mysql', 'dbname' => 'app_db'],
-        ]);
-
-        $this->assertSame('app_db', Migration::resolveDbSchema($config));
-    }
-
-    // -------------------------------------------------------------------------
-    // resolveDbSchema — pure logic, no query needed
-    // -------------------------------------------------------------------------
-
-    public function testResolveDbSchemaReturnsExplicitSchema(): void
-    {
-        $config = Config::fromArray([
-            'database' => ['adapter' => 'mysql', 'dbname' => 'mydb', 'schema' => 'custom'],
-        ]);
-
-        $this->assertSame('custom', Migration::resolveDbSchema($config));
-    }
-
-    /**
-     * The schema of the config needs no dialect, so the adapter name is not read
-     */
-    public function testResolveDbSchemaReturnsExplicitSchemaOfAnUnknownAdapter(): void
-    {
-        $config = Config::fromArray([
-            'database' => ['adapter' => 'oracle', 'dbname' => 'mydb', 'schema' => 'custom'],
-        ]);
-
-        $this->assertSame('custom', Migration::resolveDbSchema($config));
-    }
-
-    public function testResolveDbSchemaReturnsNullForSqlite(): void
-    {
-        $config = Config::fromArray([
-            'database' => ['adapter' => 'sqlite', 'dbname' => 'mydb'],
-        ]);
-
-        $this->assertNull(Migration::resolveDbSchema($config));
-    }
-
-    public function testResolveDbSchemaReturnsPublicForPostgresql(): void
-    {
-        $config = Config::fromArray([
-            'database' => ['adapter' => 'postgresql', 'dbname' => 'mydb'],
-        ]);
-
-        $this->assertSame('public', Migration::resolveDbSchema($config));
     }
 
     /**
