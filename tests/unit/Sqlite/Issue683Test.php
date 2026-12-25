@@ -44,11 +44,15 @@ final class Issue683Test extends AbstractSqliteTestCase
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], "'0'"],
             'BOOLEAN, the text false' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'false'], "'0'"],
             'BOOLEAN, the text true' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'true'], "'1'"],
+            'BOOLEAN, the text true as an expression' => [
+                ['type' => Column::TYPE_BOOLEAN, 'default' => 'true', 'defaultExpression' => true],
+                "'1'",
+            ],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], "'1'"],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], "'0'"],
             'INTEGER, false as an expression' => [
                 ['type' => Column::TYPE_INTEGER, 'default' => false, 'defaultExpression' => true],
-                "'0'",
+                '0',
             ],
             'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'default' => false], "'0'"],
         ];
@@ -64,6 +68,24 @@ final class Issue683Test extends AbstractSqliteTestCase
 
         $this->assertSame($default, $this->liveDefault());
         $this->assertSame([], $this->morph($options));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/687
+     */
+    public function testTheBooleanTextOfATableReadsAsANumber(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute(
+            'CREATE TABLE ' . self::TABLE . " (a BOOLEAN DEFAULT 'true', b BOOLEAN DEFAULT false, c TEXT DEFAULT 'true')"
+        );
+
+        $columns = $db->listColumns('main', self::TABLE);
+
+        $this->assertSame(1, $columns['a']->getDefault());
+        $this->assertSame(0, $columns['b']->getDefault());
+        $this->assertFalse($columns['b']->isDefaultExpression());
+        $this->assertSame('true', $columns['c']->getDefault());
     }
 
     /**

@@ -238,6 +238,12 @@ final class ColumnTest extends AbstractTestCase
 
         $this->assertSame('NOT false', $column->getDefault());
         $this->assertTrue($column->isDefaultExpression());
+
+        // MySQL takes only an expression as the default of a TEXT column
+        $column = new Column('c', ['type' => Column::TYPE_TEXT, 'default' => true, 'defaultExpression' => true]);
+
+        $this->assertSame(1, $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
     }
 
     /**

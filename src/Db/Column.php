@@ -150,24 +150,20 @@ final class Column
         $this->type = !$keepsSize && defined(self::class . '::TYPE_' . strtoupper($type)) ? $lower : $type;
 
         if (array_key_exists('default', $definition)) {
-            // PostgreSQL shows a boolean as a text, which another server does not take (#687)
             $default = $definition['default'];
-            if ($this->type === self::TYPE_BOOLEAN && is_string($default)) {
-                $default = match (strtolower(trim($default))) {
+            if ($this->type === self::TYPE_BOOLEAN) {
+                // PostgreSQL shows a boolean as a text, which another server does not take. A boolean
+                // is a value, not an expression: PostgreSQL refuses the expression 1 (#687).
+                $default = match (is_string($default) ? strtolower(trim($default)) : null) {
                     'true'  => true,
                     'false' => false,
                     default => $default,
                 };
+                $this->defaultExpression = $this->defaultExpression && !is_bool($default);
             }
 
-            // The database has no PHP boolean, and the text of false is the empty text (#683). A
-            // boolean is a value, not an expression: PostgreSQL refuses DEFAULT 1 on a BOOLEAN (#687).
-            if (is_bool($default)) {
-                $default                 = (int) $default;
-                $this->defaultExpression = false;
-            }
-
-            $this->default    = $default;
+            // The database has no PHP boolean, and the text of false is the empty text (#683)
+            $this->default    = is_bool($default) ? (int) $default : $default;
             $this->hasDefault = true;
         } else {
             $this->default    = null;

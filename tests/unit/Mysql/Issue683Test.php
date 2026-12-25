@@ -47,6 +47,10 @@ final class Issue683Test extends AbstractMysqlTestCase
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], '0'],
             'BOOLEAN, the text false' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'false'], '0'],
             'BOOLEAN, the text true' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'true'], '1'],
+            'BOOLEAN, the text true as an expression' => [
+                ['type' => Column::TYPE_BOOLEAN, 'default' => 'true', 'defaultExpression' => true],
+                '1',
+            ],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], '1'],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], '0'],
             'INTEGER, false as an expression' => [
@@ -54,6 +58,11 @@ final class Issue683Test extends AbstractMysqlTestCase
                 '0',
             ],
             'INTEGER, true' => [['type' => Column::TYPE_INTEGER, 'default' => true], '1'],
+            // MySQL takes only an expression as the default of a TEXT column
+            'TEXT, true as an expression' => [
+                ['type' => Column::TYPE_TEXT, 'default' => true, 'defaultExpression' => true],
+                '1',
+            ],
             'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false], '0'],
             'VARCHAR, true' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => true], '1'],
         ];
