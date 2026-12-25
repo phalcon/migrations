@@ -28,6 +28,32 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class PostgresqlDialectTest extends AbstractDialectTestCase
 {
+    /**
+     * The default in the file, and the default that PostgreSQL shows
+     *
+     * @return array<array{int|string, string}>
+     */
+    public static function booleanDefaultProvider(): array
+    {
+        return [
+            '0'            => ['0', 'false'],
+            'f'            => ['f', 'false'],
+            'False'        => ['False', 'false'],
+            'n'            => ['n', 'false'],
+            'no'           => ['no', 'false'],
+            'off'          => ['off', 'false'],
+            '1'            => ['1', 'true'],
+            't'            => ['t', 'true'],
+            'spaces'       => [" true\n", 'true'],
+            'y'            => ['y', 'true'],
+            'YES'          => ['YES', 'true'],
+            'on'           => ['on', 'true'],
+            'a number'     => [1, 'true'],
+            'another text' => ['maybe', 'maybe'],
+            'empty'        => ['', ''],
+        ];
+    }
+
     public static function ddlProvider(): array
     {
         return [
@@ -115,6 +141,29 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         ]));
 
         $this->assertFalse($column->isNotNull());
+    }
+
+    /**
+     * PostgreSQL shows only true or false for each text of a boolean
+     *
+     * @see https://github.com/phalcon/migrations/issues/683
+     */
+    #[DataProvider('booleanDefaultProvider')]
+    public function testBooleanDefaultIsTrueOrFalse(int|string $default, string $expected): void
+    {
+        $column = new Column('c', ['type' => Column::TYPE_BOOLEAN, 'default' => $default]);
+
+        $this->assertSame($expected, $this->dialect()->normalizeColumn($column)->getDefault());
+    }
+
+    /**
+     * The text of a column that is not a BOOLEAN stays
+     */
+    public function testBooleanTextOfAnotherTypeStays(): void
+    {
+        $column = new Column('c', ['type' => Column::TYPE_VARCHAR, 'default' => 'yes']);
+
+        $this->assertSame('yes', $this->dialect()->normalizeColumn($column)->getDefault());
     }
 
     /**
