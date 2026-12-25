@@ -44,6 +44,11 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected const DEFAULT_IS_EXPRESSION = '1';
 
+    /**
+     * The default of the column "c", NULL for no default (#671)
+     */
+    protected const DEFAULT_SQL = 'c.column_default';
+
     protected const EXTENDED_SQL = "''";
 
     /**
@@ -429,6 +434,7 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $autoInc    = static::AUTO_INC_SQL;
         $comment    = static::COMMENT_SQL;
+        $default    = static::DEFAULT_SQL;
         $expression = static::DEFAULT_IS_EXPRESSION;
         $extended   = static::EXTENDED_SQL;
         $generated  = static::GENERATED_SQL;
@@ -454,13 +460,7 @@ abstract class AbstractAdapter implements AdapterInterface
                     c.datetime_precision
                 )                AS size,
                 c.numeric_scale  AS numeric_scale,
-                CASE
-                    WHEN (
-                        c.column_default IS NULL
-                        OR c.column_default = 'NULL'
-                    ) THEN NULL
-                    ELSE c.column_default
-                END              AS default_value,
+                $default         AS default_value,
                 $expression      AS is_default_expression,
                 CASE c.data_type
                     WHEN 'bigint'    THEN 1
