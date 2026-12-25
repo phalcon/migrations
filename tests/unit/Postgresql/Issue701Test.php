@@ -46,8 +46,8 @@ final class Issue701Test extends AbstractPostgresqlTestCase
 
     protected function setUp(): void
     {
-        parent::setUp();
         $this->zone = getenv('PGTZ');
+        parent::setUp();
         putenv('PGTZ=UTC');
     }
 
@@ -64,6 +64,11 @@ final class Issue701Test extends AbstractPostgresqlTestCase
     public static function otherDefaultProvider(): array
     {
         return [
+            'another fraction' => [
+                Column::TYPE_TIMESTAMPTZ,
+                '2026-01-02 07:00:00.5-05',
+                "TIMESTAMPTZ DEFAULT '2026-01-02 12:00:00+00'",
+            ],
             'another moment'   => [
                 Column::TYPE_TIMESTAMPTZ,
                 '2026-01-02 08:00:00-05',
@@ -118,13 +123,17 @@ final class Issue701Test extends AbstractPostgresqlTestCase
     public static function textProvider(): array
     {
         return [
-            'a day that does not exist'   => ['2026-02-30 12:00:00-05'],
-            'a month that does not exist' => ['2026-13-45 12:00:00-05'],
-            'a year before Christ'        => ['0044-03-15 07:03:58-04:56:02 BC'],
-            'a year with five digits'     => ['12026-01-02 07:00:00-05'],
-            'infinity'                    => ['infinity'],
-            'no offset'                   => ['2026-01-02 12:00:00'],
-            'the time function'           => ['now()'],
+            'a day that does not exist'     => ['2026-02-30 12:00:00-05'],
+            'a month that does not exist'   => ['2026-13-45 12:00:00-05'],
+            'a year before 0001 in UTC'     => ['0001-01-01 00:00:00+00:53:28'],
+            'a year before Christ'          => ['0044-03-15 07:03:58-04:56:02 BC'],
+            'a year with five digits'       => ['12026-01-02 07:00:00-05'],
+            'an offset of 16 hours'         => ['2026-01-02 00:00:00+16'],
+            'an offset with the second 60'  => ['2026-01-02 00:00:00+05:30:60'],
+            'infinity'                      => ['infinity'],
+            'no offset'                     => ['2026-01-02 12:00:00'],
+            'the time function'             => ['now()'],
+            'the year 0000, 0001 in UTC'    => ['0000-12-31 23:00:00-05'],
         ];
     }
 

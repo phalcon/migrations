@@ -210,9 +210,11 @@ final class PostgresqlDialect extends AbstractDialect
         . ' ELSE data_type END';
 
     /**
-     * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05
+     * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05.
+     * PostgreSQL has no year 0000, and its largest offset is 15:59:59.
      */
-    private const MOMENT = '/\A\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?[+-]\d\d(?::\d\d){0,2}\z/';
+    private const MOMENT = '/\A(?!0000)\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?'
+        . '[+-](?:0\d|1[0-5])(?::[0-5]\d){0,2}\z/';
 
     /**
      * The integer columns of a table with their sequence: the default is nextval() of the sequence
@@ -315,7 +317,8 @@ final class PostgresqlDialect extends AbstractDialect
     /**
      * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
      * that it takes for a boolean, for example 'off' (#683). Column gives 1 or 0 for true or false
-     * (#687). It shows a moment in the time zone of the session: the normal form is in UTC (#701).
+     * (#687). PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC
+     * (#701).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
@@ -394,8 +397,9 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
-     * A full moment with its offset, as PostgreSQL writes it. generate of an earlier version wrote
-     * TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667). Another text does not change (#701).
+     * The moment in UTC of a full moment with its offset, as PostgreSQL writes it. generate of an
+     * earlier version wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667). Another text does not
+     * change (#701).
      */
     private function momentInUtc(string $type, mixed $value): mixed
     {
@@ -407,7 +411,7 @@ final class PostgresqlDialect extends AbstractDialect
             return $value;
         }
 
-        // PHP reads a day that does not exist as a later day: the server must refuse it
+        // PHP reads a day that does not exist as a later day: such a text does not change
         $moment = date_create_immutable($value);
         if ($moment === false || $moment->format('Y-m-d') !== substr($value, 0, 10)) {
             return $value;
@@ -415,6 +419,7 @@ final class PostgresqlDialect extends AbstractDialect
 
         $text = $moment->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
 
-        return rtrim(rtrim($text, '0'), '.') . '+00';
+        // PostgreSQL has no year 0000: a moment before the year 0001 in UTC does not change
+        return $text < '0001' ? $value : rtrim(rtrim($text, '0'), '.') . '+00';
     }
 }
