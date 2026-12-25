@@ -28,11 +28,11 @@
     "require": {
         "php": ">=8.2 <9.0",
         "ext-mbstring": "*",
+        "ext-pdo": "*",
         "phalcon/cli-options-parser": "^2.0",
         "nette/php-generator": "^4.2.5"
     },
     "require-dev": {
-        "ext-pdo": "*",
         "friendsofphp/php-cs-fixer": "^3.95",
         "pds/skeleton": "^1.0",
         "pds/composer-script-names": "^1.0",
