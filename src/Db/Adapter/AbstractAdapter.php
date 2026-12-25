@@ -546,7 +546,8 @@ abstract class AbstractAdapter implements AdapterInterface
                 $type = '';
             }
 
-            $indexes[$name] = new Index($name, $data['columns'], $type, $data['lengths']);
+            // A name of digits is an int as an array key (#711)
+            $indexes[$name] = new Index((string) $name, $data['columns'], $type, $data['lengths']);
         }
 
         return $indexes;
@@ -670,7 +671,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
         $references = [];
         foreach ($groups as $name => $data) {
-            $references[$name] = new Reference($name, $data);
+            $references[$name] = new Reference((string) $name, $data);
         }
 
         return $references;
