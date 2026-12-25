@@ -738,6 +738,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `listColumns()`, expect the text `NULL` and `hasDefault()` true, not no default. A column with
     `DEFAULT NULL` or with no default does not change, and MariaDB does not change
     ([#671](https://github.com/phalcon/migrations/issues/671)).
+84. Make sure that your PHP has the `mbstring` extension. The package calls its functions, and
+    `composer.json` now requires it. On a PHP with no `mbstring`, Composer stops the update and
+    names the extension. There is one exception: when your project has the package
+    `symfony/polyfill-mbstring`, Composer does not stop. That package does not have `mb_strcut()`,
+    which the PostgreSQL adapter calls, and some of its results are different, so install the
+    extension there too. Before, Composer installed the package, and the package stopped with the
+    error "Call to undefined function" ([#673](https://github.com/phalcon/migrations/issues/673)).
 
 ### Changes you can see
 
