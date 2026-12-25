@@ -303,8 +303,8 @@ final class MysqlDialect extends AbstractDialect
             $definition['options'] ??= $this->valuesOfSize($column->getSize());
         }
 
-        // TINYINT(1) has two types in a file, and the read gives BOOLEAN for it. MySQL does not show the
-        // (1) of an unsigned column, so the read gives TINYINTEGER there. MariaDB shows it (#677).
+        // TINYINT(1) has two types in a file, and the read gives BOOLEAN for it. MySQL 8.0.19 and later
+        // do not show the (1) of an unsigned column: the read gives TINYINTEGER. MariaDB shows it (#677).
         $isTinyint = $definition['type'] === Column::TYPE_TINYINTEGER;
         if ($definition['type'] === Column::TYPE_BOOLEAN || ($isTinyint && $column->getSize() === 1)) {
             $isHidden           = $column->isUnsigned() && $adapter instanceof Mysql && !$adapter->isMariadb();

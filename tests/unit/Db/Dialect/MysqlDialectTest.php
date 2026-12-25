@@ -505,6 +505,20 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The two servers show the (1) of a signed column, so the dialect does not read the version
+     *
+     * @see https://github.com/phalcon/migrations/issues/677
+     */
+    public function testTinyintOneDoesNotAskTheServerForASignedColumn(): void
+    {
+        $adapter = $this->createMock(Mysql::class);
+        $adapter->expects($this->never())->method('isMariadb');
+
+        $column = new Column('field', ['type' => Column::TYPE_TINYINTEGER, 'size' => 1]);
+        $this->assertSame(Column::TYPE_BOOLEAN, $this->dialect()->normalizeColumn($column, $adapter)->getType());
+    }
+
+    /**
      * The read gives BOOLEAN for TINYINT(1). MySQL does not show the (1) of an unsigned column, so the
      * read gives TINYINTEGER there. MariaDB shows it. With no adapter (generate), the type of the
      * read stays.

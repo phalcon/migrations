@@ -92,6 +92,20 @@ final class Issue677Test extends AbstractMysqlTestCase
     }
 
     /**
+     * A renamed column has the type of its pair in the table. Before, the types were different, and the
+     * morph stopped: it did not drop a column with data.
+     */
+    public function testARenameKeepsTheValue(): void
+    {
+        $tinyint = ['type' => Column::TYPE_TINYINTEGER, 'size' => 1];
+        $this->morph($tinyint);
+        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . ' (id, c) VALUES (1, 1)');
+
+        $this->assertCount(1, $this->morph($tinyint, 'd'));
+        $this->assertEquals(['d' => 1], $this->getPhalconDb()->fetchOne('SELECT d FROM ' . self::TABLE));
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     #[DataProvider('columnProvider')]
@@ -103,13 +117,13 @@ final class Issue677Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The morph of the test table, with the columns id and c
+     * The morph of the test table, with the column id and the column of the test
      *
-     * @param array<string, mixed> $options The options of the column c
+     * @param array<string, mixed> $options
      *
      * @return list<string> The ALTER statements that the morph sends
      */
-    private function morph(array $options): array
+    private function morph(array $options, string $name = 'c'): array
     {
         Migration::setup(static::getMigrationsConfig());
         $logged = [];
@@ -119,7 +133,7 @@ final class Issue677Test extends AbstractMysqlTestCase
 
         (new MigrationFake())->morphTable(self::TABLE, ['columns' => [
             new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
-            new Column('c', $options + ['notNull' => false]),
+            new Column($name, $options + ['notNull' => false]),
         ]]);
 
         return array_values(array_filter($logged, fn (string $sql): bool => str_starts_with($sql, 'ALTER')));
