@@ -171,7 +171,7 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 
 PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They do not keep the list of values.
 
-MySQL and MariaDB show `?` for a character of 4 bytes, for example an emoji, in a value of an `ENUM` or a `SET` and in a plain default. When such a text has a `?`, the package reads the real text from a temporary table. The user of the package then needs the privilege `CREATE TEMPORARY TABLES`. The server does not keep such a character in the comment of a column: do not use it there.
+MySQL and MariaDB show `?` for a character of 4 bytes, for example an emoji, in a value of an `ENUM` or a `SET` and in a plain default. When such a text has a `?`, the package reads the real text from a temporary table. This works only when the `charset` of the connection is `utf8mb4` (the default). The user of the package then needs the privilege `CREATE TEMPORARY TABLES`. The server does not keep such a character in the comment of a column: do not use it there.
 
 The `size` option applies to these types:
 

@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 use Phalcon\Migrations\Migrations;
@@ -53,10 +54,12 @@ final class Issue703Test extends AbstractMysqlTestCase
     private const OTHER = "\u{1F601}";
     private const TABLE = 'issue_703';
     private const USER  = 'issue_703';
+    private const VIEW  = 'issue_703_view';
 
     protected function tearDown(): void
     {
         $this->getPhalconDb()->execute("DROP USER IF EXISTS '" . self::USER . "'@'%'");
+        $this->getPhalconDb()->execute('DROP VIEW IF EXISTS ' . self::VIEW);
         parent::tearDown();
     }
 
@@ -95,6 +98,21 @@ final class Issue703Test extends AbstractMysqlTestCase
                 "VARCHAR(20) DEFAULT 'a{$e}{$e}'",
                 ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => 'a??'],
                 'a??',
+            ],
+            'a corrected half'   => [
+                "VARCHAR(20) DEFAULT 'a{$e}{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => "a?{$e}"],
+                "a?{$e}",
+            ],
+            'a real ? before it' => [
+                "VARCHAR(20) DEFAULT (concat('?{$e}'))",
+                [
+                    'type'              => Column::TYPE_VARCHAR,
+                    'size'              => 20,
+                    'default'           => "concat(_utf8mb4'?????')",
+                    'defaultExpression' => true,
+                ],
+                "concat(_utf8mb4'?????')",
             ],
             'an expression'      => [
                 "VARCHAR(20) DEFAULT (concat('{$e}', 'a'))",
@@ -149,6 +167,21 @@ final class Issue703Test extends AbstractMysqlTestCase
                 ['type' => Column::TYPE_ENUM, 'options' => [$e, 'y', '?']],
                 true,
             ],
+            'a character of 3 bytes' => [
+                "VARCHAR(20) DEFAULT '€'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => '?'],
+                true,
+            ],
+            'a text before it'      => [
+                "VARCHAR(20) DEFAULT '{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => 'a?'],
+                true,
+            ],
+            'a text after it'       => [
+                "VARCHAR(20) DEFAULT '{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => '?a'],
+                true,
+            ],
             'another default'       => [
                 "VARCHAR(20) DEFAULT '{$e}'",
                 ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => 'b'],
@@ -197,6 +230,16 @@ final class Issue703Test extends AbstractMysqlTestCase
     }
 
     /**
+     * A binary default is not a text of the server: the catalog has its real bytes
+     */
+    public function testReadOfAMariadbBinaryDefaultMakesNoTemporaryTable(): void
+    {
+        $this->createTable("b VARBINARY(4) DEFAULT '?'");
+
+        $this->assertSame([], $this->temporaryTables($this->mariadbAdapter(['b' => ['default_value' => "'?'"]])));
+    }
+
+    /**
      * MariaDB shows one ? for each byte of the character in an expression. The test server is MySQL: the
      * adapter is MariaDB, and it gives the expressions as MariaDB shows them, with the quotes of the SQL
      * mode ANSI_QUOTES.
@@ -222,18 +265,39 @@ final class Issue703Test extends AbstractMysqlTestCase
     }
 
     /**
-     * MariaDB shows a literal default in quotes and with escapes
+     * MariaDB shows a literal default in quotes and with escapes. The search of an expression would find
+     * the value abcd for the default ????.
      */
     public function testReadOfAMariadbLiteral(): void
     {
         $e = self::EMOJI;
-        $this->createTable("d VARCHAR(20) DEFAULT 'a{$e}''\\\\b?'");
+        $this->createTable("d VARCHAR(20) DEFAULT 'a{$e}''\\\\b?', q ENUM('abcd', '????') DEFAULT '????'");
 
-        $columns = $this->mariadbAdapter(['d' => ['default_value' => "'a?''\\\\b?'"]])
-            ->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+        $columns = $this->mariadbAdapter([
+            'd' => ['default_value' => "'a?''\\\\b?'"],
+            'q' => ['default_value' => "'????'"],
+        ])->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
 
         $this->assertSame("a{$e}'\\b?", $columns['d']->getDefault());
         $this->assertFalse($columns['d']->isDefaultExpression());
+        $this->assertSame('????', $columns['q']->getDefault());
+    }
+
+    /**
+     * A temporary table from a view has the values, but no default: the default stays as the server shows it
+     */
+    public function testReadOfAView(): void
+    {
+        $e = self::EMOJI;
+        $this->createTable("c ENUM('{$e}', 'x', '?') NOT NULL DEFAULT '?', d VARCHAR(20) NOT NULL DEFAULT 'a{$e}'");
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE VIEW ' . self::VIEW . ' AS SELECT c, d FROM ' . self::TABLE);
+
+        $columns = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::VIEW);
+
+        $this->assertSame([$e, 'x', '?'], $columns['c']->getOptions());
+        $this->assertSame('?', $columns['c']->getDefault());
+        $this->assertSame('a?', $columns['d']->getDefault());
     }
 
     /**
@@ -308,22 +372,40 @@ final class Issue703Test extends AbstractMysqlTestCase
             "a ENUM('x', 'é') NOT NULL DEFAULT 'é', x VARCHAR(20) DEFAULT (concat('?', '" . self::EMOJI . "')),"
             . " b VARBINARY(4) DEFAULT '?', n VARCHAR(20) DEFAULT NULL COMMENT '?', d VARCHAR(20) DEFAULT 'é'"
         );
-        $db     = $this->getPhalconDb();
-        $logged = [];
-        $db->getConnection()->setLogger(function (string $sql) use (&$logged): void {
-            $logged[] = $sql;
-        });
-        try {
-            $columns = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
-        } finally {
-            $db->getConnection()->setLogger(null);
-        }
+        $db = $this->getPhalconDb();
 
+        $this->assertSame([], $this->temporaryTables($db));
+        $columns = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
         $this->assertSame(['x', 'é'], $columns['a']->getOptions());
-        $this->assertSame(
-            [],
-            array_values(array_filter($logged, static fn (string $sql): bool => str_contains($sql, 'TEMPORARY')))
-        );
+    }
+
+    /**
+     * A server that requires a primary key also requires it for the temporary table. With
+     * PAD_CHAR_TO_FULL_LENGTH, the server gives a CHAR value with spaces at its end.
+     */
+    public function testReadWithOtherServerSettings(): void
+    {
+        $e = self::EMOJI;
+        $this->createTable("c CHAR(10) NOT NULL DEFAULT 'a{$e}', v VARCHAR(10) NOT NULL DEFAULT 'a{$e}  '");
+        $db = new Mysql(Connection::fromConfig(static::getMigrationsConfig()));
+        $db->execute("SET SESSION sql_mode = 'PAD_CHAR_TO_FULL_LENGTH', sql_require_primary_key = 1");
+
+        $columns = $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+
+        $this->assertSame("a{$e}", $columns['c']->getDefault());
+        $this->assertSame("a{$e}  ", $columns['v']->getDefault());
+    }
+
+    /**
+     * The server refuses the text. The compare with the live text must give no PHP warning before that.
+     */
+    public function testRunOfAFileThatIsNotUtf8GivesNoWarning(): void
+    {
+        $this->createTable("c VARCHAR(20) DEFAULT '" . self::EMOJI . "'");
+
+        $this->expectException(FailedToModifyColumn::class);
+
+        $this->morph(['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => "\xFF?"]);
     }
 
     /**
@@ -477,5 +559,23 @@ final class Issue703Test extends AbstractMysqlTestCase
         }
 
         return $output;
+    }
+
+    /**
+     * @return list<string> The statements of the column read that have a temporary table
+     */
+    private function temporaryTables(Mysql $db): array
+    {
+        $logged = [];
+        $db->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+        try {
+            $db->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+        } finally {
+            $db->getConnection()->setLogger(null);
+        }
+
+        return array_values(array_filter($logged, static fn (string $sql): bool => str_contains($sql, 'TEMPORARY')));
     }
 }

@@ -26,8 +26,8 @@ class TemporaryTableNeedsPrivilege extends RuntimeException
         parent::__construct(
             "The values or the default of the column '{$column}' of the table '{$table}' have a ?, which the server"
             . ' also shows for a character of 4 bytes, for example an emoji. The package reads the real text from a'
-            . ' temporary table, and the server refused this table. The user needs the privilege'
-            . ' CREATE TEMPORARY TABLES on the database. DB error: ' . $error->getMessage(),
+            . ' temporary table, and the server refused this table. If the user does not have the privilege'
+            . ' CREATE TEMPORARY TABLES on the database, grant it. DB error: ' . $error->getMessage(),
             0,
             $error
         );

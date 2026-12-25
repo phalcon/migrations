@@ -105,6 +105,7 @@ use function is_string;
 use function method_exists;
 use function preg_match;
 use function preg_quote;
+use function preg_replace;
 use function realpath;
 use function rtrim;
 use function sort;
@@ -114,7 +115,6 @@ use function str_starts_with;
 use function strpbrk;
 use function strtolower;
 use function strtoupper;
-use function strtr;
 use function trim;
 
 use const DIRECTORY_SEPARATOR;
@@ -1188,7 +1188,8 @@ class Migration
 
     /**
      * The text of the file is the live text with ? for one or more characters of 4 bytes. MariaDB shows
-     * ???? for such a character in an expression (#703).
+     * ???? for such a character in an expression (#703). The pattern is on bytes: the text of a file is
+     * not always UTF-8.
      */
     private static function isLostText(mixed $file, mixed $live): bool
     {
@@ -1196,13 +1197,9 @@ class Migration
             return false;
         }
 
-        $character = '\x{10000}-\x{10FFFF}';
-        $pattern   = strtr(preg_quote($file, '/'), [
-            '\?\?\?\?' => "(?:[?{$character}]{4}|[{$character}])",
-            '\?'       => "[?{$character}]",
-        ]);
+        $pattern = preg_replace('/[\xF0-\xF4][\x80-\xBF]{3}/', '(?:\?{4}|\?|$0)', preg_quote($live, '/'));
 
-        return preg_match('/\A' . $pattern . '\z/u', $live) === 1;
+        return preg_match("/\A{$pattern}\z/", $file) === 1;
     }
 
     /**

@@ -36,6 +36,7 @@ use function mb_check_encoding;
 use function mb_convert_encoding;
 use function preg_match;
 use function preg_quote;
+use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_getcsv;
@@ -664,7 +665,7 @@ class Mysql extends AbstractAdapter
      * literal default, as for a real ?. MariaDB also shows ???? for it, one ? for each byte, in an
      * expression default and in a generated column. Such a row gets the real text, and an ENUM or
      * a SET its real values (#703). A default of another type, for example VARBINARY, has no such
-     * character.
+     * character. A temporary table from a view has no default, so the default of a view stays.
      *
      * @param array<int|string, array<string, mixed>> $rows
      *
@@ -682,11 +683,16 @@ class Mysql extends AbstractAdapter
             $isLiteral = str_contains($default, '?')
                 && in_array($row['type'], self::TEXT_TYPES, true)
                 && !$row['is_default_expression']
-                && !$this->isDefaultExpression($default);
+                && !$this->isDefaultExpression($default)
+                && !$this->isView($schema, $table);
             if ($values !== [] || $isLiteral) {
                 $texts = $this->temporaryTexts($schema, $table, $row, count($values), $isLiteral);
                 if ($isLiteral) {
                     $text = (string) array_pop($texts);
+                    if ($row['type'] === 'char') {
+                        // PAD_CHAR_TO_FULL_LENGTH: the server adds spaces, which the catalog does not have
+                        $text = rtrim($text, ' ');
+                    }
 
                     $rows[$key]['default_value'] = $this->isMariadb()
                         ? "'" . strtr($text, ["'" => "''", '\\' => '\\\\']) . "'"
@@ -845,6 +851,14 @@ class Mysql extends AbstractAdapter
         // PHP 8 gives false from mb_convert_encoding() only for an encoding that is not valid
         /** @psalm-suppress FalsableReturnStatement */
         return $text;
+    }
+
+    private function isView(string $schema, string $table): bool
+    {
+        return $this->fetchOne(
+            'SELECT 1 FROM information_schema.views WHERE table_schema = :schema AND table_name = :table',
+            ['schema' => $schema, 'table' => $table]
+        ) !== [];
     }
 
     /**

@@ -371,7 +371,8 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The column 'x' of the table 'users' in the migration file has the text a?, but the database has"
                 . " a\u{1F600}: generate of an earlier version wrote ? for a character of 4 bytes, for example an"
-                . ' emoji. Run generate again for the table, or write the character in the file.',
+                . ' emoji. Run generate again for the table, or write the character in the file. If the ? is'
+                . ' correct, change the column with SQL before the run.',
             ],
             'GeneratedColumnChangeNotSupported' => [
                 GeneratedColumnChangeNotSupported::class,
@@ -706,8 +707,8 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The values or the default of the column 'x' of the table 'users' have a ?, which the server also"
                 . ' shows for a character of 4 bytes, for example an emoji. The package reads the real text from a'
-                . ' temporary table, and the server refused this table. The user needs the privilege'
-                . ' CREATE TEMPORARY TABLES on the database. DB error: SQLSTATE[42000]: denied',
+                . ' temporary table, and the server refused this table. If the user does not have the privilege'
+                . ' CREATE TEMPORARY TABLES on the database, grant it. DB error: SQLSTATE[42000]: denied',
             ],
             'TransactionAlreadyOpen' => [
                 TransactionAlreadyOpen::class,

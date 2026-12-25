@@ -788,15 +788,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     for a character of 4 bytes, for example an emoji (MariaDB shows `????` in an expression), and
     `generate` wrote this `?` in the file, with no message. A `run` of such a file on a new database
     makes a column with `?`, and the rows with the character do not load (error 1265). The package
-    now reads the real text. For the values and for a plain default, it uses a temporary table, so
-    the user of the package needs the privilege `CREATE TEMPORARY TABLES` when a table has such a
-    `?`, also a real one. With no such privilege, `generate` and `run` stop with
-    `TemporaryTableNeedsPrivilege`. If the text of a column has such a character, generate the file
-    of the table again, and write the character in the old files also: a `run` on a new database
-    runs them. A `run` or a rollback that applies an old file with the `?` to a live table with the
-    character stops with `FourByteTextLost` before it changes the table. If a `run` of an old file
-    made a table, correct the column and its rows with SQL
-    ([#703](https://github.com/phalcon/migrations/issues/703)).
+    now reads the real text, when the `charset` of the connection is `utf8mb4` (the default). For
+    the values and for a plain default, it uses a temporary table, so the user of the package needs
+    the privilege `CREATE TEMPORARY TABLES` when a table has such a `?`, also a real one. With no
+    such privilege, `generate` and `run` stop with `TemporaryTableNeedsPrivilege`. If the text of a
+    column has such a character, generate the file of the table again, and write the character in
+    the old files also: a `run` on a new database runs them. A `run` or a rollback that applies an
+    old file with the `?` to a live table with the character stops with `FourByteTextLost` before it
+    changes the table. If you want the real `?` in the live column, change the column with SQL
+    before the `run`. If a `run` of an old file made a table, correct the column and its rows with
+    SQL ([#703](https://github.com/phalcon/migrations/issues/703)).
 
 ### Changes you can see
 

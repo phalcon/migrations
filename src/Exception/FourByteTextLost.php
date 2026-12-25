@@ -25,7 +25,8 @@ class FourByteTextLost extends RuntimeException
         parent::__construct(
             "The column '{$column}' of the table '{$table}' in the migration file has the text {$file}, but the"
             . " database has {$live}: generate of an earlier version wrote ? for a character of 4 bytes, for"
-            . ' example an emoji. Run generate again for the table, or write the character in the file.'
+            . ' example an emoji. Run generate again for the table, or write the character in the file. If the ? is'
+            . ' correct, change the column with SQL before the run.'
         );
     }
 }
