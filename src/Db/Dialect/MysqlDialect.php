@@ -29,6 +29,8 @@ use function intdiv;
 use function is_scalar;
 use function is_string;
 use function ltrim;
+use function mb_check_encoding;
+use function mb_convert_case;
 use function mb_strtolower;
 use function min;
 use function preg_match;
@@ -36,10 +38,12 @@ use function preg_match_all;
 use function str_ends_with;
 use function str_replace;
 use function str_split;
-use function strcasecmp;
 use function strlen;
+use function strtolower;
 use function strtoupper;
 use function substr;
+
+use const MB_CASE_LOWER_SIMPLE;
 
 /**
  * The rules of MySQL
@@ -290,7 +294,9 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * MySQL with lower_case_table_names 0 keeps the case of a table name; 1
-     * and 2 do not. With no adapter, the case does not matter.
+     * and 2 do not. With no adapter, the case does not matter. The server has
+     * one lower case for each letter. mb_strtolower() has another one for İ,
+     * and for Σ at the end of a word (#713).
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
@@ -298,7 +304,11 @@ final class MysqlDialect extends AbstractDialect
             return $first === $second;
         }
 
-        return strcasecmp($first, $second) === 0;
+        $lower = static fn (string $name): string => mb_check_encoding($name)
+            ? mb_convert_case($name, MB_CASE_LOWER_SIMPLE)
+            : strtolower($name);
+
+        return $lower($first) === $lower($second);
     }
 
     /**
