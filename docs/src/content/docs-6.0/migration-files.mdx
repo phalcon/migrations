@@ -173,11 +173,11 @@ PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They
 
 The `size` option applies to these types:
 
-* MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DATETIME`, `DOUBLE`, `FLOAT`, `JSON`, `TIME`, `TIMESTAMP` and `YEAR`. For the integer types, the size is only a display width.
-* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column. Thus a `run` of a file with `FLOAT` and the size 24 changes a `DOUBLE PRECISION` column to `REAL`: the values keep about 6 significant digits, and a value out of the range of `REAL` stops the `run`.
+* MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DOUBLE`, `FLOAT`, `JSON` and `YEAR`. For the integer types, the size is only a display width. For `DATETIME`, `TIME` and `TIMESTAMP`, the size is the precision.
+* PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, `DATETIME`, `TIME`, `TIMESTAMP` and `TIMESTAMPTZ` with the precision as the size, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column. Thus a `run` of a file with `FLOAT` and the size 24 changes a `DOUBLE PRECISION` column to `REAL`: the values keep about 6 significant digits, and a value out of the range of `REAL` stops the `run`.
 * SQLite: no type. The package does not write a size for SQLite.
 
-Write the `size` as a number. A text with a number, for example `'20'`, `'020'` or `' 20'`, is the same as the number. A text with two numbers, for example `'10,2'`, is the size and the `scale`, when the column has no `scale`. On MySQL, the `size` of an `ENUM` or a `SET` can be the text of its values, for example `"'x','y'"`, when the column has no `options`: the morph compares these values with the values of the table. When a value in this text has a backslash, each `run` changes the column again: write such values in `options`.
+Write the `size` as a number. A text with a number, for example `'20'`, `'020'` or `' 20'`, is the same as the number. A text with two numbers, for example `'10,2'`, is the size and the `scale`, when the column has no `scale`. On MySQL and MariaDB, the `size` of an `ENUM` or a `SET` can be the text of its values, for example `"'x','y'"`, when the column has no `options`: the morph compares these values with the values of the table. When a value in this text has a backslash, each `run` changes the column again: write such values in `options`. MySQL removes the spaces at the end of a value, so a value with such a space, also in `options`, changes the column at each `run`.
 
 ## Stored types
 

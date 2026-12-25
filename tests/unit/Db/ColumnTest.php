@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
+use TypeError;
 
 use function str_starts_with;
 use function strtoupper;
@@ -34,6 +35,7 @@ final class ColumnTest extends AbstractTestCase
         return [
             '18 digits'               => ['999999999999999999', null, 999999999999999999, null],
             '19 digits'               => ['9999999999999999999', null, '9999999999999999999', null],
+            '19 digits in the scale'  => ['10,9999999999999999999', null, '10,9999999999999999999', null],
             'a decimal number'        => ['20.5', null, '20.5', null],
             'a leading zero'          => ['020', null, 20, null],
             'a negative scale'        => ['10,-2', null, 10, -2],
@@ -156,6 +158,18 @@ final class ColumnTest extends AbstractTestCase
         $generated = new Column('c', ['generated' => '(`a` + 1)', 'stored' => 1]);
         $this->assertSame('(`a` + 1)', $generated->getGenerated());
         $this->assertTrue($generated->isStored());
+    }
+
+    /**
+     * A size is a number or a text: a float is an error of the file, not its number
+     *
+     * @see https://github.com/phalcon/migrations/issues/675
+     */
+    public function testConstructorKeepsTheErrorOfAFloatSize(): void
+    {
+        $this->expectException(TypeError::class);
+
+        new Column('c', ['size' => 10.0]);
     }
 
     /**

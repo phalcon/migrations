@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db;
 use function array_key_exists;
 use function defined;
 use function in_array;
+use function is_string;
 use function preg_match;
 use function strtolower;
 use function strtoupper;
@@ -128,7 +129,8 @@ final class Column
         // its values.
         $size = $definition['size'] ?? null;
         if (
-            preg_match('/\A\s*(\d{1,18})\s*(?:,\s*(-?\d{1,18})\s*)?\z/', (string) $size, $numbers) === 1
+            is_string($size)
+            && preg_match('/\A\s*(\d{1,18})\s*(?:,\s*(-?\d{1,18})\s*)?\z/', $size, $numbers) === 1
             && ($this->scale === null || !isset($numbers[2]))
         ) {
             $size          = (int) $numbers[1];
