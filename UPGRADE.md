@@ -840,6 +840,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   key, or its primary key does not have the same number of columns, `generate` stops with
   `ReferencedColumnsUnknown`: correct the tables with SQL
   ([#689](https://github.com/phalcon/migrations/issues/689)).
+- MySQL and MariaDB, and PostgreSQL with `skip-transaction`: a `run` that stops with
+  `GeneratedColumnChangeNotSupported` stops before it changes a column of the table. Before, the
+  table kept the changes that came before the generated column, for example a new column
+  ([#691](https://github.com/phalcon/migrations/issues/691)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops

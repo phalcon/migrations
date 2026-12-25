@@ -144,6 +144,25 @@ class Mysql extends AbstractAdapter
      */
     private ?bool $statisticsExpression = null;
 
+    /**
+     * MySQL and MariaDB have no ALTER TABLE for a change to or from a VIRTUAL column (MySQL error
+     * 3106, MariaDB error 1907): stop before the statement (#525). The morph calls the check before
+     * its first change of the table (#691).
+     *
+     * @throws GeneratedColumnChangeNotSupported
+     */
+    public function checkGeneratedChange(string $table, Column $new, Column $current): void
+    {
+        if ($this->isVirtual($new) !== $this->isVirtual($current)) {
+            throw new GeneratedColumnChangeNotSupported(
+                $current->getName(),
+                $table,
+                $this->isMariadb() ? 'MariaDB' : 'MySQL',
+                'to or from a VIRTUAL column'
+            );
+        }
+    }
+
     public function dropForeignKey(string $table, string $schema, string $name): void
     {
         $t = $this->qualifyTable($table, $schema);
@@ -312,16 +331,7 @@ class Mysql extends AbstractAdapter
 
     public function modifyColumn(string $table, string $schema, Column $new, Column $current): void
     {
-        // MySQL and MariaDB have no ALTER TABLE for a change to or from a VIRTUAL column (MySQL
-        // error 3106, MariaDB error 1907): stop before the statement (#525)
-        if ($this->isVirtual($new) !== $this->isVirtual($current)) {
-            throw new GeneratedColumnChangeNotSupported(
-                $current->getName(),
-                $table,
-                $this->isMariadb() ? 'MariaDB' : 'MySQL',
-                'to or from a VIRTUAL column'
-            );
-        }
+        $this->checkGeneratedChange($table, $new, $current);
 
         $t      = $this->qualifyTable($table, $schema);
         $old    = $this->connection->quoteIdentifier($current->getName());

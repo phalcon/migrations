@@ -1720,6 +1720,7 @@ class Migration
                 $this->checkCutBinaryDefaults($tableName, $fields, $plan->pairs);
                 $this->checkJsonColumns($tableName, $fields, $plan->pairs);
                 $this->checkStoredColumns($tableName, $tableSchema, $fields, $plan->pairs);
+                $this->checkGeneratedColumns($tableName, $fields, $plan->pairs);
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
@@ -1762,10 +1763,6 @@ class Migration
                                 $fieldDefinition->getColumn(),
                                 $localFieldDefinition->getColumn()
                             );
-                        } catch (GeneratedColumnChangeNotSupported $e) {
-                            // A stop of the package, not an error of the database: no wrap, as
-                            // MorphDropsColumnsWithData
-                            throw $e;
                         } catch (Throwable $e) {
                             throw new FailedToModifyColumn(
                                 $fieldDefinition->getName(),
@@ -1973,6 +1970,28 @@ class Migration
         );
         if ($droppedKeyColumns !== []) {
             throw new MorphDropsKeyColumn($tableName, $droppedKeyColumns);
+        }
+    }
+
+    /**
+     * Stop before a change of the table when the server has no ALTER TABLE for the change of a
+     * generated column: MySQL cannot take back the changes of the other columns (#691). SQLite has
+     * no such stop.
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     *
+     * @throws GeneratedColumnChangeNotSupported
+     */
+    private function checkGeneratedColumns(string $tableName, array $fields, array $pairs): void
+    {
+        $adapter = self::$database->adapter;
+        if (!$adapter instanceof Mysql && !$adapter instanceof Postgresql) {
+            return;
+        }
+
+        foreach (array_filter($pairs) as $name => $local) {
+            $adapter->checkGeneratedChange($tableName, $fields[$name]->getColumn(), $local->getColumn());
         }
     }
 
