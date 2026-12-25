@@ -62,6 +62,7 @@ use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\MorphReplacesColumnData;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
+use Phalcon\Migrations\Exception\ReferencedColumnsUnknown;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SystemVersionedTable;
@@ -352,6 +353,13 @@ class Migration
         $indexes    = self::$database->adapter->listIndexes($defaultSchema ?? '', $table);
         $references = self::$database->adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$database->adapter->getTableOptions($defaultSchema ?? '', $table);
+
+        // SQLite accepts a foreign key to a primary key that does not exist (#689)
+        foreach ($references as $reference) {
+            if (in_array(null, $reference->getReferencedColumns(), true)) {
+                throw new ReferencedColumnsUnknown($table, $reference->getColumns(), $reference->getReferencedTable());
+            }
+        }
 
         // The data mode of the table: no data (null), oncreate or always. A
         // partitioned table has no rows of its own: its partitions have the
@@ -733,7 +741,7 @@ class Migration
      * SQLite makes a foreign key to a column that the other table does not have, with no error
      * (#606). The foreign keys come from the database: the version can rename the column, or drop
      * the table again. No check of a table that does not exist (it has no columns), and of a
-     * foreign key with no referenced column (it refers to the primary key).
+     * foreign key to a primary key that does not exist (#689).
      *
      * @throws ReferencedColumnNotInTable
      */

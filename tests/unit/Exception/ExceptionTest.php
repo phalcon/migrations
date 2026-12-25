@@ -78,6 +78,7 @@ use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\MorphReplacesColumnData;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
+use Phalcon\Migrations\Exception\ReferencedColumnsUnknown;
 use Phalcon\Migrations\Exception\ReferenceNotValid;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RemovedOption;
@@ -596,6 +597,14 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The foreign key of the column 'part_id' of the table 'robots' refers to the column 'nope', "
                 . "which the table 'parts' does not have.",
+            ],
+            'ReferencedColumnsUnknown' => [
+                ReferencedColumnsUnknown::class,
+                ['robots', ['a', 'b'], 'parts'],
+                RuntimeException::class,
+                "The foreign key ('a', 'b') of the table 'robots' has no referenced column, so it refers to the "
+                . "primary key of the table 'parts'. This table does not exist, or its primary key does not have "
+                . 'the same number of columns. Correct the tables with SQL.',
             ],
             'ReferenceNotValid' => [
                 ReferenceNotValid::class,
