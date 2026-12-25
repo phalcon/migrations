@@ -766,16 +766,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `listColumns()`, expect `isUnsigned()` true
     ([#695](https://github.com/phalcon/migrations/issues/695)).
 86. PostgreSQL: look at the date style of the server with `SHOW DateStyle`, as the user of the
-    package. The package now sets the style `ISO` on each connection (`SET DateStyle TO ISO`), and
-    keeps the order of the day and the month of the server. Before, the files had the dates in the
-    style of the server. A `run` on a server with another style then read other dates, with no
-    error: `01/02/2026` is 1 February with `SQL, DMY` and 2 January with `ISO, MDY`. If the style
-    starts with `ISO`, change nothing. If not, generate the files of the tables with a date or time
-    column again, with the data when they have a data file. Also examine the dates in each database
-    where a `run` used another style. A `run` on a server with the same order of the day and the
-    month reads an old file as before, but it sets a literal default of such a column again at each
-    run, to the same value. If the PHP code of a migration reads a date as text on such a server,
-    expect the ISO form, for example `2026-02-01`
+    package. The environment variable `PGDATESTYLE` of the PHP process also sets the style. The
+    package now sets the style `ISO` on each connection (`SET DateStyle TO ISO`), and keeps the
+    order of the day and the month of the server. Before, the files had the dates in the style of
+    the server. A `run` on a server with another style then read other dates, with no error:
+    `01/02/2026` is 1 February with `SQL, DMY` and 2 January with `ISO, MDY`. If the style starts
+    with `ISO`, change nothing. If not, generate the files of the tables with a `DATE`, `TIMESTAMP`
+    or `TIMESTAMPTZ` column again, with the data when they have a data file. Also examine the dates
+    in each database where a `run` used another style. Before the next `run` or rollback, change the
+    dates in the PHP code of the old files to the ISO form, for example `2026-02-01`. If you do not,
+    a `run` or a rollback that applies such a file to a live table sets the default of the column
+    again. With the order `DMY` or `MDY`, this is the same date, but with `German, MDY` it is
+    another date, with no error. With the order `YMD`, the `run` stops with the error 22008. A short
+    name of a time zone in the file, for example `IST`, can also give another time. If a migration
+    reads a date as text on such a server, expect the ISO form
     ([#699](https://github.com/phalcon/migrations/issues/699)).
 
 ### Changes you can see

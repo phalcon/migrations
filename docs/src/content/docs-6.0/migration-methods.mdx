@@ -262,6 +262,8 @@ return new class extends Migration {
 };
 ```
 
+On PostgreSQL, the package sets the date style and, with a `schema` in the configuration, the search path of its connection. A `RESET ALL` in a migration removes these settings for the rest of the run, and a `SET` stays for the next versions of the run. To change a setting for one version only, use `SET LOCAL`. It has no effect with `--skip-transaction`.
+
 ## Export data
 
 `generate` can export the data of a table. It writes the rows to a `<table>.dat` file (CSV format) in the version directory. The `--data` option controls how the migration imports the data:

@@ -87,7 +87,7 @@ final class Issue699Test extends AbstractPostgresqlTestCase
 
     public function testConnectionWithNoSchemaSetsTheStyle(): void
     {
-        putenv('PGDATESTYLE=SQL, DMY');
+        putenv('PGDATESTYLE=SQL, MDY');
         $config = static::getMigrationsConfig();
 
         $connection = Connection::fromConfig(Config::fromArray([
@@ -101,7 +101,7 @@ final class Issue699Test extends AbstractPostgresqlTestCase
             ],
         ]));
 
-        $this->assertSame('ISO, DMY', $connection->fetchValue('SHOW DateStyle'));
+        $this->assertSame('ISO, MDY', $connection->fetchValue('SHOW DateStyle'));
     }
 
     /**
