@@ -861,6 +861,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   column, for example `2026-01-02 07:00:00-05` in the file and `2026-01-02 12:00:00+00` in the
   database. It gives no change at each run. Before, each `run` in a session with another time zone
   set the default again ([#701](https://github.com/phalcon/migrations/issues/701)).
+- PostgreSQL: the same moment in another time zone is also the same expression, for example
+  `'2026-01-02 07:00:00-05'::timestamp with time zone` in the file and `'2026-01-02
+  12:00:00+00'::timestamp with time zone` in the database. This is for an expression default, a
+  generated column and an index on an expression. It gives no change at each run. Before, each `run`
+  in a session with another time zone set the default again, wrote the table with the generated
+  column again, or made the index again ([#717](https://github.com/phalcon/migrations/issues/717)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
@@ -1007,6 +1013,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: a literal default of a `TIMESTAMPTZ` column is in UTC, for example `2026-01-02
     12:00:00+00` (was in the time zone of the session), so `generate` in another time zone makes no
     new version for it ([#701](https://github.com/phalcon/migrations/issues/701));
+  - PostgreSQL: a moment in an expression (a default, a generated column, a part of an index, the key
+    of a partitioned table) and in the bound of a partition is in UTC (was in the time zone of the
+    session), so `generate` in another time zone makes no new version for it. When the key of the
+    partitioned table has a text column or an expression, the bound does not change
+    ([#717](https://github.com/phalcon/migrations/issues/717));
   - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
     `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
     text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on
