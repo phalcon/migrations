@@ -340,6 +340,7 @@ The children of `RuntimeException`:
 | `MorphRenamesNextToDroppedColumn` | The morph renames a column by its place and drops a column with data next to it                            |
 | `MorphReplacesColumnData`         | On MySQL and MariaDB, the morph changes a plain column with data to a `STORED` generated column            |
 | `ReferencedColumnNotInTable`      | On SQLite, a foreign key of a new table refers to a column that the referenced table does not have         |
+| `ReferencedColumnsUnknown`        | On SQLite, `generate` finds no matching primary key for a foreign key with no referenced column            |
 | `RollbackDropsTablesWithData`     | `run`: a rollback drops a table that has rows. See [Drop a table](/6.0/migration-methods#drop-a-table)     |
 | `RunLockTaken`                    | Another run holds the run lock of the database. See [The run lock](/6.0/cli#the-run-lock)                  |
 | `SkipForeignChecksNeedsPrivilege` | PostgreSQL: `skip-foreign-checks` with no privilege on `session_replication_role`                          |

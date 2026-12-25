@@ -834,6 +834,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   is a value, also with `defaultExpression`: before, PostgreSQL stopped with 42804 for the PHP value
   `true` there. For a SQLite table that has `BOOLEAN DEFAULT 'true'`, `generate` also writes `"1"`:
   a new table then has the number ([#687](https://github.com/phalcon/migrations/issues/687)).
+- SQLite: `generate` writes a foreign key with no referenced column (`REFERENCES other`) with the
+  columns of the primary key of the other table, for example `'referencedColumns' => ['id']`.
+  Before, it stopped with a PHP `TypeError`. When the other table does not exist, or its primary key
+  does not have the same number of columns, `generate` stops with `ReferencedColumnsUnknown`:
+  correct the tables with SQL ([#689](https://github.com/phalcon/migrations/issues/689)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops
