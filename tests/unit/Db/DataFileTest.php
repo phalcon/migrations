@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db;
 
+use Error;
+use Generator;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
@@ -23,6 +25,7 @@ use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
+use stdClass;
 
 use function count;
 use function dirname;
@@ -405,10 +408,6 @@ final class DataFileTest extends AbstractTestCase
         );
     }
 
-    /**
-     * fopen() decides, not a check before it: the error of the system is in the message, with no
-     * PHP warning
-     */
     public function testWriteToADirectoryThrows(): void
     {
         $path = $this->getOutputDir('data-file');
@@ -427,6 +426,40 @@ final class DataFileTest extends AbstractTestCase
         $this->expectExceptionMessage("Unable to write '" . $path . "' file. No such file or directory");
 
         (new DataFile($path))->write([], []);
+    }
+
+    /**
+     * fopen() decides, not a check before it: the error of the system is in the message, with no
+     * PHP warning
+     */
+    /**
+     * The trace of the error holds the rows: write() closes them, because a connection with open
+     * rows can refuse each query
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    public function testWriteWithAnErrorClosesTheRows(): void
+    {
+        $closed = false;
+        $rows   = (static function () use (&$closed): Generator {
+            try {
+                yield ['a' => new stdClass()];
+            } finally {
+                $closed = true;
+            }
+        })();
+
+        foreach (['generator' => $rows, 'array' => [['a' => new stdClass()]]] as $name => $value) {
+            $error = null;
+            try {
+                (new DataFile($this->getOutputDir('data-file') . '/users.dat'))->write($value, []);
+            } catch (Error $error) {
+                $this->assertStringContainsString('stdClass', $error->getMessage(), $name);
+            }
+
+            $this->assertInstanceOf(Error::class, $error, $name);
+            $this->assertTrue($closed, $name);
+        }
     }
 
     /**

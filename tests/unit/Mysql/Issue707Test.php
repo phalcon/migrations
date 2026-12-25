@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use ErrorException;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -26,9 +28,15 @@ use function array_map;
 use function file_get_contents;
 use function file_put_contents;
 use function implode;
+use function ini_set;
 use function mkdir;
+use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function restore_error_handler;
+use function set_error_handler;
+use function symlink;
+use function unlink;
 
 /**
  * The data file has the moment of a TIMESTAMP value: it does not depend on the time zone of the session
@@ -60,6 +68,21 @@ final class Issue707Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The size of a batch, and the number of the INSERTs for 5 rows
+     *
+     * @return array<string, array{int, int}>
+     */
+    public static function batchProvider(): array
+    {
+        return [
+            'less than all' => [2, 3],
+            'one'           => [1, 5],
+            'zero'          => [0, 1],
+            'less than 0'   => [-1, 1],
+        ];
+    }
+
+    /**
      * The time zones of generate and of the load. Europe/Berlin has two moments for the local time
      * 02:30 of 2026-10-25.
      *
@@ -76,18 +99,20 @@ final class Issue707Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The batches of batchInsert() stay: 5 rows with the size 2 are 3 INSERTs
+     * The batches of batchInsert() stay: 5 rows with the size 2 are 3 INSERTs. With a size of 0 or
+     * less, all the rows are one INSERT.
      */
-    public function testBatchesOfRowsWithTheOffset(): void
+    #[DataProvider('batchProvider')]
+    public function testBatchesOfRowsWithTheOffset(int $size, int $inserts): void
     {
         $this->createTable('t TIMESTAMP NULL');
         $this->write(implode('', array_fill(0, 5, "1,\"2026-01-02 12:00:00+00:00\"\n")));
         $before = $this->inserts();
 
-        $this->load('-05:00', ['id', 't'], 2);
+        $this->load('-05:00', ['id', 't'], $size);
 
         $this->assertSame(array_fill(0, 5, '2026-01-02 12:00:00'), array_column($this->rows(), 't'));
-        $this->assertSame(3, $this->inserts() - $before);
+        $this->assertSame($inserts, $this->inserts() - $before);
     }
 
     public function testDataFileHasTheMomentInUtc(): void
@@ -102,6 +127,36 @@ final class Issue707Test extends AbstractMysqlTestCase
             $this->generate('-05:00')
         );
         $this->assertSame('-05:00', $this->timeZone());
+    }
+
+    /**
+     * An error in the write of the data file, with rows that are still open: the trace of the error
+     * holds them
+     */
+    public function testErrorOfTheExportPutsBackTheTimeZone(): void
+    {
+        $this->createTable('t TIMESTAMP NULL');
+        $this->insert(implode(',', array_fill(0, 5000, "(1, '2026-01-02 12:00:00')")));
+        Migration::getAdapter()->execute("SET time_zone = '-05:00'");
+        $file       = $this->dir . '1.0.0/' . self::TABLE . '.dat';
+        $ignoreArgs = (string) ini_set('zend.exception_ignore_args', '0');
+        // A device that is always full
+        symlink('/dev/full', $file);
+        set_error_handler(static function (int $level, string $message): never {
+            throw new ErrorException($message, 0, $level);
+        });
+        try {
+            Migration::generate(ItemCollection::createItem('1.0.0'), self::TABLE, 'always');
+            $this->fail('The export has no error');
+        } catch (ErrorException $error) {
+            $this->assertStringContainsString('No space left on device', $error->getMessage());
+            $this->assertSame('-05:00', $this->timeZone());
+        } finally {
+            restore_error_handler();
+            ini_set('zend.exception_ignore_args', $ignoreArgs);
+            // The link, not the device: removeDir() deletes the real path
+            unlink($file);
+        }
     }
 
     /**
@@ -151,6 +206,33 @@ final class Issue707Test extends AbstractMysqlTestCase
         $this->load('-05:00', ['id', 't']);
 
         $this->assertSame([['id' => 1, 't' => '2026-01-02 12:00:00']], $this->rows());
+    }
+
+    /**
+     * The public API: generate for all the tables, then run on an empty database
+     */
+    public function testPublicApiKeepsTheMoments(): void
+    {
+        $this->createTable('t TIMESTAMP NULL');
+        $this->insert("(1, '2026-01-02 12:00:00')");
+        $rows    = $this->rows();
+        $dir     = $this->dir . 'api';
+        $options = ['config' => static::getMigrationsConfig(), 'migrationsDir' => $dir];
+
+        ob_start();
+        try {
+            Migrations::generate($options + ['exportData' => 'always', 'tableName' => '@']);
+            $this->getPhalconDb()->execute('DROP TABLE ' . self::TABLE);
+            Migrations::run($options + ['migrationsInDb' => true]);
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertSame(
+            "1,\"2026-01-02 12:00:00+00:00\"\n",
+            file_get_contents($dir . '/1.0.0/' . self::TABLE . '.dat')
+        );
+        $this->assertSame($rows, $this->rows());
     }
 
     /**

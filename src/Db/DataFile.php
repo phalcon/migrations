@@ -17,6 +17,7 @@ use Generator;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
+use Throwable;
 
 use function addslashes;
 use function array_map;
@@ -182,6 +183,14 @@ final class DataFile
 
                 fputcsv($handle, $fields, ',', '"', '\\');
             }
+        } catch (Throwable $error) {
+            // The trace of the error can hold the rows. MySQL refuses each query while they are
+            // open, so close them (#707)
+            if ($rows instanceof Generator) {
+                $rows->throw($error);
+            }
+
+            throw $error;
         } finally {
             fclose($handle);
         }

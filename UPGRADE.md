@@ -818,10 +818,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `TIMESTAMP` value in UTC with the offset `+00:00`, for example `2026-01-02 12:00:00+00:00`, and
     a `run` loads the same moment in each time zone. An old file loads as before: the time zone of
     the session of the `run` gives the moments. If this is not the time zone of the old `generate`,
-    export the data again from a database with the correct rows. The `run` inserts the rows with the
-    offset in a session with the time zone UTC, so a trigger of the table also uses UTC. If you load
-    a new MySQL data file into another database: PostgreSQL ignores the offset in a `TIMESTAMP`
-    column, so the value is the time in UTC, and SQLite keeps the offset in the text
+    or if this time zone has summer time, export the data again from a database with the correct
+    rows. The `run` inserts the rows with the offset in a session with the time zone UTC: a trigger,
+    a stored generated column and a default of the table also use UTC then. If you load a new MySQL
+    data file into another database: PostgreSQL ignores the offset in a `TIMESTAMP` column, so the
+    value is the time in UTC, and SQLite keeps the offset in the text
     ([#707](https://github.com/phalcon/migrations/issues/707)).
 
 ### Changes you can see
