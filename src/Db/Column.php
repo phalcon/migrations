@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db;
 use function array_key_exists;
 use function defined;
 use function in_array;
+use function preg_match;
 use function strtolower;
 use function strtoupper;
 
@@ -122,10 +123,18 @@ final class Column
 
         $this->defaultExpression = (bool) ($definition['defaultExpression'] ?? false);
 
-        // The exact text of an integer is the integer, as the read gives it (#657). Another text
-        // stays: the size of an ENUM can be its values.
-        $size       = $definition['size'] ?? null;
-        $this->size = (string) (int) $size === $size ? (int) $size : $size;
+        // The text of a number is the number, as the read gives it (#657), and a second number is the
+        // scale, when the file gives no scale (#675). Another text stays: the size of an ENUM can be
+        // its values.
+        $size = $definition['size'] ?? null;
+        if (
+            preg_match('/\A\s*(\d{1,18})\s*(?:,\s*(-?\d{1,18})\s*)?\z/', (string) $size, $numbers) === 1
+            && ($this->scale === null || !isset($numbers[2]))
+        ) {
+            $size          = (int) $numbers[1];
+            $this->scale ??= isset($numbers[2]) ? (int) $numbers[2] : null;
+        }
+        $this->size = $size;
 
         // The name of a TYPE_ constant has no letter case (#659). Another text stays: generate shows
         // the exact name of an unknown type. BLOB, FLOAT and TEXT with a size also stay: the SQL of
