@@ -268,6 +268,13 @@ final class PostgresqlDialect extends AbstractDialect
         ORDER BY l.name, l.sequence
         SQL;
 
+    private const TIME_TYPES = [
+        Column::TYPE_DATE,
+        Column::TYPE_TIME,
+        Column::TYPE_TIMESTAMP,
+        Column::TYPE_TIMESTAMPTZ,
+    ];
+
     /**
      * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks
      * like a moment also changes: only for a key with no column of a text type (#717).
@@ -336,6 +343,28 @@ final class PostgresqlDialect extends AbstractDialect
     public function normalExpression(string $expression): string
     {
         return $this->momentsInUtc($expression, self::MOMENT_CAST);
+    }
+
+    /**
+     * The server reads a date or time in many forms, for example 2026-01-02 for a TIMESTAMP, and stores
+     * one form (#719). The time function is not such a text.
+     */
+    public function storedDefault(Column $column, AdapterInterface $adapter): mixed
+    {
+        $type    = $this->normalType($column->getType());
+        $default = (string) $column->getDefault();
+        if (
+            $column->isDefaultExpression()
+            || !in_array($type, self::TIME_TYPES, true)
+            || preg_match('/^(?:CURRENT_TIMESTAMP|NOW\()/i', $default) === 1
+        ) {
+            return parent::storedDefault($column, $adapter);
+        }
+
+        return $this->momentInUtc($type, $adapter->fetchOne(
+            'SELECT CAST(CAST(? AS ' . $this->ddlType($type) . ') AS TEXT) AS value',
+            [$default]
+        )['value']);
     }
 
     /**

@@ -147,6 +147,27 @@ class FieldDefinition
     }
 
     /**
+     * This column of the file, for the compare with its column of the table. The database can store the
+     * default in another form than the file (#719).
+     *
+     * @param callable(Column): mixed $storedDefault The default of a column as the database stores it
+     */
+    public function withStoredDefault(FieldDefinition $live, callable $storedDefault): self
+    {
+        $column = $this->compared();
+        if (!$column->hasDefault() || $this->isSameDefault($column, $live->compared())) {
+            return $this;
+        }
+
+        return new self(
+            $this->currentColumn,
+            $this->previousField,
+            $this->nextField,
+            $column->withDefault($storedDefault($this->currentColumn))
+        );
+    }
+
+    /**
      * This column of the file, for its column of the table. generate of an earlier version wrote
      * TYPE_TIMESTAMP for a TIMESTAMPTZ column: a file with this type keeps the time zone (#667).
      */

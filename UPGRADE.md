@@ -867,6 +867,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   generated column and an index on an expression. It gives no change at each run. Before, each `run`
   in a session with another time zone set the default again, wrote the table with the generated
   column again, or made the index again ([#717](https://github.com/phalcon/migrations/issues/717)).
+- PostgreSQL: a date or time default in another form than PostgreSQL shows, for example `2026-01-02`
+  for a `TIMESTAMP` column (PostgreSQL shows `2026-01-02 00:00:00`) or `12:00` for a `TIME` column,
+  gives no change at each run. Before, each `run` set the default again
+  ([#719](https://github.com/phalcon/migrations/issues/719)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and

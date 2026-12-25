@@ -1765,22 +1765,27 @@ class Migration
                         continue;
                     }
 
-                    if ($fieldDefinition->isChanged($localFieldDefinition)) {
-                        try {
+                    try {
+                        $fieldDefinition = $fieldDefinition->withStoredDefault(
+                            $localFieldDefinition,
+                            static fn (Column $column): mixed
+                                => $dialect->storedDefault($column, self::$database->adapter)
+                        );
+                        if ($fieldDefinition->isChanged($localFieldDefinition)) {
                             self::$database->adapter->modifyColumn(
                                 $tableName,
                                 $tableSchema,
                                 $fieldDefinition->getColumn(),
                                 $localFieldDefinition->getColumn()
                             );
-                        } catch (Throwable $e) {
-                            throw new FailedToModifyColumn(
-                                $fieldDefinition->getName(),
-                                $tableName,
-                                $this->getMigrationName(),
-                                $e
-                            );
                         }
+                    } catch (Throwable $e) {
+                        throw new FailedToModifyColumn(
+                            $fieldDefinition->getName(),
+                            $tableName,
+                            $this->getMigrationName(),
+                            $e
+                        );
                     }
                 }
 
