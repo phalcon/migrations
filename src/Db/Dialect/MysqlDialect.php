@@ -18,6 +18,9 @@ use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use WeakMap;
 
+use function array_column;
+use function array_map;
+use function implode;
 use function in_array;
 use function intdiv;
 use function is_bool;
@@ -27,6 +30,8 @@ use function ltrim;
 use function mb_strtolower;
 use function min;
 use function preg_match;
+use function preg_match_all;
+use function str_replace;
 use function str_split;
 use function strcasecmp;
 use function strtoupper;
@@ -193,6 +198,13 @@ final class MysqlDialect extends AbstractDialect
     ];
 
     /**
+     * One value of an ENUM or a SET in quotes, with two quotes for a quote, and the comma to the
+     * next value (#675). The possessive form does not go back into a value, so a long value does not
+     * stop the pattern (#588).
+     */
+    private const VALUE = '/\G\s*([\'"])((?:(?!\1)[^\\\\]|\1\1)*+)\1\s*(?:,(?!\s*\z)|\z)/';
+
+    /**
      * @var WeakMap<AdapterInterface, int>|null The lower_case_table_names of the server, by adapter
      */
     private static ?WeakMap $lowerCaseTableNames = null;
@@ -287,7 +299,11 @@ final class MysqlDialect extends AbstractDialect
     protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
     {
         $definition = parent::normalDefinition($column, $adapter);
-        $default    = $definition['default'] ?? null;
+        if (in_array($definition['type'], [Column::TYPE_ENUM, Column::TYPE_SET], true)) {
+            $definition['options'] ??= $this->valuesOfSize($column->getSize());
+        }
+
+        $default = $definition['default'] ?? null;
         if (!is_string($default) || preg_match(self::TIME_FUNCTION, $default, $matches) !== 1) {
             return $definition;
         }
@@ -372,5 +388,26 @@ final class MysqlDialect extends AbstractDialect
         return self::$lowerCaseTableNames[$adapter] ??= (int) $adapter->fetchOne(
             'SELECT @@lower_case_table_names AS value'
         )['value'];
+    }
+
+    /**
+     * The values that the file gives as the text of the size, for example 'x','y': the SQL of an
+     * ENUM or a SET column has this text (#675). Null for a text that is not only values, or that has
+     * a backslash: the SQL mode of the session gives its meaning.
+     *
+     * @return list<string>|null
+     */
+    private function valuesOfSize(int|string|null $size): ?array
+    {
+        $text = (string) $size;
+        preg_match_all(self::VALUE, $text, $values, PREG_SET_ORDER);
+        if ($values === [] || implode('', array_column($values, 0)) !== $text) {
+            return null;
+        }
+
+        return array_map(
+            static fn (array $value): string => str_replace($value[1] . $value[1], $value[1], $value[2]),
+            $values
+        );
     }
 }

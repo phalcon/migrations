@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionClass;
+use TypeError;
 
 use function str_starts_with;
 use function strtoupper;
@@ -25,21 +26,36 @@ use function ucfirst;
 final class ColumnTest extends AbstractTestCase
 {
     /**
-     * The size of the file and the size of the column
+     * The size and the scale of the file, and the size and the scale of the column
      *
-     * @return array<string, array{int|string|null, int|string|null}>
+     * @return array<string, array{int|string|null, int|null, int|string|null, int|null}>
      */
     public static function sizeProvider(): array
     {
         return [
-            'a decimal number'   => ['20.5', '20.5'],
-            'a leading zero'     => ['020', '020'],
-            'a number'           => [20, 20],
-            'a number as a text' => ['20', 20],
-            'no size'            => [null, null],
-            'the values of ENUM' => ["'1','2'", "'1','2'"],
-            'the values 1 and 2' => ['1,2', '1,2'],
-            'zero as a text'     => ['0', 0],
+            '18 digits'               => ['999999999999999999', null, 999999999999999999, null],
+            '19 digits'               => ['9999999999999999999', null, '9999999999999999999', null],
+            '19 digits in the scale'  => ['10,9999999999999999999', null, '10,9999999999999999999', null],
+            'a decimal number'        => ['20.5', null, '20.5', null],
+            'a leading zero'          => ['020', null, 20, null],
+            'a negative scale'        => ['10,-2', null, 10, -2],
+            'a number'                => [20, null, 20, null],
+            'a number as a text'      => ['20', null, 20, null],
+            'a number with a scale'   => ['10', 2, 10, 2],
+            'a space'                 => [' ', null, ' ', null],
+            'a space after'           => ['20 ', null, 20, null],
+            'a space before'          => [' 20', null, 20, null],
+            'an empty text'           => ['', null, '', null],
+            'no second number'        => ['10,', null, '10,', null],
+            'no size'                 => [null, null, null, null],
+            'the values of ENUM'      => ["'1','2'", null, "'1','2'", null],
+            'three numbers'           => ['10,2,2', null, '10,2,2', null],
+            'two numbers'             => ['10,2', null, 10, 2],
+            'two numbers and a scale' => ['10,2', 2, '10,2', 2],
+            'two numbers and spaces'  => [' 10 , 2 ', null, 10, 2],
+            'two numbers and zeros'   => ['010,02', null, 10, 2],
+            'zero as a text'          => ['0', null, 0, null],
+            'zero as the scale'       => ['10,0', null, 10, 0],
         ];
     }
 
@@ -100,15 +116,23 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
-     * The read of a table gives an integer: the exact text of an integer is the same size. Another
-     * text stays, for example the values of an ENUM.
+     * The read of a table gives an integer: the text of a number is the same size, and a second
+     * number is the scale. Another text stays, for example the values of an ENUM.
      *
      * @see https://github.com/phalcon/migrations/issues/657
+     * @see https://github.com/phalcon/migrations/issues/675
      */
     #[DataProvider('sizeProvider')]
-    public function testConstructorCastsTheTextOfASize(int|string|null $size, int|string|null $expected): void
-    {
-        $this->assertSame($expected, (new Column('c', ['size' => $size]))->getSize());
+    public function testConstructorCastsTheTextOfASize(
+        int|string|null $size,
+        ?int $scale,
+        int|string|null $expectedSize,
+        ?int $expectedScale
+    ): void {
+        $column = new Column('c', ['size' => $size, 'scale' => $scale]);
+
+        $this->assertSame($expectedSize, $column->getSize());
+        $this->assertSame($expectedScale, $column->getScale());
     }
 
     /**
@@ -120,6 +144,18 @@ final class ColumnTest extends AbstractTestCase
     public function testConstructorKeepsAnotherTextOfTheType(string $type): void
     {
         $this->assertSame($type, (new Column('c', ['type' => $type]))->getType());
+    }
+
+    /**
+     * A size is a number or a text: a float is an error of the file, not its number
+     *
+     * @see https://github.com/phalcon/migrations/issues/675
+     */
+    public function testConstructorKeepsTheErrorOfAFloatSize(): void
+    {
+        $this->expectException(TypeError::class);
+
+        new Column('c', ['size' => 10.0]);
     }
 
     /**
