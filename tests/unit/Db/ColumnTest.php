@@ -125,25 +125,6 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
-     * PostgreSQL refuses the number 1 as an expression of a BOOLEAN column
-     *
-     * @see https://github.com/phalcon/migrations/issues/687
-     */
-    public function testConstructorMakesABooleanDefaultAValue(): void
-    {
-        foreach ([true, 'true', 'NOT false'] as $default) {
-            $column = new Column('c', [
-                'type'              => Column::TYPE_BOOLEAN,
-                'default'           => $default,
-                'defaultExpression' => true,
-            ]);
-
-            $this->assertSame($default === 'NOT false', $column->isDefaultExpression());
-            $this->assertSame($default === 'NOT false' ? $default : 1, $column->getDefault());
-        }
-    }
-
-    /**
      * A migration file or a config can give a number or a text for a flag or
      * the scale. The column keeps a bool and an int.
      */
@@ -236,6 +217,27 @@ final class ColumnTest extends AbstractTestCase
         foreach (['BLOB', 'FLOAT', 'TEXT'] as $type) {
             $this->assertSame($type, (new Column('c', ['type' => $type, 'size' => 100]))->getType());
         }
+    }
+
+    /**
+     * PostgreSQL refuses the number 1 as an expression of a BOOLEAN column
+     *
+     * @see https://github.com/phalcon/migrations/issues/687
+     */
+    public function testConstructorMakesABooleanDefaultAValue(): void
+    {
+        $options = ['type' => Column::TYPE_BOOLEAN, 'defaultExpression' => true];
+        foreach ([true, 'true'] as $default) {
+            $column = new Column('c', $options + ['default' => $default]);
+
+            $this->assertSame(1, $column->getDefault());
+            $this->assertFalse($column->isDefaultExpression());
+        }
+
+        $column = new Column('c', $options + ['default' => 'NOT false']);
+
+        $this->assertSame('NOT false', $column->getDefault());
+        $this->assertTrue($column->isDefaultExpression());
     }
 
     /**

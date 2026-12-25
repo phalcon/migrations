@@ -304,16 +304,17 @@ final class PostgresqlDialect extends AbstractDialect
 
     /**
      * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
-     * that it takes for a boolean, for example 1 or 'off' (#683). The column has 1 or 0 (#687).
+     * that it takes for a boolean, for example 'off' (#683). Column gives 1 or 0 for true or false
+     * (#687).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
         $text = $type === Column::TYPE_BOOLEAN && is_scalar($value) ? strtolower(trim((string) $value)) : null;
 
         return match ($text) {
-            '1', 'on', 't', 'true', 'y', 'yes'  => 1,
-            '0', 'f', 'false', 'n', 'no', 'off' => 0,
-            default                             => parent::normalDefault($type, $value),
+            '1', 'on', 't', 'y', 'yes' => 1,
+            '0', 'f', 'n', 'no', 'off' => 0,
+            default                    => parent::normalDefault($type, $value),
         };
     }
 
