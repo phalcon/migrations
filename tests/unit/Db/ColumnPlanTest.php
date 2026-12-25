@@ -18,6 +18,8 @@ use Phalcon\Migrations\Db\ColumnPlan;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
+use function array_keys;
+
 /**
  * The plan of the columns of a morph of a table that exists: the pairs, the adds, the drops and the
  * renames. No database.
@@ -97,6 +99,47 @@ final class ColumnPlanTest extends AbstractTestCase
         $this->assertSame([], $plan->added);
         $this->assertSame([], $plan->dropped);
         $this->assertSame(['name' => 'title'], $plan->renames);
+    }
+
+    /**
+     * A file of an earlier version has TYPE_TIMESTAMP for a TIMESTAMPTZ column: the column of the plan
+     * has the type of the table, also for a rename. The other columns of the file stay.
+     *
+     * @see https://github.com/phalcon/migrations/issues/667
+     */
+    public function testBetweenKeepsTheTimeZoneOfTheTable(): void
+    {
+        $table = $this->fields([
+            'a'   => Column::TYPE_TIMESTAMPTZ,
+            'b'   => Column::TYPE_TIMESTAMPTZ,
+            'c'   => Column::TYPE_TIMESTAMP,
+            'old' => Column::TYPE_TIMESTAMPTZ,
+        ]);
+
+        $file  = $this->fields([
+            'a'   => Column::TYPE_TIMESTAMP,
+            'b'   => Column::TYPE_TIMESTAMPTZ,
+            'c'   => Column::TYPE_TIMESTAMPTZ,
+            'new' => Column::TYPE_TIMESTAMP,
+            'add' => Column::TYPE_TIMESTAMP,
+        ]);
+
+        $plan = ColumnPlan::between($file, $table);
+
+        $this->assertSame(['a', 'b', 'c', 'new', 'add'], array_keys($plan->fields));
+        $this->assertSame('a', $plan->fields['a']->getName());
+        $this->assertSame(Column::TYPE_TIMESTAMPTZ, $plan->fields['a']->getColumn()->getType());
+        $this->assertFalse($plan->fields['a']->isChanged($table['a']));
+        $this->assertSame(Column::TYPE_TIMESTAMP, $file['a']->getColumn()->getType());
+        $this->assertSame($file['b'], $plan->fields['b']);
+        $this->assertSame($file['c'], $plan->fields['c']);
+        $this->assertSame('new', $plan->fields['new']->getName());
+        $this->assertSame(Column::TYPE_TIMESTAMPTZ, $plan->fields['new']->getColumn()->getType());
+        $this->assertSame($file['add'], $plan->fields['add']);
+        $this->assertSame($table['old'], $plan->pairs['new']);
+        $this->assertSame(['add'], $plan->added);
+        $this->assertSame([], $plan->dropped);
+        $this->assertSame(['old' => 'new'], $plan->renames);
     }
 
     public function testBetweenPairsTheColumnsOfTheSameName(): void

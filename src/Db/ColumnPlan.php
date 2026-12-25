@@ -29,6 +29,8 @@ use function in_array;
 final readonly class ColumnPlan
 {
     /**
+     * @param array<int|string, FieldDefinition>      $fields  The columns of the file for the morph, by
+     *                                                         name (#667)
      * @param array<int|string, FieldDefinition|null> $pairs   By the name of the column of the file
      * @param list<string>                            $added   The columns of the file with no pair
      * @param list<string>                            $dropped The columns of the table with no pair, in
@@ -38,6 +40,7 @@ final readonly class ColumnPlan
      *                                                         an int key
      */
     private function __construct(
+        public array $fields,
         public array $pairs,
         public array $added,
         public array $dropped,
@@ -73,7 +76,12 @@ final readonly class ColumnPlan
             $pair = $pairs[$name];
             if ($pair === null) {
                 $added[] = $field->getName();
-            } elseif ($pair->getName() !== $field->getName()) {
+
+                continue;
+            }
+
+            $fields[$name] = $field->withTimeZoneOf($pair);
+            if ($pair->getName() !== $field->getName()) {
                 $renames[$pair->getName()] = $field->getName();
             }
         }
@@ -94,6 +102,6 @@ final readonly class ColumnPlan
             }
         }
 
-        return new self($pairs, $added, [...$generated, ...$dropped], $renames);
+        return new self($fields, $pairs, $added, [...$generated, ...$dropped], $renames);
     }
 }

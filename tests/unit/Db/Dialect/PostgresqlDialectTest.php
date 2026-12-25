@@ -86,6 +86,7 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             Column::TYPE_TEXT          => 'text',
             Column::TYPE_TIME          => 'time without time zone',
             Column::TYPE_TIMESTAMP     => 'timestamp without time zone',
+            Column::TYPE_TIMESTAMPTZ   => 'timestamp with time zone',
             Column::TYPE_TINYBLOB      => 'bytea',
             Column::TYPE_TINYINTEGER   => 'smallint',
             Column::TYPE_TINYTEXT      => 'text',

@@ -116,6 +116,22 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 $email,
                 [new IndexExpression("(email::text || '-x'::text)")]
             ),
+            // The database gives the value in the time zone of the session (#667)
+            'timestamptz'        => RoundTripCase::column(
+                'timestamptz',
+                ['type' => Column::TYPE_TIMESTAMPTZ, 'notNull' => true, 'default' => 'now()'],
+                '2026-12-02 10:20:30+00'
+            ),
+            'timestamptz_precision' => RoundTripCase::column(
+                'timestamptz_precision',
+                [
+                    'type'    => Column::TYPE_TIMESTAMPTZ,
+                    'notNull' => true,
+                    'size'    => 3,
+                    'default' => 'CURRENT_TIMESTAMP(3)',
+                ],
+                '2026-12-02 10:20:30.123+00'
+            ),
             'uuid'               => RoundTripCase::column(
                 'uuid',
                 ['type' => Column::TYPE_UUID, 'notNull' => true],

@@ -706,6 +706,24 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     file makes no table. Find these files: their `morph()` calls `morphTable()` with no `'columns'`.
     Remove the ones of versions that did not run yet. Keep the drop files: their `morph()` calls
     `dropTable()` ([#661](https://github.com/phalcon/migrations/issues/661)).
+82. PostgreSQL: find the tables with a `TIMESTAMPTZ` column (`timestamp with time zone`). `generate`
+    now writes `Column::TYPE_TIMESTAMPTZ` for such a column, so it makes one new version for these
+    tables. Before, the file had `Column::TYPE_TIMESTAMP`, with no message: a `run` on a new
+    database made a column with no time zone, and the data load ignored the offset of each value. An
+    old file does not remove the time zone of a live column. In the old files, change
+    `Column::TYPE_TIMESTAMP` to `Column::TYPE_TIMESTAMPTZ` for such a column before a `run` on a new
+    database: the versions with data then load the correct moments. On a database where a `run` of
+    an old file made the column, the new version changes the column to `TIMESTAMPTZ`. PostgreSQL
+    then reads the values in the time zone of the session. If the values are of another time zone,
+    first change the column with SQL in an earlier version, for example `ALTER TABLE invoices ALTER
+    COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC'`. When a view or a
+    generated column uses the column, PostgreSQL does not change its type, and the `run` stops
+    (0A000): drop the view or the generated column first, and make it again after the change.
+    Examine the `modifyColumn()` calls in your migrations: a call with `Column::TYPE_TIMESTAMP` for
+    a live `TIMESTAMPTZ` column now removes the time zone. MySQL and SQLite have no type for
+    `Column::TYPE_TIMESTAMPTZ`: in a file for these databases, use `Column::TYPE_TIMESTAMP`. Also,
+    if your PHP code reads the type of such a column from `listColumns()`, expect the new constant
+    ([#667](https://github.com/phalcon/migrations/issues/667)).
 
 ### Changes you can see
 
@@ -801,6 +819,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: a `REAL` column is `TYPE_FLOAT` with `'size' => 24` (was `TYPE_FLOAT` with no
     size), and a table that `run` makes from the file has a `REAL` column (was
     `DOUBLE PRECISION`) ([#527](https://github.com/phalcon/migrations/issues/527));
+  - PostgreSQL: a `TIMESTAMPTZ` column is `TYPE_TIMESTAMPTZ` (was `TYPE_TIMESTAMP`), and a table
+    that `run` makes from the file has a `TIMESTAMPTZ` column (was `TIMESTAMP`)
+    ([#667](https://github.com/phalcon/migrations/issues/667));
   - SQLite: each column has the type that SQLite stores, with no size (for example `TYPE_TEXT` for
     `VARCHAR` and `CHARACTER`, `TYPE_INTEGER` for `BIGINT` and `TINYINT`, `TYPE_DATETIME` for
     `TIMESTAMP`) ([#342](https://github.com/phalcon/migrations/issues/342));

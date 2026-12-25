@@ -1701,7 +1701,8 @@ class Migration
                 );
 
                 // The plan first: the pairs, the adds and the drops (the columns of the table with no pair)
-                $plan = ColumnPlan::between($fields, $localFields);
+                $plan   = ColumnPlan::between($fields, $localFields);
+                $fields = $plan->fields;
 
                 $this->checkDroppedColumns($tableName, $tableSchema, $localFields, $plan->dropped, $plan->added);
                 $this->checkRenamedColumns($tableName, $tableSchema, $fields, $plan->pairs, $plan->dropped);

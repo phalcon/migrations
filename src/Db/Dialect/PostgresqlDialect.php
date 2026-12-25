@@ -79,6 +79,7 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_TEXT         => 'TEXT',
         Column::TYPE_TIME         => 'TIME',
         Column::TYPE_TIMESTAMP    => 'TIMESTAMP',
+        Column::TYPE_TIMESTAMPTZ  => 'TIMESTAMPTZ',
         Column::TYPE_TINYBLOB     => 'BYTEA',
         Column::TYPE_TINYINTEGER  => 'SMALLINT',
         Column::TYPE_TINYTEXT     => 'TEXT',
@@ -100,8 +101,9 @@ final class PostgresqlDialect extends AbstractDialect
      * A time type with no precision has the precision 6 (#339)
      */
     protected const IMPLIED_SIZES = [
-        Column::TYPE_TIME      => 6,
-        Column::TYPE_TIMESTAMP => 6,
+        Column::TYPE_TIME        => 6,
+        Column::TYPE_TIMESTAMP   => 6,
+        Column::TYPE_TIMESTAMPTZ => 6,
     ];
 
     protected const KEEPS_ON_UPDATE = false;
@@ -144,7 +146,7 @@ final class PostgresqlDialect extends AbstractDialect
         'time without time zone'    => Column::TYPE_TIME,
         'timestamp'                 => Column::TYPE_TIMESTAMP,
         'timestamp without time zone' => Column::TYPE_TIMESTAMP,
-        'timestamp with time zone'  => Column::TYPE_TIMESTAMP,
+        'timestamp with time zone'  => Column::TYPE_TIMESTAMPTZ,
         'uuid'                      => Column::TYPE_UUID,
     ];
 

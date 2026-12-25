@@ -59,6 +59,7 @@ final class Column
     public const TYPE_TEXT         = 'text';
     public const TYPE_TIME         = 'time';
     public const TYPE_TIMESTAMP    = 'timestamp';
+    public const TYPE_TIMESTAMPTZ  = 'timestamptz';
     public const TYPE_TINYBLOB     = 'tinyblob';
     public const TYPE_TINYINTEGER  = 'tinyinteger';
     public const TYPE_TINYTEXT     = 'tinytext';
@@ -232,5 +233,18 @@ final class Column
     public function isUnsigned(): bool
     {
         return $this->unsigned;
+    }
+
+    /**
+     * The same column with another type
+     *
+     * @internal
+     */
+    public function withType(string $type): self
+    {
+        $column       = clone $this;
+        $column->type = $type;
+
+        return $column;
     }
 }
