@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Dialect;
 
+use DateTimeZone;
 use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
@@ -20,11 +21,15 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 
 use function bin2hex;
+use function date_create_immutable;
+use function in_array;
 use function is_scalar;
 use function is_string;
 use function preg_match;
+use function rtrim;
 use function strcasecmp;
 use function strtolower;
+use function substr;
 use function trim;
 
 /**
@@ -205,6 +210,13 @@ final class PostgresqlDialect extends AbstractDialect
         . ' ELSE data_type END';
 
     /**
+     * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05.
+     * PostgreSQL has no year 0000, and its largest offset is 15:59:59.
+     */
+    private const MOMENT = '/\A(?!0000)\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?'
+        . '[+-](?:0\d|1[0-5])(?::[0-5]\d){0,2}\z/';
+
+    /**
      * The integer columns of a table with their sequence: the default is nextval() of the sequence
      * (a serial column), or the column is an identity column. pg_get_serial_sequence() gives only
      * the sequence that the column owns. For a partition, also the sequences of the partitioned
@@ -305,7 +317,8 @@ final class PostgresqlDialect extends AbstractDialect
     /**
      * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
      * that it takes for a boolean, for example 'off' (#683). Column gives 1 or 0 for true or false
-     * (#687).
+     * (#687). PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC
+     * (#701).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
@@ -314,7 +327,7 @@ final class PostgresqlDialect extends AbstractDialect
         return match ($text) {
             '1', 'on', 't', 'y', 'yes' => 1,
             '0', 'f', 'n', 'no', 'off' => 0,
-            default                    => parent::normalDefault($type, $value),
+            default                    => parent::normalDefault($type, $this->momentInUtc($type, $value)),
         };
     }
 
@@ -381,5 +394,32 @@ final class PostgresqlDialect extends AbstractDialect
         }
 
         return $previous;
+    }
+
+    /**
+     * The moment in UTC of a full moment with its offset, as PostgreSQL writes it. generate of an
+     * earlier version wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667). Another text does not
+     * change (#701).
+     */
+    private function momentInUtc(string $type, mixed $value): mixed
+    {
+        if (
+            !in_array($type, [Column::TYPE_TIMESTAMP, Column::TYPE_TIMESTAMPTZ], true)
+            || !is_string($value)
+            || preg_match(self::MOMENT, $value) !== 1
+        ) {
+            return $value;
+        }
+
+        // PHP reads a day that does not exist as a later day: such a text does not change
+        $moment = date_create_immutable($value);
+        if ($moment === false || $moment->format('Y-m-d') !== substr($value, 0, 10)) {
+            return $value;
+        }
+
+        $text = $moment->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+
+        // PostgreSQL has no year 0000: a moment before the year 0001 in UTC does not change
+        return $text < '0001' ? $value : rtrim(rtrim($text, '0'), '.') . '+00';
     }
 }
