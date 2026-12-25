@@ -748,16 +748,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 85. MySQL and MariaDB: find the tables with a `DECIMAL`, `FLOAT` or `DOUBLE` column that is
     `UNSIGNED`, for example with `SELECT table_name, column_name FROM information_schema.columns
     WHERE table_schema = DATABASE() AND data_type IN ('decimal', 'float', 'double') AND column_type
-    LIKE '%unsigned%'`. `generate` of an earlier version wrote no `'unsigned' => true` for such a
-    column, with no message. The read now gives `UNSIGNED`, as for an integer column. Thus a `run`
-    or a rollback with such an old file removes `UNSIGNED` from the live column, and the column then
-    accepts negative values. It also removes `ZEROFILL`, and the size of a `FLOAT` or `DOUBLE`
-    column, for example of `DOUBLE(10,2)`. The values in the table do not change. When a foreign key
-    uses the column, the `run` stops with an error of the server, for example 1833. Before the next
-    `run` or rollback, add `'unsigned' => true` to such a column in the old files, and generate the
-    files of these tables again. If a `run` of an old file made the table, the column has no
-    `UNSIGNED`: change the column first if it must have it. Also, if your PHP code reads such a
-    column from `listColumns()`, expect `isUnsigned()` true
+    LIKE '%unsigned%'` (a view in the result needs no change). `generate` of the versions 4.0.0 to
+    5.0.0 wrote no `'unsigned' => true` for such a column, with no message. The read now gives
+    `UNSIGNED`, as for an integer column. Thus a `run` or a rollback with such an old file removes
+    `UNSIGNED` from the live column, and the column then accepts negative values. It also removes
+    `ZEROFILL`, and the size of a `FLOAT` or `DOUBLE` column, for example of `DOUBLE(10,2)`. The
+    stored values do not change, but the server can show them in another form: `5.125` for
+    `00005.125`, or `1234.57` for `1234.568` in a `FLOAT(7,3)` column. When a foreign key uses the
+    column, the `run` stops with an error of the server, for example 1833. Before the next `run` or
+    rollback, add `'unsigned' => true` to such a column in the old files, and generate the files of
+    these tables again. If a `run` of an old file made the table, the column has no `UNSIGNED`:
+    change the column first if it must have it. In the strict SQL mode, a change to `UNSIGNED` stops
+    with 1264 when the column has a negative value. Also, if your PHP code reads such a column from
+    `listColumns()`, expect `isUnsigned()` true
     ([#695](https://github.com/phalcon/migrations/issues/695)).
 
 ### Changes you can see

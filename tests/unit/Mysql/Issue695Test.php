@@ -105,13 +105,16 @@ final class Issue695Test extends AbstractMysqlTestCase
         $dir = $this->getOutputDir('issue-695');
 
         ob_start();
-        Migrations::generate([
-            'config'        => static::getMigrationsConfig(),
-            'migrationsDir' => $dir,
-            'tableName'     => self::TABLE,
-            'version'       => '1.0.0',
-        ]);
-        ob_end_clean();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $dir,
+                'tableName'     => self::TABLE,
+                'version'       => '1.0.0',
+            ]);
+        } finally {
+            ob_end_clean();
+        }
 
         $this->assertMatchesRegularExpression(
             "/'c',\s*\[[^\]]*'unsigned' => true,/",
@@ -125,6 +128,23 @@ final class Issue695Test extends AbstractMysqlTestCase
         $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . " (a {$definition})");
 
         $this->assertSame($unsigned, $this->describeColumns(self::TABLE)[0]->isUnsigned());
+    }
+
+    /**
+     * A file has no ZEROFILL. Thus, the file of generate has only UNSIGNED, and the column stays.
+     */
+    public function testZerofillStays(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . ' (id INT NOT NULL, c DECIMAL(8,3) ZEROFILL)'
+        );
+        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . ' (id, c) VALUES (1, 5)');
+
+        $this->assertSame(
+            [],
+            $this->morph(['type' => Column::TYPE_DECIMAL, 'size' => 8, 'scale' => 3, 'unsigned' => true])
+        );
+        $this->assertSame(['00005.000'], $this->grabColumnFromDatabase(self::TABLE, 'c'));
     }
 
     /**
