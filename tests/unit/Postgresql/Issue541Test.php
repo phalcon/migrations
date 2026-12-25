@@ -479,10 +479,12 @@ final class Issue541Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The change of the type of a runs first, then b stops the run: the rollback of the
-     * transaction of the version takes back the change of a
+     * The file also changes the type of a, which is before b: the stop comes before the first
+     * change of the table, also with no transaction of the version
+     *
+     * @see https://github.com/phalcon/migrations/issues/691
      */
-    public function testRunStopsAndTakesBackTheEarlierChangesOfTheVersion(): void
+    public function testRunStopsBeforeTheChangesOfTheOtherColumns(): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a BIGINT, b INT GENERATED ALWAYS AS (a * 2) STORED)');
@@ -491,7 +493,7 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT)');
 
         try {
-            $this->runMigration(__FUNCTION__);
+            $this->runMigration(__FUNCTION__, ['skip-transaction' => true]);
             $this->fail('The run must stop');
         } catch (GeneratedColumnChangeNotSupported) {
         }
