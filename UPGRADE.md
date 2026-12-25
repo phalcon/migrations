@@ -814,6 +814,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL and MariaDB: a `DECIMAL`, `FLOAT` or `DOUBLE` column with `'unsigned' => true` in the file
   gives no change at each run. Before, each `run` changed the column again
   ([#695](https://github.com/phalcon/migrations/issues/695)).
+- PostgreSQL: the same moment in another time zone is the same literal default of a `TIMESTAMPTZ`
+  column, for example `2026-01-02 07:00:00-05` in the file and `2026-01-02 12:00:00+00` in the
+  database. It gives no change at each run. Before, each `run` in a session with another time zone
+  set the default again ([#701](https://github.com/phalcon/migrations/issues/701)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
@@ -957,6 +961,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: a `TIMESTAMPTZ` column is `TYPE_TIMESTAMPTZ` (was `TYPE_TIMESTAMP`), and a table
     that `run` makes from the file has a `TIMESTAMPTZ` column (was `TIMESTAMP`)
     ([#667](https://github.com/phalcon/migrations/issues/667));
+  - PostgreSQL: a literal default of a `TIMESTAMPTZ` column is in UTC, for example `2026-01-02
+    12:00:00+00` (was in the time zone of the session), so `generate` in another time zone makes no
+    new version for it ([#701](https://github.com/phalcon/migrations/issues/701));
   - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
     `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
     text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on
