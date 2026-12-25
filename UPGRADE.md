@@ -795,12 +795,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   no message. For such a table, correct the column and the rows with SQL first. On SQLite, the
   `CHECK` of a table that exists does not change
   ([#679](https://github.com/phalcon/migrations/issues/679)).
-- SQLite: the package finds a table in each letter case, as SQLite does: with the table `users`, a
-  file `Users.php` is a file of this table. Before, the package did not find the table. A `run` of
-  such a file stopped with `table "Users" already exists`, and a rollback dropped the table with its
-  rows, with no message. Now the `run` changes the table, and the rollback of a version that made
-  the table stops with `RollbackDropsTablesWithData` when the table has rows
-  ([#681](https://github.com/phalcon/migrations/issues/681)).
+- SQLite: the package finds a table in each letter case of an ASCII letter, as SQLite does: with the
+  table `users`, a file `Users.php` is a file of this table. Before, the package did not find the
+  table. A `run` of such a file stopped with `table "Users" already exists`, and a rollback dropped
+  the table with its rows, with no message. Now the `run` changes the table as it does for
+  `users.php`: for example, it drops a column that the file does not have. The rollback of a version
+  that made the table stops with `RollbackDropsTablesWithData` when the table has rows. Use one
+  letter case in all the files of a table: a rollback does not find an earlier file with another
+  letter case, and drops the table when it is empty. The same rule is for the log table, and its
+  lock file now has the name in lower case. A foreign key that has the name of the table in another
+  letter case, for example `REFERENCES USERS (code)`, now also stops the drop of the column that it
+  refers to ([#681](https://github.com/phalcon/migrations/issues/681)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops

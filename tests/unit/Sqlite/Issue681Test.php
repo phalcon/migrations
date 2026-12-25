@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
 use Phalcon\Migrations\Migrations;
@@ -22,6 +23,7 @@ use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 
 use function file_put_contents;
+use function is_dir;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
@@ -71,10 +73,52 @@ final class Issue681Test extends AbstractSqliteTestCase
         $this->assertTrue($db->tableExists(self::TABLE));
         $this->assertTrue($db->tableExists(self::FILE_TABLE));
         $this->assertTrue($db->tableExists(self::FILE_TABLE, 'main'));
-        $this->assertFalse($db->tableExists('issue_681'));
+        // "_" is not a wildcard
+        $this->assertFalse($db->tableExists('issue68_'));
         // For SQLite, "É" and "é" are two names
         $this->assertTrue($db->tableExists('é'));
         $this->assertFalse($db->tableExists('É'));
+    }
+
+    /**
+     * With the foreign key checks on, SQLite refuses to drop a table that a row refers to
+     */
+    public function testTheDropsOfAVersionKeepTheOrderOfTheForeignKeys(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY)');
+        $db->execute('CREATE TABLE issue681_child (id INTEGER REFERENCES ' . self::TABLE . ' (id))');
+        $db->execute('INSERT INTO ' . self::TABLE . ' VALUES (1)');
+        $db->execute('INSERT INTO issue681_child VALUES (1)');
+        $this->writeMigration(
+            '2.0.0',
+            'issue681_checks',
+            '$this->getConnection()->execute("PRAGMA foreign_keys = ON");'
+        );
+        $this->writeMigration('2.0.1', self::FILE_TABLE, '$this->dropTable("' . self::FILE_TABLE . '");');
+        $this->writeMigration('2.0.1', 'issue681_child', '$this->dropTable("issue681_child");');
+
+        $this->runMigration(['skip-transaction' => true]);
+
+        $this->assertFalse($db->tableExists(self::TABLE));
+        $this->assertFalse($db->tableExists('issue681_child'));
+    }
+
+    /**
+     * The log table has the same name in each letter case, so two runs have the same lock
+     */
+    public function testTheLockIsTheSameForTheLogTableInEachLetterCase(): void
+    {
+        $config = static::getMigrationsConfig();
+        $first  = new RunLock($this->getPhalconDb()->getConnection(), $config, 'migrations_log');
+        $second = new RunLock($this->getPhalconDb()->getConnection(), $config, 'Migrations_Log');
+        try {
+            $this->assertTrue($first->acquire(0));
+            $this->assertFalse($second->acquire(0));
+        } finally {
+            $first->release();
+            $second->release();
+        }
     }
 
     public function testTheMorphChangesTheLiveTable(): void
@@ -137,7 +181,7 @@ final class Issue681Test extends AbstractSqliteTestCase
     }
 
     /**
-     * @param array<string, string> $options
+     * @param array<string, bool|string> $options
      */
     private function runMigration(array $options = []): void
     {
@@ -153,10 +197,18 @@ final class Issue681Test extends AbstractSqliteTestCase
         }
     }
 
-    private function writeMigration(string $version, string $table): void
+    /**
+     * With no code, the morph() of the file makes the table with the column id
+     */
+    private function writeMigration(string $version, string $table, ?string $code = null): void
     {
+        $code ??= '$this->morphTable("' . $table . '", ["columns" => ['
+            . 'new Column("id", ["type" => Column::TYPE_INTEGER, "notNull" => true])]]);';
         $dir = $this->getOutputPath(self::DIR) . '/' . $version;
-        mkdir($dir, 0755, true);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
         file_put_contents($dir . '/' . $table . '.php', sprintf(
             <<<'PHP'
                 <?php
@@ -168,15 +220,13 @@ final class Issue681Test extends AbstractSqliteTestCase
                 {
                     public function morph(): void
                     {
-                        $this->morphTable('%s', ['columns' => [
-                            new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
-                        ]]);
+                        %s
                     }
                 }
                 PHP,
             str_replace('_', '', ucwords($table, '_')),
             str_replace('.', '', $version),
-            $table
+            $code
         ));
     }
 }

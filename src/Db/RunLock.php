@@ -200,8 +200,9 @@ final class RunLock
             return true;
         }
 
-        // A lock file of another user can have no write access: flock() needs only read access
-        $file   = $database . '.' . $this->logTable . '.lock';
+        // A lock file of another user can have no write access: flock() needs only read access. The log
+        // table is the same table in each letter case (#681).
+        $file   = $database . '.' . strtolower($this->logTable) . '.lock';
         $exists = file_exists($file);
         $handle = ($exists ? is_readable($file) : is_writable(dirname($file)))
             ? fopen($file, $exists ? 'r' : 'c')

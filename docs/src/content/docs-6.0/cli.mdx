@@ -69,7 +69,7 @@ The name of the lock (MySQL, PostgreSQL) and the name of the lock file (SQLite) 
 
 - MySQL and PostgreSQL: the name of the lock also has the name of the database and the schema. With no schema in the configuration, the name has the default schema: `public` on PostgreSQL, the database on MySQL.
 - MySQL: `GET_LOCK()` is for one server. Two runs on two servers of a cluster with more than one writer (for example Galera, or Group Replication in multi-primary mode) do not stop each other. Run the migrations on one server only.
-- SQLite: the lock file is next to the real database file, also for a symbolic link or a `file:` URI. A lock file that exists needs only read access, thus a lock file of another user does not stop `run`. A database in a folder that does not exist takes no lock: the connection gives its error.
+- SQLite: the lock file has the name of the log table in lower case. It is next to the real database file, also for a symbolic link or a `file:` URI. A lock file that exists needs only read access, thus a lock file of another user does not stop `run`. A database in a folder that does not exist takes no lock: the connection gives its error.
 
 When another run holds the lock, `run` stops at once with this error. It does not change the database:
 
