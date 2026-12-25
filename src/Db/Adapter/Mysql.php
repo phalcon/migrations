@@ -698,11 +698,11 @@ class Mysql extends AbstractAdapter
                 }
             }
 
-            foreach (['default_value' => ' DEFAULT ', 'generation_expression' => ' AS '] as $name => $before) {
+            foreach (['default_value', 'generation_expression'] as $name) {
                 $text = (string) $row[$name];
                 if (!$isLiteral && str_contains($text, '????') && $this->isMariadb()) {
                     $create            ??= $this->createTableText($table, $schema);
-                    $rows[$key][$name]   = $this->createTableExpression($create, (string) $row['name'], $before, $text);
+                    $rows[$key][$name]   = $this->createTableExpression($create, (string) $row['name'], $text);
                 }
             }
         }
@@ -796,14 +796,12 @@ class Mysql extends AbstractAdapter
      * text of information_schema has one ? for each byte, and the quotes of a name are those of the
      * SQL mode. The text of information_schema when there is no such expression.
      */
-    private function createTableExpression(string $create, string $column, string $before, string $text): string
+    private function createTableExpression(string $create, string $column, string $text): string
     {
-        $pattern = strtr(preg_quote($text, '/'), ['\\\\' => '\\\\', '\\?' => '.', '"' => '["`]', '`' => '["`]']);
-        $start   = "\n  " . $this->connection->quoteIdentifier($column) . ' ';
-        $at      = (int) strpos($create, $start);
-        $isFound = preg_match('/' . $before . '\(?(' . $pattern . ')/s', $create, $matches, 0, $at) === 1;
+        $pattern = strtr(preg_quote($text, '/'), ['\\?' => '.', '"' => '["`]', '`' => '["`]']);
+        $at      = (int) strpos($create, "\n  " . $this->connection->quoteIdentifier($column) . ' ');
 
-        return $isFound ? $matches[1] : $text;
+        return preg_match("/{$pattern}/s", $create, $matches, 0, $at) === 1 ? $matches[0] : $text;
     }
 
     /**

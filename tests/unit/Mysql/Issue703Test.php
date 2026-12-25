@@ -81,6 +81,11 @@ final class Issue703Test extends AbstractMysqlTestCase
                 ['type' => Column::TYPE_ENUM, 'options' => ['y', '?', 'z']],
                 '?',
             ],
+            'values with keys'   => [
+                "ENUM('y', '{$e}') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => ['a' => 'y', 'b' => '?']],
+                '?',
+            ],
             'a value of a SET'   => [
                 "SET('y', 'a{$e}') NULL",
                 ['type' => Column::TYPE_SET, 'options' => ['y', 'a?']],
@@ -254,6 +259,25 @@ final class Issue703Test extends AbstractMysqlTestCase
         $this->assertSame(["it's ?", 'a\\b', $e], $columns['q']->getOptions());
         $this->assertNull($columns['q']->getDefault());
         $this->assertSame($e . '?', $columns['t']->getDefault());
+    }
+
+    /**
+     * The catalog has the same text for the two defaults. The line of the column a also has `c` with a
+     * space after it, and the name of the first of the two columns starts with c`.
+     */
+    public function testReadOfTwoSimilarMariadbExpressions(): void
+    {
+        $this->createTable(
+            "a INT NULL COMMENT '`c` ', `c``d` VARCHAR(20) DEFAULT (concat('" . self::EMOJI . "')),"
+            . " c VARCHAR(20) DEFAULT (concat('" . self::OTHER . "'))"
+        );
+
+        $text    = ['default_value' => "concat(_utf8mb4'????')"];
+        $columns = $this->mariadbAdapter(['c`d' => $text, 'c' => $text])
+            ->listColumns($_ENV['MYSQL_TEST_DB_DATABASE'], self::TABLE);
+
+        $this->assertSame("concat(_utf8mb4'" . self::EMOJI . "')", $columns['c`d']->getDefault());
+        $this->assertSame("concat(_utf8mb4'" . self::OTHER . "')", $columns['c']->getDefault());
     }
 
     public function testReadWithNoPrivilegeStops(): void

@@ -1198,7 +1198,6 @@ class Migration
 
         $character = '\x{10000}-\x{10FFFF}';
         $pattern   = strtr(preg_quote($file, '/'), [
-            '\\\\'     => '\\\\',
             '\?\?\?\?' => "(?:[?{$character}]{4}|[{$character}])",
             '\?'       => "[?{$character}]",
         ]);
