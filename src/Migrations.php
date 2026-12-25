@@ -767,7 +767,7 @@ class Migrations
         $optionStack->offsetSetDefault('truncate', false);
 
         // Define versioning type to be used
-        if (!empty($options['tsBased']) || $optionStack->offsetGet('tsBased')) {
+        if (!empty($options['tsBased'])) {
             VersionCollection::setType(VersionCollection::TYPE_TIMESTAMPED);
         } else {
             VersionCollection::setType(VersionCollection::TYPE_INCREMENTAL);

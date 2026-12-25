@@ -29,21 +29,21 @@ use function in_array;
 final readonly class ColumnPlan
 {
     /**
-     * @param array<int|string, FieldDefinition>      $fields  The columns of the file for the morph, by
-     *                                                         name (#667)
-     * @param array<int|string, FieldDefinition|null> $pairs   By the name of the column of the file
      * @param list<string>                            $added   The columns of the file with no pair
      * @param list<string>                            $dropped The columns of the table with no pair, in
      *                                                         the order of the drops (#525)
+     * @param array<int|string, FieldDefinition>      $fields  The columns of the file for the morph, by
+     *                                                         name (#667)
+     * @param array<int|string, FieldDefinition|null> $pairs   By the name of the column of the file
      * @param array<int|string, string>               $renames The new name of each column by its old
      *                                                         name (#438); an old name of digits is
      *                                                         an int key
      */
     private function __construct(
-        public array $fields,
-        public array $pairs,
         public array $added,
         public array $dropped,
+        public array $fields,
+        public array $pairs,
         public array $renames
     ) {
     }
@@ -102,6 +102,6 @@ final readonly class ColumnPlan
             }
         }
 
-        return new self($fields, $pairs, $added, [...$generated, ...$dropped], $renames);
+        return new self($added, [...$generated, ...$dropped], $fields, $pairs, $renames);
     }
 }

@@ -42,7 +42,6 @@ use function str_starts_with;
 use function strlen;
 use function strpos;
 use function strtolower;
-use function strtoupper;
 use function substr;
 use function trim;
 

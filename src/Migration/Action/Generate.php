@@ -330,12 +330,12 @@ class Generate
      */
     public function getColumns(): Generator
     {
-        $currentColumnName = null;
+        $previousColumnName = null;
 
         foreach ($this->columns as $column) {
             /** @var Column $column */
-            yield $column->getName() => $this->columnDefinition($column, $currentColumnName);
-            $currentColumnName = $column->getName();
+            yield $column->getName() => $this->columnDefinition($column, $previousColumnName);
+            $previousColumnName = $column->getName();
         }
     }
 

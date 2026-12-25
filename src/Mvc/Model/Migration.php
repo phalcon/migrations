@@ -1153,7 +1153,6 @@ class Migration
         return $fields;
     }
 
-
     /**
      * The literal default of a BINARY or VARBINARY column is 0x with no digits (#626): generate
      * never writes it, and the SQL sends it as the text 0x. A file of an earlier version has it
