@@ -745,6 +745,23 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     which the PostgreSQL adapter calls, and some of its results are different, so install the
     extension there too. Before, Composer installed the package, and the package stopped with the
     error "Call to undefined function" ([#673](https://github.com/phalcon/migrations/issues/673)).
+85. MySQL and MariaDB: find the tables with a `DECIMAL`, `FLOAT` or `DOUBLE` column that is
+    `UNSIGNED`, for example with `SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND data_type IN ('decimal', 'float', 'double') AND column_type
+    LIKE '%unsigned%'` (a view in the result needs no change). `generate` of the versions 4.0.0 to
+    5.0.0 wrote no `'unsigned' => true` for such a column, with no message. The read now gives
+    `UNSIGNED`, as for an integer column. Thus a `run` or a rollback with such an old file removes
+    `UNSIGNED` from the live column, and the column then accepts negative values. It also removes
+    `ZEROFILL`, and the size of a `FLOAT` or `DOUBLE` column, for example of `DOUBLE(10,2)`. The
+    stored values do not change, but the server can show them in another form: `5.125` for
+    `00005.125`, or `1234.57` for `1234.568` in a `FLOAT(7,3)` column. When a foreign key uses the
+    column, the `run` stops with an error of the server, for example 1833. Before the next `run` or
+    rollback, add `'unsigned' => true` to such a column in the old files, and generate the files of
+    these tables again. If a `run` of an old file made the table, the column has no `UNSIGNED`:
+    change the column first if it must have it. In the strict SQL mode, a change to `UNSIGNED` stops
+    with 1264 when the column has a negative value. Also, if your PHP code reads such a column from
+    `listColumns()`, expect `isUnsigned()` true
+    ([#695](https://github.com/phalcon/migrations/issues/695)).
 
 ### Changes you can see
 
@@ -775,6 +792,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   has no display width). The values do not change. When the same version also gives such a column a
   new name, the `run` stops if the column has data: change the name and the `size` in two versions
   ([#677](https://github.com/phalcon/migrations/issues/677)).
+- MySQL and MariaDB: a `DECIMAL`, `FLOAT` or `DOUBLE` column with `'unsigned' => true` in the file
+  gives no change at each run. Before, each `run` changed the column again
+  ([#695](https://github.com/phalcon/migrations/issues/695)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
@@ -1043,6 +1063,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (was `TYPE_LONGTEXT`). A `run` of the file makes a `JSON` column, with the collation
     `utf8mb4_bin` (was a `LONGTEXT` column with no check)
     ([#602](https://github.com/phalcon/migrations/issues/602));
+  - MySQL and MariaDB: a `DECIMAL`, `FLOAT` or `DOUBLE` column that is `UNSIGNED` has `'unsigned' =>
+    true` (was no `unsigned`), and a table that `run` makes from the file has an `UNSIGNED` column
+    (was a column that accepts negative values)
+    ([#695](https://github.com/phalcon/migrations/issues/695));
   - PostgreSQL: a generated column has its expression as the server shows it, for example
     `'generated' => "(a * 2)"`, and a `STORED` column also has `'stored' => true` (was a plain
     column). The data file and the `batchInsert()` of the file have no field for it
