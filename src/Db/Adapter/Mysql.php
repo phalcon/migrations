@@ -336,15 +336,8 @@ class Mysql extends AbstractAdapter
         $t      = $this->qualifyTable($table, $schema);
         $old    = $this->connection->quoteIdentifier($current->getName());
         $def    = $this->buildColumnDefinitionSql($new);
-        $sql    = "ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}";
 
-        if ($new->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($new->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($new->getAfterPosition());
-        }
-
-        $this->connection->execute($sql);
+        $this->connection->execute("ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}" . $this->positionSql($new));
     }
 
     /**
@@ -352,15 +345,7 @@ class Mysql extends AbstractAdapter
      */
     protected function buildAddColumnSql(string $table, string $schema, Column $column): string
     {
-        $sql = parent::buildAddColumnSql($table, $schema, $column);
-
-        if ($column->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($column->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
-        }
-
-        return $sql;
+        return parent::buildAddColumnSql($table, $schema, $column) . $this->positionSql($column);
     }
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
@@ -856,6 +841,20 @@ class Mysql extends AbstractAdapter
             '\\t'  => "\t",
             '\\b'  => "\x08",
         ]);
+    }
+
+    /**
+     * The place of the column: FIRST, else AFTER the column that the file names, else nothing
+     */
+    private function positionSql(Column $column): string
+    {
+        if ($column->isFirst()) {
+            return ' FIRST';
+        }
+
+        $after = $column->getAfterPosition();
+
+        return $after === null ? '' : ' AFTER ' . $this->connection->quoteIdentifier($after);
     }
 
     /**
