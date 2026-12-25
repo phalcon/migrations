@@ -781,6 +781,22 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     name of a time zone in the file, for example `IST`, can also give another time. If a migration
     reads a date as text on such a server, expect the ISO form
     ([#699](https://github.com/phalcon/migrations/issues/699)).
+87. MySQL and MariaDB: find the columns with a `?` in a value of an `ENUM` or a `SET`, in a default
+    or in the expression of a generated column, for example with `SELECT table_name, column_name
+    FROM information_schema.columns WHERE table_schema = DATABASE() AND (column_type LIKE '%?%' OR
+    column_default LIKE '%?%' OR generation_expression LIKE '%?%')`. The server also shows `?` there
+    for a character of 4 bytes, for example an emoji (MariaDB shows `????` in an expression), and
+    `generate` wrote this `?` in the file, with no message. A `run` of such a file on a new database
+    makes a column with `?`, and the rows with the character do not load (error 1265). The package
+    now reads the real text. For the values and for a plain default, it uses a temporary table, so
+    the user of the package needs the privilege `CREATE TEMPORARY TABLES` when a table has such a
+    `?`, also a real one. With no such privilege, `generate` and `run` stop with
+    `TemporaryTableNeedsPrivilege`. If the text of a column has such a character, generate the file
+    of the table again, and write the character in the old files also: a `run` on a new database
+    runs them. A `run` or a rollback that applies an old file with the `?` to a live table with the
+    character stops with `FourByteTextLost` before it changes the table. If a `run` of an old file
+    made a table, correct the column and its rows with SQL
+    ([#703](https://github.com/phalcon/migrations/issues/703)).
 
 ### Changes you can see
 
@@ -1003,6 +1019,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     (for example a new line or a tab) or a Unicode line end is an escape in double quotes, for
     example `"a\nb"`
     ([#509](https://github.com/phalcon/migrations/issues/509));
+  - MySQL and MariaDB: a character of 4 bytes, for example an emoji, is in the values of an `ENUM`
+    or a `SET` and in a default (was `?`), and on MariaDB also in an expression (was `????`)
+    ([#703](https://github.com/phalcon/migrations/issues/703));
   - A default, a comment, an index expression or a table option with a new line, a tab, a
     control character or a Unicode line end has an escape for each such character in double
     quotes, for example `'default' => "a\nb"`. A text that is not UTF-8 (`generate` stopped with
