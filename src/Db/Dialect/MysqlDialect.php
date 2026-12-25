@@ -29,8 +29,6 @@ use function intdiv;
 use function is_scalar;
 use function is_string;
 use function ltrim;
-use function mb_check_encoding;
-use function mb_convert_case;
 use function mb_strtolower;
 use function min;
 use function preg_match;
@@ -38,12 +36,11 @@ use function preg_match_all;
 use function str_ends_with;
 use function str_replace;
 use function str_split;
+use function strcasecmp;
 use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
-
-use const MB_CASE_LOWER_SIMPLE;
 
 /**
  * The rules of MySQL
@@ -220,6 +217,11 @@ final class MysqlDialect extends AbstractDialect
     private static ?WeakMap $lowerCaseTableNames = null;
 
     /**
+     * @var WeakMap<AdapterInterface, array<string, string>>|null The names in the lower case of the server, by adapter
+     */
+    private static ?WeakMap $lowerTableNames = null;
+
+    /**
      * The bits of a number in decimal digits, with no zeros at the start. A BIT(64) value can be
      * over PHP_INT_MAX: the division by 2 is on the digits (#603).
      */
@@ -294,21 +296,19 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * MySQL with lower_case_table_names 0 keeps the case of a table name; 1
-     * and 2 do not. With no adapter, the case does not matter. The server has
-     * one lower case for each letter. mb_strtolower() has another one for İ,
-     * and for Σ at the end of a word (#713).
+     * and 2 do not. With no adapter, the case does not matter.
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
-        if ($adapter !== null && $this->lowerCaseTableNames($adapter) === 0) {
+        if ($adapter === null) {
+            return strcasecmp($first, $second) === 0;
+        }
+
+        if ($this->lowerCaseTableNames($adapter) === 0) {
             return $first === $second;
         }
 
-        $lower = static fn (string $name): string => mb_check_encoding($name)
-            ? mb_convert_case($name, MB_CASE_LOWER_SIMPLE)
-            : strtolower($name);
-
-        return $lower($first) === $lower($second);
+        return $this->lowerTableName($adapter, $first) === $this->lowerTableName($adapter, $second);
     }
 
     /**
@@ -481,6 +481,29 @@ final class MysqlDialect extends AbstractDialect
         return self::$lowerCaseTableNames[$adapter] ??= (int) $adapter->fetchOne(
             'SELECT @@lower_case_table_names AS value'
         )['value'];
+    }
+
+    /**
+     * The name as the server stores it with lower_case_table_names 1. The server gives the lower case of a
+     * letter that is not ASCII, one time for each name: PHP has another one for some letters, and two tables
+     * would be one (#713). The server cuts a name that is not UTF-8, and gives NULL for a name that does not
+     * fit in its character set: these names have only the lower case of the ASCII letters.
+     */
+    private function lowerTableName(AdapterInterface $adapter, string $name): string
+    {
+        if (preg_match('/[^\x00-\x7F]/u', $name) !== 1) {
+            return strtolower($name);
+        }
+
+        self::$lowerTableNames ??= new WeakMap();
+        $names = self::$lowerTableNames[$adapter] ?? [];
+        $names[$name] ??= (string) ($adapter->fetchOne(
+            'SELECT LOWER(CONVERT(? USING utf8mb3)) AS value',
+            [$name]
+        )['value'] ?? strtolower($name));
+        self::$lowerTableNames[$adapter] = $names;
+
+        return $names[$name];
     }
 
     /**

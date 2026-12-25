@@ -115,23 +115,6 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * @return array<string, array{string, string, bool}>
-     */
-    public static function tableNameProvider(): array
-    {
-        return [
-            'accent'                    => ['ÉTÉ', 'été', true],
-            'Cyrillic'                  => ['ПОЛЬЗОВАТЕЛИ', 'Пользователи', true],
-            'Greek, end of a word'      => ['ΟΔΟΣ', 'οδοσ', true],
-            'Greek, two forms of sigma' => ['οδος', 'οδοσ', false],
-            'Turkish'                   => ['İSTANBUL', 'istanbul', true],
-            'other letters'             => ['été', 'ete', false],
-            'latin1, one table'         => ["T\xE9", "t\xE9", true],
-            'latin1, two tables'        => ["t\xE9", "t\xE8", false],
-        ];
-    }
-
-    /**
      * @return array<string, array{string, string, string}>
      */
     public static function timeFunctionProvider(): array
@@ -457,6 +440,25 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/713
+     */
+    public function testIsSameTableNameReadsEachLowerCaseOneTime(): void
+    {
+        $names   = [];
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('fetchOne')->willReturnCallback(static function (string $sql, array $values = []) use (&$names) {
+            $names[] = $values[0] ?? $sql;
+
+            return ['value' => $values === [] ? '1' : 'été'];
+        });
+
+        $this->assertTrue($this->dialect()->isSameTableName($adapter, 'ÉTÉ', 'été'));
+        $this->assertTrue($this->dialect()->isSameTableName($adapter, 'été', 'ÉTÉ'));
+        $this->assertFalse($this->dialect()->isSameTableName($adapter, 'ÉTÉ', 'Users'));
+        $this->assertSame(['SELECT @@lower_case_table_names AS value', 'ÉTÉ', 'été'], $names);
+    }
+
     public function testIsSameTableNameReadsTheSettingOneTime(): void
     {
         $dialect = $this->dialect();
@@ -464,20 +466,6 @@ final class MysqlDialectTest extends AbstractDialectTestCase
 
         $this->assertFalse($dialect->isSameTableName($adapter, 'Users', 'users'));
         $this->assertTrue($dialect->isSameTableName($adapter, 'users', 'users'));
-    }
-
-    /**
-     * The names that a server with lower_case_table_names 1 has as one table, and as two tables
-     *
-     * @see https://github.com/phalcon/migrations/issues/713
-     */
-    #[DataProvider('tableNameProvider')]
-    public function testIsSameTableNameWithALetterThatIsNotAscii(string $first, string $second, bool $expected): void
-    {
-        $dialect = $this->dialect();
-
-        $this->assertSame($expected, $dialect->isSameTableName($this->settingAdapter('1'), $first, $second));
-        $this->assertFalse($dialect->isSameTableName($this->settingAdapter('0'), $first, $second));
     }
 
     /**
