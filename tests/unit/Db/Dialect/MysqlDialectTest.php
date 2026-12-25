@@ -20,6 +20,12 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\FieldDefinition;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_map;
+use function implode;
+use function range;
+use function str_repeat;
+use function strval;
+
 /**
  * The normal form of a column on MySQL
  *
@@ -134,6 +140,40 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             ],
             'a text of a varchar' => [Column::TYPE_VARCHAR, 'current_timestamp()', 'current_timestamp()'],
             'NOW of a varchar'    => [Column::TYPE_VARCHAR, 'NOW()', 'NOW()'],
+        ];
+    }
+
+    /**
+     * The size of an ENUM or a SET in the file, and its options
+     *
+     * @return array<string, array{int|string|null, list<string>|null}>
+     */
+    public static function valuesProvider(): array
+    {
+        $many = range(1, 3000);
+
+        return [
+            'a backslash'         => ["'a\\\\b'", null],
+            'a character set'     => ["_utf8mb4'x'", null],
+            'a comma at the end'  => ["'x',", null],
+            'a comma at start'    => [",'x'", null],
+            'a comma in a value'  => ["'x','y,z'", ['x', 'y,z']],
+            'a long value'        => ["'" . str_repeat("x''", 9000) . "'", [str_repeat("x'", 9000)]],
+            'a number'            => [5, null],
+            'a quote'             => ["'it''s','\"'", ["it's", '"']],
+            'a value in capitals' => ["'X','y'", ['X', 'y']],
+            'an empty text'       => ['', null],
+            'an empty value'      => ["'','x'", ['', 'x']],
+            'double quotes'       => ['"x","it\'s","a""b"', ['x', "it's", 'a"b']],
+            'many values'         => ["'" . implode("','", $many) . "'", array_map(strval(...), $many)],
+            'no closing quote'    => ["'x','y", null],
+            'no comma'            => ["'x' 'y'", null],
+            'no quotes'           => ['x,y', null],
+            'no size'             => [null, null],
+            'one value'           => ["'x'", ['x']],
+            'spaces'              => [" 'x' , ' y' ", ['x', ' y']],
+            'two commas'          => ["'x',,'y'", null],
+            'values with accents' => ["'é','ü'", ['é', 'ü']],
         ];
     }
 
@@ -356,6 +396,20 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $this->assertNull($varchar->getOptions());
     }
 
+    /**
+     * The SQL of the column has the options, not the values of the size
+     */
+    public function testOptionsWinOverTheValuesOfTheSize(): void
+    {
+        $column = $this->dialect()->normalizeColumn(new Column('field', [
+            'type'    => Column::TYPE_ENUM,
+            'size'    => "'x','y'",
+            'options' => ['a', 'b'],
+        ]));
+
+        $this->assertSame(['a', 'b'], $column->getOptions());
+    }
+
     public function testPrimaryIsNotKept(): void
     {
         $column = $this->dialect()->normalizeColumn(new Column('id', [
@@ -446,6 +500,24 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             ['g' => 'geometry', 'p' => 'point'],
             $this->dialect()->unknownColumnTypes($adapter, 'shop', 'posts')
         );
+    }
+
+    /**
+     * The compare takes the values in the size of a file as the options that the read gives. A text
+     * that is not only values, or that has a backslash, gives no options.
+     *
+     * @param list<string>|null $expected
+     *
+     * @see https://github.com/phalcon/migrations/issues/675
+     */
+    #[DataProvider('valuesProvider')]
+    public function testValuesOfTheSizeAreTheOptions(int|string|null $size, ?array $expected): void
+    {
+        foreach ([Column::TYPE_ENUM, Column::TYPE_SET] as $type) {
+            $column = $this->dialect()->normalizeColumn(new Column('field', ['type' => $type, 'size' => $size]));
+            $this->assertSame($expected, $column->getOptions(), $type);
+            $this->assertNull($column->getSize(), $type);
+        }
     }
 
     protected function dialect(): DialectInterface

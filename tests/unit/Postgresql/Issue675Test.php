@@ -41,16 +41,16 @@ final class Issue675Test extends AbstractPostgresqlTestCase
     public static function columnProvider(): array
     {
         return [
-            'DECIMAL'                    => [['type' => Column::TYPE_DECIMAL, 'size' => '10,2'], 'numeric(10,2)'],
-            'DECIMAL and a zero'         => [['type' => Column::TYPE_DECIMAL, 'size' => '10,0'], 'numeric(10,0)'],
-            'DECIMAL and spaces'         => [['type' => Column::TYPE_DECIMAL, 'size' => ' 10 , 2 '], 'numeric(10,2)'],
-            'DECIMAL, a negative scale'  => [['type' => Column::TYPE_DECIMAL, 'size' => '10,-2'], 'numeric(10,-2)'],
-            'TIMESTAMP and a space'      => [
+            'DECIMAL'                   => [['type' => Column::TYPE_DECIMAL, 'size' => '10,2'], 'numeric(10,2)'],
+            'DECIMAL and a zero'        => [['type' => Column::TYPE_DECIMAL, 'size' => '10,0'], 'numeric(10,0)'],
+            'DECIMAL and spaces'        => [['type' => Column::TYPE_DECIMAL, 'size' => ' 10 , 2 '], 'numeric(10,2)'],
+            'DECIMAL, a negative scale' => [['type' => Column::TYPE_DECIMAL, 'size' => '10,-2'], 'numeric(10,-2)'],
+            'TIMESTAMP and a space'     => [
                 ['type' => Column::TYPE_TIMESTAMP, 'size' => ' 3'],
                 'timestamp(3) without time zone',
             ],
-            'VARCHAR and a space'        => [['type' => Column::TYPE_VARCHAR, 'size' => '20 '], 'character varying(20)'],
-            'VARCHAR and a zero'         => [['type' => Column::TYPE_VARCHAR, 'size' => '020'], 'character varying(20)'],
+            'VARCHAR and a space'       => [['type' => Column::TYPE_VARCHAR, 'size' => '20 '], 'character varying(20)'],
+            'VARCHAR and a zero'        => [['type' => Column::TYPE_VARCHAR, 'size' => '020'], 'character varying(20)'],
         ];
     }
 
