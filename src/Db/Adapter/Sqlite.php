@@ -231,8 +231,7 @@ class Sqlite extends AbstractAdapter
 
     public function dropIndex(string $table, string $schema, string $name): void
     {
-        $n = $this->connection->quoteIdentifier($name);
-        $this->connection->execute("DROP INDEX IF EXISTS {$n}");
+        $this->connection->execute('DROP INDEX IF EXISTS ' . $this->qualifyTable($name, $schema));
     }
 
     public function dropPrimaryKey(string $table, string $schema): void
@@ -530,9 +529,16 @@ class Sqlite extends AbstractAdapter
         );
     }
 
+    /**
+     * SQLite takes the schema before the name of the index, and looks for the table there (#685)
+     */
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        return $this->buildCreateIndexSql($table, $schema, $index, true);
+        return $this->buildCreateIndexSql(
+            'IF NOT EXISTS ' . $this->qualifyTable($index->getName(), $schema),
+            $this->connection->quoteIdentifier($table),
+            $index
+        );
     }
 
     /**

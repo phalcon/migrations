@@ -279,7 +279,11 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
-        return $this->buildCreateIndexSql($table, $schema, $index);
+        return $this->buildCreateIndexSql(
+            $this->connection->quoteIdentifier($index->getName()),
+            $this->qualifyTable($table, $schema),
+            $index
+        );
     }
 
     protected function buildAddPrimaryKeySql(string $table, string $schema, Index $index): string
@@ -319,21 +323,15 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * The statement that adds an index with CREATE INDEX
+     * The statement that adds an index with CREATE INDEX. The caller gives the name of the index and
+     * the table as it writes them.
      */
-    protected function buildCreateIndexSql(
-        string $table,
-        string $schema,
-        Index $index,
-        bool $ifNotExists = false
-    ): string {
-        $name   = $this->connection->quoteIdentifier($index->getName());
-        $t      = $this->qualifyTable($table, $schema);
+    protected function buildCreateIndexSql(string $name, string $table, Index $index): string
+    {
         $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
-        $exists = $ifNotExists ? 'IF NOT EXISTS ' : '';
 
-        return "CREATE {$unique}INDEX {$exists}{$name} ON {$t} ({$cols})";
+        return "CREATE {$unique}INDEX {$name} ON {$table} ({$cols})";
     }
 
     abstract protected function buildCreateTableSql(string $table, string $schema, array $definition): string;
