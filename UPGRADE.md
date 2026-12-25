@@ -803,11 +803,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     use. `Migration::isSameTable()`, `Migration::resolveDbSchema()` and
     `Generate::getPrimaryColumnName()` are removed, and `Generate::getQuoteWrappedColumns()` is
     private. In place of `resolveDbSchema()`, call `Migration::getSchema()` after
-    `Migration::setup()`. In place of `getPrimaryColumnName()`, call `isPrimary()` of each column.
+    `Migration::setup()`. In place of `isSameTable()`, compare the names in your code. In place of
+    `getPrimaryColumnName()`, take the name of the last column for which `isPrimary()` is true. In
+    place of `getQuoteWrappedColumns()`, call `wrapWithQuotes()` with the name of each column.
     `Generate::addMorph()` has no parameter `$snippet`: remove the first argument.
     `Generate::addUp()` and `Generate::addDown()` have no parameter `$shouldExportDataFromTable`:
     give `'always'` as `$exportData` in place of `true` as the third argument. PHP gives no error
-    for the third argument, and the method then writes no data. A migration file needs no change
+    for a third argument by position, and the file then has no `batchInsert()` and no
+    `batchDelete()` call. A migration file needs no change
     ([#705](https://github.com/phalcon/migrations/issues/705)).
 
 ### Changes you can see

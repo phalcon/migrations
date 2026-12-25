@@ -37,7 +37,6 @@ use function array_unique;
 use function bin2hex;
 use function class_exists;
 use function implode;
-use function method_exists;
 use function normalizer_is_normalized;
 use function preg_match;
 use function preg_replace_callback;
