@@ -50,8 +50,14 @@ final class Issue683Test extends AbstractPostgresqlTestCase
             'BOOLEAN, the text TRUE' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'TRUE'], 'true'],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], '0'],
             'INTEGER, true' => [['type' => Column::TYPE_INTEGER, 'default' => true], '1'],
-            'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false], "'0'::character varying"],
-            'VARCHAR, true' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => true], "'1'::character varying"],
+            'VARCHAR, false' => [
+                ['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false],
+                "'0'::character varying",
+            ],
+            'VARCHAR, true' => [
+                ['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => true],
+                "'1'::character varying",
+            ],
         ];
     }
 
