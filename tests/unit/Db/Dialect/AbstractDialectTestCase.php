@@ -92,6 +92,21 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * A text in quotes is a value or an exact name: its letter case has a meaning
+     *
+     * @see https://github.com/phalcon/migrations/issues/679
+     */
+    public function testDdlTypeKeepsATextWithQuotes(): void
+    {
+        $dialect = $this->dialect();
+        foreach (["enum('A','b')", '"Status"', 'varchar(5) collate `Name`'] as $type) {
+            $this->assertSame($type, $dialect->ddlType($type));
+        }
+
+        $this->assertSame('VARCHAR(5)', $dialect->ddlType('varchar(5)'));
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/393
      */
     public function testForeignKeyName(): void

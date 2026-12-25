@@ -24,6 +24,7 @@ use function array_filter;
 use function count;
 use function in_array;
 use function str_replace;
+use function strpbrk;
 use function strtolower;
 use function strtoupper;
 use function trim;
@@ -169,9 +170,13 @@ abstract class AbstractDialect implements DialectInterface
         return static::DDL_WRITES_SIZE && !in_array($type, static::DDL_NO_SIZE, true);
     }
 
+    /**
+     * A type that the package does not know is in upper case. A text in quotes is a value or an exact
+     * name, for example ENUM('A','b'): a type with quotes stays as it is in the file (#679).
+     */
     public function ddlType(string $type): string
     {
-        return static::DDL_TYPES[$type] ?? strtoupper($type);
+        return static::DDL_TYPES[$type] ?? (strpbrk($type, '\'"`') === false ? strtoupper($type) : $type);
     }
 
     /**
