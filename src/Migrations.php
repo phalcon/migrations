@@ -25,6 +25,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\RunLock;
 use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Exception\BoolOptionNotValid;
+use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
@@ -81,7 +82,6 @@ use function date;
 use function defined;
 use function dirname;
 use function explode;
-use function file;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
@@ -92,10 +92,10 @@ use function is_bool;
 use function is_dir;
 use function is_file;
 use function is_link;
+use function is_readable;
 use function is_writable;
 use function join;
 use function mkdir;
-use function natsort;
 use function preg_match;
 use function preg_replace;
 use function preg_split;
@@ -116,10 +116,8 @@ use function usort;
 use function var_export;
 
 use const DIRECTORY_SEPARATOR;
-use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 use const PHP_SAPI;
-use const PREG_SPLIT_NO_EMPTY;
 use const SORT_NATURAL;
 
 class Migrations
@@ -548,7 +546,13 @@ class Migrations
             $completedVersions = $storage->fetchAll($query);
             $completedVersions = array_column($completedVersions, 'version');
         } else {
-            $completedVersions = file(self::$storage, FILE_IGNORE_NEW_LINES);
+            // The setup makes the file: with no file, the versions of the log are not known (#715)
+            $file = (string) self::$storage;
+            if (!file_exists($file)) {
+                throw new CannotReadFile($file, 'No such file or directory');
+            }
+
+            $completedVersions = self::fileLogVersions($file);
         }
 
         return array_flip($completedVersions);
@@ -561,36 +565,11 @@ class Migrations
      */
     public static function getCurrentVersion(array $options): IncrementalItem|TimestampedItem
     {
-        self::connectionSetup($options);
+        // SQL ORDER BY compares versions as strings (1.0.9 > 1.0.10), so pick the maximum in PHP
+        $versions = array_map('strval', array_keys(self::getCompletedVersions($options)));
+        sort($versions, SORT_NATURAL);
 
-        if (self::usesDatabaseLog($options)) {
-            // SQL ORDER BY compares versions as strings (1.0.9 > 1.0.10), so pick the maximum in PHP
-            $versions = array_map('strval', array_keys(self::getCompletedVersions($options)));
-            if ($versions === []) {
-                return VersionCollection::createItem();
-            }
-
-            sort($versions, SORT_NATURAL);
-
-            return VersionCollection::createItem(array_pop($versions));
-        }
-
-        // Get and clean migration
-        $version = file_exists(self::$storage) ? file_get_contents(self::$storage) : null;
-        $version = $version ? trim($version) : null;
-
-        if ($version !== null) {
-            $version = preg_split(
-                '/\r\n|\r|\n/',
-                $version,
-                -1,
-                PREG_SPLIT_NO_EMPTY
-            );
-            natsort($version);
-            $version = array_pop($version);
-        }
-
-        return VersionCollection::createItem($version);
+        return VersionCollection::createItem(array_pop($versions));
     }
 
     /**
@@ -621,7 +600,7 @@ class Migrations
         }
 
         $file     = self::logFilePath($options);
-        $versions = self::fileLogVersions($options);
+        $versions = self::fileLogVersions($file);
         if ($versions === []) {
             throw new FileLogEmpty($file);
         }
@@ -944,7 +923,7 @@ class Migrations
             return;
         }
 
-        $versions = self::fileLogVersions($options);
+        $versions = self::fileLogVersions(self::logFilePath($options));
         if ($versions === [] || count(self::otherTables(ModelMigration::getDatabase(), $options)) === 0) {
             return;
         }
@@ -1280,11 +1259,14 @@ class Migrations
      * The versions of the file log: each line trimmed, with no empty line and
      * no version two times, in the order of the file
      */
-    private static function fileLogVersions(array $options): array
+    private static function fileLogVersions(string $file): array
     {
-        $file = self::logFilePath($options);
         if (!is_file($file)) {
             return [];
+        }
+
+        if (!is_readable($file)) {
+            throw new CannotReadFile($file, 'Permission denied');
         }
 
         $versions = [];
