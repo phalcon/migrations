@@ -664,8 +664,7 @@ class Migration
 
     public static function resolveDbSchema(Config $config): ?string
     {
-        return $config->schema ?? DialectFactory::create((string) $config->adapter)
-            ->defaultSchema((string) $config->dbname);
+        return Database::schemaOf($config, DialectFactory::create((string) $config->adapter));
     }
 
     public static function scanForVersions(string $dir): array

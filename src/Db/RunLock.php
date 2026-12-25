@@ -84,8 +84,7 @@ final class RunLock
     ) {
         $this->driver = strtolower((string) $config->adapter);
         // No schema is the default schema: one lock for the same tables
-        $schema     = (string) ($config->schema
-            ?? DialectFactory::create($this->driver)->defaultSchema((string) $config->dbname));
+        $schema     = (string) Database::schemaOf($config, DialectFactory::create($this->driver));
         $this->name = self::PREFIX . $config->dbname . ($schema !== '' ? '.' . $schema : '') . ':' . $logTable;
     }
 

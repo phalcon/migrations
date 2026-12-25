@@ -40,12 +40,20 @@ final class Database
         public readonly Config $config,
     ) {
         $this->dialect = $adapter->getConnection()->getDialect();
-        $this->schema  = $config->schema ?? $this->dialect->defaultSchema((string) $config->dbname);
+        $this->schema  = self::schemaOf($config, $this->dialect);
     }
 
     public static function fromConfig(Config $config): self
     {
         return new self(AdapterFactory::create(Connection::fromConfig($config)), $config);
+    }
+
+    /**
+     * The schema of the config, else the default schema of the dialect (null for SQLite)
+     */
+    public static function schemaOf(Config $config, DialectInterface $dialect): ?string
+    {
+        return $config->schema ?? $dialect->defaultSchema((string) $config->dbname);
     }
 
     /**
