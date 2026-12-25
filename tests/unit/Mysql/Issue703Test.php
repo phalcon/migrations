@@ -14,11 +14,17 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Adapter\Mysql;
+use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Connection;
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 use Phalcon\Migrations\Migrations;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
+use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_filter;
 use function array_map;
@@ -32,6 +38,7 @@ use function ob_get_clean;
 use function ob_start;
 use function range;
 use function str_contains;
+use function str_starts_with;
 
 /**
  * MySQL and MariaDB show ? for a character of 4 bytes in a value of an ENUM or a SET and in a literal
@@ -51,6 +58,103 @@ final class Issue703Test extends AbstractMysqlTestCase
     {
         $this->getPhalconDb()->execute("DROP USER IF EXISTS '" . self::USER . "'@'%'");
         parent::tearDown();
+    }
+
+    /**
+     * The SQL of the live column, the options and the default of the file, and the text that the file has
+     * for the live text
+     *
+     * @return array<string, array{string, array<string, mixed>, string}>
+     */
+    public static function lostTextProvider(): array
+    {
+        $e = self::EMOJI;
+
+        return [
+            'a value of an ENUM' => [
+                "ENUM('{$e}', 'y') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => ['?', 'y']],
+                '?',
+            ],
+            'one more value'     => [
+                "ENUM('y', '{$e}') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => ['y', '?', 'z']],
+                '?',
+            ],
+            'a value of a SET'   => [
+                "SET('y', 'a{$e}') NULL",
+                ['type' => Column::TYPE_SET, 'options' => ['y', 'a?']],
+                'a?',
+            ],
+            'a default'          => [
+                "VARCHAR(20) DEFAULT 'a{$e}{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => 'a??'],
+                'a??',
+            ],
+            'an expression'      => [
+                "VARCHAR(20) DEFAULT (concat('{$e}', 'a'))",
+                [
+                    'type'              => Column::TYPE_VARCHAR,
+                    'size'              => 20,
+                    'default'           => "concat(_utf8mb4'????',_utf8mb4'a')",
+                    'defaultExpression' => true,
+                ],
+                "concat(_utf8mb4'????',_utf8mb4'a')",
+            ],
+            'a generated column' => [
+                "VARCHAR(20) GENERATED ALWAYS AS (concat('{$e}', id)) STORED",
+                [
+                    'type'      => Column::TYPE_VARCHAR,
+                    'size'      => 20,
+                    'generated' => "concat(_utf8mb4'????',`id`)",
+                    'stored'    => true,
+                ],
+                "concat(_utf8mb4'????',`id`)",
+            ],
+        ];
+    }
+
+    /**
+     * The SQL of the live column, the options and the default of the file, and a change of the column
+     *
+     * @return array<string, array{string, array<string, mixed>, bool}>
+     */
+    public static function noLostTextProvider(): array
+    {
+        $e = self::EMOJI;
+
+        return [
+            'the real values'       => [
+                "ENUM('{$e}', '?') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => [$e, '?']],
+                false,
+            ],
+            'a real question mark'  => [
+                "ENUM('?', 'y') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => ['?', 'y']],
+                false,
+            ],
+            'another character'     => [
+                "ENUM('{$e}', '?') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => [self::OTHER, '?']],
+                true,
+            ],
+            'one more value'        => [
+                "ENUM('{$e}', 'y') NULL",
+                ['type' => Column::TYPE_ENUM, 'options' => [$e, 'y', '?']],
+                true,
+            ],
+            'another default'       => [
+                "VARCHAR(20) DEFAULT '{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20, 'default' => 'b'],
+                true,
+            ],
+            'no default'            => [
+                "VARCHAR(20) DEFAULT '{$e}'",
+                ['type' => Column::TYPE_VARCHAR, 'size' => 20],
+                true,
+            ],
+        ];
     }
 
     /**
@@ -199,6 +303,44 @@ final class Issue703Test extends AbstractMysqlTestCase
     }
 
     /**
+     * A file that has no lost text does not stop: the morph compares it with the real text
+     *
+     * @param array<string, mixed> $file
+     */
+    #[DataProvider('noLostTextProvider')]
+    public function testRunOfAFileWithNoLostTextDoesNotStop(string $live, array $file, bool $changes): void
+    {
+        $this->createTable('c ' . $live);
+
+        $this->assertCount($changes ? 1 : 0, $this->morph($file));
+    }
+
+    /**
+     * An old file has ? for the character of the live column: the run stops before a change of the table,
+     * also of the column x
+     *
+     * @param array<string, mixed> $file
+     */
+    #[DataProvider('lostTextProvider')]
+    public function testRunOfAnOldFileStops(string $live, array $file, string $text): void
+    {
+        $this->createTable('x INT NULL, c ' . $live);
+        $before = $this->getPhalconDb()->fetchOne('SHOW CREATE TABLE ' . self::TABLE);
+
+        try {
+            $this->morph($file, [new Column('x', ['type' => Column::TYPE_BIGINTEGER, 'notNull' => false])]);
+            $this->fail('The run did not stop');
+        } catch (FourByteTextLost $exception) {
+            $this->assertStringContainsString(
+                "The column 'c' of the table '" . self::TABLE . "' in the migration file has the text {$text}, but",
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame($before, $this->getPhalconDb()->fetchOne('SHOW CREATE TABLE ' . self::TABLE));
+    }
+
+    /**
      * The test table: the column id, the key and the other columns
      */
     private function createTable(string $columns): void
@@ -258,6 +400,34 @@ final class Issue703Test extends AbstractMysqlTestCase
                 return parent::realTextRows($rows, $schema, $table);
             }
         };
+    }
+
+    /**
+     * The morph of the test table with the column id, the key, the other columns and the column c
+     *
+     * @param array<string, mixed> $file
+     * @param Column[]             $columns
+     *
+     * @return list<string> The changes of the table
+     */
+    private function morph(array $file, array $columns = []): array
+    {
+        Migration::setup(static::getMigrationsConfig());
+        $logged = [];
+        Migration::getAdapter()->getConnection()->setLogger(function (string $sql) use (&$logged): void {
+            $logged[] = $sql;
+        });
+
+        (new MigrationFake())->morphTable(self::TABLE, [
+            'columns' => [
+                new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true]),
+                ...$columns,
+                new Column('c', array_merge(['notNull' => false], $file)),
+            ],
+            'indexes' => [new Index('PRIMARY', ['id'], 'PRIMARY')],
+        ]);
+
+        return array_values(array_filter($logged, static fn (string $sql): bool => str_starts_with($sql, 'ALTER')));
     }
 
     /**

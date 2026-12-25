@@ -51,6 +51,7 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\JsonColumnAsLongtext;
@@ -103,6 +104,7 @@ use function is_object;
 use function is_string;
 use function method_exists;
 use function preg_match;
+use function preg_quote;
 use function realpath;
 use function rtrim;
 use function sort;
@@ -112,6 +114,7 @@ use function str_starts_with;
 use function strpbrk;
 use function strtolower;
 use function strtoupper;
+use function strtr;
 use function trim;
 
 use const DIRECTORY_SEPARATOR;
@@ -1184,6 +1187,26 @@ class Migration
     }
 
     /**
+     * The text of the file is the live text with ? for one or more characters of 4 bytes. MariaDB shows
+     * ???? for such a character in an expression (#703).
+     */
+    private static function isLostText(mixed $file, mixed $live): bool
+    {
+        if (!is_string($file) || !is_string($live) || $file === $live) {
+            return false;
+        }
+
+        $character = '\x{10000}-\x{10FFFF}';
+        $pattern   = strtr(preg_quote($file, '/'), [
+            '\\\\'     => '\\\\',
+            '\?\?\?\?' => "(?:[?{$character}]{4}|[{$character}])",
+            '\?'       => "[?{$character}]",
+        ]);
+
+        return preg_match('/\A' . $pattern . '\z/u', $live) === 1;
+    }
+
+    /**
      * Keeps a key that the version of run() dropped, for the put-back (#318)
      */
     private static function keepDroppedKey(string $tableName, string $schemaName, Index|Reference|null $key): void
@@ -1579,6 +1602,17 @@ class Migration
         return self::$database->adapter->fetchOne($sql) !== [];
     }
 
+    /**
+     * The texts of a column that can have a character of 4 bytes: the default, the expression and the
+     * values of an ENUM or a SET (#703)
+     *
+     * @return list<mixed>
+     */
+    private static function texts(Column $column): array
+    {
+        return [$column->getDefault(), $column->getGenerated(), ...array_values($column->getOptions() ?? [])];
+    }
+
     public function batchDelete(string $tableName): void
     {
         if (!(new DataFile(DataFile::path(self::$migrationPath, (string) $this->version, $tableName)))->exists()) {
@@ -1717,6 +1751,7 @@ class Migration
                 $this->checkDroppedKeyColumns($tableName, $tableSchema, $plan->dropped);
                 $this->checkCutBinaryDefaults($tableName, $fields, $plan->pairs);
                 $this->checkJsonColumns($tableName, $fields, $plan->pairs);
+                $this->checkLostTexts($tableName, $fields, $plan->pairs);
                 $this->checkStoredColumns($tableName, $tableSchema, $fields, $plan->pairs);
                 $this->checkGeneratedColumns($tableName, $fields, $plan->pairs);
 
@@ -2047,6 +2082,31 @@ class Migration
                 && $adapter->isMariadb()
             ) {
                 throw new JsonColumnAsLongtext($file->getName(), $tableName);
+            }
+        }
+    }
+
+    /**
+     * Stop before a change of the table when the file has ? for a character of 4 bytes of the live
+     * column, as generate of an earlier version wrote it on MySQL and MariaDB: the change loses the
+     * character, and with an SQL mode that is not strict, the rows lose the value with no message (#703)
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     */
+    private function checkLostTexts(string $tableName, array $fields, array $pairs): void
+    {
+        if (!self::$database->adapter instanceof Mysql) {
+            return;
+        }
+
+        foreach (array_filter($pairs) as $name => $local) {
+            $file = $fields[$name]->getColumn();
+            $live = self::texts($local->getColumn());
+            foreach (self::texts($file) as $index => $text) {
+                if (self::isLostText($text, $live[$index] ?? null)) {
+                    throw new FourByteTextLost($file->getName(), $tableName, (string) $text, (string) $live[$index]);
+                }
             }
         }
     }
