@@ -66,7 +66,11 @@ final class Issue719Test extends AbstractPostgresqlTestCase
     {
         return [
             'another day'    => [Column::TYPE_DATE, '2026-1-2', "DATE DEFAULT '2026-01-03'"],
-            'another moment' => [Column::TYPE_TIMESTAMPTZ, '2026-01-02 12:00', "TIMESTAMPTZ DEFAULT '2026-01-02 12:00+00'"],
+            'another moment' => [
+                Column::TYPE_TIMESTAMPTZ,
+                '2026-01-02 12:00',
+                "TIMESTAMPTZ DEFAULT '2026-01-02 12:00+00'",
+            ],
             'another second' => [Column::TYPE_TIMESTAMP, '2026-01-02', "TIMESTAMP DEFAULT '2026-01-02 00:00:01'"],
             'another time'   => [Column::TYPE_TIME, '12:00', "TIME DEFAULT '12:00:00.1'"],
             'no default'     => [Column::TYPE_TIME, '12:00', 'TIME'],
@@ -88,11 +92,19 @@ final class Issue719Test extends AbstractPostgresqlTestCase
         return [
             'DATE, no zeros'          => [Column::TYPE_DATE, '2026-1-2', "DATE DEFAULT '2026-01-02'"],
             'DATE, with a time'       => [Column::TYPE_DATE, '2026-01-02 12:00:00', "DATE DEFAULT '2026-01-02'"],
-            'DATETIME, only a day'    => [Column::TYPE_DATETIME, '2026-01-02', "TIMESTAMP DEFAULT '2026-01-02 00:00:00'"],
+            'DATETIME, only a day'    => [
+                Column::TYPE_DATETIME,
+                '2026-01-02',
+                "TIMESTAMP DEFAULT '2026-01-02 00:00:00'",
+            ],
             'TIME, no seconds'        => [Column::TYPE_TIME, '12:00', "TIME DEFAULT '12:00:00'"],
             'TIME, zero at the end'   => [Column::TYPE_TIME, '12:00:00.50', "TIME DEFAULT '12:00:00.5'"],
             'TIME, end of the day'    => [Column::TYPE_TIME, '24:00', "TIME DEFAULT '24:00:00'"],
-            'TIMESTAMP, only a day'   => [Column::TYPE_TIMESTAMP, '2026-01-02', "TIMESTAMP DEFAULT '2026-01-02 00:00:00'"],
+            'TIMESTAMP, only a day'   => [
+                Column::TYPE_TIMESTAMP,
+                '2026-01-02',
+                "TIMESTAMP DEFAULT '2026-01-02 00:00:00'",
+            ],
             'TIMESTAMP, no seconds'   => [
                 Column::TYPE_TIMESTAMP,
                 '2026-01-02 12:00',
