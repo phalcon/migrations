@@ -186,6 +186,13 @@ final class Issue721Test extends AbstractPostgresqlTestCase
         $this->assertSame(1, $count);
 
         $this->assertStringNotContainsString('ALTER TABLE', $this->runFile($dir));
+
+        // generate then makes one new version, with the cast
+        $this->generate($dir, 'America/New_York');
+        $this->generate($dir, 'America/New_York');
+        $versions = (array) glob($dir . '/*/' . self::TABLE . '.php');
+        $this->assertCount(2, $versions);
+        $this->assertStringContainsString("'defaultExpression' => true", (string) file_get_contents($versions[1]));
     }
 
     #[DataProvider('anotherTypeProvider')]
