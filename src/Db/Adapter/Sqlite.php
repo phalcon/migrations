@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Reference;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Throwable;
 
+use function array_column;
 use function array_filter;
 use function array_map;
 use function array_values;
@@ -165,20 +166,8 @@ class Sqlite extends AbstractAdapter
      */
     public function addIndex(string $table, string $schema, Index $index): void
     {
-        $sql   = $this->buildAddIndexSql($table, $schema, $index);
-        $names = array_map(
-            fn (array $row): string => $this->dialect->normalColumnName((string) $row['name']),
-            $this->columnRows($schema, $table)
-        );
-        foreach ($index->getColumns() as $part) {
-            if (
-                $names !== []
-                && is_string($part)
-                && !in_array($this->dialect->normalColumnName($part), $names, true)
-            ) {
-                throw new IndexColumnNotInTable($table, $index->getName(), $part);
-            }
-        }
+        $sql = $this->buildAddIndexSql($table, $schema, $index);
+        $this->checkIndexColumns($table, $index, array_column($this->columnRows($schema, $table), 'name'));
 
         $this->connection->execute($sql);
     }
@@ -186,6 +175,23 @@ class Sqlite extends AbstractAdapter
     public function addPrimaryKey(string $table, string $schema, Index $index): void
     {
         // SQLite does not support adding a primary key without recreating the table.
+    }
+
+    /**
+     * The check of addIndex() for each index of a new table, before the first statement (#669)
+     */
+    public function createTable(string $table, string $schema, array $definition): void
+    {
+        $columns = [];
+        foreach ($definition['columns'] ?? [] as $column) {
+            $columns[] = $column->getName();
+        }
+
+        foreach ($definition['indexes'] ?? [] as $index) {
+            $this->checkIndexColumns($table, $index, $columns);
+        }
+
+        parent::createTable($table, $schema, $definition);
     }
 
     /**
@@ -614,6 +620,26 @@ class Sqlite extends AbstractAdapter
     protected function mapType(string $infoType, string $extended): string
     {
         return $this->dialect->readType($infoType);
+    }
+
+    /**
+     * Stop when the index has a column that the table does not have (#605). A table with no columns
+     * has no check: SQLite gives the error.
+     *
+     * @param string[] $columns The names of the columns of the table
+     */
+    private function checkIndexColumns(string $table, Index $index, array $columns): void
+    {
+        $names = array_map($this->dialect->normalColumnName(...), $columns);
+        foreach ($index->getColumns() as $part) {
+            if (
+                $names !== []
+                && is_string($part)
+                && !in_array($this->dialect->normalColumnName($part), $names, true)
+            ) {
+                throw new IndexColumnNotInTable($table, $index->getName(), $part);
+            }
+        }
     }
 
     /**

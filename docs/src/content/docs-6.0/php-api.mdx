@@ -323,7 +323,7 @@ The children of `RuntimeException`:
 | `FailedToModifyColumn`            | The database cannot change a column                                                                        |
 | `FileLogEmpty`                    | `import-log`: the file log does not exist or has no version                                                |
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
-| `IndexColumnNotInTable`           | An index of the file, or of a direct `addIndex()` on SQLite, has a column that the table does not have     |
+| `IndexColumnNotInTable`           | An index of the file, or of a direct call on SQLite, has a column that the table does not have             |
 | `IndexPrefixNotSupported`         | An index of the migration file has a prefix length, on a database other than MySQL                         |
 | `JsonColumnAsLongtext`            | The file has `TYPE_LONGTEXT` for a MariaDB `JSON` column (a file of an old version)                        |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
