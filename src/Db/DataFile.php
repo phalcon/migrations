@@ -17,6 +17,7 @@ use Generator;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
+use Throwable;
 
 use function addslashes;
 use function array_map;
@@ -45,12 +46,18 @@ use function substr;
  * A field is NULL for SQL NULL. The text NULL is \NULL. A text has the
  * slashes of addslashes(), also in a numeric column (#611). An empty value of
  * a numeric column is NULL: the caller gives no numeric columns for SQLite
- * (#615). A boolean is 1 or 0. A stream is a text of its bytes (#609).
+ * (#615). A boolean is 1 or 0. A stream is a text of its bytes (#609). A moment
+ * of a MySQL TIMESTAMP column is in UTC, with the offset +00:00 (#707).
  *
  * @internal
  */
 final class DataFile
 {
+    /**
+     * The offset of a moment (#707)
+     */
+    public const UTC = '+00:00';
+
     public function __construct(private readonly string $path)
     {
     }
@@ -155,21 +162,35 @@ final class DataFile
      *
      * @param iterable<array<string, mixed>> $rows          The rows, keyed by the column name
      * @param array<string, true>            $numericColumns The names of the numeric columns, as keys
+     * @param array<string, true>            $utcColumns     The names of the columns with moments, as keys: the
+     *                                                       values are in UTC (#707)
      *
      * @throws CannotWriteFile
      */
-    public function write(iterable $rows, array $numericColumns): void
+    public function write(iterable $rows, array $numericColumns, array $utcColumns = []): void
     {
         $handle = $this->open('w');
         try {
             foreach ($rows as $row) {
                 $fields = [];
                 foreach ($row as $column => $value) {
+                    if (isset($utcColumns[$column]) && is_string($value)) {
+                        $value .= self::UTC;
+                    }
+
                     $fields[] = $this->writeField($value, isset($numericColumns[$column]));
                 }
 
                 fputcsv($handle, $fields, ',', '"', '\\');
             }
+        } catch (Throwable $error) {
+            // The trace of the error can hold the rows. MySQL refuses each query while they are
+            // open, so close them (#707)
+            if ($rows instanceof Generator) {
+                $rows->throw($error);
+            }
+
+            throw $error;
         } finally {
             fclose($handle);
         }

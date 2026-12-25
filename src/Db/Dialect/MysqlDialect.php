@@ -16,9 +16,12 @@ namespace Phalcon\Migrations\Db\Dialect;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\DataFile;
+use Throwable;
 use WeakMap;
 
 use function array_column;
+use function array_keys;
 use function array_map;
 use function implode;
 use function in_array;
@@ -30,10 +33,13 @@ use function mb_strtolower;
 use function min;
 use function preg_match;
 use function preg_match_all;
+use function str_ends_with;
 use function str_replace;
 use function str_split;
 use function strcasecmp;
+use function strlen;
 use function strtoupper;
+use function substr;
 
 /**
  * The rules of MySQL
@@ -232,9 +238,54 @@ final class MysqlDialect extends AbstractDialect
         return $bits;
     }
 
+    /**
+     * A moment of the data file with no offset: MariaDB refuses the offset, and the session is in
+     * UTC (#707)
+     */
+    public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
+    {
+        return $adapter->quote(
+            $type === Column::TYPE_TIMESTAMP && str_ends_with($value, DataFile::UTC)
+                ? substr($value, 0, -strlen(DataFile::UTC))
+                : $value
+        );
+    }
+
     public function defaultSchema(string $dbname): string
     {
         return $dbname;
+    }
+
+    /**
+     * When the callback throws, an error of the put-back is ignored: the caller gets the first
+     * error (#707)
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function inUtc(AdapterInterface $adapter, callable $callback): mixed
+    {
+        $putBack = 'SET time_zone = '
+            . $adapter->quote((string) $adapter->fetchOne('SELECT @@session.time_zone AS value')['value']);
+        $adapter->execute('SET time_zone = ' . $adapter->quote(DataFile::UTC));
+        try {
+            $result = $callback();
+        } catch (Throwable $exception) {
+            try {
+                $adapter->execute($putBack);
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
+        }
+
+        $adapter->execute($putBack);
+
+        return $result;
     }
 
     /**
@@ -251,11 +302,35 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * A value with no offset comes from an older version or from the user (#707)
+     */
+    public function isUtcRow(array $types, array $line): ?bool
+    {
+        $result = null;
+        foreach (array_keys($types, Column::TYPE_TIMESTAMP, true) as $position) {
+            $value = $line[$position] ?? null;
+            if ($value !== null) {
+                $result = $result === true || str_ends_with($value, DataFile::UTC);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * MySQL compares column names in any case, also the case of a letter that is not ASCII (#578)
      */
     public function normalColumnName(string $name): string
     {
         return mb_strtolower($name);
+    }
+
+    /**
+     * A DATETIME has no time zone (#707)
+     */
+    public function utcTypes(): array
+    {
+        return [Column::TYPE_TIMESTAMP];
     }
 
     /**

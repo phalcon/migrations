@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
+use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
@@ -318,6 +319,21 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     public function testHasDataTypeRules(): void
     {
         $this->assertFalse($this->dialect()->hasDataTypeRules());
+    }
+
+    /**
+     * SQLite has no type with a time zone
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    public function testHasNoMomentsInUtc(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->assertSame([], $this->dialect()->utcTypes());
+        $this->assertNull($this->dialect()->isUtcRow([Column::TYPE_TIMESTAMP], ['2026-01-02 12:00:00+00:00']));
+        $this->assertSame('result', $this->dialect()->inUtc($adapter, static fn (): string => 'result'));
     }
 
     /**

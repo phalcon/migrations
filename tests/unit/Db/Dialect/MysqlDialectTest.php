@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\FieldDefinition;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 
 use function array_map;
 use function implode;
@@ -171,6 +172,27 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The values of the columns t (TIMESTAMP), d (DATETIME) and u (TIMESTAMP), and a field with no column
+     *
+     * @return array<string, array{list<?string>, ?bool}>
+     */
+    public static function utcRowProvider(): array
+    {
+        $noon = '2026-01-02 12:00:00';
+
+        return [
+            'no moment'                  => [[null, $noon, null, $noon], null],
+            'offset in another type'     => [[null, $noon . '+00:00', null, $noon . '+00:00'], null],
+            'offset'                     => [[$noon . '+00:00', $noon, null, null], true],
+            'offset in the last column'  => [[null, $noon, $noon . '+00:00', null], true],
+            'offset after no offset'     => [[$noon, null, $noon . '+00:00', null], true],
+            'no offset'                  => [[$noon, null, null, null], false],
+            'no offset after offset'     => [[$noon . '+00:00', null, $noon, null], true],
+            'the offset of another zone' => [[$noon . '-05:00', null, null, null], false],
+        ];
+    }
+
+    /**
      * The size of an ENUM or a SET in the file, and its options
      *
      * @return array<string, array{int|string|null, list<string>|null}>
@@ -215,6 +237,28 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $adapter->expects($this->once())->method('quote')->with("\x00\xff")->willReturn("'q'");
 
         $this->assertSame("'q'", $this->dialect()->dataLiteral($adapter, Column::TYPE_BLOB, "\x00\xff"));
+    }
+
+    /**
+     * Only the offset of a moment is not in the SQL
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    public function testDataLiteralOfAMomentHasNoOffset(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('quote')->willReturnArgument(0);
+        $noon   = '2026-01-02 12:00:00';
+        $values = [
+            [Column::TYPE_TIMESTAMP, $noon . '+00:00', $noon],
+            [Column::TYPE_TIMESTAMP, $noon . '-05:00', $noon . '-05:00'],
+            [Column::TYPE_TIMESTAMP, $noon, $noon],
+            [Column::TYPE_VARCHAR, $noon . '+00:00', $noon . '+00:00'],
+            [null, $noon . '+00:00', $noon . '+00:00'],
+        ];
+        foreach ($values as [$type, $value, $expected]) {
+            $this->assertSame($expected, $this->dialect()->dataLiteral($adapter, $type, $value));
+        }
     }
 
     /**
@@ -345,6 +389,43 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         }
     }
 
+    public function testInUtc(): void
+    {
+        $log     = [];
+        $adapter = $this->timeZoneAdapter($log);
+
+        $result = $this->dialect()->inUtc($adapter, function () use (&$log): string {
+            $log[] = 'callback';
+
+            return 'result';
+        });
+
+        $this->assertSame('result', $result);
+        $this->assertSame(["SET time_zone = '+00:00'", 'callback', "SET time_zone = 'SYSTEM'"], $log);
+    }
+
+    /**
+     * The caller gets the first error, also when the put-back gives an error
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    public function testInUtcPutsBackAfterAnError(): void
+    {
+        foreach ([null, "SET time_zone = 'SYSTEM'"] as $refused) {
+            $log     = [];
+            $adapter = $this->timeZoneAdapter($log, $refused);
+
+            try {
+                $this->dialect()->inUtc($adapter, static fn () => throw new RuntimeException('The work failed'));
+                $this->fail('No exception from the callback');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('The work failed', $exception->getMessage());
+            }
+
+            $this->assertSame(["SET time_zone = '+00:00'", "SET time_zone = 'SYSTEM'"], $log);
+        }
+    }
+
     public function testIsSameTableName(): void
     {
         $dialect = $this->dialect();
@@ -366,6 +447,19 @@ final class MysqlDialectTest extends AbstractDialectTestCase
 
         $this->assertFalse($dialect->isSameTableName($adapter, 'Users', 'users'));
         $this->assertTrue($dialect->isSameTableName($adapter, 'users', 'users'));
+    }
+
+    /**
+     * @param list<?string> $line
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    #[DataProvider('utcRowProvider')]
+    public function testIsUtcRow(array $line, ?bool $expected): void
+    {
+        $types = [Column::TYPE_TIMESTAMP, Column::TYPE_DATETIME, Column::TYPE_TIMESTAMP];
+
+        $this->assertSame($expected, $this->dialect()->isUtcRow($types, $line));
     }
 
     public function testKeepsTheAttributesThatAreStored(): void
@@ -623,6 +717,25 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             ->method('fetchOne')
             ->with('SELECT @@lower_case_table_names AS value')
             ->willReturn(['value' => $value]);
+
+        return $adapter;
+    }
+
+    /**
+     * An adapter of a session with the time zone SYSTEM, which keeps its statements in the log. The
+     * refused statement gives an error.
+     */
+    private function timeZoneAdapter(array &$log, ?string $refused = null): AdapterInterface
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('fetchOne')->with('SELECT @@session.time_zone AS value')->willReturn(['value' => 'SYSTEM']);
+        $adapter->method('quote')->willReturnCallback(static fn (string $value): string => "'" . $value . "'");
+        $adapter->method('execute')->willReturnCallback(static function (string $sql) use (&$log, $refused): void {
+            $log[] = $sql;
+            if ($sql === $refused) {
+                throw new RuntimeException('The put-back failed');
+            }
+        });
 
         return $adapter;
     }

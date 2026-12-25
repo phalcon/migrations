@@ -202,6 +202,25 @@ abstract class AbstractDialect implements DialectInterface
         return '';
     }
 
+    /**
+     * No change of the session: only MySQL has utcTypes() (#707)
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function inUtc(AdapterInterface $adapter, callable $callback): mixed
+    {
+        return $callback();
+    }
+
+    public function isUtcRow(array $types, array $line): ?bool
+    {
+        return null;
+    }
+
     public function keepsForeignKeyIndex(): bool
     {
         return static::KEEPS_FOREIGN_KEY_INDEX;
@@ -336,6 +355,14 @@ abstract class AbstractDialect implements DialectInterface
             $types,
             static fn (string $type): bool => !isset(static::READ_TYPES[strtolower(trim($type))])
         );
+    }
+
+    /**
+     * PostgreSQL shows a TIMESTAMPTZ value with its offset, SQLite has no such type (#707)
+     */
+    public function utcTypes(): array
+    {
+        return [];
     }
 
     /**

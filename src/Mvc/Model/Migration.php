@@ -397,10 +397,16 @@ class Migration
             // The numeric columns come from the columns of the table (#345). SQLite has none: a
             // column of each type can hold a text (#615)
             $connection = self::$database->adapter->getConnection();
-            (new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table)))->write(
-                $connection->iterate(DataFile::exportQuery($connection, $table, $indexes, $columns)),
-                $dialect->hasDataTypeRules() ? Columns::fromIterable($columns)->numeric() : []
-            );
+            $dataFile   = new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table));
+            $set        = Columns::fromIterable($columns);
+            $utcColumns = $set->ofTypes($dialect->utcTypes());
+            $numeric    = $dialect->hasDataTypeRules() ? $set->numeric() : [];
+            $query      = DataFile::exportQuery($connection, $table, $indexes, $columns);
+            $write      = static function () use ($connection, $dataFile, $numeric, $query, $utcColumns): void {
+                $dataFile->write($connection->iterate($query), $numeric, $utcColumns);
+            };
+            // The moments do not depend on the time zone of the session (#707)
+            $utcColumns === [] ? $write() : $dialect->inUtc(self::$database->adapter, $write);
         }
 
         return $generateAction->getCode();
@@ -1599,7 +1605,8 @@ class Migration
         $connection->begin();
 
         $str      = '';
-        $pointer  = 1;
+        $count    = 0;
+        $utc      = null;
         $dialect  = $connection->getConnection()->getDialect();
         $types    = $this->fieldTypes($dialect, $tableName, $fields);
         // SQLite has no boolean fields: a column of each type can hold a text (#615)
@@ -1621,20 +1628,25 @@ class Migration
                         : $dialect->dataLiteral($connection, $types[$position] ?? null, $value);
                 }
 
-                $str .= sprintf('(%s),', implode(',', $values));
-                if ($pointer === $size) {
-                    $this->executeMultiInsert($tableName, $fields, $str);
-                    $str     = '';
-                    $pointer = 1;
-                } else {
-                    $pointer++;
+                // The rows of one INSERT have one time zone: UTC, or the time zone of the session (#707)
+                $rowUtc    = $dialect->isUtcRow($types, $line);
+                $otherZone = $rowUtc !== null && $utc !== null && $rowUtc !== $utc;
+                if ($str !== '' && ($otherZone || $count === $size)) {
+                    $this->insertRows($tableName, $fields, $str, $utc === true);
+                    $str   = '';
+                    $count = 0;
+                    $utc   = null;
                 }
+
+                $str .= sprintf('(%s),', implode(',', $values));
+                $utc ??= $rowUtc;
+                $count++;
 
                 unset($line, $values);
             }
 
             if ($str !== '') {
-                $this->executeMultiInsert($tableName, $fields, $str);
+                $this->insertRows($tableName, $fields, $str, $utc === true);
             }
 
             $dialect->moveSequences($connection, $dialect->quoteIdentifier($tableName));
@@ -2368,6 +2380,18 @@ class Migration
         $reflection = new ReflectionClass($this);
 
         return $reflection->isAnonymous() ? (string) $reflection->getFileName() : $reflection->getName();
+    }
+
+    /**
+     * One INSERT with the rows, in a UTC session when the rows have moments in UTC (#707)
+     */
+    private function insertRows(string $tableName, array $fields, string $rows, bool $utc): void
+    {
+        $insert = function () use ($tableName, $fields, $rows): void {
+            $this->executeMultiInsert($tableName, $fields, $rows);
+        };
+
+        $utc ? self::$database->dialect->inUtc(self::$database->adapter, $insert) : $insert();
     }
 
     /**

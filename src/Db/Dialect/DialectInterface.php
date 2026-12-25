@@ -74,10 +74,33 @@ interface DialectInterface
     public function insertOverride(): string;
 
     /**
+     * Runs $callback in a session with the time zone UTC and gives its result, then puts back the
+     * time zone of before, also after an error (#707). With no change of the session when the
+     * dialect has no utcTypes().
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function inUtc(AdapterInterface $adapter, callable $callback): mixed;
+
+    /**
      * True when the two names are one table on the database of the adapter.
      * With no adapter, the rule that needs no connection (#343).
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool;
+
+    /**
+     * True when a value of the row of a data file is a moment in UTC, with the offset. False when
+     * the time zone of the session gives the moment of a value. Null when no value of the row has a
+     * moment: the row is correct in each time zone (#707).
+     *
+     * @param array<int, string> $types The type of the column at each position that has a column
+     * @param list<?string>      $line
+     */
+    public function isUtcRow(array $types, array $line): ?bool;
 
     /**
      * True when the database keeps the index of a foreign key after the drop
@@ -167,6 +190,14 @@ interface DialectInterface
      * @return array<array-key, string>
      */
     public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array;
+
+    /**
+     * The Column::TYPE_* constants of the types that the database shows in the time zone of the
+     * session, with no offset: the data file has their values in UTC (#707)
+     *
+     * @return list<string>
+     */
+    public function utcTypes(): array;
 
     /**
      * Runs $callback with the foreign key checks off, then puts back the

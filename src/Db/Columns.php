@@ -78,14 +78,26 @@ final readonly class Columns
      */
     public function numeric(): array
     {
-        $numeric = [];
+        return $this->ofTypes(self::NUMERIC_TYPES);
+    }
+
+    /**
+     * The names of the columns with one of the types, as keys
+     *
+     * @param list<string> $types
+     *
+     * @return array<string, true>
+     */
+    public function ofTypes(array $types): array
+    {
+        $names = [];
         foreach ($this->columns as $column) {
-            if (in_array($column->getType(), self::NUMERIC_TYPES, true)) {
-                $numeric[$column->getName()] = true;
+            if (in_array($column->getType(), $types, true)) {
+                $names[$column->getName()] = true;
             }
         }
 
-        return $numeric;
+        return $names;
     }
 
     /**
