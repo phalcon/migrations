@@ -767,6 +767,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   each `run` changed the column again (on PostgreSQL, not for `'10,2'`). `Column::getSize()` and
   `Column::getScale()` now give the numbers 10 and 2 for `'10,2'`, not the text and `null`
   ([#675](https://github.com/phalcon/migrations/issues/675)).
+- MySQL and MariaDB: `Column::TYPE_TINYINTEGER` with the `size` 1 is the same column as
+  `Column::TYPE_BOOLEAN`, `TINYINT(1)`, and gives no change at each run, also for an `unsigned`
+  column. Before, each `run` changed such a column again. A `run` of a file with the `size` 1 now
+  changes a `TINYINT` column of another display width to `TINYINT(1)` one time. The values do not
+  change ([#677](https://github.com/phalcon/migrations/issues/677)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
