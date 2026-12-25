@@ -139,6 +139,32 @@ final class Issue541Test extends AbstractPostgresqlTestCase
         }
     }
 
+    /**
+     * A direct call of the adapter also stops before the first statement
+     *
+     * @see https://github.com/phalcon/migrations/issues/691
+     */
+    public function testModifyColumnStopsOnAPlainColumnToAGeneratedColumn(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_541 (id INT PRIMARY KEY, a INT, b INT)');
+
+        try {
+            $db->modifyColumn(
+                self::TABLE,
+                $this->getDefaultSchema(),
+                new Column('c', ['type' => Column::TYPE_BIGINTEGER, 'generated' => '(a * 2)', 'stored' => true]),
+                $db->listColumns($this->getDefaultSchema(), self::TABLE)['b']
+            );
+            $this->fail('The change must stop');
+        } catch (GeneratedColumnChangeNotSupported $exception) {
+            $this->assertStringContainsString("the column 'b' of the table 'issue_541'", $exception->getMessage());
+        }
+
+        $this->assertSame(['id' => '', 'a' => '', 'b' => ''], $this->kinds());
+        $this->assertSame('integer', $this->typeOf('b'));
+    }
+
     public function testRunAddsGeneratedColumnsToATableWithRows(): void
     {
         $this->createTable();
