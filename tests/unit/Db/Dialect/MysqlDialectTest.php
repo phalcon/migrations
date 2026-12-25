@@ -447,7 +447,7 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     {
         $names   = [];
         $adapter = $this->createMock(AdapterInterface::class);
-        $adapter->method('fetchOne')->willReturnCallback(static function (string $sql, array $values = []) use (&$names) {
+        $adapter->method('fetchOne')->willReturnCallback(function (string $sql, array $values = []) use (&$names) {
             $names[] = $values[0] ?? $sql;
 
             return ['value' => $values === [] ? '1' : 'été'];
