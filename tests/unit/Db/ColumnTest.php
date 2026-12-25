@@ -147,6 +147,18 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
+     * A size is a number or a text: a float is an error of the file, not its number
+     *
+     * @see https://github.com/phalcon/migrations/issues/675
+     */
+    public function testConstructorKeepsTheErrorOfAFloatSize(): void
+    {
+        $this->expectException(TypeError::class);
+
+        new Column('c', ['size' => 10.0]);
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/525
      */
     public function testConstructorKeepsTheGeneratedColumn(): void
@@ -158,18 +170,6 @@ final class ColumnTest extends AbstractTestCase
         $generated = new Column('c', ['generated' => '(`a` + 1)', 'stored' => 1]);
         $this->assertSame('(`a` + 1)', $generated->getGenerated());
         $this->assertTrue($generated->isStored());
-    }
-
-    /**
-     * A size is a number or a text: a float is an error of the file, not its number
-     *
-     * @see https://github.com/phalcon/migrations/issues/675
-     */
-    public function testConstructorKeepsTheErrorOfAFloatSize(): void
-    {
-        $this->expectException(TypeError::class);
-
-        new Column('c', ['size' => 10.0]);
     }
 
     /**

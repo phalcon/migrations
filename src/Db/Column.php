@@ -130,11 +130,11 @@ final class Column
         $size = $definition['size'] ?? null;
         if (
             is_string($size)
-            && preg_match('/\A\s*(\d{1,18})\s*(?:,\s*(-?\d{1,18})\s*)?\z/', $size, $numbers) === 1
-            && ($this->scale === null || !isset($numbers[2]))
+            && preg_match('/\A\s*\d{1,18}\s*(?:,\s*(-?\d{1,18})\s*)?\z/', $size, $scale) === 1
+            && ($this->scale === null || !isset($scale[1]))
         ) {
-            $size          = (int) $numbers[1];
-            $this->scale ??= isset($numbers[2]) ? (int) $numbers[2] : null;
+            $size          = (int) $size;
+            $this->scale ??= isset($scale[1]) ? (int) $scale[1] : null;
         }
         $this->size = $size;
 
