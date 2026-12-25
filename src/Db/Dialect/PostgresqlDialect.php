@@ -210,6 +210,10 @@ final class PostgresqlDialect extends AbstractDialect
         . ' WHERE n.nspname = CAST(udt_schema AS name) AND t.typname = CAST(udt_name AS name))'
         . ' ELSE data_type END';
 
+    private const DAY = '\d{4}-\d\d-\d\d';
+
+    private const HOUR = '(?:[01]\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{0,5}[1-9])?';
+
     /**
      * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05.
      * PostgreSQL has no year 0000, and its largest offset is 15:59:59.
@@ -267,6 +271,17 @@ final class PostgresqlDialect extends AbstractDialect
         JOIN   pg_catalog.pg_class s ON s.oid = l.sequence AND s.relkind = 'S'
         ORDER BY l.name, l.sequence
         SQL;
+
+    /**
+     * The forms of a date or time default that PostgreSQL shows, with a moment in UTC. generate of an
+     * earlier version wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667).
+     */
+    private const STORED_TIMES = [
+        Column::TYPE_DATE        => '/\A' . self::DAY . '\z/',
+        Column::TYPE_TIME        => '/\A' . self::HOUR . '\z/',
+        Column::TYPE_TIMESTAMP   => '/\A' . self::DAY . ' ' . self::HOUR . '(?:\+00)?\z/',
+        Column::TYPE_TIMESTAMPTZ => '/\A' . self::DAY . ' ' . self::HOUR . '\+00\z/',
+    ];
 
     /**
      * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks
@@ -353,6 +368,36 @@ final class PostgresqlDialect extends AbstractDialect
             '0', 'f', 'n', 'no', 'off' => 0,
             default                    => parent::normalDefault($type, $this->momentInUtc($type, $value)),
         };
+    }
+
+    /**
+     * With an adapter, a date or time default in another form than PostgreSQL shows, for example
+     * 2026-01-02 for a TIMESTAMP: the server gives its form (#719). A text that does not start with a
+     * digit does not change: it can be a function of a file of 5.x, for example CURRENT_DATE, and an
+     * error of the server ends the transaction.
+     */
+    protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
+    {
+        $definition = parent::normalDefinition($column, $adapter);
+        $type       = $definition['type'];
+        $default    = $definition['default'] ?? null;
+        if (
+            $adapter === null
+            || $column->isDefaultExpression()
+            || !isset(self::STORED_TIMES[$type])
+            || !is_string($default)
+            || preg_match('/\A\d/', $default) !== 1
+            || preg_match(self::STORED_TIMES[$type], $default) === 1
+        ) {
+            return $definition;
+        }
+
+        $definition['default'] = $this->momentInUtc($type, $adapter->fetchOne(
+            'SELECT CAST(CAST(? AS ' . $this->ddlType($type) . ') AS TEXT) AS value',
+            [$default]
+        )['value']);
+
+        return $definition;
     }
 
     /**
