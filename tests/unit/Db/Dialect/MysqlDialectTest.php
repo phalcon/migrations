@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Db\Dialect;
 
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
@@ -140,6 +141,32 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             ],
             'a text of a varchar' => [Column::TYPE_VARCHAR, 'current_timestamp()', 'current_timestamp()'],
             'NOW of a varchar'    => [Column::TYPE_VARCHAR, 'NOW()', 'NOW()'],
+        ];
+    }
+
+    /**
+     * The type, the size and the unsigned of the column, and its normal type on MySQL and on MariaDB
+     *
+     * @return array<string, array{string, int|string|null, bool, string, string}>
+     */
+    public static function tinyintProvider(): array
+    {
+        $boolean  = Column::TYPE_BOOLEAN;
+        $smallint = Column::TYPE_SMALLINTEGER;
+        $tinyint  = Column::TYPE_TINYINTEGER;
+
+        return [
+            'BOOLEAN'               => [$boolean, null, false, $boolean, $boolean],
+            'BOOLEAN, unsigned'     => [$boolean, null, true, $tinyint, $boolean],
+            'SMALLINT(1)'           => [$smallint, 1, false, $smallint, $smallint],
+            'SMALLINT(1), unsigned' => [$smallint, 1, true, $smallint, $smallint],
+            'TINYINT'               => [$tinyint, null, false, $tinyint, $tinyint],
+            'TINYINT(0)'            => [$tinyint, 0, false, $tinyint, $tinyint],
+            'TINYINT(1)'            => [$tinyint, 1, false, $boolean, $boolean],
+            'TINYINT(1), a text'    => [$tinyint, '1', false, $boolean, $boolean],
+            'TINYINT(1), unsigned'  => [$tinyint, 1, true, $tinyint, $boolean],
+            'TINYINT(2)'            => [$tinyint, 2, false, $tinyint, $tinyint],
+            'TINYINT, unsigned'     => [$tinyint, null, true, $tinyint, $tinyint],
         ];
     }
 
@@ -475,6 +502,46 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             $column = $dialect->normalizeColumn(new Column('field', ['type' => $type, 'size' => 3]));
             $this->assertSame(3, $column->getSize(), $type);
         }
+    }
+
+    /**
+     * The two servers show the (1) of a signed column, so the dialect does not read the version
+     *
+     * @see https://github.com/phalcon/migrations/issues/677
+     */
+    public function testTinyintOneDoesNotAskTheServerForASignedColumn(): void
+    {
+        $adapter = $this->createMock(Mysql::class);
+        $adapter->expects($this->never())->method('isMariadb');
+
+        $column = new Column('field', ['type' => Column::TYPE_TINYINTEGER, 'size' => 1]);
+        $this->assertSame(Column::TYPE_BOOLEAN, $this->dialect()->normalizeColumn($column, $adapter)->getType());
+    }
+
+    /**
+     * The read gives BOOLEAN for TINYINT(1). MySQL does not show the (1) of an unsigned column, so the
+     * read gives TINYINTEGER there. MariaDB shows it. With no adapter (generate), the type of the
+     * read stays.
+     *
+     * @see https://github.com/phalcon/migrations/issues/677
+     */
+    #[DataProvider('tinyintProvider')]
+    public function testTinyintOneHasTheTypeOfTheRead(
+        string $type,
+        int|string|null $size,
+        bool $unsigned,
+        string $mysql,
+        string $mariadb
+    ): void {
+        $column = new Column('field', ['type' => $type, 'size' => $size, 'unsigned' => $unsigned]);
+        foreach ([[false, $mysql], [true, $mariadb]] as [$isMariadb, $expected]) {
+            $adapter = $this->createStub(Mysql::class);
+            $adapter->method('isMariadb')->willReturn($isMariadb);
+
+            $this->assertSame($expected, $this->dialect()->normalizeColumn($column, $adapter)->getType());
+        }
+
+        $this->assertSame($mariadb, $this->dialect()->normalizeColumn($column)->getType());
     }
 
     /**
