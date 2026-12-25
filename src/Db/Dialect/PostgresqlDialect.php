@@ -26,6 +26,7 @@ use function in_array;
 use function is_scalar;
 use function is_string;
 use function preg_match;
+use function preg_replace_callback;
 use function rtrim;
 use function strcasecmp;
 use function strtolower;
@@ -213,8 +214,14 @@ final class PostgresqlDialect extends AbstractDialect
      * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05.
      * PostgreSQL has no year 0000, and its largest offset is 15:59:59.
      */
-    private const MOMENT = '/\A(?!0000)\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?'
-        . '[+-](?:0\d|1[0-5])(?::[0-5]\d){0,2}\z/';
+    private const MOMENT = '(?!0000)\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d{1,6})?'
+        . '[+-](?:0\d|1[0-5])(?::[0-5]\d){0,2}';
+
+    /**
+     * The cast that PostgreSQL shows after a moment in an expression. The quotes in a text are
+     * doubled, so a moment in a text has no cast directly after its quote (#717).
+     */
+    private const MOMENT_CAST = '::timestamp(?:\(\d\))? with time zone';
 
     /**
      * The integer columns of a table with their sequence: the default is nextval() of the sequence
@@ -260,6 +267,15 @@ final class PostgresqlDialect extends AbstractDialect
         JOIN   pg_catalog.pg_class s ON s.oid = l.sequence AND s.relkind = 'S'
         ORDER BY l.name, l.sequence
         SQL;
+
+    /**
+     * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks
+     * like a moment also changes: only for a key with no column of a text type (#717).
+     */
+    public function boundInUtc(string $bound): string
+    {
+        return $this->momentsInUtc($bound, '');
+    }
 
     /**
      * A value of a BYTEA column is a hex literal: a text into BYTEA is read in the escape format,
@@ -312,6 +328,14 @@ final class PostgresqlDialect extends AbstractDialect
                 . ' WHERE q.seqincrement > 0 AND m.value >= s.last_value'
             );
         }
+    }
+
+    /**
+     * PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC (#717)
+     */
+    public function normalExpression(string $expression): string
+    {
+        return $this->momentsInUtc($expression, self::MOMENT_CAST);
     }
 
     /**
@@ -406,7 +430,7 @@ final class PostgresqlDialect extends AbstractDialect
         if (
             !in_array($type, [Column::TYPE_TIMESTAMP, Column::TYPE_TIMESTAMPTZ], true)
             || !is_string($value)
-            || preg_match(self::MOMENT, $value) !== 1
+            || preg_match('/\A' . self::MOMENT . '\z/', $value) !== 1
         ) {
             return $value;
         }
@@ -421,5 +445,17 @@ final class PostgresqlDialect extends AbstractDialect
 
         // PostgreSQL has no year 0000: a moment before the year 0001 in UTC does not change
         return $text < '0001' ? $value : rtrim(rtrim($text, '0'), '.') . '+00';
+    }
+
+    /**
+     * The SQL with each literal of a moment in UTC, when $cast (a pattern) comes after the literal
+     */
+    private function momentsInUtc(string $sql, string $cast): string
+    {
+        return (string) preg_replace_callback(
+            "/'\K" . self::MOMENT . "(?='" . $cast . ')/',
+            fn (array $match): string => (string) $this->momentInUtc(Column::TYPE_TIMESTAMPTZ, $match[0]),
+            $sql
+        );
     }
 }

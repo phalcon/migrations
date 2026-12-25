@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
@@ -316,7 +317,13 @@ class Postgresql extends AbstractAdapter
         $row = $this->connection->fetchOne(
             "SELECT pg_get_partkeydef(c.oid)          AS partition_by,
                     p.relname                          AS partition_of,
-                    pg_get_expr(c.relpartbound, c.oid) AS partition_bound
+                    pg_get_expr(c.relpartbound, c.oid) AS partition_bound,
+                    (SELECT bool_and(COALESCE(t.typcategory IN ('B', 'D', 'N'), FALSE))
+                     FROM   pg_catalog.pg_partitioned_table k
+                     CROSS JOIN LATERAL unnest(k.partattrs::int2[]) AS u(attnum)
+                     LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = k.partrelid AND a.attnum = u.attnum
+                     LEFT JOIN pg_catalog.pg_type t      ON t.oid = a.atttypid
+                     WHERE  k.partrelid = p.oid)       AS key_has_no_text
              FROM   pg_catalog.pg_class c
              JOIN   pg_catalog.pg_namespace n ON n.oid = c.relnamespace
              LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid = c.oid AND c.relispartition
@@ -326,6 +333,20 @@ class Postgresql extends AbstractAdapter
              AND    c.relkind IN ('r', 'p')",
             ['schema' => $schema, 'table' => $table]
         );
+
+        // The bound shows a moment in the time zone of the session, with no cast. The key has only
+        // columns with a boolean, a date or time, or a number: a text cannot look like a moment (#717).
+        if (
+            ($row['partition_bound'] ?? null) !== null
+            && $row['key_has_no_text']
+            && $this->dialect instanceof PostgresqlDialect
+        ) {
+            $row['partition_bound'] = $this->dialect->boundInUtc($row['partition_bound']);
+        }
+
+        if (($row['partition_by'] ?? null) !== null) {
+            $row['partition_by'] = $this->dialect->normalExpression($row['partition_by']);
+        }
 
         $options = [];
         foreach (
@@ -373,7 +394,8 @@ class Postgresql extends AbstractAdapter
         foreach ($rows as $row) {
             $parts[] = [
                 'name'    => $row['key_name'],
-                'part'    => $row['column_name'] ?? new IndexExpression((string) $row['expression']),
+                'part'    => $row['column_name']
+                    ?? new IndexExpression($this->dialect->normalExpression((string) $row['expression'])),
                 'primary' => (bool) $row['is_primary'],
                 'unique'  => !$row['non_unique'],
             ];
@@ -549,7 +571,9 @@ class Postgresql extends AbstractAdapter
             $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP EXPRESSION");
         } elseif (
             $generated !== null
-            && $generated !== $this->listColumns($schema, $table)[$new->getName()]->getGenerated()
+            && $this->dialect->normalExpression($generated) !== $this->dialect->normalExpression(
+                (string) $this->listColumns($schema, $table)[$new->getName()]->getGenerated()
+            )
         ) {
             $this->connection->execute(
                 "ALTER TABLE {$t} ALTER COLUMN {$newName} SET EXPRESSION AS " . $this->expressionSql($generated)
