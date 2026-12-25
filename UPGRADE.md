@@ -825,6 +825,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   did not use the schema: with an index of the same name in two databases, it dropped the first one
   that SQLite found, for example the index of `main`, with no message. With no schema, the SQL does
   not change ([#685](https://github.com/phalcon/migrations/issues/685)).
+- On a `BOOLEAN` column, the text `true` or `false` in `default` is `1` or `0` on each server, in
+  each letter case. Before, `generate` on PostgreSQL wrote this text, and a `run` of the file on
+  MySQL stopped with 1067. On SQLite, the default was the text `'true'` or `'false'`, with no
+  message, and a new row had this text: PHP reads the text `'false'` as true. For such a SQLite
+  table, make the table again with SQL, and correct the rows. `generate` on PostgreSQL now writes
+  `"1"` and `"0"`; a file with `"true"` or `"false"` stays correct. On a `BOOLEAN` column, a boolean
+  is a value, also with `defaultExpression`: before, PostgreSQL stopped with 42804 for the PHP value
+  `true` there. For a SQLite table that has `BOOLEAN DEFAULT 'true'`, `generate` also writes `"1"`:
+  a new table then has the number ([#687](https://github.com/phalcon/migrations/issues/687)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops
@@ -899,6 +908,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: a `TIMESTAMPTZ` column is `TYPE_TIMESTAMPTZ` (was `TYPE_TIMESTAMP`), and a table
     that `run` makes from the file has a `TIMESTAMPTZ` column (was `TIMESTAMP`)
     ([#667](https://github.com/phalcon/migrations/issues/667));
+  - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
+    `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
+    text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on
+    SQLite) ([#687](https://github.com/phalcon/migrations/issues/687));
   - SQLite: each column has the type that SQLite stores, with no size (for example `TYPE_TEXT` for
     `VARCHAR` and `CHARACTER`, `TYPE_INTEGER` for `BIGINT` and `TINYINT`, `TYPE_DATETIME` for
     `TIMESTAMP`) ([#342](https://github.com/phalcon/migrations/issues/342));

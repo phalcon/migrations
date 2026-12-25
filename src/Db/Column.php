@@ -21,6 +21,7 @@ use function is_string;
 use function preg_match;
 use function strtolower;
 use function strtoupper;
+use function trim;
 
 final class Column
 {
@@ -149,8 +150,19 @@ final class Column
         $this->type = !$keepsSize && defined(self::class . '::TYPE_' . strtoupper($type)) ? $lower : $type;
 
         if (array_key_exists('default', $definition)) {
+            $default = $definition['default'];
+            if ($this->type === self::TYPE_BOOLEAN) {
+                // PostgreSQL shows a boolean as a text, which another server does not take. A boolean
+                // is a value, not an expression: PostgreSQL refuses the expression 1 (#687).
+                $default = match (is_string($default) ? strtolower(trim($default)) : null) {
+                    'true'  => true,
+                    'false' => false,
+                    default => $default,
+                };
+                $this->defaultExpression = $this->defaultExpression && !is_bool($default);
+            }
+
             // The database has no PHP boolean, and the text of false is the empty text (#683)
-            $default          = $definition['default'];
             $this->default    = is_bool($default) ? (int) $default : $default;
             $this->hasDefault = true;
         } else {

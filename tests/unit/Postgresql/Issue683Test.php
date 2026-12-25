@@ -44,6 +44,10 @@ final class Issue683Test extends AbstractPostgresqlTestCase
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], 'false'],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], 'true'],
             'BOOLEAN, true as an expression' => [
+                ['type' => Column::TYPE_BOOLEAN, 'default' => true, 'defaultExpression' => true],
+                'true',
+            ],
+            'BOOLEAN, the text true as an expression' => [
                 ['type' => Column::TYPE_BOOLEAN, 'default' => 'true', 'defaultExpression' => true],
                 'true',
             ],

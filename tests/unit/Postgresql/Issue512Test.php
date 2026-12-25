@@ -54,6 +54,22 @@ final class Issue512Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file is also for MySQL and SQLite, which do not take the text "true"
+     *
+     * @see https://github.com/phalcon/migrations/issues/687
+     */
+    public function testGenerateWritesABooleanDefaultAsANumber(): void
+    {
+        $this->createTable();
+        $this->generate(__FUNCTION__);
+
+        $file = (string) file_get_contents($this->getOutputPath(__FUNCTION__) . '/1.0.0/' . self::TABLE . '.php');
+
+        $this->assertMatchesRegularExpression("/TYPE_BOOLEAN,\s*'default' => \"1\",/", $file);
+        $this->assertMatchesRegularExpression("/TYPE_BOOLEAN,\s*'default' => \"0\",/", $file);
+    }
+
+    /**
      * The server shows a quote in a text as two quotes: 'it''s'::text. The
      * value of the read is #517.
      */
@@ -96,8 +112,9 @@ final class Issue512Test extends AbstractPostgresqlTestCase
             'neg'    => [-5, false],
             // A NUMERIC default is the text of the database (#528)
             'dec'    => ['1.5', false],
-            'yes'    => ['true', false],
-            'no'     => ['false', false],
+            // The text of a boolean is 1 or 0, for the other servers (#687)
+            'yes'    => [1, false],
+            'no'     => [0, false],
             'bits'   => ['101', false],
             'stamp'  => ['CURRENT_TIMESTAMP', false],
         ];
