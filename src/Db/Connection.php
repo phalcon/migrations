@@ -69,7 +69,6 @@ final class Connection
     {
         $driver  = strtolower((string) $config->adapter);
         $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
-        $queries = [];
 
         switch ($driver) {
             case 'mysql':
@@ -89,11 +88,6 @@ final class Connection
                     $config->port ?? 5432,
                     $config->dbname
                 );
-                if ($config->schema !== null) {
-                    $queries[] = 'SET search_path TO '
-                        . DialectFactory::create($driver)->quoteIdentifier($config->schema);
-                }
-
                 break;
 
             case 'sqlite':
@@ -104,14 +98,13 @@ final class Connection
                 throw new UnsupportedDatabaseAdapter($driver);
         }
 
-        return new self(
-            $dsn,
-            $config->username,
-            $config->password,
-            $options,
-            $queries,
-            DialectFactory::create($driver)
-        );
+        $dialect = DialectFactory::create($driver);
+        $queries = [];
+        if ($driver === 'postgresql' && $config->schema !== null) {
+            $queries[] = 'SET search_path TO ' . $dialect->quoteIdentifier($config->schema);
+        }
+
+        return new self($dsn, $config->username, $config->password, $options, $queries, $dialect);
     }
 
     /**

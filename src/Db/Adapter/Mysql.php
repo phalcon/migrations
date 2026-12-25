@@ -336,15 +336,8 @@ class Mysql extends AbstractAdapter
         $t      = $this->qualifyTable($table, $schema);
         $old    = $this->connection->quoteIdentifier($current->getName());
         $def    = $this->buildColumnDefinitionSql($new);
-        $sql    = "ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}";
 
-        if ($new->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($new->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($new->getAfterPosition());
-        }
-
-        $this->connection->execute($sql);
+        $this->connection->execute("ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}" . $this->positionSql($new));
     }
 
     /**
@@ -352,15 +345,7 @@ class Mysql extends AbstractAdapter
      */
     protected function buildAddColumnSql(string $table, string $schema, Column $column): string
     {
-        $sql = parent::buildAddColumnSql($table, $schema, $column);
-
-        if ($column->isFirst()) {
-            $sql .= ' FIRST';
-        } elseif ($column->getAfterPosition() !== null) {
-            $sql .= ' AFTER ' . $this->connection->quoteIdentifier($column->getAfterPosition());
-        }
-
-        return $sql;
+        return parent::buildAddColumnSql($table, $schema, $column) . $this->positionSql($column);
     }
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
@@ -372,32 +357,6 @@ class Mysql extends AbstractAdapter
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
 
         return "ALTER TABLE {$t} ADD {$unique}INDEX {$name} ({$cols})";
-    }
-
-    /**
-     * information_schema gives the numeric precision as the size of an
-     * integer. Use the display width in column_type (int(11)) for the size.
-     * MySQL 8.0.19+ gives no display width (int), so the size is null.
-     * BOOLEAN (TINYINT(1)) has no size.
-     */
-    protected function buildColumn(array $row, bool $isFirst, ?string $previous): Column
-    {
-        $extended = (string) ($row['extended'] ?? '');
-        $type     = $this->mapType((string) $row['type'], $extended);
-
-        if (in_array($type, Column::INTEGER_TYPES, true)) {
-            $row['size'] = null;
-            if ($type !== Column::TYPE_BOOLEAN && preg_match('/^[a-z]+\((\d+)\)/i', $extended, $matches) === 1) {
-                $row['size'] = $matches[1];
-            }
-        }
-
-        // The values define an ENUM or a SET. The size is the length of the longest value.
-        if ($type === Column::TYPE_ENUM || $type === Column::TYPE_SET) {
-            $row['size'] = null;
-        }
-
-        return parent::buildColumn($row, $isFirst, $previous);
     }
 
     protected function buildColumnDefinitionSql(Column $column): string
@@ -548,6 +507,24 @@ class Mysql extends AbstractAdapter
 
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
+        $extended = (string) ($row['extended'] ?? '');
+        $type     = $this->mapType((string) $row['type'], $extended);
+
+        // information_schema gives the numeric precision as the size of an integer. Use the display
+        // width in column_type (int(11)) for the size. MySQL 8.0.19+ gives no display width (int), so
+        // the size is null. BOOLEAN (TINYINT(1)) has no size.
+        if (in_array($type, Column::INTEGER_TYPES, true)) {
+            $row['size'] = null;
+            if ($type !== Column::TYPE_BOOLEAN && preg_match('/^[a-z]+\((\d+)\)/i', $extended, $matches) === 1) {
+                $row['size'] = $matches[1];
+            }
+        }
+
+        // The values define an ENUM or a SET. The size is the length of the longest value.
+        if ($type === Column::TYPE_ENUM || $type === Column::TYPE_SET) {
+            $row['size'] = null;
+        }
+
         $definition = parent::columnDefinition($row, $isFirst, $previous);
 
         // An expression default. MySQL shows CURRENT_TIMESTAMP(n) as the plain default, but now()
@@ -587,8 +564,7 @@ class Mysql extends AbstractAdapter
         }
 
         // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
-        $extended = trim((string) ($row['extended'] ?? ''));
-        if (preg_match('/^(?:enum|set)\((.*)\)$/is', $extended, $matches) === 1) {
+        if (preg_match('/^(?:enum|set)\((.*)\)$/is', trim($extended), $matches) === 1) {
             // column_type escapes a NUL, a new line, a carriage return and a backslash (#509)
             $definition['options'] = array_map(
                 fn(string $value): string => strtr(
@@ -856,6 +832,20 @@ class Mysql extends AbstractAdapter
             '\\t'  => "\t",
             '\\b'  => "\x08",
         ]);
+    }
+
+    /**
+     * The place of the column: FIRST, else AFTER the column that the file names, else nothing
+     */
+    private function positionSql(Column $column): string
+    {
+        if ($column->isFirst()) {
+            return ' FIRST';
+        }
+
+        $after = $column->getAfterPosition();
+
+        return $after === null ? '' : ' AFTER ' . $this->connection->quoteIdentifier($after);
     }
 
     /**

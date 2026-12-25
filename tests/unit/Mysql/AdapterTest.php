@@ -1571,6 +1571,25 @@ final class AdapterTest extends AbstractMysqlTestCase
         $this->assertArrayHasKey('id', $columns);
     }
 
+    /**
+     * A changed column goes to its place: AFTER the column that the file names, or FIRST
+     */
+    public function testModifyColumnMovesTheColumn(): void
+    {
+        $schema = $_ENV['MYSQL_TEST_DB_DATABASE'];
+        $table  = 'adapter_modify_place';
+        $this->connection->execute("CREATE TABLE {$table} (a INT, b INT, c INT)");
+
+        $old = $this->adapter->listColumns($schema, $table)['a'];
+        $new = ['type' => Column::TYPE_INTEGER, 'notNull' => false];
+
+        $this->adapter->modifyColumn($table, $schema, new Column('a', $new + ['after' => 'b']), $old);
+        $this->assertSame(['b', 'a', 'c'], array_keys($this->adapter->listColumns($schema, $table)));
+
+        $this->adapter->modifyColumn($table, $schema, new Column('a', $new + ['first' => true]), $old);
+        $this->assertSame(['a', 'b', 'c'], array_keys($this->adapter->listColumns($schema, $table)));
+    }
+
     public function testQuote(): void
     {
         $result = $this->adapter->quote('hello');

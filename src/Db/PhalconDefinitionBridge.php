@@ -120,7 +120,7 @@ final class PhalconDefinitionBridge
      *
      * @throws UnknownColumnTypeException
      */
-    private static function change(string $tableName, string $kind, mixed $item): Column|Index|Reference
+    private static function change(string $tableName, string $kind, object $item): Column|Index|Reference
     {
         return match ($kind) {
             'indexes'    => new Index($item->getName(), $item->getColumns(), (string) $item->getType()),

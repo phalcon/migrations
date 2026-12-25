@@ -1857,6 +1857,18 @@ final class MigrationModelTest extends AbstractMysqlTestCase
         $this->assertSame('custom', Migration::resolveDbSchema($config));
     }
 
+    /**
+     * The schema of the config needs no dialect, so the adapter name is not read
+     */
+    public function testResolveDbSchemaReturnsExplicitSchemaOfAnUnknownAdapter(): void
+    {
+        $config = Config::fromArray([
+            'database' => ['adapter' => 'oracle', 'dbname' => 'mydb', 'schema' => 'custom'],
+        ]);
+
+        $this->assertSame('custom', Migration::resolveDbSchema($config));
+    }
+
     public function testResolveDbSchemaReturnsNullForSqlite(): void
     {
         $config = Config::fromArray([

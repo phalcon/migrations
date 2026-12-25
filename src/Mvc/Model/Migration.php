@@ -664,8 +664,7 @@ class Migration
 
     public static function resolveDbSchema(Config $config): ?string
     {
-        return $config->schema ?? DialectFactory::create((string) $config->adapter)
-            ->defaultSchema((string) $config->dbname);
+        return Database::schemaOf($config);
     }
 
     public static function scanForVersions(string $dir): array
@@ -1152,7 +1151,6 @@ class Migration
 
         return $fields;
     }
-
 
     /**
      * The literal default of a BINARY or VARBINARY column is 0x with no digits (#626): generate
