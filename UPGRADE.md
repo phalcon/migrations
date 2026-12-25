@@ -812,6 +812,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     for a third argument by position, and the file then has no `batchInsert()` and no
     `batchDelete()` call. A migration file needs no change
     ([#705](https://github.com/phalcon/migrations/issues/705)).
+89. MySQL and MariaDB: find the data files (`.dat`) of the tables with a `TIMESTAMP` column.
+    `generate` wrote the values in the time zone of its session, with no offset. A `run` in a
+    session with another time zone loaded other moments, with no message. `generate` now writes each
+    `TIMESTAMP` value in UTC with the offset `+00:00`, for example `2026-01-02 12:00:00+00:00`, and
+    a `run` loads the same moment in each time zone. An old file loads as before: the time zone of
+    the session of the `run` gives the moments. If this is not the time zone of the old `generate`,
+    export the data again from a database with the correct rows. The `run` inserts the rows with the
+    offset in a session with the time zone UTC, so a trigger of the table also uses UTC. If you load
+    a new MySQL data file into another database: PostgreSQL ignores the offset in a `TIMESTAMP`
+    column, so the value is the time in UTC, and SQLite keeps the offset in the text
+    ([#707](https://github.com/phalcon/migrations/issues/707)).
 
 ### Changes you can see
 
@@ -1037,6 +1048,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL and MariaDB: a character of 4 bytes, for example an emoji, is in the values of an `ENUM`
     or a `SET` and in a default (was `?`), and on MariaDB also in an expression (was `????`)
     ([#703](https://github.com/phalcon/migrations/issues/703));
+  - MySQL and MariaDB: a `TIMESTAMP` value in a data file is in UTC, with the offset `+00:00` (was
+    in the time zone of the session, with no offset)
+    ([#707](https://github.com/phalcon/migrations/issues/707));
   - A default, a comment, an index expression or a table option with a new line, a tab, a
     control character or a Unicode line end has an escape for each such character in double
     quotes, for example `'default' => "a\nb"`. A text that is not UTF-8 (`generate` stopped with
