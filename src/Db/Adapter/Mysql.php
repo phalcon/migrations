@@ -13,17 +13,21 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db\Adapter;
 
+use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 
 use function array_column;
 use function array_filter;
 use function array_intersect;
 use function array_map;
+use function array_pop;
 use function bin2hex;
+use function count;
 use function explode;
 use function implode;
 use function in_array;
@@ -31,6 +35,7 @@ use function is_string;
 use function mb_check_encoding;
 use function mb_convert_encoding;
 use function preg_match;
+use function preg_quote;
 use function str_contains;
 use function str_ends_with;
 use function str_getcsv;
@@ -120,6 +125,12 @@ class Mysql extends AbstractAdapter
     private const MARIADB_LITERAL = "/^'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/";
 
     private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?\z/i';
+
+    /**
+     * The types with a text, as information_schema shows them: a literal default can have a
+     * character of 4 bytes (#703)
+     */
+    private const TEXT_TYPES = ['char', 'enum', 'longtext', 'mediumtext', 'set', 'text', 'tinytext', 'varchar'];
 
     /**
      * Null until the first call of checkConstraintsHaveLevel()
@@ -560,16 +571,9 @@ class Mysql extends AbstractAdapter
             $definition['onUpdate'] = $onUpdate;
         }
 
-        // The values of an ENUM or a SET, for example enum('a','b,c','it''s')
-        if (preg_match('/^(?:enum|set)\((.*)\)$/is', trim($extended), $matches) === 1) {
-            // column_type escapes a NUL, a new line, a carriage return and a backslash (#509)
-            $definition['options'] = array_map(
-                fn(string $value): string => strtr(
-                    $value,
-                    ['\\0' => "\0", '\\n' => "\n", '\\r' => "\r", '\\\\' => '\\']
-                ),
-                str_getcsv($matches[1], ',', "'", '')
-            );
+        $values = $row['values'] ?? $this->columnValues($extended);
+        if ($values !== []) {
+            $definition['options'] = $values;
         }
 
         return $definition;
@@ -585,7 +589,7 @@ class Mysql extends AbstractAdapter
      */
     protected function fetchColumnRows(string $schema, string $table): array
     {
-        $rows = parent::fetchColumnRows($schema, $table);
+        $rows = $this->realTextRows(parent::fetchColumnRows($schema, $table), $schema, $table);
         if (in_array('longtext', array_column($rows, 'type'), true) && $this->isMariadb()) {
             return $this->jsonRows($rows, $schema, $table);
         }
@@ -656,6 +660,57 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * MySQL and MariaDB show ? for a character of 4 bytes in a value of an ENUM or a SET and in a
+     * literal default, as for a real ?. MariaDB also shows ???? for it, one ? for each byte, in an
+     * expression default and in a generated column. Such a row gets the real text, and an ENUM or
+     * a SET its real values (#703). A default of another type, for example VARBINARY, has no such
+     * character.
+     *
+     * @param array<int|string, array<string, mixed>> $rows
+     *
+     * @return array<int|string, array<string, mixed>>
+     *
+     * @throws TemporaryTableNeedsPrivilege
+     */
+    protected function realTextRows(array $rows, string $schema, string $table): array
+    {
+        $create = null;
+        foreach ($rows as $key => $row) {
+            $extended  = (string) $row['extended'];
+            $default   = (string) $row['default_value'];
+            $values    = str_contains($extended, '?') ? $this->columnValues($extended) : [];
+            $isLiteral = str_contains($default, '?')
+                && in_array($row['type'], self::TEXT_TYPES, true)
+                && !$row['is_default_expression']
+                && !$this->isDefaultExpression($default);
+            if ($values !== [] || $isLiteral) {
+                $texts = $this->temporaryTexts($schema, $table, $row, count($values), $isLiteral);
+                if ($isLiteral) {
+                    $text = (string) array_pop($texts);
+
+                    $rows[$key]['default_value'] = $this->isMariadb()
+                        ? "'" . strtr($text, ["'" => "''", '\\' => '\\\\']) . "'"
+                        : $text;
+                }
+
+                if ($values !== []) {
+                    $rows[$key]['values'] = $texts;
+                }
+            }
+
+            foreach (['default_value' => ' DEFAULT ', 'generation_expression' => ' AS '] as $name => $before) {
+                $text = (string) $row[$name];
+                if (!$isLiteral && str_contains($text, '????') && $this->isMariadb()) {
+                    $create            ??= $this->createTableText($table, $schema);
+                    $rows[$key][$name]   = $this->createTableExpression($create, (string) $row['name'], $before, $text);
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
      * information_schema.STATISTICS has the column EXPRESSION from MySQL
      * 8.0.13. MySQL 5.7 and MariaDB do not have it (#410).
      */
@@ -689,6 +744,27 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * The values of an ENUM or a SET, for example enum('a','b,c','it''s'); no values for another type
+     *
+     * @return list<string>
+     */
+    private function columnValues(string $extended): array
+    {
+        if (preg_match('/^(?:enum|set)\((.*)\)$/is', trim($extended), $matches) !== 1) {
+            return [];
+        }
+
+        // column_type escapes a NUL, a new line, a carriage return and a backslash (#509)
+        return array_map(
+            fn(string $value): string => strtr(
+                $value,
+                ['\\0' => "\0", '\\n' => "\n", '\\r' => "\r", '\\\\' => '\\']
+            ),
+            str_getcsv($matches[1], ',', "'", '')
+        );
+    }
+
+    /**
      * The bytes in hex (upper case) of the literal default of the column in the text of SHOW
      * CREATE TABLE: the line of the column starts with its name in backticks, and the first
      * DEFAULT after the name has the literal (#626). A name can have a new line: the search for
@@ -713,6 +789,21 @@ class Mysql extends AbstractAdapter
         $text = $this->mariadbText($matches[1]);
 
         return strtoupper($text === null ? substr($matches[1], 2) : bin2hex($text));
+    }
+
+    /**
+     * The text of a MariaDB expression in SHOW CREATE TABLE, which has the real characters (#703). The
+     * text of information_schema has one ? for each byte, and the quotes of a name are those of the
+     * SQL mode. The text of information_schema when there is no such expression.
+     */
+    private function createTableExpression(string $create, string $column, string $before, string $text): string
+    {
+        $pattern = strtr(preg_quote($text, '/'), ['\\\\' => '\\\\', '\\?' => '.', '"' => '["`]', '`' => '["`]']);
+        $start   = "\n  " . $this->connection->quoteIdentifier($column) . ' ';
+        $at      = (int) strpos($create, $start);
+        $isFound = preg_match('/' . $before . '\(?(' . $pattern . ')/s', $create, $matches, 0, $at) === 1;
+
+        return $isFound ? $matches[1] : $text;
     }
 
     /**
@@ -843,6 +934,46 @@ class Mysql extends AbstractAdapter
         $after = $column->getAfterPosition();
 
         return $after === null ? '' : ' AFTER ' . $this->connection->quoteIdentifier($after);
+    }
+
+    /**
+     * The real values of an ENUM or a SET column by their number, and after them the default, from a
+     * temporary table with the same column (#703). It has a key: a server can require one.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return list<string>
+     *
+     * @throws TemporaryTableNeedsPrivilege
+     */
+    private function temporaryTexts(string $schema, string $table, array $row, int $count, bool $hasDefault): array
+    {
+        $temporary = $this->qualifyTable('phalcon_migrations_texts', $schema);
+        try {
+            $this->execute(
+                "CREATE TEMPORARY TABLE {$temporary} (position INT NOT NULL AUTO_INCREMENT PRIMARY KEY)"
+                . ' AS SELECT ' . $this->connection->quoteIdentifier((string) $row['name']) . ' AS value'
+                . ' FROM ' . $this->qualifyTable($table, $schema) . ' LIMIT 0'
+            );
+        } catch (PDOException $exception) {
+            throw new TemporaryTableNeedsPrivilege((string) $row['name'], $table, $exception);
+        }
+
+        try {
+            $values = [];
+            for ($index = 0; $index < $count; $index++) {
+                // The number of a SET value is its bit
+                $values[] = $row['type'] === 'set' ? "(1 << {$index})" : '(' . ($index + 1) . ')';
+            }
+            if ($hasDefault) {
+                $values[] = '(DEFAULT)';
+            }
+            $this->execute("INSERT INTO {$temporary} (value) VALUES " . implode(', ', $values));
+
+            return array_column($this->fetchAll("SELECT value FROM {$temporary} ORDER BY position"), 'value');
+        } finally {
+            $this->execute("DROP TEMPORARY TABLE {$temporary}");
+        }
     }
 
     /**

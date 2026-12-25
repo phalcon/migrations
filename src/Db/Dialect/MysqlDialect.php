@@ -166,11 +166,12 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * REPEATABLE READ also when the server default is another level: with READ COMMITTED,
-     * each read has its own snapshot (#345)
+     * each read has its own snapshot (#345). Not READ ONLY: such a transaction refuses the
+     * temporary table of the column read (#703).
      */
     protected const SNAPSHOT_SQL = [
         'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ',
-        'START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY',
+        'START TRANSACTION WITH CONSISTENT SNAPSHOT',
     ];
 
     /**
