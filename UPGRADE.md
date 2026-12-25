@@ -744,7 +744,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `symfony/polyfill-mbstring`, Composer does not stop. That package does not have `mb_strcut()`,
     which the PostgreSQL adapter calls, and some of its results are different, so install the
     extension there too. Before, Composer installed the package, and the package stopped with the
-    error "Call to undefined function" ([#673](https://github.com/phalcon/migrations/issues/673)).
+    error "Call to undefined function". `composer.json` now also requires the PDO extension
+    (`ext-pdo`), which the package uses for each connection to a database: before, this was only in
+    `require-dev` ([#673](https://github.com/phalcon/migrations/issues/673),
+    [#697](https://github.com/phalcon/migrations/issues/697)).
 85. MySQL and MariaDB: find the tables with a `DECIMAL`, `FLOAT` or `DOUBLE` column that is
     `UNSIGNED`, for example with `SELECT table_name, column_name FROM information_schema.columns
     WHERE table_schema = DATABASE() AND data_type IN ('decimal', 'float', 'double') AND column_type
