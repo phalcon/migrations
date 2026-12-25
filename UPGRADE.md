@@ -1013,11 +1013,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - PostgreSQL: a literal default of a `TIMESTAMPTZ` column is in UTC, for example `2026-01-02
     12:00:00+00` (was in the time zone of the session), so `generate` in another time zone makes no
     new version for it ([#701](https://github.com/phalcon/migrations/issues/701));
-  - PostgreSQL: a moment in an expression (a default, a generated column, a part of an index, the key
-    of a partitioned table) and in the bound of a partition is in UTC (was in the time zone of the
-    session), so `generate` in another time zone makes no new version for it. When the key of the
-    partitioned table has a text column or an expression, the bound does not change
-    ([#717](https://github.com/phalcon/migrations/issues/717));
+  - PostgreSQL: a literal moment with the cast `::timestamp with time zone` in an expression (a
+    default, a generated column, a part of an index, the key of a partitioned table) and a moment in
+    the bound of a partition are in UTC (were in the time zone of the session), so `generate` in
+    another time zone makes no new version for them. The bound does not change when the key of the
+    partitioned table has an expression, or a column that is not a boolean, a number, or a date or
+    time. A moment in the literal of an array or of a range, with a year of five digits, or before
+    Christ also does not change ([#717](https://github.com/phalcon/migrations/issues/717));
   - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
     `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
     text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on

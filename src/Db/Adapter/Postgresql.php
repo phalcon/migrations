@@ -336,8 +336,12 @@ class Postgresql extends AbstractAdapter
 
         // The bound shows a moment in the time zone of the session, with no cast. The key has only
         // columns with a boolean, a date or time, or a number: a text cannot look like a moment (#717).
-        if (($row['partition_bound'] ?? null) !== null && $row['key_has_no_text']) {
-            $row['partition_bound'] = (new PostgresqlDialect())->boundInUtc($row['partition_bound']);
+        if (
+            ($row['partition_bound'] ?? null) !== null
+            && $row['key_has_no_text']
+            && $this->dialect instanceof PostgresqlDialect
+        ) {
+            $row['partition_bound'] = $this->dialect->boundInUtc($row['partition_bound']);
         }
 
         if (($row['partition_by'] ?? null) !== null) {

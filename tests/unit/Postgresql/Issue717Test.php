@@ -116,6 +116,21 @@ final class Issue717Test extends AbstractPostgresqlTestCase
         ];
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string}> The key and the bound of the partition; the bound
+     *                                                    is the text of the server
+     */
+    public static function textBoundProvider(): array
+    {
+        return [
+            'an enum'       => ['LIST (e)', "IN ('2026-01-02 07:00:00-05')"],
+            'an expression' => [
+                'RANGE (z, (lower(c)))',
+                "FROM ('2026-01-02 07:00:00-05', '2026-01-02 07:00:00-05') TO ('2026-02-01 07:00:00-05', '2027')",
+            ],
+        ];
+    }
+
     #[DataProvider('boundProvider')]
     public function testGenerateGivesTheBoundInUtc(string $key, string $bound): void
     {
@@ -217,6 +232,24 @@ final class Issue717Test extends AbstractPostgresqlTestCase
         $definition = ['type' => Column::TYPE_INTEGER, 'default' => 1, 'defaultExpression' => true];
 
         $this->assertSame(1, (new PostgresqlDialect())->normalizeColumn(new Column('n', $definition))->getDefault());
+    }
+
+    #[DataProvider('textBoundProvider')]
+    public function testReadKeepsTheBoundOfAKeyWithAText(string $key, string $bound): void
+    {
+        $this->getPhalconDb()->execute("CREATE TYPE issue_717_e AS ENUM ('2026-01-02 07:00:00-05')");
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (z TIMESTAMPTZ, c VARCHAR(60), e issue_717_e) PARTITION BY {$key}"
+        );
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . '_p PARTITION OF ' . self::TABLE . " FOR VALUES {$bound}"
+        );
+        putenv('PGTZ=America/New_York');
+        Migration::setup(static::getMigrationsConfig());
+
+        $options = Migration::getAdapter()->getTableOptions(static::$defaultSchema, self::TABLE . '_p');
+
+        $this->assertSame('FOR VALUES ' . $bound, $options['PARTITION_BOUND']);
     }
 
     private function createTable(string $generated): void
