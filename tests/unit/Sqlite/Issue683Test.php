@@ -44,6 +44,10 @@ final class Issue683Test extends AbstractSqliteTestCase
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], "'0'"],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], "'1'"],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], "'0'"],
+            'INTEGER, false as an expression' => [
+                ['type' => Column::TYPE_INTEGER, 'default' => false, 'defaultExpression' => true],
+                '0',
+            ],
             'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'default' => false], "'0'"],
         ];
     }
@@ -58,6 +62,19 @@ final class Issue683Test extends AbstractSqliteTestCase
 
         $this->assertSame($default, $this->liveDefault());
         $this->assertSame([], $this->morph($options));
+    }
+
+    /**
+     * SQLite cannot change a default: the empty text of an earlier version stays, with no stop
+     */
+    public function testTheDefaultOfAnEarlierVersionStays(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INTEGER NOT NULL, c INTEGER DEFAULT '')"
+        );
+
+        $this->assertSame([], $this->morph(['type' => Column::TYPE_BOOLEAN, 'default' => false]));
+        $this->assertSame("''", $this->liveDefault());
     }
 
     private function liveDefault(): string

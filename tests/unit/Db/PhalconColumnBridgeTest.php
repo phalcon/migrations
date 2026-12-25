@@ -21,6 +21,19 @@ use Phalcon\Migrations\Tests\Fakes\Db\FakeColumn as PhalconColumn;
 
 final class PhalconColumnBridgeTest extends AbstractTestCase
 {
+    /**
+     * @see https://github.com/phalcon/migrations/issues/683
+     */
+    public function testFromPhalconCopiesABooleanDefaultAsANumber(): void
+    {
+        $phalconCol = new PhalconColumn('active', ['type' => PhalconColumn::TYPE_BOOLEAN, 'default' => false]);
+
+        $col = PhalconColumnBridge::fromPhalcon($phalconCol);
+
+        $this->assertTrue($col->hasDefault());
+        $this->assertSame(0, $col->getDefault());
+    }
+
     public function testFromPhalconCopiesFlagsAndPosition(): void
     {
         $phalconCol = new PhalconColumn('code', [

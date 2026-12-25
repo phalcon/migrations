@@ -43,12 +43,20 @@ final class Issue683Test extends AbstractPostgresqlTestCase
         return [
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], 'false'],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], 'true'],
+            'BOOLEAN, true as an expression' => [
+                ['type' => Column::TYPE_BOOLEAN, 'default' => 'true', 'defaultExpression' => true],
+                'true',
+            ],
             'BOOLEAN, the number 0' => [['type' => Column::TYPE_BOOLEAN, 'default' => 0], 'false'],
             'BOOLEAN, the number 1' => [['type' => Column::TYPE_BOOLEAN, 'default' => 1], 'true'],
             'BOOLEAN, the text 1' => [['type' => Column::TYPE_BOOLEAN, 'default' => '1'], 'true'],
             'BOOLEAN, the text Off' => [['type' => Column::TYPE_BOOLEAN, 'default' => ' Off '], 'false'],
             'BOOLEAN, the text TRUE' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'TRUE'], 'true'],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], '0'],
+            'INTEGER, false as an expression' => [
+                ['type' => Column::TYPE_INTEGER, 'default' => false, 'defaultExpression' => true],
+                '0',
+            ],
             'INTEGER, true' => [['type' => Column::TYPE_INTEGER, 'default' => true], '1'],
             'VARCHAR, false' => [
                 ['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false],
@@ -70,6 +78,21 @@ final class Issue683Test extends AbstractPostgresqlTestCase
         $this->morph($options);
 
         $this->assertSame($default, $this->liveDefault());
+        $this->assertSame([], $this->morph($options));
+    }
+
+    /**
+     * An earlier version made the table with the empty text as the default
+     */
+    public function testATextColumnOfAnEarlierVersionChangesOneTime(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INTEGER NOT NULL, c VARCHAR(5) DEFAULT '')"
+        );
+        $options = ['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false];
+
+        $this->assertCount(1, $this->morph($options));
+        $this->assertSame("'0'::character varying", $this->liveDefault());
         $this->assertSame([], $this->morph($options));
     }
 

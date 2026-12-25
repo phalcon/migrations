@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -46,6 +47,10 @@ final class Issue683Test extends AbstractMysqlTestCase
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], '0'],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], '1'],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], '0'],
+            'INTEGER, false as an expression' => [
+                ['type' => Column::TYPE_INTEGER, 'default' => false, 'defaultExpression' => true],
+                '0',
+            ],
             'INTEGER, true' => [['type' => Column::TYPE_INTEGER, 'default' => true], '1'],
             'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => false], '0'],
             'VARCHAR, true' => [['type' => Column::TYPE_VARCHAR, 'size' => 5, 'default' => true], '1'],
@@ -62,6 +67,24 @@ final class Issue683Test extends AbstractMysqlTestCase
 
         $this->assertSame($default, $this->liveDefault());
         $this->assertSame([], $this->morph($options));
+    }
+
+    /**
+     * MySQL refuses the default 0 of a SET column that does not have this value
+     */
+    public function testASetWithNoValue0Stops(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL, c SET('a','b') NULL DEFAULT '')"
+        );
+        $options = ['type' => Column::TYPE_SET, 'size' => "'a','b'"];
+
+        $this->assertSame([], $this->morph($options + ['default' => '']));
+
+        $this->expectException(FailedToModifyColumn::class);
+        $this->expectExceptionMessage('1067');
+
+        $this->morph($options + ['default' => false]);
     }
 
     /**

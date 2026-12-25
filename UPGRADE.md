@@ -811,11 +811,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   number or a `BOOLEAN` column, and SQLite made the default `''` with no message. With `true`, each
   `run` on MySQL and PostgreSQL changed the column again. On a text column with `false`, the next
   `run` on MySQL and PostgreSQL changes the default from `''` to `0`: to keep the empty text, write
-  `'default' => ''`. SQLite cannot change a default: for a table with the wrong default `''`, make
-  the table again with SQL. `Column::getDefault()` gives the number. On PostgreSQL, the default of a
-  `BOOLEAN` column compares by its value: `1`, `'t'`, `'yes'` and `'on'` are the same as `'true'`,
-  and `0`, `'f'`, `'no'` and `'off'` are the same as `'false'`. Before, each `run` changed such a
-  column again ([#683](https://github.com/phalcon/migrations/issues/683)).
+  `'default' => ''`. On MySQL, `false` on a `SET` or an `ENUM` column that does not have the value
+  `0` stops the `run` with 1067: write a value of the column, or `''` for an empty `SET`. SQLite
+  cannot change a default: for a table with the wrong default `''`, make the table again with SQL,
+  and correct the rows that have the empty text. `Column::getDefault()` gives the number. On
+  PostgreSQL, the default of a `BOOLEAN` column compares by its value: `1`, `'t'`, `'yes'` and
+  `'on'` are the same as `'true'`, and `0`, `'f'`, `'no'` and `'off'` are the same as `'false'`.
+  Before, each `run` changed such a column again
+  ([#683](https://github.com/phalcon/migrations/issues/683)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops
