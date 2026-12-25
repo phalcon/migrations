@@ -1141,7 +1141,8 @@ class Migration
     }
 
     /**
-     * The data of the table goes into the files when its name is in the list.
+     * The data of the table goes into the files when its name is in the list,
+     * as the database compares the names (#709).
      * A partition also exports its data when the name of one of its
      * partitioned tables is in the list (#443).
      *
@@ -1150,8 +1151,9 @@ class Migration
      */
     private static function isExportedTable(string $table, array $exportTables, array $partitions): bool
     {
+        $listed = self::$database->tableNames($exportTables);
         for ($name = $table; $name !== null; $name = $partitions[$name] ?? null) {
-            if (in_array($name, $exportTables, true)) {
+            if ($listed->contains($name)) {
                 return true;
             }
         }

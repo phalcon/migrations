@@ -1162,6 +1162,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL with `lower_case_table_names=0` (the default on Linux): the compare of two table names keeps
   the case. A table `Phalcon_Migrations` is not the log table `phalcon_migrations`
   ([#343](https://github.com/phalcon/migrations/issues/343)).
+- SQLite, and MySQL with `lower_case_table_names` other than 0: `clean --table` compares the names
+  with the case of the letters not counted, as the database does. `--table=users` drops the table
+  `Users`. Before, a name in another case dropped nothing and printed nothing
+  ([#489](https://github.com/phalcon/migrations/issues/489)).
+- SQLite, and MySQL with `lower_case_table_names` other than 0: `export --table` and
+  `export-data-from-tables` compare the names with the case of the letters not counted, as the
+  database does. `export --table=users` prints the SQL of the table `Users`, and
+  `export-data-from-tables=users` exports its data. Before, a name in another case gave no SQL and
+  no data, with no message. If the migrations have the files `Users.php` and `users.php`, `export
+  --table=users` prints the SQL of the two files (before: only of `users.php`): keep one form of the
+  name. On each database, an integer in the array of `export-data-from-tables`, for example `123`,
+  is also the name of a table (before: no data)
+  ([#709](https://github.com/phalcon/migrations/issues/709)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or
