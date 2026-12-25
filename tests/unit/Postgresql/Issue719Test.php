@@ -14,12 +14,12 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
-use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Throwable;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_filter;
 use function array_values;
@@ -74,6 +74,19 @@ final class Issue719Test extends AbstractPostgresqlTestCase
             'another second' => [Column::TYPE_TIMESTAMP, '2026-01-02', "TIMESTAMP DEFAULT '2026-01-02 00:00:01'"],
             'another time'   => [Column::TYPE_TIME, '12:00', "TIME DEFAULT '12:00:00.1'"],
             'no default'     => [Column::TYPE_TIME, '12:00', 'TIME'],
+            // The live literal has another type than the column: its value is not the value of the text
+            'a day, live'    => [
+                Column::TYPE_TIMESTAMPTZ,
+                '2026-01-02 05:00:00+00',
+                "TIMESTAMPTZ DEFAULT '2026-01-02'::date",
+            ],
+            'an interval, live' => [Column::TYPE_TIME, '02:00:00', "TIME DEFAULT '1 day 02:00:00'::interval"],
+            'no zone, live'  => [
+                Column::TYPE_TIMESTAMPTZ,
+                '2026-01-02 17:00:00+00',
+                "TIMESTAMPTZ DEFAULT '2026-01-02 12:00:00'::timestamp",
+            ],
+            'a zone, live'   => [Column::TYPE_DATE, '2026-01-02', "DATE DEFAULT '2026-01-02 23:00:00-05'::timestamptz"],
             // The live default is a moment in a column with no time zone: another default in each session
             'a moment'       => [
                 Column::TYPE_TIMESTAMP,
@@ -84,12 +97,14 @@ final class Issue719Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: string, 2: string}> The type and the default of the file, and
-     *                                                                the SQL of the live column
+     * @return array<string, array{0: string, 1: int|string, 2: string}> The type and the default of the file, and
+     *                                                                    the SQL of the live column
      */
     public static function sameDefaultProvider(): array
     {
         return [
+            'DATE, a number'          => [Column::TYPE_DATE, 20260102, "DATE DEFAULT '2026-01-02'"],
+            'DATE, a space'           => [Column::TYPE_DATE, ' 2026-01-02', "DATE DEFAULT '2026-01-02'"],
             'DATE, no zeros'          => [Column::TYPE_DATE, '2026-1-2', "DATE DEFAULT '2026-01-02'"],
             'DATE, with a time'       => [Column::TYPE_DATE, '2026-01-02 12:00:00', "DATE DEFAULT '2026-01-02'"],
             'DATETIME, only a day'    => [
@@ -109,6 +124,12 @@ final class Issue719Test extends AbstractPostgresqlTestCase
                 Column::TYPE_TIMESTAMP,
                 '2026-01-02 12:00',
                 "TIMESTAMP DEFAULT '2026-01-02 12:00:00'",
+            ],
+            'TIMESTAMP, a word'       => [Column::TYPE_TIMESTAMP, 'epoch', "TIMESTAMP DEFAULT '1970-01-01 00:00:00'"],
+            'TIMESTAMP, an offset'    => [
+                Column::TYPE_TIMESTAMP,
+                '2026-01-02 07:00:00-05',
+                "TIMESTAMP DEFAULT '2026-01-02 07:00:00'",
             ],
             'TIMESTAMP, hour 24'      => [
                 Column::TYPE_TIMESTAMP,
@@ -135,6 +156,12 @@ final class Issue719Test extends AbstractPostgresqlTestCase
                 '0044-03-15 12:00:00+00 BC',
                 "TIMESTAMPTZ DEFAULT '0044-03-15 12:00:00+00 BC'",
             ],
+            // generate of 5.x wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667)
+            'TIMESTAMPTZ, an old file' => [
+                Column::TYPE_TIMESTAMP,
+                '2026-01-02 12:00+00',
+                "TIMESTAMPTZ DEFAULT '2026-01-02 12:00:00+00'",
+            ],
             'TIMESTAMPTZ, year 12026' => [
                 Column::TYPE_TIMESTAMPTZ,
                 '12026-01-02 12:00:00+00',
@@ -147,11 +174,13 @@ final class Issue719Test extends AbstractPostgresqlTestCase
      * @return array<string, array{0: string, 1: string, 2: string}> The type and the default of the file, and
      *                                                                the SQL of the live column
      */
-    public static function serverFormProvider(): array
+    public static function sameTextProvider(): array
     {
         return [
-            // A file of 5.x has no defaultExpression. PostgreSQL cannot read the text as a day.
+            // PostgreSQL cannot read these two texts as a day and as a time. A file of 5.x has no
+            // defaultExpression.
             'a function'  => [Column::TYPE_DATE, 'CURRENT_DATE', 'DATE DEFAULT CURRENT_DATE'],
+            'an interval' => [Column::TYPE_TIME, '26:00:00', "TIME DEFAULT '26:00:00'::interval"],
             'DATE'        => [Column::TYPE_DATE, '2026-01-02', "DATE DEFAULT '2026-01-02'"],
             'TIME'        => [Column::TYPE_TIME, '23:59:59.000001', "TIME DEFAULT '23:59:59.000001'"],
             'TIMESTAMP'   => [
@@ -196,8 +225,8 @@ final class Issue719Test extends AbstractPostgresqlTestCase
         $this->assertSame([], $this->morph($type, $default));
     }
 
-    #[DataProvider('serverFormProvider')]
-    public function testMorphDoesNotAskForTheFormOfTheServer(string $type, string $default, string $live): void
+    #[DataProvider('sameTextProvider')]
+    public function testMorphDoesNotAskForTheSameText(string $type, string $default, string $live): void
     {
         $this->createTable($live);
 
@@ -206,22 +235,24 @@ final class Issue719Test extends AbstractPostgresqlTestCase
     }
 
     #[DataProvider('sameDefaultProvider')]
-    public function testMorphKeepsTheSameDefault(string $type, string $default, string $live): void
+    public function testMorphKeepsTheSameDefault(string $type, int|string $default, string $live): void
     {
         $this->createTable($live);
 
         $this->assertSame([], $this->morph($type, $default));
     }
 
-    public function testMorphSetsAnExpressionThatStartsWithADigit(): void
+    /**
+     * @param array<string, mixed> $more
+     */
+    #[TestWith(['CURRENT_TIMESTAMP(3)'])]
+    #[TestWith(['now()'])]
+    #[TestWith(["2 * '1 day'::interval + '2026-01-02'::timestamp", ['defaultExpression' => true]])]
+    public function testMorphSetsAFunctionOrAnExpression(string $default, array $more = []): void
     {
-        $this->createTable('TIMESTAMP');
+        $this->createTable("TIMESTAMP DEFAULT '2026-01-02 00:00:00'");
 
-        $this->assertCount(1, $this->morph(
-            Column::TYPE_TIMESTAMP,
-            "2 * '1 day'::interval + '2026-01-02'::timestamp",
-            ['defaultExpression' => true]
-        ));
+        $this->assertCount(1, $this->morph(Column::TYPE_TIMESTAMP, $default, $more));
         $this->assertSame([], $this->casts());
     }
 
@@ -232,18 +263,12 @@ final class Issue719Test extends AbstractPostgresqlTestCase
         try {
             $this->morph(Column::TYPE_TIMESTAMP, '2026-02-30');
             $this->fail('The morph must stop');
-        } catch (Throwable $exception) {
+        } catch (FailedToModifyColumn $exception) {
+            $this->assertStringContainsString("column 'c' in table '" . self::TABLE . "'", $exception->getMessage());
             $this->assertStringContainsString('date/time field value out of range', $exception->getMessage());
         }
 
         $this->assertSame('2026-01-02 00:00:00', $this->describeColumns(self::TABLE)[0]->getDefault());
-    }
-
-    public function testNormalFormWithNoAdapterKeepsTheText(): void
-    {
-        $column = new Column('c', ['type' => Column::TYPE_TIMESTAMP, 'default' => '2026-01-02']);
-
-        $this->assertSame('2026-01-02', (new PostgresqlDialect())->normalizeColumn($column)->getDefault());
     }
 
     /**
@@ -267,7 +292,7 @@ final class Issue719Test extends AbstractPostgresqlTestCase
      *
      * @return list<string> The statements that change the table
      */
-    private function morph(string $type, string $default, array $more = []): array
+    private function morph(string $type, int|string $default, array $more = []): array
     {
         Migration::setup(static::getMigrationsConfig());
         $this->logged = [];

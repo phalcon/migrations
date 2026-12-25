@@ -210,10 +210,6 @@ final class PostgresqlDialect extends AbstractDialect
         . ' WHERE n.nspname = CAST(udt_schema AS name) AND t.typname = CAST(udt_name AS name))'
         . ' ELSE data_type END';
 
-    private const DAY = '\d{4}-\d\d-\d\d';
-
-    private const HOUR = '(?:[01]\d|2[0-3])(?::[0-5]\d){2}(?:\.\d{0,5}[1-9])?';
-
     /**
      * A moment with its offset in the style ISO (#699), for example 2026-01-02 07:00:00-05.
      * PostgreSQL has no year 0000, and its largest offset is 15:59:59.
@@ -272,15 +268,11 @@ final class PostgresqlDialect extends AbstractDialect
         ORDER BY l.name, l.sequence
         SQL;
 
-    /**
-     * The forms of a date or time default that PostgreSQL shows, with a moment in UTC. generate of an
-     * earlier version wrote TYPE_TIMESTAMP for a TIMESTAMPTZ column (#667).
-     */
-    private const STORED_TIMES = [
-        Column::TYPE_DATE        => '/\A' . self::DAY . '\z/',
-        Column::TYPE_TIME        => '/\A' . self::HOUR . '\z/',
-        Column::TYPE_TIMESTAMP   => '/\A' . self::DAY . ' ' . self::HOUR . '(?:\+00)?\z/',
-        Column::TYPE_TIMESTAMPTZ => '/\A' . self::DAY . ' ' . self::HOUR . '\+00\z/',
+    private const TIME_TYPES = [
+        Column::TYPE_DATE,
+        Column::TYPE_TIME,
+        Column::TYPE_TIMESTAMP,
+        Column::TYPE_TIMESTAMPTZ,
     ];
 
     /**
@@ -354,6 +346,28 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
+     * The server reads a date or time in many forms, for example 2026-01-02 for a TIMESTAMP, and stores
+     * one form (#719). The time function is not such a text.
+     */
+    public function storedDefault(Column $column, AdapterInterface $adapter): mixed
+    {
+        $type    = $this->normalType($column->getType());
+        $default = (string) $column->getDefault();
+        if (
+            $column->isDefaultExpression()
+            || !in_array($type, self::TIME_TYPES, true)
+            || preg_match('/^(?:CURRENT_TIMESTAMP|NOW\()/i', $default) === 1
+        ) {
+            return parent::storedDefault($column, $adapter);
+        }
+
+        return $this->momentInUtc($type, $adapter->fetchOne(
+            'SELECT CAST(CAST(? AS ' . $this->ddlType($type) . ') AS TEXT) AS value',
+            [$default]
+        )['value']);
+    }
+
+    /**
      * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
      * that it takes for a boolean, for example 'off' (#683). Column gives 1 or 0 for true or false
      * (#687). PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC
@@ -368,36 +382,6 @@ final class PostgresqlDialect extends AbstractDialect
             '0', 'f', 'n', 'no', 'off' => 0,
             default                    => parent::normalDefault($type, $this->momentInUtc($type, $value)),
         };
-    }
-
-    /**
-     * With an adapter, a date or time default in another form than PostgreSQL shows, for example
-     * 2026-01-02 for a TIMESTAMP: the server gives its form (#719). A text that does not start with a
-     * digit does not change: it can be a function of a file of 5.x, for example CURRENT_DATE, and an
-     * error of the server ends the transaction.
-     */
-    protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
-    {
-        $definition = parent::normalDefinition($column, $adapter);
-        $type       = $definition['type'];
-        $default    = $definition['default'] ?? null;
-        if (
-            $adapter === null
-            || $column->isDefaultExpression()
-            || !isset(self::STORED_TIMES[$type])
-            || !is_string($default)
-            || preg_match('/\A\d/', $default) !== 1
-            || preg_match(self::STORED_TIMES[$type], $default) === 1
-        ) {
-            return $definition;
-        }
-
-        $definition['default'] = $this->momentInUtc($type, $adapter->fetchOne(
-            'SELECT CAST(CAST(? AS ' . $this->ddlType($type) . ') AS TEXT) AS value',
-            [$default]
-        )['value']);
-
-        return $definition;
     }
 
     /**

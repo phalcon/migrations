@@ -262,6 +262,19 @@ final class Column
     }
 
     /**
+     * The same column with another default
+     *
+     * @internal
+     */
+    public function withDefault(mixed $default): self
+    {
+        $column          = clone $this;
+        $column->default = $default;
+
+        return $column;
+    }
+
+    /**
      * The same column with another type
      *
      * @internal
