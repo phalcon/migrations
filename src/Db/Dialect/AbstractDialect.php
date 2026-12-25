@@ -172,11 +172,12 @@ abstract class AbstractDialect implements DialectInterface
 
     /**
      * A type that the package does not know is in upper case. A text in quotes is a value or an exact
-     * name, for example ENUM('A','b'): a type with quotes stays as it is in the file (#679).
+     * name, for example ENUM('A','b'): a type with quotes, also the $$ of PostgreSQL, stays as it is in
+     * the file (#679).
      */
     public function ddlType(string $type): string
     {
-        return static::DDL_TYPES[$type] ?? (strpbrk($type, '\'"`') === false ? strtoupper($type) : $type);
+        return static::DDL_TYPES[$type] ?? (strpbrk($type, '\'"`$') === false ? strtoupper($type) : $type);
     }
 
     /**

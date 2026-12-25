@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * The type of a column in a file can have a name in quotes, for example "Status". The SQL had this
@@ -28,6 +29,20 @@ final class Issue679Test extends AbstractPostgresqlTestCase
 {
     private const TABLE = 'issue_679';
 
+    /**
+     * The type in the file, the type of the column in the table, and a value
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function nameProvider(): array
+    {
+        return [
+            'a name'               => ['"Status"', '"Status"', 'B'],
+            'a name with a schema' => ['"' . $_ENV['POSTGRES_TEST_DB_SCHEMA'] . '"."Status"', '"Status"', 'B'],
+            'an array of the type' => ['"Status"[]', '"Status"[]', '{a,B}'],
+        ];
+    }
+
     public function testACollationInQuotesIsTheNameOfTheFile(): void
     {
         $this->morph('varchar(5) COLLATE "ucs_basic"');
@@ -35,17 +50,18 @@ final class Issue679Test extends AbstractPostgresqlTestCase
         $this->assertSame(['type' => 'character varying(5)', 'collation' => 'ucs_basic'], $this->liveColumn());
     }
 
-    public function testANameInQuotesIsTheNameOfTheFile(): void
+    #[DataProvider('nameProvider')]
+    public function testANameInQuotesIsTheNameOfTheFile(string $type, string $liveType, string $value): void
     {
         $this->getPhalconDb()->execute("CREATE TYPE \"Status\" AS ENUM ('a', 'B')");
 
-        $this->morph('"Status"');
-        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . " (id, c) VALUES (1, 'B')");
+        $this->morph($type);
+        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . " (id, c) VALUES (1, '" . $value . "')");
         // The read does not know the type, so a second morph changes the column again
-        $this->morph('"Status"');
+        $this->morph($type);
 
-        $this->assertSame(['type' => '"Status"', 'collation' => null], $this->liveColumn());
-        $this->assertSame(['c' => 'B'], $this->getPhalconDb()->fetchOne('SELECT c FROM ' . self::TABLE));
+        $this->assertSame(['type' => $liveType, 'collation' => null], $this->liveColumn());
+        $this->assertSame(['c' => $value], $this->getPhalconDb()->fetchOne('SELECT c FROM ' . self::TABLE));
     }
 
     /**

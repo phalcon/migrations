@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Fakes\Mvc\Model\MigrationFake;
@@ -43,6 +44,28 @@ final class Issue679Test extends AbstractMysqlTestCase
             'no quotes'     => ['varchar(5)', 'varchar(5)', ''],
             'SET'           => ["set('x','Y')", "set('x','Y')", ''],
         ];
+    }
+
+    /**
+     * With a collation that has a letter case, B is not b: in the strict SQL mode, MySQL stops, and the
+     * row keeps its value
+     */
+    public function testACollationWithALetterCaseStopsTheMorph(): void
+    {
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE ' . self::TABLE . " (id INT NOT NULL, c ENUM('A','B') NULL) COLLATE utf8mb4_bin"
+        );
+        $this->getPhalconDb()->execute('INSERT INTO ' . self::TABLE . " (id, c) VALUES (1, 'B')");
+
+        try {
+            $this->morph("ENUM('A','b')");
+            $this->fail('The morph did not stop');
+        } catch (FailedToModifyColumn $error) {
+            $this->assertStringContainsString('1265', $error->getMessage());
+        }
+
+        $this->assertSame(['type' => "enum('A','B')", 'comment' => ''], $this->liveColumn());
+        $this->assertSame(['c' => 'B'], $this->getPhalconDb()->fetchOne('SELECT c FROM ' . self::TABLE));
     }
 
     /**

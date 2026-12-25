@@ -218,7 +218,7 @@ On PostgreSQL, a file with `Column::TYPE_TIMESTAMP` or `Column::TYPE_DATETIME` d
 
 The name of a type has no letter case: `'type' => 'VARCHAR'` is the same as `Column::TYPE_VARCHAR`, in the compare and in the SQL. Only `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` are different: their SQL has the size, but the SQL of the constant has no size. For example, MySQL makes a `DOUBLE` column from `'type' => 'FLOAT', 'size' => 53`. For these types, write the constant of the column that you want, for example `Column::TYPE_DOUBLE`.
 
-The type can also be a text that is not the name of a constant, for example `'type' => 'geometry'`. When this text has quotes, for example `"ENUM('A','b')"`, it is in the SQL as it is in the file. The package does not know such a type, so MySQL and PostgreSQL can get a change of the column at each `run`. For an `ENUM` or a `SET`, write the constant and `options`.
+The type can also be a text that is not the name of a constant, for example `'type' => 'geometry'`. When this text has quotes, for example `"ENUM('A','b')"`, it is in the SQL as it is in the file. The package does not know such a type, so on MySQL and PostgreSQL each `run` can change the column again. On PostgreSQL, a type with a `CHECK` or a `DEFAULT` in its text stops the second `run`. On MySQL, for an `ENUM` or a `SET`, write the constant and `options`.
 
 On SQLite, the morph compares a `Column::TYPE_VARCHAR` column of the file as `Column::TYPE_TEXT` with no size. Thus a file from MySQL or PostgreSQL, or a file that you wrote, finds no change for this type, and a rename of the column works. See [Renamed columns](#renamed-columns).
 

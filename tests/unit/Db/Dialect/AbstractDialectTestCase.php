@@ -99,7 +99,7 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     public function testDdlTypeKeepsATextWithQuotes(): void
     {
         $dialect = $this->dialect();
-        foreach (["enum('A','b')", '"Status"', 'varchar(5) collate `Name`'] as $type) {
+        foreach (["enum('A','b')", '"Status"', 'varchar(5) collate `Name`', 'text default $$ab$$'] as $type) {
             $this->assertSame($type, $dialect->ddlType($type));
         }
 
