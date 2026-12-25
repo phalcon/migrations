@@ -330,6 +330,29 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * A moment has the offset of UTC. NULL and another column have no offset.
+     *
+     * @see https://github.com/phalcon/migrations/issues/707
+     */
+    public function testWriteOfAMomentHasTheOffset(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/moments.dat';
+        $rows = [];
+        foreach (['2026-01-02 12:00:00', '2026-01-02 12:00:00.500', null] as $value) {
+            $rows[] = ['t' => $value, 'd' => $value];
+        }
+
+        (new DataFile($path))->write($rows, [], ['t' => true]);
+
+        $this->assertSame(
+            "\"2026-01-02 12:00:00+00:00\",\"2026-01-02 12:00:00\"\n"
+            . "\"2026-01-02 12:00:00.500+00:00\",\"2026-01-02 12:00:00.500\"\n"
+            . "NULL,NULL\n",
+            file_get_contents($path)
+        );
+    }
+
+    /**
      * PDO pgsql gives a BYTEA value as a stream: the field has its bytes, with the rules of a text
      *
      * @see https://github.com/phalcon/migrations/issues/609
