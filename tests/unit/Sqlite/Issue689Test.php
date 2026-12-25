@@ -38,32 +38,35 @@ final class Issue689Test extends AbstractSqliteTestCase
     private const TABLE = 'issue_689';
 
     /**
-     * The columns of the table, and the columns of the other table (null: there is no other table)
+     * The columns of the table, and the SQL of the other table (null: there is no other table)
      *
      * @return array<string, array{string, string|null}>
      */
     public static function unknownProvider(): array
     {
-        $two = 'a INTEGER, b INTEGER, FOREIGN KEY (a, b) REFERENCES ' . self::OTHER;
+        $one   = 'a INTEGER REFERENCES ' . self::OTHER;
+        $two   = 'a INTEGER, b INTEGER, FOREIGN KEY (a, b) REFERENCES ' . self::OTHER;
+        $table = 'CREATE TABLE ' . self::OTHER;
 
         return [
-            'a primary key of one column for two columns' => [$two, 'id INTEGER PRIMARY KEY'],
+            'a primary key of one column for two columns' => [$two, $table . ' (id INTEGER PRIMARY KEY)'],
             'a primary key of two columns for one column' => [
-                'a INTEGER REFERENCES ' . self::OTHER,
-                'x INTEGER, y INTEGER, PRIMARY KEY (x, y)',
+                $one,
+                $table . ' (x INTEGER, y INTEGER, PRIMARY KEY (x, y))',
             ],
-            'no primary key' => ['a INTEGER REFERENCES ' . self::OTHER, 'id INTEGER'],
-            'no table' => ['a INTEGER REFERENCES ' . self::OTHER, null],
+            'a view' => [$one, 'CREATE VIEW ' . self::OTHER . ' AS SELECT 1 AS id'],
+            'no primary key' => [$one, $table . ' (id INTEGER)'],
+            'no table' => [$one, null],
         ];
     }
 
     #[DataProvider('unknownProvider')]
-    public function testGenerateStopsWithNoColumnToWrite(string $columns, ?string $otherColumns): void
+    public function testGenerateStopsWithNoColumnToWrite(string $columns, ?string $otherSql): void
     {
         $db = $this->getPhalconDb();
         $db->execute('CREATE TABLE ' . self::TABLE . ' (' . $columns . ')');
-        if ($otherColumns !== null) {
-            $db->execute('CREATE TABLE ' . self::OTHER . ' (' . $otherColumns . ')');
+        if ($otherSql !== null) {
+            $db->execute($otherSql);
         }
 
         try {
@@ -98,10 +101,21 @@ final class Issue689Test extends AbstractSqliteTestCase
         $this->assertSame(['a' => 'y', 'b' => 'x'], array_column($rows, 'to', 'from'));
     }
 
+    public function testListIndexesReadsThePrimaryKeyOfTheSameDatabase(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute("ATTACH DATABASE ':memory:' AS second");
+        $db->execute('CREATE TABLE main.' . self::TABLE . ' (x INTEGER, y INTEGER, PRIMARY KEY (x, y))');
+        $db->execute('CREATE TABLE second.' . self::TABLE . ' (x INTEGER, y INTEGER, PRIMARY KEY (y, x))');
+
+        $this->assertSame(['x', 'y'], $db->listIndexes('', self::TABLE)['PRIMARY']->getColumns());
+        $this->assertSame(['y', 'x'], $db->listIndexes('second', self::TABLE)['PRIMARY']->getColumns());
+    }
+
     public function testListReferencesGivesThePrimaryKey(): void
     {
         $db = $this->getPhalconDb();
-        $db->execute('CREATE TABLE "issue""689" (Id INTEGER PRIMARY KEY, name TEXT)');
+        $db->execute('CREATE TABLE "issue""689" (Id INTEGER PRIMARY KEY, name TEXT) WITHOUT ROWID');
         $db->execute(
             'CREATE TABLE ' . self::TABLE . ' (id INTEGER PRIMARY KEY, a INTEGER REFERENCES "ISSUE""689",'
             . ' b TEXT REFERENCES "issue""689" (name), c INTEGER REFERENCES ' . self::TABLE . ')'

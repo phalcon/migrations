@@ -603,8 +603,8 @@ final class ExceptionTest extends AbstractTestCase
                 ['robots', ['a', 'b'], 'parts'],
                 RuntimeException::class,
                 "The foreign key ('a', 'b') of the table 'robots' has no referenced column, so it refers to the "
-                . "primary key of the table 'parts'. This table does not exist, or its primary key does not have "
-                . 'the same number of columns. Correct the tables with SQL.',
+                . "primary key of the table 'parts'. This table does not exist, has no primary key, or its primary "
+                . 'key does not have the same number of columns. Correct the tables with SQL.',
             ],
             'ReferenceNotValid' => [
                 ReferenceNotValid::class,

@@ -466,8 +466,9 @@ class Sqlite extends AbstractAdapter
         $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll("PRAGMA {$s}.foreign_key_list({$t})");
 
+        $counts = array_count_values(array_column($rows, 'id'));
+
         // SQLite gives a number and no name: the name comes from the number
-        $counts  = array_count_values(array_column($rows, 'id'));
         $columns = [];
         foreach ($rows as $row) {
             // With no referenced column, SQLite gives NULL: the foreign key refers to the primary

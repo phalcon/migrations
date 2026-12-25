@@ -28,7 +28,8 @@ class ReferencedColumnsUnknown extends RuntimeException
         parent::__construct(
             "The foreign key ('" . implode("', '", $columns) . "') of the table '{$table}' has no referenced "
             . "column, so it refers to the primary key of the table '{$referencedTable}'. This table does not "
-            . 'exist, or its primary key does not have the same number of columns. Correct the tables with SQL.'
+            . 'exist, has no primary key, or its primary key does not have the same number of columns. Correct the '
+            . 'tables with SQL.'
         );
     }
 }
