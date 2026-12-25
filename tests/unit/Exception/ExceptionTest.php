@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Exception\FileLogEmpty;
+use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
@@ -91,6 +92,7 @@ use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
+use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionEndsVersion;
@@ -362,6 +364,14 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The file log '/srv/.phalcon/migration-version' does not exist or has no version. "
                 . 'Nothing was imported.',
+            ],
+            'FourByteTextLost' => [
+                FourByteTextLost::class,
+                ['x', 'users', 'a?', "a\u{1F600}"],
+                RuntimeException::class,
+                "The column 'x' of the table 'users' in the migration file has the text a?, but the database has"
+                . " a\u{1F600}: generate of an earlier version wrote ? for a character of 4 bytes, for example an"
+                . ' emoji. Run generate again for the table, or write the character in the file.',
             ],
             'GeneratedColumnChangeNotSupported' => [
                 GeneratedColumnChangeNotSupported::class,
@@ -690,6 +700,15 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "Specified table prefix doesn't match with any table name",
             ],
+            'TemporaryTableNeedsPrivilege' => [
+                TemporaryTableNeedsPrivilege::class,
+                ['x', 'users', new PDOException('SQLSTATE[42000]: denied')],
+                RuntimeException::class,
+                "The values or the default of the column 'x' of the table 'users' have a ?, which the server also"
+                . ' shows for a character of 4 bytes, for example an emoji. The package reads the real text from a'
+                . ' temporary table, and the server refused this table. The user needs the privilege'
+                . ' CREATE TEMPORARY TABLES on the database. DB error: SQLSTATE[42000]: denied',
+            ],
             'TransactionAlreadyOpen' => [
                 TransactionAlreadyOpen::class,
                 [],
@@ -879,6 +898,10 @@ final class ExceptionTest extends AbstractTestCase
             'SkipForeignChecksNeedsPrivilege' => [
                 SkipForeignChecksNeedsPrivilege::class,
                 [new PDOException('SQLSTATE[42501]: denied')],
+            ],
+            'TemporaryTableNeedsPrivilege' => [
+                TemporaryTableNeedsPrivilege::class,
+                ['x', 'users', new PDOException('SQLSTATE[42000]: denied')],
             ],
         ];
     }
