@@ -820,11 +820,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   Before, each `run` changed such a column again
   ([#683](https://github.com/phalcon/migrations/issues/683)).
 - SQLite: the statements of an index use the schema (`main`, or the name of an attached database).
-  Before, `addIndex()` and `createTable()` with an index, and a `run` with `'schema' => 'main'` in
-  the configuration, stopped with `near ".": syntax error`. `dropIndex()` did not use the schema:
-  with an index of the same name in two databases, it dropped the index of `main`, with no message.
-  With no schema, the SQL does not change
-  ([#685](https://github.com/phalcon/migrations/issues/685)).
+  Before, `addIndex()` and `createTable()` with an index, and a `run` that added an index with
+  `'schema' => 'main'` in the configuration, stopped with `near ".": syntax error`. `dropIndex()`
+  did not use the schema: with an index of the same name in two databases, it dropped the first one
+  that SQLite found, for example the index of `main`, with no message. With no schema, the SQL does
+  not change ([#685](https://github.com/phalcon/migrations/issues/685)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops

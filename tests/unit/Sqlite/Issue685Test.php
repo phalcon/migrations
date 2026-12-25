@@ -99,6 +99,32 @@ final class Issue685Test extends AbstractSqliteTestCase
         $this->assertSame([], $this->indexes(self::OTHER));
     }
 
+    /**
+     * With no schema, SQLite looks in the temporary database first
+     */
+    public function testDropIndexKeepsATemporaryIndexWithTheSameName(): void
+    {
+        $db = $this->getPhalconDb();
+        $this->addTheSameIndexInEachSchema();
+        $db->execute('CREATE TEMPORARY TABLE issue_685 (id INTEGER NOT NULL, a TEXT)');
+        $db->execute('CREATE INDEX temp.t_a ON issue_685 (a)');
+
+        $db->dropIndex(self::TABLE, 'MAIN', 't_a');
+
+        $this->assertSame([], $this->indexes('main'));
+        $this->assertSame(['t_a'], $this->indexes('temp'));
+    }
+
+    public function testGetCreateTableSqlHasTheSchemaBeforeTheIndex(): void
+    {
+        $sql = $this->getPhalconDb()->getCreateTableSql('t', self::OTHER, [
+            'columns' => [new Column('id', ['type' => Column::TYPE_INTEGER])],
+            'indexes' => [new Index('t_id', ['id'], Index::TYPE_UNIQUE)],
+        ]);
+
+        $this->assertSame(['CREATE UNIQUE INDEX IF NOT EXISTS "o""ther"."t_id" ON "t" ("id")'], $sql['indexes']);
+    }
+
     public function testTheMorphUsesTheSchemaOfTheConfiguration(): void
     {
         Migration::setup(Config::fromArray([

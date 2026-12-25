@@ -323,8 +323,8 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * The statement that adds an index with CREATE INDEX. The caller gives the name of the index and
-     * the table as it writes them.
+     * The statement that adds an index with CREATE INDEX. The caller gives the name of the index
+     * (on SQLite, with IF NOT EXISTS) and the table as it writes them.
      */
     protected function buildCreateIndexSql(string $name, string $table, Index $index): string
     {
