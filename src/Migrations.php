@@ -567,10 +567,6 @@ class Migrations
     {
         // SQL ORDER BY compares versions as strings (1.0.9 > 1.0.10), so pick the maximum in PHP
         $versions = array_map('strval', array_keys(self::getCompletedVersions($options)));
-        if ($versions === []) {
-            return VersionCollection::createItem();
-        }
-
         sort($versions, SORT_NATURAL);
 
         return VersionCollection::createItem(array_pop($versions));
