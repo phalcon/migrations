@@ -969,7 +969,8 @@ class Migration
             foreach ($tables as $table) {
                 $referrers = array_filter(
                     $tables,
-                    static fn (string $other): bool => $other !== $table && in_array($table, $refersTo[$other], true)
+                    static fn (string $other): bool => $other !== $table
+                        && self::$database->tableNames($refersTo[$other])->contains($table)
                 );
                 if ($referrers === []) {
                     $next = $table;

@@ -454,11 +454,11 @@ class Sqlite extends AbstractAdapter
 
         foreach ($this->listTables($schema) as $other) {
             foreach ($this->listReferences($schema, $other) as $reference) {
-                if ($other === $table) {
+                if ($this->dialect->isSameTableName($this, $other, $table)) {
                     $columns = [...$columns, ...$reference->getColumns()];
                 }
 
-                if ($reference->getReferencedTable() === $table) {
+                if ($this->dialect->isSameTableName($this, $reference->getReferencedTable(), $table)) {
                     $columns = [...$columns, ...$reference->getReferencedColumns()];
                 }
             }
@@ -517,12 +517,15 @@ class Sqlite extends AbstractAdapter
         }
     }
 
+    /**
+     * SQLite finds a table in each letter case of an ASCII letter, also in a DROP TABLE (#681)
+     */
     public function tableExists(string $table, string $schema = ''): bool
     {
         $s = $this->connection->quoteIdentifier($this->schemaName($schema));
 
         return (bool) $this->connection->fetchValue(
-            "SELECT COUNT(*) FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table",
+            "SELECT COUNT(*) FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table COLLATE NOCASE",
             ['table' => $table]
         );
     }
