@@ -135,6 +135,11 @@ final class RoundTripTest extends AbstractMysqlTestCase
                 ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'unsigned' => true],
                 5
             ),
+            'unsigned_decimal' => RoundTripCase::column(
+                'unsigned_decimal',
+                ['type' => Column::TYPE_DECIMAL, 'size' => 8, 'scale' => 3, 'notNull' => true, 'unsigned' => true],
+                '5.125'
+            ),
         ];
     }
 

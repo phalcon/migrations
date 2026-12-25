@@ -87,13 +87,10 @@ class Mysql extends AbstractAdapter
      */
     protected const STORED_SQL = "LOCATE('STORED GENERATED', c.extra) > 0";
 
-    protected const UNSIGNED_SQL = "CASE
-            WHEN POSITION('int' IN c.data_type) > 0
-                 AND POSITION('unsigned' IN c.column_type) > 0 THEN 1
-            WHEN POSITION('int' IN c.data_type) > 0
-                 AND POSITION('unsigned' IN c.column_type) = 0 THEN 0
-            ELSE NULL
-        END";
+    /**
+     * Each number type can be UNSIGNED (#695). An ENUM or a SET can have the word in a value.
+     */
+    protected const UNSIGNED_SQL = "c.data_type NOT IN ('enum', 'set') AND LOCATE('unsigned', c.column_type) > 0";
 
     /**
      * One bit literal, as MySQL shows the default of a BIT column, for example b'101' (#577), or
