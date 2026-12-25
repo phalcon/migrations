@@ -2521,6 +2521,7 @@ class Migration
             return;
         }
 
+        $dialect      = self::$database->dialect;
         $tableIndexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
         foreach ($expressions as $index) {
             $tableParts = $tableIndexes->named($index->getName())?->getColumns() ?? [];
@@ -2528,7 +2529,8 @@ class Migration
                 $tablePart = $tableParts[$position] ?? null;
                 if (
                     !$part instanceof IndexExpression
-                    || ($tablePart instanceof IndexExpression && $tablePart->getText() === $part->getText())
+                    || ($tablePart instanceof IndexExpression
+                        && $tablePart->getText() === $dialect->normalExpression($part->getText()))
                 ) {
                     continue;
                 }

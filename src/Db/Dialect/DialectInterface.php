@@ -123,6 +123,12 @@ interface DialectInterface
     public function normalColumnName(string $name): string;
 
     /**
+     * The text of an expression in one form for each session: the default, the expression of a
+     * generated column or a part of an index (#717)
+     */
+    public function normalExpression(string $expression): string;
+
+    /**
      * The column in the form that the database stores it. The morph compares
      * two columns in this form. With the adapter, the form of its server: MariaDB
      * stores some defaults in another form (#571).

@@ -16,13 +16,16 @@ namespace Phalcon\Migrations\Db\Dialect;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
 use Throwable;
 
 use function array_column;
 use function array_filter;
+use function array_map;
 use function count;
 use function in_array;
+use function is_string;
 use function str_replace;
 use function strpbrk;
 use function strtolower;
@@ -241,6 +244,14 @@ abstract class AbstractDialect implements DialectInterface
         return $name;
     }
 
+    /**
+     * The text with no change: only PostgreSQL shows a text that is different for each session (#717)
+     */
+    public function normalExpression(string $expression): string
+    {
+        return $expression;
+    }
+
     public function normalizeColumn(Column $column, ?AdapterInterface $adapter = null): Column
     {
         return new Column($column->getName(), $this->normalDefinition($column, $adapter));
@@ -253,7 +264,12 @@ abstract class AbstractDialect implements DialectInterface
      */
     public function normalizeIndex(Index $index): ?Index
     {
-        $columns = $index->getColumns();
+        $columns = array_map(
+            fn (string|IndexExpression $part): string|IndexExpression => $part instanceof IndexExpression
+                ? new IndexExpression($this->normalExpression($part->getText()))
+                : $part,
+            $index->getColumns()
+        );
         $lengths = $index->getPrefixLengths();
         if (!$index->isPrimary()) {
             $type = $index->isUnique() ? Index::TYPE_UNIQUE : '';
@@ -405,6 +421,7 @@ abstract class AbstractDialect implements DialectInterface
     protected function normalDefinition(Column $column, ?AdapterInterface $adapter): array
     {
         [$type, $size, $scale] = $this->normalStorage($column);
+        $generated             = static::KEEPS_GENERATED ? $column->getGenerated() : null;
 
         $definition = [
             'type'              => $type,
@@ -422,16 +439,18 @@ abstract class AbstractDialect implements DialectInterface
                 ? $column->getOptions()
                 : null,
             'defaultExpression' => $column->isDefaultExpression(),
-            'generated'         => static::KEEPS_GENERATED ? $column->getGenerated() : null,
-            'stored'            => static::KEEPS_GENERATED && $column->getGenerated() !== null && $column->isStored(),
+            'generated'         => $generated === null ? null : $this->normalExpression($generated),
+            'stored'            => $generated !== null && $column->isStored(),
         ];
 
-        // A null default is no default: the database stores the same column. An expression keeps
-        // its text.
-        if ($column->hasDefault() && $column->getDefault() !== null) {
-            $definition['default'] = $column->isDefaultExpression()
-                ? $column->getDefault()
-                : $this->normalDefault($type, $column->getDefault());
+        // A null default is no default: the database stores the same column
+        $default = $column->getDefault();
+        if ($column->hasDefault() && $default !== null) {
+            $definition['default'] = match (true) {
+                !$column->isDefaultExpression() => $this->normalDefault($type, $default),
+                is_string($default)             => $this->normalExpression($default),
+                default                         => $default,
+            };
         }
 
         return $definition;
