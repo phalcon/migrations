@@ -77,7 +77,8 @@ final class Issue683Test extends AbstractSqliteTestCase
     {
         $db = $this->getPhalconDb();
         $db->execute(
-            'CREATE TABLE ' . self::TABLE . " (a BOOLEAN DEFAULT 'true', b BOOLEAN DEFAULT false, c TEXT DEFAULT 'true')"
+            'CREATE TABLE ' . self::TABLE
+            . " (a BOOLEAN DEFAULT 'true', b BOOLEAN DEFAULT false, c TEXT DEFAULT 'true')"
         );
 
         $columns = $db->listColumns('main', self::TABLE);
