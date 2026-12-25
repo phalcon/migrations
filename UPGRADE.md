@@ -761,6 +761,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 - MySQL and MariaDB: a `size` that is the text of an integer, for example `'size' => '20'`, is the
   same as the integer and gives no change at each run. Before, each `run` changed the column again
   ([#657](https://github.com/phalcon/migrations/issues/657)).
+- MySQL, MariaDB and PostgreSQL: more texts in `size` give no change at each run: a number with
+  zeros or spaces, for example `'020'` or `' 20'`, and a size with its scale, for example `'10,2'`.
+  On MySQL and MariaDB, also the values of an `ENUM` or a `SET`, for example `"'x','y'"`. Before,
+  each `run` changed the column again. `Column::getSize()` and `Column::getScale()` now give the
+  numbers 10 and 2 for `'10,2'`, not the text and `null`
+  ([#675](https://github.com/phalcon/migrations/issues/675)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and

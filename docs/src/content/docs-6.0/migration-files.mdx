@@ -177,6 +177,8 @@ The `size` option applies to these types:
 * PostgreSQL: only `BIT`, `CHAR`, `DECIMAL`, `ENUM` and `VARCHAR`, and `FLOAT` with the size 24, which makes a `REAL` column. `FLOAT` with no size or with another size makes a `DOUBLE PRECISION` column. Thus a `run` of a file with `FLOAT` and the size 24 changes a `DOUBLE PRECISION` column to `REAL`: the values keep about 6 significant digits, and a value out of the range of `REAL` stops the `run`.
 * SQLite: no type. The package does not write a size for SQLite.
 
+Write the `size` as a number. A text with a number, for example `'20'`, `'020'` or `' 20'`, is the same as the number. A text with two numbers, for example `'10,2'`, is the size and the `scale`, when the column has no `scale`. On MySQL, the `size` of an `ENUM` or a `SET` can be the text of its values, for example `"'x','y'"`, when the column has no `options`: the morph compares these values with the values of the table. When a value in this text has a backslash, each `run` changes the column again: write such values in `options`.
+
 ## Stored types
 
 Some databases store a type as a different type. When the package reads a table, for example in `generate` and in the morph, it gets the stored type. The package does not show a message for these types. *Same* means that the database stores the type of the file.
