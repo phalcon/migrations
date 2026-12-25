@@ -17,6 +17,7 @@ use Phalcon\Migrations\Db\Adapter\Sqlite;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * The database of an action: the adapter, the config, the schema and the dialect (#478)
@@ -35,6 +36,29 @@ final class DatabaseTest extends AbstractTestCase
     {
         $this->removeDir($this->dir);
         parent::tearDown();
+    }
+
+    /**
+     * The database block of the config and its schema. The schema of the config needs no dialect, so
+     * the name of the adapter is not read.
+     *
+     * @return array<string, array{array<string, string>, ?string}>
+     */
+    public static function schemaProvider(): array
+    {
+        return [
+            'mysql'                              => [['adapter' => 'mysql', 'dbname' => 'app_db'], 'app_db'],
+            'postgresql'                         => [['adapter' => 'postgresql', 'dbname' => 'mydb'], 'public'],
+            'sqlite'                             => [['adapter' => 'sqlite', 'dbname' => 'mydb'], null],
+            'the schema of the config'           => [
+                ['adapter' => 'mysql', 'dbname' => 'mydb', 'schema' => 'custom'],
+                'custom',
+            ],
+            'the schema with an unknown adapter' => [
+                ['adapter' => 'oracle', 'dbname' => 'mydb', 'schema' => 'custom'],
+                'custom',
+            ],
+        ];
     }
 
     public function testFromConfigGivesTheAdapterTheConfigAndTheDialectOfTheConnection(): void
@@ -64,6 +88,15 @@ final class DatabaseTest extends AbstractTestCase
     public function testSchemaIsTheSchemaOfTheConfig(): void
     {
         $this->assertSame('main', Database::fromConfig($this->config(['schema' => 'main']))->schema);
+    }
+
+    /**
+     * @param array<string, string> $database
+     */
+    #[DataProvider('schemaProvider')]
+    public function testSchemaOfAConfig(array $database, ?string $schema): void
+    {
+        $this->assertSame($schema, Database::schemaOf(Config::fromArray(['database' => $database])));
     }
 
     public function testTableNamesCompareAsTheDatabase(): void

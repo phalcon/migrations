@@ -25,7 +25,6 @@ use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Database;
 use Phalcon\Migrations\Db\DataFile;
-use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\FieldDefinition;
 use Phalcon\Migrations\Db\Index;
@@ -71,7 +70,6 @@ use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\VersionFolderNotFullVersion;
-use Phalcon\Migrations\Generator\Snippet;
 use Phalcon\Migrations\Listeners\DbProfilerListener;
 use Phalcon\Migrations\Migration\Action\Generate as GenerateAction;
 use Phalcon\Migrations\Migrations;
@@ -318,7 +316,6 @@ class Migration
         // The data file has the name of the table (#558)
         self::checkFileNames([$table]);
 
-        $snippet       = new Snippet();
         $adapter       = strtolower((string) self::$database->config->adapter);
         $defaultSchema = self::$database->schema;
 
@@ -391,7 +388,7 @@ class Migration
         );
 
         $generateAction->createEntity(false, self::$namespace)
-                       ->addMorph($snippet, $table, $skipRefSchema, self::$skipAI)
+                       ->addMorph($table, $skipRefSchema, self::$skipAI)
                        ->addUp($table, $exportData)
                        ->addDown($table, $exportData)
                        ->addAfterCreateTable($table, $exportData);
@@ -461,15 +458,6 @@ class Migration
     }
 
     /**
-     * The adapter of setup() when the model has this config: an action uses
-     * one connection for the migration and the log (decision D4.4)
-     */
-    public static function getAdapterFor(Config $config): ?AdapterInterface
-    {
-        return self::getDatabaseFor($config)?->adapter;
-    }
-
-    /**
      * The database of setup() (#478)
      *
      * @internal
@@ -536,22 +524,6 @@ class Migration
         }
 
         return false;
-    }
-
-    /**
-     * Two names of one table. PostgreSQL keeps the case of the quoted names.
-     * SQLite does not. MySQL follows lower_case_table_names of the server of
-     * the adapter (decision D2.4): the adapter of the caller, else the adapter
-     * of setup() for this config. With no adapter, the case does not matter.
-     */
-    public static function isSameTable(
-        Config $config,
-        string $first,
-        string $second,
-        ?AdapterInterface $adapter = null
-    ): bool {
-        return DialectFactory::create((string) $config->adapter)
-            ->isSameTableName($adapter ?? self::getAdapterFor($config), $first, $second);
     }
 
     /**
@@ -663,11 +635,6 @@ class Migration
         self::$versionForeignKeys = null;
         self::$versionPartitions  = null;
         self::$versionReferences  = null;
-    }
-
-    public static function resolveDbSchema(Config $config): ?string
-    {
-        return Database::schemaOf($config);
     }
 
     public static function scanForVersions(string $dir): array

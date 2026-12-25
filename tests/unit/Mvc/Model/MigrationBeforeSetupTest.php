@@ -29,13 +29,6 @@ final class MigrationBeforeSetupTest extends AbstractTestCase
 {
     #[PreserveGlobalState(false)]
     #[RunInSeparateProcess]
-    public function testGetAdapterForIsNullBeforeSetup(): void
-    {
-        $this->assertNull(Migration::getAdapterFor(Config::fromArray([])));
-    }
-
-    #[PreserveGlobalState(false)]
-    #[RunInSeparateProcess]
     public function testGetDatabaseForIsNullBeforeSetup(): void
     {
         $this->assertNull(Migration::getDatabaseFor(Config::fromArray([])));

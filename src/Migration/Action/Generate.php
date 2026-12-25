@@ -22,8 +22,6 @@ use Nette\PhpGenerator\PsrPrinter;
 use Normalizer;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Columns;
-use Phalcon\Migrations\Db\Connection;
-use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
@@ -140,12 +138,12 @@ class Generate
         return $this;
     }
 
-    public function addDown(string $table, $exportData = null, bool $shouldExportDataFromTable = false): self
+    public function addDown(string $table, $exportData = null): self
     {
         $this->checkEntityExists();
 
         $body = "\n";
-        if ($exportData === 'always' || $shouldExportDataFromTable) {
+        if ($exportData === 'always') {
             $body = "\$this->batchDelete({$this->getTableNameConstant($table)});";
         }
 
@@ -177,10 +175,11 @@ class Generate
     /**
      * @throws UnknownColumnTypeException
      */
-    public function addMorph(Snippet $snippet, string $table, bool $skipRefSchema = false, bool $skipAI = true): self
+    public function addMorph(string $table, bool $skipRefSchema = false, bool $skipAI = true): self
     {
         $this->checkEntityExists();
 
+        $snippet = new Snippet();
         $columns = [];
         foreach ($this->getColumns() as $columnName => $columnDefinition) {
             $definitions = implode(",\n                ", $columnDefinition);
@@ -247,12 +246,12 @@ class Generate
         return $this;
     }
 
-    public function addUp(string $table, $exportData = null, bool $shouldExportDataFromTable = false): self
+    public function addUp(string $table, $exportData = null): self
     {
         $this->checkEntityExists();
 
         $body = "\n";
-        if ($exportData === 'always' || $shouldExportDataFromTable) {
+        if ($exportData === 'always') {
             $body = $this->batchInsertBody($table);
         }
 
@@ -289,15 +288,6 @@ class Generate
         }
 
         return $this;
-    }
-
-    /**
-     * The query of the data export: in the order of the primary key, when the
-     * table has one, so that two exports of the same data give the same file
-     */
-    public function exportQuery(Connection $connection, string $table): string
-    {
-        return DataFile::exportQuery($connection, $table, $this->indexes, $this->columns);
     }
 
     public function getAdapter(): string
@@ -385,35 +375,6 @@ class Generate
         }
 
         return $options;
-    }
-
-    /**
-     * Get Primary column name (if exists): the last column of the primary key
-     */
-    public function getPrimaryColumnName(): ?string
-    {
-        $name = null;
-        foreach ($this->columns as $column) {
-            if ($column->isPrimary()) {
-                $name = $column->getName();
-            }
-        }
-
-        return $name;
-    }
-
-    /**
-     * The name of each column of the data file as a PHP string literal (#539), in the order of
-     * the columns: no generated column (#543)
-     *
-     * @return list<string>
-     */
-    public function getQuoteWrappedColumns(): array
-    {
-        return array_map(
-            fn (string $name): string => $this->wrapText($name),
-            Columns::fromIterable($this->columns)->dataNames()
-        );
     }
 
     public function getReferences(bool $skipRefSchema = false): Generator
@@ -596,6 +557,20 @@ class Generate
         );
 
         return '"' . $escaped . '"';
+    }
+
+    /**
+     * The name of each column of the data file as a PHP string literal (#539), in the order of
+     * the columns: no generated column (#543)
+     *
+     * @return list<string>
+     */
+    private function getQuoteWrappedColumns(): array
+    {
+        return array_map(
+            fn (string $name): string => $this->wrapText($name),
+            Columns::fromIterable($this->columns)->dataNames()
+        );
     }
 
     /**
