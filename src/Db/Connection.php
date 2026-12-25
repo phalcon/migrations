@@ -99,7 +99,8 @@ final class Connection
         }
 
         $dialect = DialectFactory::create($driver);
-        $queries = [];
+        // No order of the day and the month in the query: the order of the server stays (#699)
+        $queries = $driver === 'postgresql' ? ['SET DateStyle TO ISO'] : [];
         if ($driver === 'postgresql' && $config->schema !== null) {
             $queries[] = 'SET search_path TO ' . $dialect->quoteIdentifier($config->schema);
         }

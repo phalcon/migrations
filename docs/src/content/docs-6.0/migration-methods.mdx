@@ -262,6 +262,8 @@ return new class extends Migration {
 };
 ```
 
+On PostgreSQL, the package sets the date style and, with a `schema` in the configuration, the search path of its connection. A `RESET ALL` in a migration removes these settings for the rest of the run, and a `SET` stays for the next versions of the run. To change a setting for one version only, use `SET LOCAL`. It has no effect with `--skip-transaction`.
+
 ## Export data
 
 `generate` can export the data of a table. It writes the rows to a `<table>.dat` file (CSV format) in the version directory. The `--data` option controls how the migration imports the data:
@@ -309,6 +311,8 @@ The `.dat` file is a CSV file. These values have a special form:
 On SQLite, the import writes a value of a text column with a `0x00` byte as a text with all its bytes (`CAST(X'...' AS TEXT)`). A text column is a column that the package reads as `Column::TYPE_TEXT`: a declared type with `CHAR`, `CLOB` or `TEXT` in its name, and `TIME` (see [Stored types](/6.0/migration-files#stored-types)). This needs a database with the UTF-8 encoding, which is the default of SQLite. The import writes a value of another column (for example a `BLOB` column, a column with no type, or a `DATE`, `JSON` or `BINARY(16)` column) as a blob (`X'...'`) when the value has a `0x00` byte or bytes that are not valid UTF-8. Thus a text with such bytes in such a column also comes back as a blob. The import writes each other value as a text: the `.dat` file does not keep the storage class of a value. Thus a blob with only valid UTF-8 bytes, for example `X'616263'` or an empty blob, comes back as a text with the same bytes, and a number in a `BLOB` column or a column with no type comes back as a text.
 
 On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
+
+On PostgreSQL, the dates and times in the `.dat` file have the ISO form, for example `2026-02-01 12:00:00`, also when the server has another `DateStyle`.
 
 On PostgreSQL, the import writes the values of the `.dat` file into a sequence column (a serial or an identity column, or an integer column with the default `nextval(...)`), also when the column is `GENERATED ALWAYS AS IDENTITY`. Then it moves the sequence of the column up to the highest value of the column in the table, also when that value is not from the `.dat` file. Thus the next row with no value for the column gets the next number. The import does not move a sequence that is ahead of the values, or a descending sequence. The rows of a partition move the sequence of its partitioned table. For a new partition, this occurs after the version attaches the partition.
 

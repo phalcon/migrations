@@ -189,6 +189,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the stop `GeneratedColumnChangeNotSupported`: on MySQL and MariaDB, and on PostgreSQL with `skip-transaction`, the table kept the changes that came before the generated column, for example a new column. The stop now comes before the first change of a column of the table [#691](https://github.com/phalcon/migrations/issues/691)
 - Fixed the read of the `UNSIGNED` of a `DECIMAL`, `FLOAT` or `DOUBLE` column on MySQL and MariaDB: `generate` lost it with no message, so a `run` on a new database made a column that accepts negative values, and a file with `'unsigned' => true` changed the column at each `run`. Now it is the same as for an integer column: a `run` of an old file with no `unsigned` removes `UNSIGNED` from the live column (see `UPGRADE.md`) [#695](https://github.com/phalcon/migrations/issues/695)
 - Fixed the requirement of `ext-pdo` in `composer.json`: it was only in `require-dev`, so on a PHP with no PDO, Composer installed the package, and the package could not connect to a database. Now Composer stops and names the extension [#697](https://github.com/phalcon/migrations/issues/697)
+- Fixed the dates in the files of `generate` on PostgreSQL: they had the `DateStyle` of the server, so a `run` on a server with another style read other dates from the data file or for a literal default, with no error. Now the package sets the style `ISO` on each connection (see `UPGRADE.md`) [#699](https://github.com/phalcon/migrations/issues/699)
 
 ### Changed
 
