@@ -783,6 +783,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   A `run` that makes a `'VARBINARY'` or `'BINARY'` column with the default `0x` now stops, as it does
   for the constant. `'BLOB'`, `'FLOAT'` and `'TEXT'` with a `size` stay as before: the SQL has the
   size ([#659](https://github.com/phalcon/migrations/issues/659)).
+- A column type with quotes in a file, for example `"ENUM('A','b')"` or `'"Status"'`, is in the SQL
+  as it is in the file. Before, the SQL had it in upper case: MySQL made `ENUM('A','B')`, SQLite
+  made a `CHECK` with other values, and PostgreSQL stopped, because the type `"STATUS"` does not
+  exist. On MySQL, the next `run` corrects the values of the column, and the rows get the value of
+  the file. When the table has a collation with a letter case (for example `utf8mb4_bin`) and a row
+  has such a value, MySQL stops this `run` with 1265: correct the column with SQL first. On SQLite,
+  the `CHECK` of a table that exists does not change
+  ([#679](https://github.com/phalcon/migrations/issues/679)).
 - `generate` with data writes the data files into the version folder only after it read all the
   tables. During the read, they are in the hidden folder `.generate-<version>` of the migrations
   folder, so the migrations folder must be writable, also with `--force`. When `generate` stops
