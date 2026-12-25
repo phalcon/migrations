@@ -256,4 +256,12 @@ final class ColumnTest extends AbstractTestCase
             $this->assertSame($type, (new Column('c', ['type' => $name]))->getType());
         }
     }
+
+    public function testWithDefaultMakesAnotherColumn(): void
+    {
+        $column = new Column('c', ['type' => Column::TYPE_DATE, 'default' => '2026-1-2']);
+
+        $this->assertSame('2026-01-02', $column->withDefault('2026-01-02')->getDefault());
+        $this->assertSame('2026-1-2', $column->getDefault());
+    }
 }
