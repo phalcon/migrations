@@ -279,7 +279,7 @@ Other values stop `generate` with an error, and `generate` writes no files. For 
 The option data (exportData) accepts only always or oncreate, not 'alway'
 ```
 
-The tables in `export-data-from-tables` (or `--export-data-from-tables`) get the same code as `always`, also with `--data=oncreate`.
+The tables in `export-data-from-tables` (or `--export-data-from-tables`) get the same code as `always`, also with `--data=oncreate`. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case of a name in this list does not matter. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact.
 
 A PostgreSQL partitioned table has no rows of its own: its partitions have the rows. `generate` writes no `.dat` file and no `batchInsert()` for a partitioned table. The name of a partitioned table in `export-data-from-tables` exports the data of its partitions, also of the partitions of a partition.
 

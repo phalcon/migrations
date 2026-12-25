@@ -41,7 +41,7 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB COLLATE=utf8mb4_unicode_ci;
 ```
 
-* To export only some tables, use `--table` with table names, separated with commas.
+* To export only some tables, use `--table` with table names, separated with commas. The package compares the names as `clean --table` does: on SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter.
 * For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories.
 * The names have no schema.
 * The output has no data.
