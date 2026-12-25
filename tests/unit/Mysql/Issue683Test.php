@@ -45,6 +45,8 @@ final class Issue683Test extends AbstractMysqlTestCase
             'BIT, false' => [['type' => Column::TYPE_BIT, 'size' => 1, 'default' => false], "b'0'"],
             'BIT, true' => [['type' => Column::TYPE_BIT, 'size' => 1, 'default' => true], "b'1'"],
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], '0'],
+            'BOOLEAN, the text false' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'false'], '0'],
+            'BOOLEAN, the text true' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'true'], '1'],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], '1'],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], '0'],
             'INTEGER, false as an expression' => [

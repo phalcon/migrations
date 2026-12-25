@@ -29,26 +29,26 @@ use PHPUnit\Framework\Attributes\DataProvider;
 final class PostgresqlDialectTest extends AbstractDialectTestCase
 {
     /**
-     * The default in the file, and the default that PostgreSQL shows
+     * The default in the file, and the default in the compare
      *
-     * @return array<array{int|string, string}>
+     * @return array<array{int|string, int|string}>
      */
     public static function booleanDefaultProvider(): array
     {
         return [
-            '0'            => ['0', 'false'],
-            'f'            => ['f', 'false'],
-            'False'        => ['False', 'false'],
-            'n'            => ['n', 'false'],
-            'no'           => ['no', 'false'],
-            'off'          => ['off', 'false'],
-            '1'            => ['1', 'true'],
-            't'            => ['t', 'true'],
-            'spaces'       => [" true\n", 'true'],
-            'y'            => ['y', 'true'],
-            'YES'          => ['YES', 'true'],
-            'on'           => ['on', 'true'],
-            'a number'     => [1, 'true'],
+            '0'            => ['0', 0],
+            'f'            => ['f', 0],
+            'False'        => ['False', 0],
+            'n'            => ['n', 0],
+            'no'           => ['no', 0],
+            'off'          => ['off', 0],
+            '1'            => ['1', 1],
+            't'            => ['t', 1],
+            'spaces'       => [" true\n", 1],
+            'y'            => ['y', 1],
+            'YES'          => ['YES', 1],
+            'on'           => ['on', 1],
+            'a number'     => [1, 1],
             'another text' => ['maybe', 'maybe'],
             'empty'        => ['', ''],
         ];
@@ -149,7 +149,7 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
      * @see https://github.com/phalcon/migrations/issues/683
      */
     #[DataProvider('booleanDefaultProvider')]
-    public function testBooleanDefaultIsTrueOrFalse(int|string $default, string $expected): void
+    public function testBooleanDefaultIsOneOrZero(int|string $default, int|string $expected): void
     {
         $column = new Column('c', ['type' => Column::TYPE_BOOLEAN, 'default' => $default]);
 

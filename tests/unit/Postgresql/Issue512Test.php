@@ -96,8 +96,9 @@ final class Issue512Test extends AbstractPostgresqlTestCase
             'neg'    => [-5, false],
             // A NUMERIC default is the text of the database (#528)
             'dec'    => ['1.5', false],
-            'yes'    => ['true', false],
-            'no'     => ['false', false],
+            // The text of a boolean is 1 or 0, for the other servers (#687)
+            'yes'    => [1, false],
+            'no'     => [0, false],
             'bits'   => ['101', false],
             'stamp'  => ['CURRENT_TIMESTAMP', false],
         ];

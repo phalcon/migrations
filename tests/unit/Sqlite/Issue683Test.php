@@ -42,11 +42,13 @@ final class Issue683Test extends AbstractSqliteTestCase
     {
         return [
             'BOOLEAN, false' => [['type' => Column::TYPE_BOOLEAN, 'default' => false], "'0'"],
+            'BOOLEAN, the text false' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'false'], "'0'"],
+            'BOOLEAN, the text true' => [['type' => Column::TYPE_BOOLEAN, 'default' => 'true'], "'1'"],
             'BOOLEAN, true' => [['type' => Column::TYPE_BOOLEAN, 'default' => true], "'1'"],
             'INTEGER, false' => [['type' => Column::TYPE_INTEGER, 'default' => false], "'0'"],
             'INTEGER, false as an expression' => [
                 ['type' => Column::TYPE_INTEGER, 'default' => false, 'defaultExpression' => true],
-                '0',
+                "'0'",
             ],
             'VARCHAR, false' => [['type' => Column::TYPE_VARCHAR, 'default' => false], "'0'"],
         ];
