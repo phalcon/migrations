@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
-use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Utils\Config;
 use Throwable;
@@ -84,7 +83,7 @@ final class RunLock
     ) {
         $this->driver = strtolower((string) $config->adapter);
         // No schema is the default schema: one lock for the same tables
-        $schema     = (string) Database::schemaOf($config, DialectFactory::create($this->driver));
+        $schema     = (string) Database::schemaOf($config);
         $this->name = self::PREFIX . $config->dbname . ($schema !== '' ? '.' . $schema : '') . ':' . $logTable;
     }
 

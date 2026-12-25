@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
+use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Utils\Config;
 
@@ -40,7 +41,7 @@ final class Database
         public readonly Config $config,
     ) {
         $this->dialect = $adapter->getConnection()->getDialect();
-        $this->schema  = self::schemaOf($config, $this->dialect);
+        $this->schema  = self::schemaOf($config);
     }
 
     public static function fromConfig(Config $config): self
@@ -49,11 +50,12 @@ final class Database
     }
 
     /**
-     * The schema of the config, else the default schema of the dialect (null for SQLite)
+     * The schema of the config, else the default schema of its adapter (null for SQLite)
      */
-    public static function schemaOf(Config $config, DialectInterface $dialect): ?string
+    public static function schemaOf(Config $config): ?string
     {
-        return $config->schema ?? $dialect->defaultSchema((string) $config->dbname);
+        return $config->schema
+            ?? DialectFactory::create((string) $config->adapter)->defaultSchema((string) $config->dbname);
     }
 
     /**

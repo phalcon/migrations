@@ -505,17 +505,14 @@ class Mysql extends AbstractAdapter
         ) !== [];
     }
 
-    /**
-     * information_schema gives the numeric precision as the size of an
-     * integer. Use the display width in column_type (int(11)) for the size.
-     * MySQL 8.0.19+ gives no display width (int), so the size is null.
-     * BOOLEAN (TINYINT(1)) has no size.
-     */
     protected function columnDefinition(array $row, bool $isFirst, ?string $previous): array
     {
         $extended = (string) ($row['extended'] ?? '');
         $type     = $this->mapType((string) $row['type'], $extended);
 
+        // information_schema gives the numeric precision as the size of an integer. Use the display
+        // width in column_type (int(11)) for the size. MySQL 8.0.19+ gives no display width (int), so
+        // the size is null. BOOLEAN (TINYINT(1)) has no size.
         if (in_array($type, Column::INTEGER_TYPES, true)) {
             $row['size'] = null;
             if ($type !== Column::TYPE_BOOLEAN && preg_match('/^[a-z]+\((\d+)\)/i', $extended, $matches) === 1) {
