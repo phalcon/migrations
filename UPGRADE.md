@@ -765,6 +765,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     with 1264 when the column has a negative value. Also, if your PHP code reads such a column from
     `listColumns()`, expect `isUnsigned()` true
     ([#695](https://github.com/phalcon/migrations/issues/695)).
+86. PostgreSQL: look at the date style of the server with `SHOW DateStyle`, as the user of the
+    package. The package now sets the style `ISO` on each connection (`SET DateStyle TO ISO`), and
+    keeps the order of the day and the month of the server. Before, the files had the dates in the
+    style of the server. A `run` on a server with another style then read other dates, with no
+    error: `01/02/2026` is 1 February with `SQL, DMY` and 2 January with `ISO, MDY`. If the style
+    starts with `ISO`, change nothing. If not, generate the files of the tables with a date or time
+    column again, with the data when they have a data file. Also examine the dates in each database
+    where a `run` used another style. A `run` on a server with the same order of the day and the
+    month reads an old file as before, but it sets a literal default of such a column again at each
+    run, to the same value. If the PHP code of a migration reads a date as text on such a server,
+    expect the ISO form, for example `2026-02-01`
+    ([#699](https://github.com/phalcon/migrations/issues/699)).
 
 ### Changes you can see
 

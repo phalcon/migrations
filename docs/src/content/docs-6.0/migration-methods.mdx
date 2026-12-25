@@ -310,6 +310,8 @@ On SQLite, the import writes a value of a text column with a `0x00` byte as a te
 
 On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
 
+On PostgreSQL, the dates and times in the `.dat` file have the ISO form, for example `2026-02-01 12:00:00`, also when the server has another `DateStyle`.
+
 On PostgreSQL, the import writes the values of the `.dat` file into a sequence column (a serial or an identity column, or an integer column with the default `nextval(...)`), also when the column is `GENERATED ALWAYS AS IDENTITY`. Then it moves the sequence of the column up to the highest value of the column in the table, also when that value is not from the `.dat` file. Thus the next row with no value for the column gets the next number. The import does not move a sequence that is ahead of the values, or a descending sequence. The rows of a partition move the sequence of its partitioned table. For a new partition, this occurs after the version attaches the partition.
 
 PostgreSQL does not put a sequence back in a rollback. Thus, after a version that fails, the numbers can have a gap. Do not insert rows from another connection during the import: the sequence can then go back. The role of the connection must have the `SELECT` and `UPDATE` rights on the sequence (the owner of the sequence has them), or the `run` stops with an SQL error. MySQL and SQLite move their counter with the insert.
