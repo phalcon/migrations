@@ -39,6 +39,19 @@ final class Issue709Test extends AbstractSqliteTestCase
         }
     }
 
+    /**
+     * A name of digits in the array of a configuration file is an integer
+     */
+    public function testExportDataFromTablesFindsANameOfDigits(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE "123" ("id" INTEGER)');
+
+        $this->generate([123]);
+
+        $this->assertTrue($this->hasData('123'));
+        $this->assertFalse($this->hasData('roles'));
+    }
+
     public function testExportDataFromTablesFindsTheNameInAnotherCase(): void
     {
         $this->generate(['none', 'USERS']);
@@ -55,6 +68,31 @@ final class Issue709Test extends AbstractSqliteTestCase
 
         $this->assertStringContainsString('CREATE TABLE "Users"', $output);
         $this->assertStringNotContainsString('roles', $output);
+    }
+
+    /**
+     * The files Users.php and users.php: export prints the SQL of the two, with and with no --table
+     */
+    public function testExportOfTwoFilesOfTheTableIsTheSameWithNoName(): void
+    {
+        $dir = $this->getOutputDir('issue-709');
+        $this->writeMigrationFile($dir, '1.0.0', 'Users', ['id'], false);
+        $this->writeMigrationFile($dir, '1.0.1', 'users', ['id', 'c'], false);
+
+        $output = $this->export('users');
+
+        $this->assertStringContainsString('CREATE TABLE "Users"', $output);
+        $this->assertSame($this->export('@'), $output);
+    }
+
+    /**
+     * The two options have the name in two forms, and no form is the name in the database
+     */
+    public function testGenerateOfTheTableInAnotherCaseExportsItsData(): void
+    {
+        $this->generate(['USERS'], 'users');
+
+        $this->assertTrue($this->hasData('users'));
     }
 
     private function export(string $tableName): string
@@ -74,11 +112,11 @@ final class Issue709Test extends AbstractSqliteTestCase
     }
 
     /**
-     * Generate version 1.0.0 of all the tables, with the data of the tables in the list
+     * Generate version 1.0.0 with the data of the tables in the list
      *
-     * @param list<string> $exportTables
+     * @param list<int|string> $exportTables
      */
-    private function generate(array $exportTables): void
+    private function generate(array $exportTables, string $tableName = '@'): void
     {
         ob_start();
         try {
@@ -86,7 +124,7 @@ final class Issue709Test extends AbstractSqliteTestCase
                 'config'               => static::getMigrationsConfig(),
                 'exportDataFromTables' => $exportTables,
                 'migrationsDir'        => $this->getOutputDir('issue-709'),
-                'tableName'            => '@',
+                'tableName'            => $tableName,
                 'version'              => '1.0.0',
             ]);
         } finally {

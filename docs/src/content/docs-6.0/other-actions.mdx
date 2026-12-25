@@ -19,7 +19,7 @@ vendor/bin/phalcon-migrations clean --force
 
 On MariaDB, `clean --data-only` keeps the history rows of a system-versioned table (`WITH SYSTEM VERSIONING`): MariaDB keeps the deleted rows as history.
 
-`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact.
+`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. SQLite ignores only the case of the letters `a` to `z`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact.
 
 ## Export the schema
 
@@ -42,7 +42,7 @@ CREATE TABLE `users` (
 ```
 
 * To export only some tables, use `--table` with table names, separated with commas. The package compares the names as `clean --table` does: on SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter.
-* For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories.
+* For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories. The files `Users.php` and `users.php` are two tables for `export`: it prints the SQL of the two, also on a database where the case does not matter. The second `CREATE TABLE` then stops there, so keep one form of the name in the files.
 * The names have no schema.
 * The output has no data.
 * The database does not change. If a `morph()` method has code other than `morphTable()`, `export` runs that code.
