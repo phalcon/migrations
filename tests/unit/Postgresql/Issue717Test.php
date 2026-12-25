@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Migrations;
@@ -209,6 +210,13 @@ final class Issue717Test extends AbstractPostgresqlTestCase
         $this->assertCount(1, $first);
         $this->assertStringNotContainsString('makes the index again', $output);
         $this->assertSame([], $this->morphDefinition($definition));
+    }
+
+    public function testNormalFormKeepsANumber(): void
+    {
+        $definition = ['type' => Column::TYPE_INTEGER, 'default' => 1, 'defaultExpression' => true];
+
+        $this->assertSame(1, (new PostgresqlDialect())->normalizeColumn(new Column('n', $definition))->getDefault());
     }
 
     private function createTable(string $generated): void
