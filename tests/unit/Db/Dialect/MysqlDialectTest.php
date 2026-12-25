@@ -440,6 +440,25 @@ final class MysqlDialectTest extends AbstractDialectTestCase
         $this->assertFalse($dialect->isSameTableName(null, 'users', 'orders'));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/713
+     */
+    public function testIsSameTableNameReadsEachLowerCaseOneTime(): void
+    {
+        $names   = [];
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('fetchOne')->willReturnCallback(function (string $sql, array $values = []) use (&$names) {
+            $names[] = $values[0] ?? $sql;
+
+            return ['value' => $values === [] ? '1' : 'été'];
+        });
+
+        $this->assertTrue($this->dialect()->isSameTableName($adapter, 'ÉTÉ', 'été'));
+        $this->assertTrue($this->dialect()->isSameTableName($adapter, 'été', 'ÉTÉ'));
+        $this->assertFalse($this->dialect()->isSameTableName($adapter, 'ÉTÉ', 'Users'));
+        $this->assertSame(['SELECT @@lower_case_table_names AS value', 'ÉTÉ', 'été'], $names);
+    }
+
     public function testIsSameTableNameReadsTheSettingOneTime(): void
     {
         $dialect = $this->dialect();

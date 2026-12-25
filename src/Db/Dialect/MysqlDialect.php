@@ -38,6 +38,7 @@ use function str_replace;
 use function str_split;
 use function strcasecmp;
 use function strlen;
+use function strtolower;
 use function strtoupper;
 use function substr;
 
@@ -216,6 +217,11 @@ final class MysqlDialect extends AbstractDialect
     private static ?WeakMap $lowerCaseTableNames = null;
 
     /**
+     * @var WeakMap<AdapterInterface, array<string, string>>|null The names in the lower case of the server, by adapter
+     */
+    private static ?WeakMap $lowerTableNames = null;
+
+    /**
      * The bits of a number in decimal digits, with no zeros at the start. A BIT(64) value can be
      * over PHP_INT_MAX: the division by 2 is on the digits (#603).
      */
@@ -294,11 +300,15 @@ final class MysqlDialect extends AbstractDialect
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
-        if ($adapter !== null && $this->lowerCaseTableNames($adapter) === 0) {
+        if ($adapter === null) {
+            return strcasecmp($first, $second) === 0;
+        }
+
+        if ($this->lowerCaseTableNames($adapter) === 0) {
             return $first === $second;
         }
 
-        return strcasecmp($first, $second) === 0;
+        return $this->lowerTableName($adapter, $first) === $this->lowerTableName($adapter, $second);
     }
 
     /**
@@ -471,6 +481,29 @@ final class MysqlDialect extends AbstractDialect
         return self::$lowerCaseTableNames[$adapter] ??= (int) $adapter->fetchOne(
             'SELECT @@lower_case_table_names AS value'
         )['value'];
+    }
+
+    /**
+     * The name as the server stores it with lower_case_table_names 1. The server gives the lower case of a
+     * letter that is not ASCII, one time for each name: PHP has another one for some letters, and two tables
+     * would be one (#713). The server cuts a name that is not UTF-8, and gives NULL for a name that does not
+     * fit in its character set: these names have only the lower case of the ASCII letters.
+     */
+    private function lowerTableName(AdapterInterface $adapter, string $name): string
+    {
+        if (preg_match('/[^\x00-\x7F]/u', $name) !== 1) {
+            return strtolower($name);
+        }
+
+        self::$lowerTableNames ??= new WeakMap();
+        $names = self::$lowerTableNames[$adapter] ?? [];
+        $names[$name] ??= (string) ($adapter->fetchOne(
+            'SELECT LOWER(CONVERT(? USING utf8mb3)) AS value',
+            [$name]
+        )['value'] ?? strtolower($name));
+        self::$lowerTableNames[$adapter] = $names;
+
+        return $names[$name];
     }
 
     /**
