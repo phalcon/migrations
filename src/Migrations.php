@@ -81,7 +81,6 @@ use function date;
 use function defined;
 use function dirname;
 use function explode;
-use function file;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
@@ -116,7 +115,6 @@ use function usort;
 use function var_export;
 
 use const DIRECTORY_SEPARATOR;
-use const FILE_IGNORE_NEW_LINES;
 use const PHP_EOL;
 use const PHP_SAPI;
 use const PREG_SPLIT_NO_EMPTY;
@@ -548,7 +546,7 @@ class Migrations
             $completedVersions = $storage->fetchAll($query);
             $completedVersions = array_column($completedVersions, 'version');
         } else {
-            $completedVersions = file(self::$storage, FILE_IGNORE_NEW_LINES);
+            $completedVersions = self::fileLogVersions((string) self::$storage);
         }
 
         return array_flip($completedVersions);
@@ -621,7 +619,7 @@ class Migrations
         }
 
         $file     = self::logFilePath($options);
-        $versions = self::fileLogVersions($options);
+        $versions = self::fileLogVersions($file);
         if ($versions === []) {
             throw new FileLogEmpty($file);
         }
@@ -944,7 +942,7 @@ class Migrations
             return;
         }
 
-        $versions = self::fileLogVersions($options);
+        $versions = self::fileLogVersions(self::logFilePath($options));
         if ($versions === [] || count(self::otherTables(ModelMigration::getDatabase(), $options)) === 0) {
             return;
         }
@@ -1280,9 +1278,8 @@ class Migrations
      * The versions of the file log: each line trimmed, with no empty line and
      * no version two times, in the order of the file
      */
-    private static function fileLogVersions(array $options): array
+    private static function fileLogVersions(string $file): array
     {
-        $file = self::logFilePath($options);
         if (!is_file($file)) {
             return [];
         }
