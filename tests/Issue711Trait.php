@@ -48,7 +48,9 @@ trait Issue711Trait
 
         $file = $this->generate();
         $this->assertStringContainsString("new Index('123', ['a'], '')", $file);
-        $this->assertStringContainsString("'456'", $file);
+        $this->assertStringContainsString("new Index('0', ['a', 'parent_id'], '')", $file);
+        // MySQL also has an index with the name 456
+        $this->assertMatchesRegularExpression("/new Reference\\(\\s+'456',/", $file);
 
         $this->assertDoesNotMatchRegularExpression('/ALTER TABLE|CREATE INDEX|DROP/', $this->runFolder());
         $this->assertSame($keys, $this->keys());
@@ -73,6 +75,7 @@ trait Issue711Trait
         $migration->morphTable('issue_711_child', ['indexes' => [], 'references' => []] + $this->definition([], ''));
         $keys = $this->keys();
         $this->assertArrayNotHasKey('123', $keys['indexes']);
+        $this->assertArrayNotHasKey('0', $keys['indexes']);
         $this->assertSame([], $keys['references']);
     }
 
@@ -91,7 +94,7 @@ trait Issue711Trait
                 new Column('a', $integer),
                 new Column('parent_id', $integer),
             ],
-            'indexes'    => [new Index('123', $columns)],
+            'indexes'    => [new Index('123', $columns), new Index('0', ['a', 'parent_id'])],
             'references' => [new Reference('456', [
                 'referencedTable'   => 'issue_711_parent',
                 'columns'           => ['parent_id'],

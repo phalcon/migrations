@@ -521,7 +521,7 @@ abstract class AbstractAdapter implements AdapterInterface
      *     unique: bool
      * }> $parts
      *
-     * @return array<string, Index>
+     * @return array<int|string, Index>
      */
     protected function indexesFromParts(array $parts): array
     {
@@ -647,7 +647,7 @@ abstract class AbstractAdapter implements AdapterInterface
      *     onDelete: string
      * }> $columns
      *
-     * @return array<string, Reference>
+     * @return array<int|string, Reference>
      */
     protected function referencesFromColumns(array $columns): array
     {
