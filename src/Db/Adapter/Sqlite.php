@@ -23,6 +23,7 @@ use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Throwable;
 
 use function array_column;
+use function array_count_values;
 use function array_filter;
 use function array_map;
 use function array_values;
@@ -414,17 +415,10 @@ class Sqlite extends AbstractAdapter
         }
 
         // SQLite gives no index for the primary key. A key of more than one
-        // column needs the order of the key: the pk value of table_info.
-        $primary = [];
-        foreach ($this->connection->fetchAll("PRAGMA {$s}.table_info({$t})") as $column) {
-            if ((int) $column['pk'] > 0) {
-                $primary[(int) $column['pk']] = $column['name'];
-            }
-        }
-
+        // column needs the order of the key.
+        $primary = $this->primaryKeyColumns($schema, $table);
         if (count($primary) > 1) {
-            ksort($primary);
-            $indexes['PRIMARY'] = new Index('PRIMARY', array_values($primary), Index::TYPE_PRIMARY);
+            $indexes['PRIMARY'] = new Index('PRIMARY', $primary, Index::TYPE_PRIMARY);
         }
 
         return $indexes;
@@ -472,9 +466,18 @@ class Sqlite extends AbstractAdapter
         $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll("PRAGMA {$s}.foreign_key_list({$t})");
 
+        $counts = array_count_values(array_column($rows, 'id'));
+
         // SQLite gives a number and no name: the name comes from the number
         $columns = [];
         foreach ($rows as $row) {
+            // With no referenced column, SQLite gives NULL: the foreign key refers to the primary
+            // key. The NULL stays when the key does not have the same number of columns (#689).
+            if ($row['to'] === null) {
+                $primary   = $this->primaryKeyColumns($schema, $row['table']);
+                $row['to'] = count($primary) === $counts[$row['id']] ? $primary[$row['seq']] : null;
+            }
+
             $columns[] = [
                 'name'             => 'fk_' . $table . '_' . (int) $row['id'],
                 'column'           => $row['from'],
@@ -688,6 +691,24 @@ class Sqlite extends AbstractAdapter
             "SELECT sql FROM {$s}.sqlite_master WHERE type = 'table' AND name = :table COLLATE NOCASE",
             ['table' => $table]
         );
+    }
+
+    /**
+     * The columns of the primary key in the order of the key: the pk value of table_info
+     *
+     * @return list<string>
+     */
+    private function primaryKeyColumns(string $schema, string $table): array
+    {
+        $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
+        $t       = $this->connection->quoteIdentifier($table);
+        $columns = array_column($this->connection->fetchAll("PRAGMA {$s}.table_info({$t})"), 'name', 'pk');
+
+        // The value is 0 for a column that is not in the key
+        unset($columns[0]);
+        ksort($columns);
+
+        return array_values($columns);
     }
 
     /**
