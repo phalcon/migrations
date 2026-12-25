@@ -90,6 +90,19 @@ final class ColumnTest extends AbstractTestCase
     }
 
     /**
+     * The database has no PHP boolean, and the text of false is the empty text
+     *
+     * @see https://github.com/phalcon/migrations/issues/683
+     */
+    public function testConstructorCastsABooleanDefault(): void
+    {
+        $this->assertSame(1, (new Column('c', ['default' => true]))->getDefault());
+        $this->assertSame(0, (new Column('c', ['default' => false]))->getDefault());
+        $this->assertSame('', (new Column('c', ['default' => '']))->getDefault());
+        $this->assertNull((new Column('c', ['default' => null]))->getDefault());
+    }
+
+    /**
      * A migration file or a config can give a number or a text for a flag or
      * the scale. The column keeps a bool and an int.
      */

@@ -20,10 +20,12 @@ use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\SkipForeignChecksNeedsPrivilege;
 
 use function bin2hex;
+use function is_scalar;
 use function is_string;
 use function preg_match;
 use function strcasecmp;
 use function strtolower;
+use function trim;
 
 /**
  * The rules of PostgreSQL
@@ -298,6 +300,21 @@ final class PostgresqlDialect extends AbstractDialect
                 . ' WHERE q.seqincrement > 0 AND m.value >= s.last_value'
             );
         }
+    }
+
+    /**
+     * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
+     * that it takes for a boolean, for example 1 or 'off' (#683)
+     */
+    protected function normalDefault(string $type, mixed $value): mixed
+    {
+        $text = $type === Column::TYPE_BOOLEAN && is_scalar($value) ? strtolower(trim((string) $value)) : null;
+
+        return match ($text) {
+            '1', 'on', 't', 'true', 'y', 'yes'  => 'true',
+            '0', 'f', 'false', 'n', 'no', 'off' => 'false',
+            default                             => parent::normalDefault($type, $value),
+        };
     }
 
     /**

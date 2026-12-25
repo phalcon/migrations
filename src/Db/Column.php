@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db;
 use function array_key_exists;
 use function defined;
 use function in_array;
+use function is_bool;
 use function is_string;
 use function preg_match;
 use function strtolower;
@@ -148,7 +149,9 @@ final class Column
         $this->type = !$keepsSize && defined(self::class . '::TYPE_' . strtoupper($type)) ? $lower : $type;
 
         if (array_key_exists('default', $definition)) {
-            $this->default    = $definition['default'];
+            // The database has no PHP boolean, and the text of false is the empty text (#683)
+            $default          = $definition['default'];
+            $this->default    = is_bool($default) ? (int) $default : $default;
             $this->hasDefault = true;
         } else {
             $this->default    = null;

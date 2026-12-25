@@ -27,7 +27,6 @@ use function bin2hex;
 use function explode;
 use function implode;
 use function in_array;
-use function is_bool;
 use function is_string;
 use function mb_check_encoding;
 use function mb_convert_encoding;
@@ -442,9 +441,6 @@ class Mysql extends AbstractAdapter
                 $normal = $this->dialect->normalizeColumn($column, $this);
                 $sql   .= ' DEFAULT '
                     . ($normal->isDefaultExpression() ? '(' . $normal->getDefault() . ')' : strtoupper($default));
-            } elseif ($type === Column::TYPE_BIT && is_bool($default)) {
-                // A bool default of a BIT column is the number 1 or 0 (#603)
-                $sql .= ' DEFAULT ' . (int) $default;
             } elseif ($type === Column::TYPE_BIT && preg_match(self::BIT_DEFAULT, (string) $default) === 1) {
                 // A text in quotes is not a value of a BIT column: the bit literal (#577) and a number
                 // of 0 or more (#603) have no quotes

@@ -23,7 +23,6 @@ use function array_map;
 use function implode;
 use function in_array;
 use function intdiv;
-use function is_bool;
 use function is_scalar;
 use function is_string;
 use function ltrim;
@@ -261,13 +260,13 @@ final class MysqlDialect extends AbstractDialect
     /**
      * MySQL shows the default of a BIT column as a bit literal with a small b and no zeros at the
      * start, for example b'101' for B'0101' (#577). A number of 0 or more, in decimal digits, is
-     * the bit literal of its value: 5 is b'101', true is b'1' and false is b'0' (#603). MySQL shows
-     * the hex digits of a BINARY or VARBINARY default in upper case (#639).
+     * the bit literal of its value: 5 is b'101' (#603). MySQL shows the hex digits of a BINARY or
+     * VARBINARY default in upper case (#639).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
         if ($type === Column::TYPE_BIT && is_scalar($value)) {
-            $text = (string) (is_bool($value) ? (int) $value : $value);
+            $text = (string) $value;
             if (preg_match('/\A\d+\z/', $text) === 1) {
                 return "b'" . self::decimalBits($text) . "'";
             }
