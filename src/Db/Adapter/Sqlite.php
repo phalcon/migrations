@@ -701,13 +701,10 @@ class Sqlite extends AbstractAdapter
     {
         $s       = $this->connection->quoteIdentifier($this->schemaName($schema));
         $t       = $this->connection->quoteIdentifier($table);
-        $columns = [];
-        foreach ($this->connection->fetchAll("PRAGMA {$s}.table_info({$t})") as $column) {
-            if ((int) $column['pk'] > 0) {
-                $columns[(int) $column['pk']] = $column['name'];
-            }
-        }
+        $columns = array_column($this->connection->fetchAll("PRAGMA {$s}.table_info({$t})"), 'name', 'pk');
 
+        // The value is 0 for a column that is not in the key
+        unset($columns[0]);
         ksort($columns);
 
         return array_values($columns);
