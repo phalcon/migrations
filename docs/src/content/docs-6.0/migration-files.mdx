@@ -171,6 +171,8 @@ The `type` option of a column takes one of the `Column::TYPE_*` constants of `Ph
 
 PostgreSQL and SQLite create a `Column::TYPE_ENUM` column as a text column. They do not keep the list of values.
 
+MySQL and MariaDB show `?` for a character of 4 bytes, for example an emoji, in a value of an `ENUM` or a `SET` and in a plain default. When such a text has a `?`, the package reads the real text from a temporary table. This works only when the `charset` of the connection is `utf8mb4` (the default). The user of the package then needs the privilege `CREATE TEMPORARY TABLES`. The server does not keep such a character in the comment of a column: do not use it there.
+
 The `size` option applies to these types:
 
 * MySQL: all the types, except the `BLOB` and `TEXT` types, `BOOLEAN`, `DATE`, `DOUBLE`, `FLOAT`, `JSON` and `YEAR`. For the integer types, the size is only a display width, but `Column::TYPE_TINYINTEGER` with the size 1 is the same column as `Column::TYPE_BOOLEAN`. For `DATETIME`, `TIME` and `TIMESTAMP`, the size is the precision.
@@ -672,6 +674,7 @@ Some migration files from version 4.0.1 or earlier do not have all the data of t
 * The table has a PostgreSQL `TIMESTAMPTZ` column. The old file has `Column::TYPE_TIMESTAMP`, so a table that the file creates has a column with no time zone. See step 82 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The PostgreSQL table has a `DATE`, `TIMESTAMP` or `TIMESTAMPTZ` column, and the date style of the server did not start with `ISO`. The old file and its data file have the dates in this style, so a `run` on a server with another style reads other dates or stops. See step 86 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a MySQL or MariaDB `DECIMAL`, `FLOAT` or `DOUBLE` column that is `UNSIGNED`. A file of the versions 4.0.0 to 5.0.0 has no `unsigned`, so its run removes `UNSIGNED` from the live column. See step 85 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
+* The table has a MySQL or MariaDB column with a character of 4 bytes, for example an emoji, in a value of an `ENUM` or a `SET`, or in a default. The old file has `?`, so its run on a live table stops, and a table that the file creates has the `?`. On MariaDB, this is also so for a generated column. See step 87 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL column with an expression default with `CURRENT_TIMESTAMP` in it, for example `DEFAULT (CURRENT_TIMESTAMP + INTERVAL '1 day')`. The old file has no default, so its run removes the default from the live column. See step 58 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL `NUMERIC` column with a negative scale, for example `NUMERIC(10,-2)`. The old file has 2048 plus the scale, for example `'scale' => 2046`, so its run on the live table stops (error 22023). See step 59 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
 * The table has a PostgreSQL identity column, for example `id INTEGER GENERATED ALWAYS AS IDENTITY`. The old file has no `autoIncrement`, so a table that the file creates has a plain column with no sequence. See step 55 of the [upgrade from 5.0.0](/6.0/upgrade#upgrade-from-5x-to-60).
