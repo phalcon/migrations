@@ -304,12 +304,12 @@ class Migrations
             return;
         }
 
-        $tableName    = (string) ($options['tableName'] ?? '@');
-        $filter       = $tableName === '@' ? null : self::tableNames($tableName);
-
         ModelMigration::setup($config);
         ModelMigration::setMigrationsDirs($dirs);
-        $adapter = ModelMigration::getDatabase()->adapter;
+        $database  = ModelMigration::getDatabase();
+        $tableName = (string) ($options['tableName'] ?? '@');
+        // The names compare as the database compares them (#709)
+        $filter    = $tableName === '@' ? null : $database->tableNames(self::tableNames($tableName));
 
         // The tables of all the folders: one definition for each table, the newest
         $tables = self::tablesOf(array_filter(
@@ -319,7 +319,7 @@ class Migrations
 
         $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
-            if ($filter !== null && !in_array($table, $filter, true)) {
+            if ($filter !== null && !$filter->contains($table)) {
                 continue;
             }
 
@@ -329,7 +329,7 @@ class Migrations
             }
 
             // No schema: the SQL can run on a database with another name
-            foreach ($adapter->getCreateTableSql($table, '', $definition) as $part => $statements) {
+            foreach ($database->adapter->getCreateTableSql($table, '', $definition) as $part => $statements) {
                 $sql[$part] = array_merge($sql[$part], $statements);
             }
         }
