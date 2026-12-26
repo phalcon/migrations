@@ -269,17 +269,20 @@ The children of `InvalidArgumentException`:
 | `DescrNeedsTsBased`             | `descr` (`--descr`) with no `tsBased` (`--ts-based`)                                                      |
 | `DescrNotValid`                 | The description is not in the form of the example `add_users`                                             |
 | `ExportDataNotValid`            | The `exportData` value (`--data`) is not `always` or `oncreate`                                           |
+| `ExportTablesNotValid`          | `export-data-from-tables` (`exportDataFromTables`) is not a list of table names                           |
 | `IndexNotValid`                 | An item of the `indexes` of a table definition is not an `Index` object                                   |
 | `IndexPrefixNotValid`           | A prefix length of an index is not an integer above 0, or is for a name that is not a column of the index |
 | `InvalidBooleanOption`          | The value of a boolean CLI option is not a boolean, for example `--force=maybe`                           |
 | `LockWaitNotValid`              | `lock-wait` (`--lock-wait`) is not a whole number of seconds, 0 or more                                   |
 | `MigrationsDirectoryNotDefined` | `generate` has no migrations directory                                                                    |
 | `MigrationsDirectoryRequired`   | `migrate-files` has no `--migrations`                                                                     |
+| `OptionNeedsValue`              | A CLI option that needs a value has no value, for example `--log-table`                                   |
 | `ParametersNotDefined`          | `listTablesForPrefix()` has no prefix, or no directory iterator                                           |
 | `ReferenceNotValid`             | An item of the `references` of a table definition is not a `Reference` object                             |
 | `RemovedCliOption`              | A CLI option that version 6.0 removed, for example `--exportDataFromTables`                               |
 | `RemovedOption`                 | A configuration key that version 6.0 removed, for example `migrationsDir`                                 |
 | `TableHasNoColumns`             | The `columns` of a table definition is an empty list                                                      |
+| `TableNameNotValid`             | `tableName` is not a text, for example `true` or an array                                                 |
 | `UnknownAction`                 | The CLI action does not exist                                                                             |
 | `UnknownOption`                 | A key of the `application` block is near an option, for example `migratons`                               |
 | `UnsupportedDatabaseAdapter`    | The `adapter` is not `mysql`, `pgsql`, `postgresql` or `sqlite`                                           |

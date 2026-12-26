@@ -47,6 +47,8 @@ description: "The arguments and the options of the command line."
 | `--lock-wait=s`               | Seconds to wait for the run lock of another run. Default: 0, stop at once (Running only). See [The run lock](#the-run-lock)                               |
 | `--help`                      | Shows this help                                                                                                                                           |
 
+An option with `=s` needs a value, for example `--table=users`. With no value, the command stops with an error before it changes anything.
+
 A boolean option takes `=false` to turn off a value of the configuration, for example `--log-in-db=false`. See [Application options](/6.0/configuration#application-options).
 
 The command writes the banner `Phalcon Migrations` and the error messages to stderr. The output of the action goes to stdout.
