@@ -260,7 +260,7 @@ abstract class AbstractDialect implements DialectInterface
     /**
      * A primary key is PRIMARY of the type PRIMARY KEY: the name and the
      * type of the file are not part of it (#386). Another index keeps its
-     * name and the order of its columns. Each index keeps its prefix lengths (#624).
+     * name, the order of its columns and its condition (#747). Each index keeps its prefix lengths (#624).
      */
     public function normalizeIndex(Index $index): ?Index
     {
@@ -274,7 +274,13 @@ abstract class AbstractDialect implements DialectInterface
         if (!$index->isPrimary()) {
             $type = $index->isUnique() ? Index::TYPE_UNIQUE : '';
 
-            return new Index($index->getName(), $columns, $type, $lengths);
+            return new Index(
+                $index->getName(),
+                $columns,
+                $type,
+                $lengths,
+                $this->normalExpression($index->getWhere())
+            );
         }
 
         if (!static::LISTS_ONE_COLUMN_PRIMARY_KEY && count($columns) === 1) {

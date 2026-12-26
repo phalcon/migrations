@@ -126,7 +126,7 @@ final class KeyDiff
     }
 
     /**
-     * The names of the table indexes on an expression that the index steps
+     * The names of the table indexes on an expression or with a condition that the index steps
      * drop, in the order of the steps. The morph drops them before the column
      * changes (#410).
      *

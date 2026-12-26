@@ -283,6 +283,15 @@ final class PostgresqlDialect extends AbstractDialect
     ];
 
     /**
+     * A list of values with one cast, for example ARRAY['a'::character varying]::text[], out of a text and out
+     * of a name with quotes (#747)
+     */
+    private const VARCHAR_LIST = '/(?:\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+")(*SKIP)(*FAIL)'
+        . '|(ARRAY\[' . self::VARCHAR_VALUE . '(?:, ' . self::VARCHAR_VALUE . ')*+)\]::text\[\]/';
+
+    private const VARCHAR_VALUE = '(?:\'(?:[^\']++|\'\')*+\'|NULL)::character varying';
+
+    /**
      * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks
      * like a moment also changes: only for a key with no column of a text type (#717).
      */
@@ -345,11 +354,18 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
-     * PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC (#717)
+     * PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC (#717). It shows a list
+     * on a VARCHAR column with one cast, and after a round trip with a cast for each value: the normal form is the
+     * second text (#747).
      */
     public function normalExpression(string $expression): string
     {
-        return $this->momentsInUtc($expression, self::MOMENT_CAST);
+        return (string) preg_replace_callback(
+            self::VARCHAR_LIST,
+            static fn (array $match): string
+                => (string) preg_replace('/' . self::VARCHAR_VALUE . '/', '$0::text', $match[1]) . ']',
+            $this->momentsInUtc($expression, self::MOMENT_CAST)
+        );
     }
 
     /**

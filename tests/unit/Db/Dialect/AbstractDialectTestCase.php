@@ -282,6 +282,16 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/747
+     */
+    public function testNormalIndexKeepsTheCondition(): void
+    {
+        $index = $this->dialect()->normalizeIndex(new Index('ix', ['v'], 'UNIQUE', where: 'state = 1'));
+
+        $this->assertSame('state = 1', $index->getWhere());
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/393
      */
     public function testNormalIndexKeepsTheOrderAndTheType(): void

@@ -135,9 +135,15 @@ final class IndexesTest extends AbstractTestCase
     {
         $lower   = new Index('users_lower', [new IndexExpression('lower(name)')]);
         $mixed   = new Index('users_mixed', ['code', new IndexExpression('upper(name)')]);
-        $indexes = Indexes::fromIterable(['a' => new Index('users_code', ['code']), 'b' => $lower, 'c' => $mixed]);
+        $partial = new Index('users_active', ['code'], where: 'state = 1');
+        $indexes = Indexes::fromIterable(
+            ['a' => new Index('users_code', ['code']), 'b' => $lower, 'c' => $mixed, 'd' => $partial]
+        );
 
-        $this->assertSame(['b' => $lower, 'c' => $mixed], iterator_to_array($indexes->withExpression()));
+        $this->assertSame(
+            ['b' => $lower, 'c' => $mixed, 'd' => $partial],
+            iterator_to_array($indexes->withExpression())
+        );
         $this->assertSame(0, count(Indexes::fromIterable([new Index('users_code', ['code'])])->withExpression()));
     }
 }

@@ -2279,8 +2279,9 @@ class Migration
     }
 
     /**
-     * Drops each table index on an expression that the morph drops (#410). An index that the
-     * file does not have prints a line. When the file has no indexes, they do not change.
+     * Drops each table index on an expression (#410) or with a condition (#747) that the morph drops.
+     * An index that the file does not have prints a line. When the file has no indexes, they do not
+     * change.
      */
     private function dropExpressionIndexes(
         DialectInterface $dialect,
@@ -2295,10 +2296,12 @@ class Migration
         $fileIndexes  = $file->indexes();
         $fileSet      = Indexes::fromIterable($fileIndexes);
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
+        $tableSet     = Indexes::fromIterable($tableIndexes);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
             if ($fileSet->named($name) === null) {
                 print Color::info(
-                    'The index ' . $name . ' of the table ' . $tableName . ' has a part on an expression'
+                    'The index ' . $name . ' of the table ' . $tableName . ' has '
+                    . ($tableSet->named($name)?->hasExpression() ? 'a part on an expression' : 'a WHERE condition')
                     . ' and is not in the migration file: the morph drops it'
                 );
             }
@@ -2567,9 +2570,9 @@ class Migration
     }
 
     /**
-     * After the add of indexes: a line for each part on an expression that the database gives
-     * with another text. The morph compares the texts, and makes such an index again on each
-     * run (#410).
+     * After the add of indexes: a line for each part on an expression, and for each condition (#747),
+     * that the database gives with another text. The morph compares the texts, and makes such an index
+     * again on each run (#410).
      *
      * @param Index[] $indexes The indexes of the file that the morph added
      */
@@ -2583,7 +2586,17 @@ class Migration
         $dialect      = self::$database->dialect;
         $tableIndexes = Indexes::fromIterable(self::$database->adapter->listIndexes($schemaName, $tableName));
         foreach ($expressions as $index) {
-            $tableParts = $tableIndexes->named($index->getName())?->getColumns() ?? [];
+            $tableIndex = $tableIndexes->named($index->getName());
+            $where      = (string) $tableIndex?->getWhere();
+            if ($where !== $dialect->normalExpression($index->getWhere())) {
+                print Color::info(
+                    'The index ' . $index->getName() . ' of the table ' . $tableName . ": the database gives the"
+                    . " condition '" . $where . "' for '" . $index->getWhere() . "'. Write the text of the database"
+                    . ' in the migration file, else each run makes the index again.'
+                );
+            }
+
+            $tableParts = $tableIndex?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
                 $tablePart = $tableParts[$position] ?? null;
                 if (

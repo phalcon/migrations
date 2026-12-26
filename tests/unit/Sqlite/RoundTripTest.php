@@ -50,6 +50,13 @@ final class RoundTripTest extends AbstractSqliteTestCase
                 $email,
                 [new IndexExpression("\"email\" || '-x'")]
             ),
+            'index_partial'           => self::expressionIndexCase(
+                'index_partial',
+                $email,
+                ['id', new IndexExpression('lower("email")')],
+                Index::TYPE_UNIQUE,
+                '"email" IN (\'a\', \'b\')'
+            ),
         ];
     }
 

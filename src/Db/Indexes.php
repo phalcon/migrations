@@ -127,10 +127,13 @@ final readonly class Indexes implements Countable, IteratorAggregate
     }
 
     /**
-     * The indexes with a part on an expression (#391, #410), with their keys
+     * The indexes with a part on an expression (#391, #410) or with a condition (#747), with their keys
      */
     public function withExpression(): self
     {
-        return new self(array_filter($this->indexes, static fn (Index $index): bool => $index->hasExpression()));
+        return new self(array_filter(
+            $this->indexes,
+            static fn (Index $index): bool => $index->hasExpression() || $index->getWhere() !== ''
+        ));
     }
 }

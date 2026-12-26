@@ -28,6 +28,7 @@ use function in_array;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function str_contains;
 use function strtolower;
 
 abstract class AbstractAdapter implements AdapterInterface
@@ -330,8 +331,13 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
+        $where  = $index->getWhere();
+        if ($where !== '') {
+            // The line end stops a comment, else the comment takes the semicolon of the export (#747)
+            $where = ' WHERE ' . $where . (str_contains($where, '--') ? "\n" : '');
+        }
 
-        return "CREATE {$unique}INDEX {$name} ON {$table} ({$cols})";
+        return "CREATE {$unique}INDEX {$name} ON {$table} ({$cols}){$where}";
     }
 
     abstract protected function buildCreateTableSql(string $table, string $schema, array $definition): string;
@@ -511,14 +517,15 @@ abstract class AbstractAdapter implements AdapterInterface
 
     /**
      * The indexes of a read, from the parts of each index in their order. The last part of an
-     * index gives its type. A column part can have a prefix length (MySQL, #624).
+     * index gives its type and its condition (PostgreSQL, #747). A column part can have a prefix length (MySQL, #624).
      *
      * @param list<array{
      *     name: string,
      *     part: string|IndexExpression,
      *     length?: int|null,
      *     primary: bool,
-     *     unique: bool
+     *     unique: bool,
+     *     where?: string
      * }> $parts
      *
      * @return array<int|string, Index>
@@ -531,6 +538,7 @@ abstract class AbstractAdapter implements AdapterInterface
             $groups[$part['name']]['lengths'] ??= [];
             $groups[$part['name']]['primary']   = $part['primary'];
             $groups[$part['name']]['unique']    = $part['unique'];
+            $groups[$part['name']]['where']     = $part['where'] ?? '';
             if (is_string($part['part']) && isset($part['length'])) {
                 $groups[$part['name']]['lengths'][$part['part']] = $part['length'];
             }
@@ -547,7 +555,7 @@ abstract class AbstractAdapter implements AdapterInterface
             }
 
             // A name of digits is an int as an array key (#711)
-            $indexes[$name] = new Index((string) $name, $data['columns'], $type, $data['lengths']);
+            $indexes[$name] = new Index((string) $name, $data['columns'], $type, $data['lengths'], $data['where']);
         }
 
         return $indexes;

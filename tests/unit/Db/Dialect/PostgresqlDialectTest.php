@@ -20,6 +20,12 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+
+use function array_fill;
+use function implode;
+use function str_repeat;
+use function str_replace;
 
 /**
  * The normal form of a column on PostgreSQL
@@ -340,6 +346,42 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
 
         $this->assertSame('(a * 2)', $column->getGenerated());
         $this->assertTrue($column->isStored());
+    }
+
+    /**
+     * A list with many long values: the text does not become empty (#747)
+     */
+    public function testNormalExpressionOfALongVarcharList(): void
+    {
+        $values = implode(', ', array_fill(0, 5000, "'" . str_repeat("x''", 100) . "'::character varying"));
+
+        $this->assertSame(
+            'ARRAY[' . str_replace('::character varying', '::character varying::text', $values) . ']',
+            $this->dialect()->normalExpression('ARRAY[' . $values . ']::text[]')
+        );
+    }
+
+    /**
+     * PostgreSQL gives a list on a VARCHAR column in the first text; after the round trip of this text, it gives the
+     * second text (#747)
+     */
+    #[TestWith([
+        "note::text = ANY (ARRAY['a'::character varying, 'it''s, ]'::character varying]::text[])",
+        "note::text = ANY (ARRAY['a'::character varying::text, 'it''s, ]'::character varying::text])",
+    ])]
+    #[TestWith([
+        "a <> ALL (ARRAY[''::character varying, NULL::character varying]::text[]) OR b = ANY (ARRAY['c'::text])",
+        "a <> ALL (ARRAY[''::character varying::text, NULL::character varying::text]) OR b = ANY (ARRAY['c'::text])",
+    ])]
+    #[TestWith([
+        "a = 'ARRAY[''''::character varying]::text[]'::text AND \"ARRAY['x'::character varying]::text[]\" = 1",
+        "a = 'ARRAY[''''::character varying]::text[]'::text AND \"ARRAY['x'::character varying]::text[]\" = 1",
+    ])]
+    #[TestWith(["a = ANY (ARRAY[1, 2]::text[])", "a = ANY (ARRAY[1, 2]::text[])"])]
+    public function testNormalExpressionOfAVarcharList(string $text, string $expected): void
+    {
+        $this->assertSame($expected, $this->dialect()->normalExpression($text));
+        $this->assertSame($expected, $this->dialect()->normalExpression($expected));
     }
 
     public function testQuoteIdentifier(): void

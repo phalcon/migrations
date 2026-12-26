@@ -16,12 +16,15 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
+use Phalcon\Migrations\Exception\IndexWhereNotValid;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * @see https://github.com/phalcon/migrations/issues/391
  * @see https://github.com/phalcon/migrations/issues/410
  * @see https://github.com/phalcon/migrations/issues/624
+ * @see https://github.com/phalcon/migrations/issues/747
  */
 final class IndexTest extends AbstractTestCase
 {
@@ -30,6 +33,12 @@ final class IndexTest extends AbstractTestCase
         $this->assertSame(['v' => 4], (new Index('ix', ['v', 'w'], '', ['v' => 4]))->getPrefixLengths());
         $this->assertSame(['v' => 1], (new Index('ix', ['v'], '', ['v' => 1]))->getPrefixLengths());
         $this->assertSame([], (new Index('ix', ['v']))->getPrefixLengths());
+    }
+
+    public function testGetWhere(): void
+    {
+        $this->assertSame('state = 1', (new Index('ix', ['v'], where: 'state = 1'))->getWhere());
+        $this->assertSame('', (new Index('ix', ['v']))->getWhere());
     }
 
     public function testHasExpressionForAnExpressionPart(): void
@@ -42,6 +51,16 @@ final class IndexTest extends AbstractTestCase
     {
         $this->assertFalse((new Index('ix_id', ['id']))->hasExpression());
         $this->assertFalse((new Index('ix_none', []))->hasExpression());
+    }
+
+    public function testHasSamePartsComparesTheCondition(): void
+    {
+        $index = new Index('ix', ['v'], where: 'state = 1');
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['v'], where: 'state = 1')));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v'], where: 'state = 2')));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v'])));
+        $this->assertFalse((new Index('ix', ['v']))->hasSameParts($index));
     }
 
     public function testHasSamePartsComparesThePrefixLengths(): void
@@ -175,5 +194,16 @@ final class IndexTest extends AbstractTestCase
                 );
             }
         }
+    }
+    /**
+     * A primary key is for all the rows (#747)
+     */
+    #[TestWith([Index::TYPE_PRIMARY])]
+    #[TestWith([Index::TYPE_PRIMARY_ALT])]
+    public function testWhereOfAPrimaryKeyStops(string $type): void
+    {
+        $this->expectException(IndexWhereNotValid::class);
+
+        new Index('t_pkey', ['id'], $type, where: 'state = 1');
     }
 }
