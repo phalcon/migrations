@@ -25,6 +25,7 @@ use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
+use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
 
 use function count;
@@ -48,7 +49,9 @@ use function unlink;
 use function var_export;
 
 use const E_USER_WARNING;
+use const NAN;
 use const PHP_BINARY;
+use const PHP_VERSION_ID;
 
 /**
  * The format and the path of the data files, and the query of the export (#345). The query tests
@@ -321,31 +324,41 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * PHP 8.5 gives a warning for the text of a NaN, for example from a PostgreSQL DOUBLE PRECISION column: this
+     * is no error of the disk
+     *
+     * @see https://github.com/phalcon/migrations/issues/727
+     */
+    #[TestWith([NAN, 'NAN', PHP_VERSION_ID >= 80500 ? ['unexpected NAN value was coerced to string'] : []])]
+    #[TestWith([['x'], 'Array', ['Array to string conversion']])]
+    public function testWriteGivesAWarningOfAFieldToTheErrorHandler(mixed $value, string $field, array $expected): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+
+        $this->assertSame($expected, $this->warnings(
+            static fn () => (new DataFile($path))->write([['a' => $value], ['a' => 'y']], [])
+        ));
+        $this->assertSame($field . "\ny\n", file_get_contents($path));
+    }
+
+    /**
      * The rows come from the database during the write: only a warning of the write is an error of the file
      *
      * @see https://github.com/phalcon/migrations/issues/727
      */
     public function testWriteGivesAWarningOfTheRowsToTheErrorHandler(): void
     {
-        $path     = $this->getOutputDir('data-file') . '/users.dat';
-        $messages = [];
-        $rows     = (static function (): Generator {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+        $rows = (static function (): Generator {
             yield ['a' => 'x'];
             trigger_error('A warning of the rows', E_USER_WARNING);
             yield ['a' => 'y'];
         })();
-        set_error_handler(static function (int $level, string $message) use (&$messages): bool {
-            $messages[] = $message;
 
-            return true;
-        });
-        try {
-            (new DataFile($path))->write($rows, []);
-        } finally {
-            restore_error_handler();
-        }
-
-        $this->assertSame(['A warning of the rows'], $messages);
+        $this->assertSame(
+            ['A warning of the rows'],
+            $this->warnings(static fn () => (new DataFile($path))->write($rows, []))
+        );
         $this->assertSame("x\ny\n", file_get_contents($path));
     }
 
@@ -565,5 +578,25 @@ final class DataFileTest extends AbstractTestCase
         return Connection::fromConfig(Config::fromArray([
             'database' => ['adapter' => 'sqlite', 'dbname' => ':memory:'],
         ]));
+    }
+
+    /**
+     * @return list<string> The messages that the error handler of the user gets
+     */
+    private function warnings(callable $call): array
+    {
+        $messages = [];
+        set_error_handler(static function (int $level, string $message) use (&$messages): bool {
+            $messages[] = $message;
+
+            return true;
+        });
+        try {
+            $call();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $messages;
     }
 }
