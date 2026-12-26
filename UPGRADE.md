@@ -1264,6 +1264,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   remove its versions from the log and run them again. In PHP,
   `ListTablesIterator::listTablesForPrefix()` now needs `Migration::setup()` first, as
   `ListTablesDb` does ([#733](https://github.com/phalcon/migrations/issues/733)).
+- `generate` removes the spaces at the start and at the end of each name in an
+  `export-data-from-tables` array, and in the option `exportDataFromTables` of the PHP API, as it
+  does for a text: `'users '` is the table `users`. Before, such a name found no table, and
+  `generate` wrote no data file, with no message. A version that you generate now has the data
+  ([#735](https://github.com/phalcon/migrations/issues/735)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or
