@@ -1048,26 +1048,22 @@ class Migrations
             return;
         }
 
-        $files = [];
+        $missing = ModelMigration::getDatabase()->tableNames(self::tableNames($tableName));
         foreach ($versionItems as $versionItem) {
-            $folder = new DirectoryIterator(self::versionFolder($versionItem));
-            $files  = [...$files, ...self::versionTableNames($optionStack, $folder, $prefix, $listTables)];
-        }
-
-        if (!empty($prefix)) {
-            if ($files === []) {
-                throw new TablePrefixNoMatch();
-            }
-
-            return;
-        }
-
-        $files = ModelMigration::getDatabase()->tableNames($files);
-        foreach (self::tableNames($tableName) as $name) {
-            if (!$files->contains($name)) {
-                throw new TableNotInMigrations($name);
+            $folder  = self::versionFolder($versionItem);
+            $files   = array_filter(
+                self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables),
+                static fn (string $name): bool => is_file(self::tableFile($folder, $name))
+            );
+            $missing = $missing->without($files);
+            if (count($missing) === 0 || (!empty($prefix) && $files !== [])) {
+                return;
             }
         }
+
+        [$name] = iterator_to_array($missing);
+
+        throw empty($prefix) ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
     }
 
     /**
@@ -1945,9 +1941,10 @@ class Migrations
 
     /**
      * The tables of a version: the files of the folder of the version, in
-     * the order of their names ("@"), else the files of the tables of the
-     * option or of the prefix, one time each, in the order of the option.
-     * The names compare as the database compares them (#731).
+     * the order of their names ("@"), else the tables of the option or of
+     * the prefix, one time each. A table has the name of its file (#731).
+     * With no file, the name stays: a rollback takes the definition of an
+     * older version.
      *
      * @return string[]
      */
@@ -1957,32 +1954,31 @@ class Migrations
         string $prefix,
         ListTablesIterator $listTables
     ): array {
-        $migrationFiles = [];
-        foreach ($iterator as $fileInfo) {
-            if (!self::isPhpFile($fileInfo)) {
-                continue;
+        if ($optionStack->offsetGet('tableName') === '@') {
+            $migrationFiles = [];
+            foreach ($iterator as $fileInfo) {
+                if (!self::isPhpFile($fileInfo)) {
+                    continue;
+                }
+
+                $migrationFiles[] = $fileInfo->getBasename('.php');
             }
 
-            $migrationFiles[] = $fileInfo->getBasename('.php');
-        }
+            sort($migrationFiles);
 
-        sort($migrationFiles);
-
-        $tableName = $optionStack->offsetGet('tableName');
-        if ($tableName === '@') {
             return $migrationFiles;
         }
 
+        $tableName = $optionStack->offsetGet('tableName');
         if (!empty($prefix)) {
             $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
         }
 
         $tables = [];
-        foreach (self::tableNames($tableName) as $name) {
-            $table  = ModelMigration::getDatabase()->tableNames([$name]);
-            $tables = [...$tables, ...array_filter($migrationFiles, $table->contains(...))];
+        foreach (ModelMigration::getDatabase()->tableNames(self::tableNames($tableName))->unique() as $table) {
+            $tables[] = ModelMigration::fileTable($iterator->getPath(), $table) ?? $table;
         }
 
-        return array_values(array_unique($tables));
+        return $tables;
     }
 }

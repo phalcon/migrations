@@ -856,12 +856,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#725](https://github.com/phalcon/migrations/issues/725)).
 92. Examine the `--table` lists of your `run` commands, for example in a script. `run` now stops
     with `TableNotInMigrations` for a name that is in no migration file, and with
-    `TablePrefixNoMatch` for a prefix that is in no migration file. The tables and the log do not
-    change. Before, `run` changed no table for such a name, said "was successfully migrated", and
-    wrote the versions in the log. If a database has versions in the log, but not their tables,
-    remove these versions from the log and run them again with the correct name. `run` now compares
-    the names as the database does: on SQLite, and on MySQL with `lower_case_table_names` other than
-    0, `--table=users` runs the file `Users.php` (before: no file). A name that is two times in the
+    `TablePrefixNoMatch` for a prefix that is in no migration file. It then changes no table and
+    writes no version in the log. A comma at the end of the list (`--table=roles,`) gives an empty
+    name, and a prefix in a list (`--table=roles,us*`) is not supported: `run` also stops. Before,
+    `run` changed no table for such a name, said "was successfully migrated", and wrote the versions
+    in the log. If a database has versions in the log, but not their tables, remove these versions
+    from the log and run them again with the correct name. `run` now compares the names as the
+    database does: on SQLite, and on MySQL with `lower_case_table_names` other than 0,
+    `--table=users` runs the file `Users.php` (before: no file). A name that is two times in the
     list runs its file one time ([#731](https://github.com/phalcon/migrations/issues/731)).
 
 ### Changes you can see
