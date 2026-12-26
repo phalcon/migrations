@@ -381,7 +381,11 @@ class Migrations
         $exportTables = [];
         if (!$dry) {
             $exportData   = $optionStack->offsetGet('exportData') ?: null;
-            $exportTables = $optionStack->offsetGet('exportDataFromTables') ?: [];
+            // A space around a name is not a part of the name, as in a text (#735)
+            $exportTables = array_map(
+                static fn (mixed $table): string => trim((string) $table),
+                $optionStack->offsetGet('exportDataFromTables') ?: []
+            );
         }
 
         // The checks of the version folder. The folder is made only when a file is written.
