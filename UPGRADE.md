@@ -910,18 +910,24 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `"9223372036854775807"`), and `'NaN'::numeric` or `'Infinity'::double precision` (a `run` of an
     old file stops with `FailedToModifyColumn`)
     ([#751](https://github.com/phalcon/migrations/issues/751)).
-96. Examine the `--table` lists of your `generate` commands for the name of a view, for example in a
-    script. `generate` now stops with `DatabaseTableNotFound` for a name that is not a table: a
-    view, a foreign table or a table of an extension (PostgreSQL), or an internal table of SQLite,
-    for example `sqlite_master`. Remove such a name from the list. To make a view, use SQL in a
-    migration. Before, `generate` wrote a table file for such a name, and the next `generate` wrote
-    a drop file. Find these files: their name is the name of a view. To list the views, use `SELECT
-    table_schema, table_name FROM information_schema.views`, or on SQLite `SELECT name FROM
-    sqlite_master WHERE type = 'view'`. Remove the table file, the data file and the drop file of a
-    view from all the versions. If you do not, a `run` on a new database makes a table in place of
-    the view. On the database with the view, a `run` of the table file stops on SQLite, and a `run`
-    of the drop file stops on PostgreSQL. If a `run` made a table in place of a view, drop the table
-    and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
+96. Examine the `--table` lists of your `generate` commands, for example in a script. `generate` now
+    stops with `DatabaseTableNotFound` for a name that is not a table: a view, a foreign table or a
+    table of an extension (PostgreSQL), a sequence (MariaDB), or an internal table of SQLite, for
+    example `sqlite_master`. Remove such a name from the list. To make a view, use SQL in a
+    migration. On PostgreSQL, `generate` also stops for a name of more than 63 bytes: the database
+    cuts such a name, so use the name that the database shows. Before, `generate` wrote a table file
+    for each of these names, and the next `generate` wrote a drop file. It still writes this drop
+    file when the old table file is there. Before the next `generate` or `run`, find the files with
+    such a name, and remove the table file, the data file and the drop file from all the versions.
+    To list the views, use `SELECT table_schema, table_name FROM information_schema.views`, or on
+    SQLite `SELECT name FROM sqlite_master WHERE type = 'view'`. For a PostgreSQL name of more than
+    63 bytes, then run `generate` with the name that the database shows: a `run` of the old drop
+    file of such a name drops the live table with its rows, with no error. For a view, a `run` of
+    the table file on a new database makes a table in place of the view. On the database with the
+    view, it stops on SQLite. On the other databases, a `run` of a table file with a data file
+    writes the rows into the table of the view, or stops with an error for a duplicate key. A `run`
+    of the drop file of a view stops on PostgreSQL. If a `run` made a table in place of a view, drop
+    the table and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
 
 ### Changes you can see
 

@@ -51,15 +51,16 @@ trait Issue757Trait
     }
 
     /**
-     * No file of the table before the view
+     * No file of the table in the list
      *
      * @param array<string, mixed> $options
      */
-    #[TestWith([[]])]
-    #[TestWith([['exportData' => 'always']])]
-    public function testGenerateOfATableAndAViewWritesNoFile(array $options): void
+    #[TestWith(['issue_757_a,issue_757_view', []])]
+    #[TestWith(['issue_757_a,issue_757_view', ['exportData' => 'always']])]
+    #[TestWith(['issue_757_view,issue_757_a', []])]
+    public function testGenerateOfATableAndAViewWritesNoFile(string $tables, array $options): void
     {
-        $this->assertStops('issue_757_a,issue_757_view', 'issue_757_view', $options);
+        $this->assertStops($tables, 'issue_757_view', $options);
     }
 
     /**
