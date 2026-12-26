@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Version;
 
+use Phalcon\Migrations\Db\TableNames;
+
 use function array_diff_key;
 use function array_filter;
 use function array_intersect_key;
@@ -20,13 +22,12 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function in_array;
 use function ksort;
 
 /**
  * The plan of a run, before it changes the database (#346): from the version folders, the log,
- * the target version and the tables of each version. It does not read the database and it
- * prints nothing.
+ * the target version and the tables of each version. It does not read the database (only the
+ * compare of the table names can ask the server for its rule, #745) and it prints nothing.
  *
  * - Forward: each version up to the target that is not in the log is applied, from the lowest.
  * - Back (the target is lower than the start): each logged version above the target is rolled
@@ -72,9 +73,9 @@ final class RunPlan
     private bool $upToDate;
 
     /**
-     * @param list<ItemInterface>         $versions The version folders, with their paths (not empty)
-     * @param array<array-key, mixed>     $logged   The versions of the log, as keys
-     * @param array<string, list<string>> $tables   The tables with a morph() of each version folder, by version
+     * @param list<ItemInterface>       $versions The version folders, with their paths (not empty)
+     * @param array<array-key, mixed>   $logged   The versions of the log, as keys
+     * @param array<string, TableNames> $tables   The tables with a morph() of each version folder, by version
      */
     public function __construct(array $versions, array $logged, ?ItemInterface $target, array $tables)
     {
@@ -170,8 +171,8 @@ final class RunPlan
     }
 
     /**
-     * @param list<ItemInterface>         $loggedItems
-     * @param array<string, list<string>> $tables
+     * @param list<ItemInterface>       $loggedItems
+     * @param array<string, TableNames> $tables
      *
      * @return array<string, array<string, string>>
      */
@@ -189,7 +190,7 @@ final class RunPlan
                 $higher = ItemCollection::maximum(array_filter(
                     $loggedItems,
                     static fn (ItemInterface $logged): bool => ItemCollection::compare($logged, $version) > 0
-                        && in_array($table, $tables[(string) $logged] ?? [], true)
+                        && ($tables[(string) $logged] ?? null)?->contains($table)
                 ));
                 if ($higher !== null) {
                     $found[$table] = (string) $higher;

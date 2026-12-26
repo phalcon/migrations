@@ -13,12 +13,15 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Version;
 
+use Closure;
+use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Version\ItemCollection;
 use Phalcon\Migrations\Version\RunPlan;
 
 use function array_flip;
 use function array_map;
+use function strcasecmp;
 
 /**
  * The plan of a run, from the version folders, the log, the target and the tables of each version
@@ -146,13 +149,30 @@ final class RunPlanTest extends AbstractTestCase
     public function testSharedTableNamesTheHighestLoggedVersionThatHasIt(): void
     {
         $plan = $this->plan(
-            ['1.0.0', '1.0.5', '1.1.0', '1.2.0'],
-            ['1.0.0', '1.1.0', '1.2.0'],
+            ['1.0.0', '1.0.5', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
+            ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
             null,
-            ['1.0.5' => ['t'], '1.1.0' => ['t'], '1.2.0' => ['t']]
+            ['1.0.5' => ['t'], '1.1.0' => ['t'], '1.2.0' => ['t'], '1.3.0' => ['u']]
         );
 
         $this->assertSame(['1.0.5' => ['t' => '1.2.0']], $plan->sharedTables());
+    }
+
+    /**
+     * The compare of the names is the compare of the database (#745). The name is the name in the missed version.
+     */
+    public function testSharedTablesAreComparedAsTheDatabaseDoes(): void
+    {
+        $versions   = ['1.0.0', '1.0.5', '1.1.0'];
+        $logged     = ['1.0.0', '1.1.0'];
+        $tables     = ['1.0.5' => ['users'], '1.1.0' => ['Users']];
+        $ignoreCase = static fn (string $a, string $b): bool => strcasecmp($a, $b) === 0;
+
+        $this->assertSame([], $this->plan($versions, $logged, null, $tables)->sharedTables());
+        $this->assertSame(
+            ['1.0.5' => ['users' => '1.1.0']],
+            $this->plan($versions, $logged, null, $tables, $ignoreCase)->sharedTables()
+        );
     }
 
     /**
@@ -209,10 +229,17 @@ final class RunPlanTest extends AbstractTestCase
 
     /**
      * The plan of the versions (folders in /m), the logged versions (a list), the target and the
-     * tables of each version
+     * tables of each version, with the compare of the names (with none, the exact name)
      */
-    private function plan(array $versions, array $logged, ?string $target = null, array $tables = []): RunPlan
-    {
+    private function plan(
+        array $versions,
+        array $logged,
+        ?string $target = null,
+        array $tables = [],
+        ?Closure $isSame = null
+    ): RunPlan {
+        $isSame ??= static fn (string $a, string $b): bool => $a === $b;
+
         $items = array_map(static function (string $version) {
             $item = ItemCollection::createItem($version);
             $item->setPath('/m');
@@ -224,7 +251,7 @@ final class RunPlanTest extends AbstractTestCase
             $items,
             array_flip($logged),
             $target === null ? null : ItemCollection::createItem($target),
-            $tables
+            array_map(static fn (array $names): TableNames => TableNames::fromIterable($names, $isSame), $tables)
         );
     }
 
