@@ -962,6 +962,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     extend `AbstractAdapter`, add the method `hidesColumns(string $schema, string $table, int
     $visible): bool`. PHP does not load the class without it. If the database has no rights on
     columns, return `false` ([#763](https://github.com/phalcon/migrations/issues/763)).
+100. MySQL and MariaDB: find the tables with a `BIT` column whose rows a `run` loaded from a data
+     file (`generate --data`). To list the `BIT` columns, use `SELECT table_schema, table_name,
+     column_name FROM information_schema.columns WHERE data_type = 'bit'`. An earlier version loaded
+     the number of the data file as a text. Thus the row has the codes of the characters (`5` gave
+     53), or the `run` stopped with error 1406. The load now writes the number. The rows that an
+     earlier version loaded keep their values: compare them with the data file, and correct them
+     with SQL. A data file that `generate` made from such wrong rows also has the wrong numbers:
+     correct it. If you wrote a digit in a data file to get the code of this character, write the
+     code, for example `53` in place of `5`
+     ([#765](https://github.com/phalcon/migrations/issues/765)).
 
 ### Changes you can see
 
