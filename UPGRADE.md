@@ -1043,6 +1043,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   showed the notice `fputcsv(): Write of ... bytes failed`, `generate` said "Success", and the data
   file had only a part of the rows. If you find this notice in the PHP log, generate that migration
   version again ([#727](https://github.com/phalcon/migrations/issues/727)).
+- `generate` and `migrate-files` stop with `CannotWriteFile` when they cannot write a migration
+  file, for example when the disk is full. `generate` now writes each file to the hidden folder
+  `.generate-<version>` first, also with no data, so the migrations folder must be writable, also
+  with `--force`. When the write of a file fails, the version folder is the same as before. Before,
+  `generate` gave only a PHP warning or notice with exit code 0, and the version had an empty file,
+  a part of a file, or no file for the table. If you find an empty `.php` file in a version folder,
+  generate that migration version again. With `--force`, `generate` now replaces a file that has no
+  write permission, and it replaces a link, not the target of the link. `migrate-files` does not
+  change the file that it cannot write. Before, it said `Updated` for this file, and with a full
+  disk the file lost its end ([#753](https://github.com/phalcon/migrations/issues/753)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
