@@ -29,6 +29,24 @@ final class Issue745Test extends AbstractSqliteTestCase
 {
     use VersionFilesTrait;
 
+    /**
+     * SQLite ignores only the case of the letters a to z: these names are two tables
+     */
+    public function testMissedVersionWithAnotherCaseOfALetterThatIsNotAsciiRuns(): void
+    {
+        $this->writeTable('1.0.0', 'issue_745_É', ['id']);
+        $this->writeTable('1.1.0', 'issue_745_É', ['id', 'x']);
+        [, $error] = $this->runVersions();
+        $this->assertNull($error);
+        $this->writeTable('1.0.5', 'issue_745_é', ['id']);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['id', 'x'], $this->columnNames('issue_745_É'));
+        $this->assertSame(['id'], $this->columnNames('issue_745_é'));
+    }
+
     #[TestWith([[]], 'run')]
     #[TestWith([['dry' => true]], 'dry run')]
     #[TestWith([['tableName' => 'ISSUE_745_T']], 'the option --table')]
@@ -53,5 +71,22 @@ final class Issue745Test extends AbstractSqliteTestCase
             [['id' => 1, 'x' => 5]],
             Migration::getAdapter()->fetchAll('SELECT * FROM Issue_745_T')
         );
+    }
+
+    /**
+     * The message has each file of the table in the missed version: the user must remove all of them
+     */
+    public function testMissedVersionWithTwoFilesOfTheTableNamesTheTwo(): void
+    {
+        $this->writeTable('1.1.0', 'Issue_745_T', ['id', 'x']);
+        [, $error] = $this->runVersions();
+        $this->assertNull($error);
+        $this->writeTable('1.0.5', 'Issue_745_T', ['id']);
+        $this->writeTable('1.0.5', 'issue_745_t', ['id']);
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+        $this->assertStringContainsString('Issue_745_T (1.1.0), issue_745_t (1.1.0)', $error->getMessage());
     }
 }

@@ -149,10 +149,10 @@ final class RunPlanTest extends AbstractTestCase
     public function testSharedTableNamesTheHighestLoggedVersionThatHasIt(): void
     {
         $plan = $this->plan(
-            ['1.0.0', '1.0.5', '1.1.0', '1.2.0'],
-            ['1.0.0', '1.1.0', '1.2.0'],
+            ['1.0.0', '1.0.5', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
+            ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'],
             null,
-            ['1.0.5' => ['t'], '1.1.0' => ['t'], '1.2.0' => ['t']]
+            ['1.0.5' => ['t'], '1.1.0' => ['t'], '1.2.0' => ['t'], '1.3.0' => ['u']]
         );
 
         $this->assertSame(['1.0.5' => ['t' => '1.2.0']], $plan->sharedTables());

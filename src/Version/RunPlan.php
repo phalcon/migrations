@@ -27,7 +27,7 @@ use function ksort;
 /**
  * The plan of a run, before it changes the database (#346): from the version folders, the log,
  * the target version and the tables of each version. It does not read the database (only the
- * compare of the table names can read a setting of the server, #745) and it prints nothing.
+ * compare of the table names can ask the server for its rule, #745) and it prints nothing.
  *
  * - Forward: each version up to the target that is not in the log is applied, from the lowest.
  * - Back (the target is lower than the start): each logged version above the target is rolled

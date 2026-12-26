@@ -13,11 +13,13 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\VersionFilesTrait;
 
 /**
- * MySQL with lower_case_table_names 0 (the test server) has two tables for two names with another letter case: the missed version takes back no table
+ * MySQL with lower_case_table_names 0 (the CI) has two tables for two names with another letter case: the missed
+ * version takes back no table. With another value, the names are one table, and the run stops.
  *
  * @see https://github.com/phalcon/migrations/issues/745
  */
@@ -25,7 +27,7 @@ final class Issue745Test extends AbstractMysqlTestCase
 {
     use VersionFilesTrait;
 
-    public function testMissedVersionWithTheNameInAnotherCaseRuns(): void
+    public function testMissedVersionWithTheNameInAnotherCase(): void
     {
         $this->writeTable('1.0.0', 'Issue_745_T', ['id']);
         $this->writeTable('1.1.0', 'Issue_745_T', ['id', 'x']);
@@ -35,8 +37,15 @@ final class Issue745Test extends AbstractMysqlTestCase
 
         [, $error] = $this->runVersions();
 
-        $this->assertNull($error);
         $this->assertSame(['id', 'x'], $this->columnNames('Issue_745_T'));
+        $server = $this->getPhalconDb()->fetchOne('SELECT @@lower_case_table_names AS value');
+        if ((int) $server['value'] !== 0) {
+            $this->assertInstanceOf(MissedVersionSharesTables::class, $error);
+
+            return;
+        }
+
+        $this->assertNull($error);
         $this->assertSame(['id'], $this->columnNames('issue_745_t'));
     }
 }
