@@ -23,8 +23,7 @@ use function glob;
 use function implode;
 use function ob_end_clean;
 use function ob_start;
-
-use const GLOB_BRACE;
+use function scandir;
 
 /**
  * generate with the name of a view wrote a table file, and the next generate wrote a drop file. Now it stops
@@ -52,6 +51,18 @@ trait Issue757Trait
     }
 
     /**
+     * No file of the table before the view
+     *
+     * @param array<string, mixed> $options
+     */
+    #[TestWith([[]])]
+    #[TestWith([['exportData' => 'always']])]
+    public function testGenerateOfATableAndAViewWritesNoFile(array $options): void
+    {
+        $this->assertStops('issue_757_a,issue_757_view', 'issue_757_view', $options);
+    }
+
+    /**
      * @param array<string, mixed> $options
      */
     #[TestWith([[]])]
@@ -64,16 +75,6 @@ trait Issue757Trait
     }
 
     /**
-     * No file of the table before the view
-     */
-    #[TestWith([[]])]
-    #[TestWith([['exportData' => 'always']])]
-    public function testGenerateOfATableAndAViewWritesNoFile(array $options): void
-    {
-        $this->assertStops('issue_757_a,issue_757_view', 'issue_757_view', $options);
-    }
-
-    /**
      * @param array<string, mixed> $options
      */
     private function assertStops(string $tables, string $name, array $options = []): void
@@ -83,7 +84,8 @@ trait Issue757Trait
             $this->generate($dir, $tables, $options);
         } catch (DatabaseTableNotFound $e) {
             $this->assertStringContainsString("'{$name}'", $e->getMessage());
-            $this->assertSame([], glob($dir . '/{,.}[!.]*', GLOB_BRACE));
+            // Also no hidden folder
+            $this->assertSame(['.', '..'], scandir($dir));
 
             return;
         }

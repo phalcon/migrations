@@ -25,6 +25,16 @@ final class Issue757Test extends AbstractSqliteTestCase
     use Issue757Trait;
 
     /**
+     * SQLite finds a view with a name in another letter case. Its internal tables are not tables of the user.
+     */
+    #[TestWith(['ISSUE_757_VIEW'])]
+    #[TestWith(['sqlite_master'])]
+    public function testGenerateOfAnotherNameThatIsNoTableStops(string $name): void
+    {
+        $this->assertStops($name, $name);
+    }
+
+    /**
      * A virtual table is in the list of the tables
      */
     public function testGenerateOfAVirtualTableWritesItsFile(): void
@@ -35,15 +45,5 @@ final class Issue757Test extends AbstractSqliteTestCase
         $this->generate($dir, 'issue_757_text');
 
         $this->assertSame('issue_757_text.php', $this->fileNames($dir));
-    }
-
-    /**
-     * SQLite finds a view with a name in another letter case. Its internal tables are not tables of the user.
-     */
-    #[TestWith(['ISSUE_757_VIEW'])]
-    #[TestWith(['sqlite_master'])]
-    public function testGenerateOfAnotherNameThatIsNoTableStops(string $name): void
-    {
-        $this->assertStops($name, $name);
     }
 }
