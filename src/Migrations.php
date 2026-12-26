@@ -35,6 +35,7 @@ use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
+use Phalcon\Migrations\Exception\ExportTablesNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
@@ -45,6 +46,7 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableNameNotValid;
 use Phalcon\Migrations\Exception\TableNotInMigrations;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -63,6 +65,7 @@ use Phalcon\Migrations\Version\RunPlan;
 use Phalcon\Migrations\Version\Stamp;
 use Phalcon\Migrations\Version\TimestampedItem;
 use SplFileInfo;
+use Stringable;
 use Throwable;
 
 use function array_column;
@@ -87,6 +90,7 @@ use function explode;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
+use function get_debug_type;
 use function implode;
 use function in_array;
 use function is_array;
@@ -95,6 +99,7 @@ use function is_dir;
 use function is_file;
 use function is_link;
 use function is_readable;
+use function is_scalar;
 use function is_writable;
 use function iterator_to_array;
 use function join;
@@ -408,7 +413,7 @@ class Migrations
 
         // The scope as given: a prefix becomes the list of its tables in the database
         $scope     = (string) $optionStack->offsetGet('tableName');
-        $tableList = $optionStack->offsetGet('tableName');
+        $tableList = $scope;
         $prefix    = '';
         if ($tableList !== '@') {
             $prefix = $optionStack->getPrefixOption($tableList);
@@ -983,6 +988,19 @@ class Migrations
         if (!empty($exportData) && !in_array($exportData, ['always', 'oncreate'], true)) {
             throw new ExportDataNotValid(var_export($exportData, true));
         }
+
+        self::checkTableName($options);
+
+        $exportTables = ($options['exportDataFromTables'] ?? null) ?: [];
+        if (!is_array($exportTables)) {
+            throw new ExportTablesNotValid(get_debug_type($exportTables));
+        }
+
+        foreach ($exportTables as $table) {
+            if (!self::isName($table)) {
+                throw new ExportTablesNotValid(get_debug_type($table));
+            }
+        }
     }
 
     /**
@@ -1027,6 +1045,19 @@ class Migrations
                     (string) $start
                 );
             }
+        }
+    }
+
+    /**
+     * The option tableName is a text. True is not the table "1" (#737).
+     *
+     * @throws TableNameNotValid
+     */
+    private static function checkTableName(array $options): void
+    {
+        $tableName = $options['tableName'] ?? null;
+        if (!self::isName($tableName)) {
+            throw new TableNameNotValid(get_debug_type($tableName));
         }
     }
 
@@ -1374,6 +1405,15 @@ class Migrations
     }
 
     /**
+     * The value can be a table name: a name of digits can be an integer (#709), and null or an
+     * empty value is no name. True and an array are not a name (#737).
+     */
+    private static function isName(mixed $value): bool
+    {
+        return $value === null || $value instanceof Stringable || (is_scalar($value) && $value !== true);
+    }
+
+    /**
      * A file with the extension php, in any case
      */
     private static function isPhpFile(SplFileInfo $file): bool
@@ -1482,7 +1522,7 @@ class Migrations
             $finalVersion = VersionCollection::createItem($options['version']);
         }
 
-        $optionStack->offsetSetOrDefault('tableName', $options['tableName'] ?? null, '@');
+        $optionStack->offsetSetOrDefault('tableName', (string) ($options['tableName'] ?? ''), '@');
 
         if (empty($versionItems)) {
             $migrationsPath = is_array($migrationsDirList) ?
@@ -1767,6 +1807,7 @@ class Migrations
      *
      * @throws ConfigMustBeInstance
      * @throws DatabaseAdapterNotSet
+     * @throws TableNameNotValid
      */
     private static function startAction(array $options): Config
     {
@@ -1782,6 +1823,8 @@ class Migrations
         if ($config->adapter === null) {
             throw new DatabaseAdapterNotSet();
         }
+
+        self::checkTableName($options);
 
         return $config;
     }

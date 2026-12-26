@@ -14,12 +14,14 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use ArrayObject;
+use Phalcon\Migrations\Exception\ExportTablesNotValid;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedOption;
 use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_combine;
 use function array_map;
@@ -364,6 +366,18 @@ final class ConfigTest extends AbstractTestCase
         $this->assertNull($config->username);
     }
 
+    /**
+     * A framework config object gives its lists as objects
+     *
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    public function testFromArrayWithExportDataFromTablesAsObject(): void
+    {
+        $config = Config::fromArray(['application' => ['export-data-from-tables' => new ArrayObject(['a', 'b'])]]);
+
+        $this->assertSame(['a', 'b'], $config->exportDataFromTables);
+    }
+
     public function testFromArrayWithExportDataFromTablesAsString(): void
     {
         $config = Config::fromArray([
@@ -374,6 +388,23 @@ final class ConfigTest extends AbstractTestCase
 
         // A space after a comma is not a part of the name (#334)
         $this->assertSame(['table1', 'table2', 'table3'], $config->exportDataFromTables);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    #[TestWith([123, 'int'])]
+    #[TestWith([true, 'bool'])]
+    #[TestWith([false, 'bool'])]
+    #[TestWith([1.5, 'float'])]
+    public function testFromArrayWithExportDataFromTablesNotValidThrows(mixed $value, string $type): void
+    {
+        $this->expectException(ExportTablesNotValid::class);
+        $this->expectExceptionMessage(
+            "The option export-data-from-tables (exportDataFromTables) needs a list of table names, not $type"
+        );
+
+        Config::fromArray(['application' => ['export-data-from-tables' => $value]]);
     }
 
     /**
