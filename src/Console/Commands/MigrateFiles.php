@@ -40,6 +40,7 @@ use const PHP_EOL;
 class MigrateFiles implements CommandsInterface
 {
     use BooleanOptionTrait;
+    use ValueOptionTrait;
 
     private const REPLACEMENTS = [
         'use Phalcon\Db\Column;'    => 'use Phalcon\Migrations\Db\Column;',
@@ -82,6 +83,8 @@ class MigrateFiles implements CommandsInterface
 
     public function run(): void
     {
+        $this->checkValues();
+
         $path = $this->parser->get('migrations');
         if (!$path) {
             $path = $this->parser->get(1);

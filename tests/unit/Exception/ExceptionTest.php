@@ -38,6 +38,7 @@ use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
+use Phalcon\Migrations\Exception\ExportTablesNotValid;
 use Phalcon\Migrations\Exception\FailedToAddColumn;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\FailedToAddIndex;
@@ -77,6 +78,7 @@ use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\MorphReplacesColumnData;
+use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\ReferencedColumnsUnknown;
@@ -91,6 +93,7 @@ use Phalcon\Migrations\Exception\SystemVersionedTable;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
+use Phalcon\Migrations\Exception\TableNameNotValid;
 use Phalcon\Migrations\Exception\TableNotInMigrations;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
@@ -281,6 +284,12 @@ final class ExceptionTest extends AbstractTestCase
                 ["'sometimes'"],
                 InvalidArgumentException::class,
                 "The option data (exportData) accepts only always or oncreate, not 'sometimes'",
+            ],
+            'ExportTablesNotValid' => [
+                ExportTablesNotValid::class,
+                ['int'],
+                InvalidArgumentException::class,
+                'The option export-data-from-tables (exportDataFromTables) needs a list of table names, not int',
             ],
             'FailedToAddColumn' => [
                 FailedToAddColumn::class,
@@ -597,6 +606,12 @@ final class ExceptionTest extends AbstractTestCase
                 . "generated column 'sum'. MySQL and MariaDB write the result of the expression over the data. "
                 . 'To replace the column, drop it in one version and add the generated column in the next version.',
             ],
+            'OptionNeedsValue' => [
+                OptionNeedsValue::class,
+                ['log-table'],
+                InvalidArgumentException::class,
+                'The option --log-table needs a value, for example --log-table=<value>',
+            ],
             'ParametersNotDefined' => [
                 ParametersNotDefined::class,
                 ['ListTablesDb::listTablesForPrefix'],
@@ -695,6 +710,12 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The name of the table 'a\\0b' cannot be a file name: it has '/', '\\' or a NUL byte, or it "
                 . "is '.' or '..'. Rename the table, or leave it out of generate.",
+            ],
+            'TableNameNotValid' => [
+                TableNameNotValid::class,
+                ['bool'],
+                InvalidArgumentException::class,
+                'The option table (tableName) needs a text, not bool',
             ],
             'TableNotInMigrations' => [
                 TableNotInMigrations::class,

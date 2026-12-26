@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Utils;
 
+use Phalcon\Migrations\Exception\ExportTablesNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedOption;
@@ -25,6 +26,7 @@ use function array_keys;
 use function array_map;
 use function array_merge;
 use function explode;
+use function get_debug_type;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -119,6 +121,10 @@ final class Config
         $exportDataFromTables = $app['export-data-from-tables'] ?? [];
         if (is_string($exportDataFromTables)) {
             $exportDataFromTables = array_map('trim', explode(',', $exportDataFromTables));
+        } elseif ($exportDataFromTables instanceof Traversable) {
+            $exportDataFromTables = iterator_to_array($exportDataFromTables, false);
+        } elseif (!is_array($exportDataFromTables)) {
+            throw new ExportTablesNotValid(get_debug_type($exportDataFromTables));
         }
 
         // The PDO name pgsql is an alias of postgresql: one name for the dialect

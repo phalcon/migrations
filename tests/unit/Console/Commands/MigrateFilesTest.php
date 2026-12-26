@@ -19,6 +19,7 @@ use Phalcon\Migrations\Console\Commands\MigrateFiles;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
+use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 use function array_merge;
@@ -115,6 +116,17 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->expectExceptionMessage('Directory not found');
 
         $command->run();
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    public function testRunThrowsWhenMigrationsHasNoValue(): void
+    {
+        $this->expectException(OptionNeedsValue::class);
+        $this->expectExceptionMessage('The option --migrations needs a value, for example --migrations=<value>');
+
+        $this->runCommand(['--migrations']);
     }
 
     public function testRunThrowsWhenMigrationsNotProvided(): void
