@@ -31,6 +31,7 @@ use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
+use Phalcon\Migrations\Exception\DatabaseTableNotVisible;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
@@ -1299,6 +1300,8 @@ class Migrations
      * log table never gets a drop. For all the tables, with no table in the database other than
      * the log table, there is no drop: a database with no table is not a drop of all the tables.
      * A list writes the drop of each listed table (a prefix with no table stops before this).
+     * The database does not show a table on which the user has no right: generate stops for such
+     * a table (#767).
      *
      * @param string[] $dirs
      *
@@ -1325,6 +1328,7 @@ class Migrations
         $tables  = $prefix === '' ? $tables : $tables->startingWith($prefix);
         $listed  = $database->tableNames(self::tableNames($scope));
         $known   = $database->tableNames([...$inDatabase, $logTable]);
+        $schema  = $database->schema ?? '';
         $dropped = [];
         foreach ($tables as $table) {
             if (
@@ -1332,6 +1336,14 @@ class Migrations
                 && !$known->contains($table)
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
+                // Not for a visible view or sequence with the name of the table: tableExists() finds it
+                if (
+                    !$database->adapter->tableExists($table, $schema)
+                    && $database->adapter->hidesColumns($schema, $table, 0)
+                ) {
+                    throw new DatabaseTableNotVisible($table);
+                }
+
                 $dropped[] = $table;
             }
         }

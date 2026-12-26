@@ -32,6 +32,7 @@ use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
+use Phalcon\Migrations\Exception\DatabaseTableNotVisible;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
@@ -251,6 +252,15 @@ final class ExceptionTest extends AbstractTestCase
                 . ' gives an empty name), the table was dropped, it is not a table that generate supports (for example'
                 . ' a view, a temporary table, a foreign table or a table of an extension), or the user of the'
                 . ' connection has no right on it. Correct the name, or leave it out of generate.',
+            ],
+            'DatabaseTableNotVisible' => [
+                DatabaseTableNotVisible::class,
+                ['users'],
+                RuntimeException::class,
+                "The migrations have the table 'users', but the database does not show it to the user of the"
+                . ' connection. The table can exist: a run of its drop file would then drop it with its rows.'
+                . ' Run generate with a user that has the SELECT right on the database (MySQL, MariaDB) or on all'
+                . ' its tables (PostgreSQL), or give a list of the other tables.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,

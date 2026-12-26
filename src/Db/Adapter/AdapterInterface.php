@@ -85,9 +85,9 @@ interface AdapterInterface
 
     /**
      * True when the table can have more columns than the visible ones: the database does not show a column on
-     * which the user has no right (#763)
+     * which the user has no right (#763). With no visible column, true when the table can exist (#767).
      *
-     * @param int $visible The number of the columns of listColumns(), one or more
+     * @param int $visible The number of the columns of listColumns()
      */
     public function hidesColumns(string $schema, string $table, int $visible): bool;
 

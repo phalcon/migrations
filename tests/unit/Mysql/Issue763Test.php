@@ -25,15 +25,15 @@ final class Issue763Test extends AbstractMysqlTestCase
     use Issue763Trait;
 
     /**
-     * Only the error for a missing right is a hidden column, for example not the error for a table that another
-     * program dropped
+     * Only the error for a missing right is a hidden column, for example not the error for a wrong name of a
+     * database
      */
     public function testAnotherErrorGoesOn(): void
     {
         $this->expectException(PDOException::class);
-        $this->expectExceptionMessage('1146');
+        $this->expectExceptionMessage('1102');
 
-        $this->getPhalconDb()->hidesColumns($_ENV['MYSQL_TEST_DB_DATABASE'], 'issue_763_none', 1);
+        $this->getPhalconDb()->hidesColumns('issue_763 ', 'issue_763', 1);
     }
 
     /**

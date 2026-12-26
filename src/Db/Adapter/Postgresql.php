@@ -365,7 +365,8 @@ class Postgresql extends AbstractAdapter
     }
 
     /**
-     * pg_attribute shows each column to each user (#763)
+     * pg_attribute shows each column to each user (#763), also of a sequence or a view. With no visible
+     * column, the system columns count too: a table can have no other column (#767).
      */
     public function hidesColumns(string $schema, string $table, int $visible): bool
     {
@@ -373,7 +374,8 @@ class Postgresql extends AbstractAdapter
             'SELECT COUNT(*) AS columns FROM pg_catalog.pg_attribute a'
             . ' JOIN pg_catalog.pg_class c ON c.oid = a.attrelid'
             . ' JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace'
-            . ' WHERE n.nspname = :schema AND c.relname = :table AND a.attnum > 0 AND NOT a.attisdropped',
+            . ' WHERE n.nspname = :schema AND c.relname = :table AND NOT a.attisdropped'
+            . " AND c.relkind IN ('r', 'p')" . ($visible > 0 ? ' AND a.attnum > 0' : ''),
             ['schema' => $schema, 'table' => $table]
         )['columns'] > $visible;
     }
