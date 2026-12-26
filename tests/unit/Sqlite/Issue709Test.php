@@ -81,7 +81,7 @@ final class Issue709Test extends AbstractSqliteTestCase
 
         $output = $this->export('users');
 
-        $this->assertStringContainsString('CREATE TABLE "Users"', $output);
+        $this->assertStringContainsString('CREATE TABLE "users"', $output);
         $this->assertSame($this->export('@'), $output);
     }
 

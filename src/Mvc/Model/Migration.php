@@ -106,6 +106,7 @@ use function preg_match;
 use function preg_quote;
 use function preg_replace;
 use function realpath;
+use function rsort;
 use function rtrim;
 use function sort;
 use function sprintf;
@@ -318,6 +319,9 @@ class Migration
                 $names[] = $file->getBasename('.php');
             }
         }
+
+        // A run applies two files of one table in the order of their names: the last one is the table of the version
+        rsort($names);
 
         return self::$database->tableNames($names)->find($tableName);
     }

@@ -1233,13 +1233,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   for example `123`, is also the name of a table (before: no data)
   ([#709](https://github.com/phalcon/migrations/issues/709)).
 - SQLite, and MySQL with `lower_case_table_names` other than 0: the files `Users.php` and
-  `users.php` are files of one table, as in the database. `generate` writes the file with the name
-  of the table in the database, also with `--table=users` (was the name of the option). `export`
-  prints one `CREATE TABLE`, from the newest file (was one for each name). A rollback finds the
-  older file with the other name. Before, it did not find this file, and dropped the table. On
-  PostgreSQL, and on MySQL with `lower_case_table_names` 0, these files are two tables: if the
-  migrations also run there, keep one form of the name in the files
-  ([#729](https://github.com/phalcon/migrations/issues/729)).
+  `users.php` are files of one table, as in the database. `generate` writes the migration file and
+  the data file with the name of the table in the database, also with `--table=users` (was the name
+  of the option). With `--force`, these files take the place of the files with the other name in the
+  version. A name that is different only in the letter case makes no new version. `export` prints
+  one `CREATE TABLE`, from the newest file (was one for each name). A rollback finds the older file
+  with the other name. Before, it did not find this file, and dropped the table. On PostgreSQL, and
+  on MySQL with `lower_case_table_names` 0, these files are two tables. If the migrations also run
+  there, give all the files of a table the name that the table has in the database, also in
+  `TABLE_NAME` ([#729](https://github.com/phalcon/migrations/issues/729)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or
