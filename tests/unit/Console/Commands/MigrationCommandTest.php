@@ -826,6 +826,21 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/735
+     */
+    public function testRunGenerateTrimsTheDataTablesOfTheConfig(): void
+    {
+        $dir = $this->getOutputDir('cmd-trim-data-tables');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, ['export-data-from-tables' => ['cmd_trim ']]);
+        $this->sqliteDb($dir)->execute('CREATE TABLE "cmd_trim" ("id" INTEGER)');
+
+        $this->runAction(['generate', '--directory=' . $dir, '--config=config.php', '--migrations=m']);
+
+        $this->assertFileExists($dir . '/m/1.0.0/cmd_trim.dat');
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/82
      */
     public function testRunGenerateTsBasedOfCliWinsOverConfig(): void
