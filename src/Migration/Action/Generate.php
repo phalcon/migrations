@@ -191,14 +191,20 @@ class Generate
 
         $indexes = [];
         foreach ($this->getIndexes() as $indexName => $indexDefinition) {
-            [$fields, $indexType, $lengths] = $indexDefinition;
+            [$fields, $indexType, $lengths, $where] = $indexDefinition;
             $definitions = implode(", ", $fields);
+            // Only MySQL has prefix lengths, and MySQL has no partial index
+            $template  = match (true) {
+                $lengths !== [] => $snippet->getIndexWithLengthsTemplate(),
+                $where !== ''   => $snippet->getIndexWithWhereTemplate(),
+                default         => $snippet->getIndexTemplate(),
+            };
             $indexes[] = sprintf(
-                $lengths === [] ? $snippet->getIndexTemplate() : $snippet->getIndexWithLengthsTemplate(),
+                $template,
                 $this->wrapText((string) $indexName),
                 $definitions,
                 $this->wrapWithQuotes((string) $indexType),
-                implode(', ', $lengths)
+                $where === '' ? implode(', ', $lengths) : $where
             );
         }
 
@@ -353,7 +359,9 @@ class Generate
             }
 
             if (!empty($definition)) {
-                yield $name => [$definition, $index->getType(), $lengths];
+                $where = $index->getWhere() === '' ? '' : $this->wrapText($index->getWhere());
+
+                yield $name => [$definition, $index->getType(), $lengths, $where];
             }
         }
     }

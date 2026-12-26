@@ -877,6 +877,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `export-data-from-tables` (`exportDataFromTables` in the PHP API) with a value that is not a
     list of names, for example `123` or `true`, stops with `ExportTablesNotValid`
     ([#737](https://github.com/phalcon/migrations/issues/737)).
+94. PostgreSQL and SQLite: find the partial indexes (the indexes with a `WHERE`). On PostgreSQL, use
+    `SELECT indexrelid::regclass, pg_get_expr(indpred, indrelid, true) FROM pg_index WHERE indpred
+    IS NOT NULL`. On SQLite, use `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql
+    LIKE '%WHERE%'`. A migration file of an earlier version has no condition for such an index, and
+    a `run` or a rollback of it now drops the index and makes it for all the rows, and prints a
+    line. Before, the index of the table did not change. When two rows have the same value, the
+    database refuses such a `UNIQUE` index, and the `run` stops. PostgreSQL refuses the drop of the
+    index of an `EXCLUDE` constraint, and the `run` stops with `FailedToDropIndex`. Before the first
+    `run`, run `generate` again for such a table, or add the condition to the file as the argument
+    `where` of `Index`, for example `new Index('subs_one_active', ['user_id'], 'UNIQUE', where:
+    'state = 1')`. A new database that a `run` of an old file made has the index for all the rows: a
+    new version with the condition makes the partial index
+    ([#747](https://github.com/phalcon/migrations/issues/747)).
 
 ### Changes you can see
 
@@ -1209,6 +1222,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `new Index('k', ['v'], '', ['v' => 4])` (was `new Index('k', ['v'], '')`). A `run` of the
     file makes the prefix index (was an index on the full column, or a stop on a `TEXT` or
     `BLOB` column) ([#624](https://github.com/phalcon/migrations/issues/624));
+  - PostgreSQL and SQLite: a partial index has its condition, for example `new
+    Index('subs_one_active', ['user_id'], 'UNIQUE', where: 'state = 1')` (was `new
+    Index('subs_one_active', ['user_id'], 'UNIQUE')`). A `run` of the file makes the partial index
+    (was an index for all the rows) ([#747](https://github.com/phalcon/migrations/issues/747));
   - MySQL (not MariaDB): a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for
     example `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00`
     is `""` (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));

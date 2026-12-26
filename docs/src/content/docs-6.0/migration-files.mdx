@@ -549,6 +549,29 @@ $indexes = [
 
 `generate` writes the prefix lengths that MySQL gives. The morph compares them: a new prefix length, or a prefix length that the file does not have, makes the index again. A prefix length is an integer above 0, for a column of the index. Else the morph of the file stops with `IndexPrefixNotValid`. MySQL makes a full index for a prefix length that is the length of the column, for example `10` on a `VARCHAR(10)` column: write no prefix length for such a column, else each run makes the index again. PostgreSQL and SQLite have no prefix length: the morph of such an index stops with `IndexPrefixNotSupported` before the SQL.
 
+On PostgreSQL and SQLite, an index can have a condition (a partial index): the index has only the rows for which the condition is true. Thus a `UNIQUE` index is a rule for these rows only. The argument `where` of `Index` gives the condition, the SQL after the `WHERE`:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+
+$indexes = [
+    new Index('subs_one_active', ['user_id'], 'UNIQUE', where: 'state = 1'),
+    new Index('subs_note', ['note'], where: 'note IS NOT NULL'),
+];
+```
+
+`generate` writes the text that the database gives. The morph compares the texts: another condition, or a condition that the file does not have, makes the index again. SQLite keeps the text of the file. PostgreSQL can give another text than the file. Then the morph makes the index again at each run, and prints this message:
+
+```
+The index <name> of the table <table>: the database gives the condition '<server text>' for '<file text>'. Write the text of the database in the migration file, else each run makes the index again.
+```
+
+A primary key cannot have a condition: such a file stops with `IndexWhereNotValid`. MySQL has no partial indexes: the add of such an index stops with the message of `IndexWhereNotSupported`, before its SQL.
+
+The package does not keep the other parts of an index. On PostgreSQL, these are for example the method (`USING hash`), the operator class, `COLLATE`, `DESC`, `NULLS FIRST` and `NULLS NOT DISTINCT`, and the `INCLUDE` columns become usual columns of the index. On SQLite, these are `COLLATE` and `DESC` of a column.
+
 ## Foreign key definition
 
 `new Reference($name, $definition)` defines a foreign key in the `references` key of the definition. The `$definition` argument has these keys:
@@ -609,13 +632,20 @@ The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run
 
 On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
-The morph drops an index with a part on an expression, for example `lower(email)`, that the file does not have (see [Index definition](#index-definition)). For each such index, the morph prints this message:
+The morph drops an index with a part on an expression, for example `lower(email)`, or with a condition (a partial index) that the file does not have (see [Index definition](#index-definition)). For each such index, the morph prints one of these messages:
 
 ```
 The index <name> of the table <table> has a part on an expression and is not in the migration file: the morph drops it
+The index <name> of the table <table> has a WHERE condition and is not in the migration file: the morph drops it
 ```
 
-The morph drops these indexes, and the indexes on an expression that the file changes, before the column changes: MySQL refuses to drop or to rename a column that such an index uses.
+When the table has a partial index and the file has this index with no condition, the morph makes the index again and prints this message:
+
+```
+The index <name> of the table <table> has the condition '<condition>' and the migration file has no condition: the morph makes the index for all the rows
+```
+
+The morph drops these indexes, and the indexes on an expression or with a condition that the file changes, before the column changes: MySQL refuses to drop or to rename a column that an index on an expression uses, and SQLite refuses to drop a column that the condition of an index uses.
 
 ## Table options
 

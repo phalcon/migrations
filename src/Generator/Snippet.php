@@ -58,6 +58,14 @@ class Snippet
         return "new Index(%s, [%s], %s, [%s])";
     }
 
+    /**
+     * A partial index (PostgreSQL and SQLite, #747)
+     */
+    public function getIndexWithWhereTemplate(): string
+    {
+        return "new Index(%s, [%s], %s, where: %s)";
+    }
+
     public function getMorphTemplate(): string
     {
         return "\$this->morphTable(%s, [\n%s]);";

@@ -272,6 +272,7 @@ The children of `InvalidArgumentException`:
 | `ExportTablesNotValid`          | `export-data-from-tables` (`exportDataFromTables`) is not a list of table names                           |
 | `IndexNotValid`                 | An item of the `indexes` of a table definition is not an `Index` object                                   |
 | `IndexPrefixNotValid`           | A prefix length of an index is not an integer above 0, or is for a name that is not a column of the index |
+| `IndexWhereNotValid`            | A primary key has a `WHERE` condition                                                                     |
 | `InvalidBooleanOption`          | The value of a boolean CLI option is not a boolean, for example `--force=maybe`                           |
 | `LockWaitNotValid`              | `lock-wait` (`--lock-wait`) is not a whole number of seconds, 0 or more                                   |
 | `MigrationsDirectoryNotDefined` | `generate` has no migrations directory                                                                    |
@@ -329,6 +330,7 @@ The children of `RuntimeException`:
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
 | `IndexColumnNotInTable`           | An index of the file, or of a direct call on SQLite, has a column that the table does not have             |
 | `IndexPrefixNotSupported`         | An index of the migration file has a prefix length, on a database other than MySQL                         |
+| `IndexWhereNotSupported`          | An index of the migration file has a `WHERE` condition, on MySQL                                           |
 | `JsonColumnAsLongtext`            | The file has `TYPE_LONGTEXT` for a MariaDB `JSON` column (a file of an old version)                        |
 | `LogFolderIsFile`                 | The directory of the file log is a file, for example `.phalcon`                                            |
 | `LogImportNoTables`               | `import-log`: the database has no table other than the log table                                           |

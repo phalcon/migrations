@@ -370,13 +370,15 @@ class Postgresql extends AbstractAdapter
             // Each part of the index, in the order of the index. The number of
             // a part on an expression is 0: it has no column, so the name is
             // null (#391), and the read takes the text of the part (#410). A
-            // partitioned table has the relkind 'p' (#443).
+            // partitioned table has the relkind 'p' (#443). A partial index has a
+            // condition (#747).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
                  ix.indisprimary        AS is_primary,
                  a.attname              AS column_name,
-                 pg_get_indexdef(ix.indexrelid, k.position::int, true) AS expression
+                 pg_get_indexdef(ix.indexrelid, k.position::int, true) AS expression,
+                 pg_get_expr(ix.indpred, ix.indrelid, true) AS condition
              FROM pg_class t
              JOIN pg_index ix  ON t.oid = ix.indrelid
              JOIN pg_class i   ON i.oid = ix.indexrelid
@@ -398,6 +400,7 @@ class Postgresql extends AbstractAdapter
                     ?? new IndexExpression($this->dialect->normalExpression((string) $row['expression'])),
                 'primary' => (bool) $row['is_primary'],
                 'unique'  => !$row['non_unique'],
+                'where'   => $this->dialect->normalExpression((string) $row['condition']),
             ];
         }
 

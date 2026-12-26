@@ -124,7 +124,7 @@ interface DialectInterface
 
     /**
      * The text of an expression in one form for each session: the default, the expression of a
-     * generated column or a part of an index (#717)
+     * generated column, a part of an index (#717) or the condition of an index (#747)
      */
     public function normalExpression(string $expression): string;
 

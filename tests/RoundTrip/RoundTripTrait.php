@@ -301,7 +301,8 @@ trait RoundTripTrait
 
     /**
      * An index case of a database: the table rt_<name> with the columns id and email, and the
-     * index rt_<name>_email with the parts, in the texts that the database gives (#410)
+     * index rt_<name>_email with the parts and the condition (#747), in the texts that the
+     * database gives (#410)
      *
      * @param array<string|IndexExpression> $parts
      */
@@ -309,7 +310,8 @@ trait RoundTripTrait
         string $name,
         Column $email,
         array $parts,
-        string $type = ''
+        string $type = '',
+        string $where = ''
     ): RoundTripCase {
         return new RoundTripCase([
             'rt_' . $name => [
@@ -317,7 +319,7 @@ trait RoundTripTrait
                     new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => true, 'primary' => true]),
                     $email,
                 ],
-                'indexes' => [new Index('rt_' . $name . '_email', $parts, $type)],
+                'indexes' => [new Index('rt_' . $name . '_email', $parts, $type, where: $where)],
             ],
         ]);
     }

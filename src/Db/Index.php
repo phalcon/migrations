@@ -14,12 +14,14 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Db;
 
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
+use Phalcon\Migrations\Exception\IndexWhereNotValid;
 
 use function array_map;
 use function in_array;
 use function is_int;
 use function ksort;
 use function strtoupper;
+use function trim;
 
 use const SORT_STRING;
 
@@ -34,20 +36,33 @@ final class Index
      */
     private readonly array $prefixLengths;
 
+    private readonly string $where;
+
     /**
      * @param array<string|IndexExpression> $columns       The parts: a column name, or an
      *                                                     expression (#410)
      * @param array<int|string, mixed>      $prefixLengths MySQL: the prefix length of a column
      *                                                     part, by the column name (#624)
+     * @param string                        $where         PostgreSQL and SQLite: the condition of a
+     *                                                     partial index, as the SQL after the WHERE
+     *                                                     for the database of the file (#747)
      *
      * @throws IndexPrefixNotValid
+     * @throws IndexWhereNotValid
      */
     public function __construct(
         private readonly string $name,
         private readonly array $columns,
         private readonly string $type = '',
         array $prefixLengths = [],
+        string $where = '',
     ) {
+        // The database gives the condition with no spaces at its ends
+        $this->where = trim($where);
+        if ($this->where !== '' && $this->isPrimary()) {
+            throw new IndexWhereNotValid($name);
+        }
+
         // A length is an integer: a text or a float makes an index that differs at each run. PHP
         // makes a key of digits an int: compare the name as a text.
         $lengths = [];
@@ -117,6 +132,14 @@ final class Index
     }
 
     /**
+     * The condition of a partial index, else an empty text (#747)
+     */
+    public function getWhere(): string
+    {
+        return $this->where;
+    }
+
+    /**
      * An index with a part on an expression (#391, #410)
      */
     public function hasExpression(): bool
@@ -133,12 +156,14 @@ final class Index
     /**
      * The same parts in the same order: a column name by its name, an expression by its text. A
      * name is never an expression (#410). Also the same prefix lengths, in any order of the list:
-     * a name with a length in it, for example v(4), is not the column v with a length (#624).
+     * a name with a length in it, for example v(4), is not the column v with a length (#624). Also
+     * the same text of the condition (#747).
      */
     public function hasSameParts(Index $other): bool
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns())
-            && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths());
+            && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths())
+            && $this->where === $other->getWhere();
     }
 
     /**

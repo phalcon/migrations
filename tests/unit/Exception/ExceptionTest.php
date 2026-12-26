@@ -57,6 +57,8 @@ use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
+use Phalcon\Migrations\Exception\IndexWhereNotSupported;
+use Phalcon\Migrations\Exception\IndexWhereNotValid;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\JsonColumnAsLongtext;
@@ -430,6 +432,20 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The index 'idx_email' has a prefix length. Only MySQL has prefix lengths: remove them from the "
                 . 'migration file.',
+            ],
+            'IndexWhereNotSupported' => [
+                IndexWhereNotSupported::class,
+                ['idx_email'],
+                RuntimeException::class,
+                "The index 'idx_email' has a WHERE condition. MySQL has no partial indexes: remove the condition from "
+                . 'the migration file.',
+            ],
+            'IndexWhereNotValid' => [
+                IndexWhereNotValid::class,
+                ['t_pkey'],
+                InvalidArgumentException::class,
+                "The primary key 't_pkey' has a WHERE condition. A primary key is for all the rows: remove the "
+                . 'condition.',
             ],
             'InvalidBooleanOption' => [
                 InvalidBooleanOption::class,

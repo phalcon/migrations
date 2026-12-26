@@ -20,6 +20,7 @@ use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\IndexWhereNotSupported;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 
 use function array_column;
@@ -360,6 +361,8 @@ class Mysql extends AbstractAdapter
 
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
+        $this->checkNoWhere($index);
+
         $t    = $this->qualifyTable($table, $schema);
         $name = $this->connection->quoteIdentifier($index->getName());
         $cols = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
@@ -463,6 +466,7 @@ class Mysql extends AbstractAdapter
         }
 
         foreach ($definition['indexes'] ?? [] as $index) {
+            $this->checkNoWhere($index);
             if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
                 $parts[] = "    PRIMARY KEY ({$cols})";
@@ -750,6 +754,18 @@ class Mysql extends AbstractAdapter
         $sql .= $column->isStored() ? ' STORED' : ' VIRTUAL';
 
         return $column->isNotNull() ? $sql . ' NOT NULL' : $sql;
+    }
+
+    /**
+     * MySQL has no partial index: an index for all the rows has another rule (#747)
+     *
+     * @throws IndexWhereNotSupported
+     */
+    private function checkNoWhere(Index $index): void
+    {
+        if ($index->getWhere() !== '') {
+            throw new IndexWhereNotSupported($index->getName());
+        }
     }
 
     /**

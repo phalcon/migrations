@@ -195,6 +195,18 @@ final class Connection
         $this->perform($sql, $values);
     }
 
+    /**
+     * Runs a statement that an adapter made, with no placeholders: PDO must not read the operator ? of JSONB in an
+     * expression as a placeholder (#747). In execute(), the SQL of a user has ?? for this operator.
+     *
+     * @internal
+     */
+    public function executeDdl(string $sql): void
+    {
+        $this->log($sql);
+        $this->profile($sql, fn () => $this->pdo()->exec($sql));
+    }
+
     public function fetchAll(string $sql, array $values = []): array
     {
         $this->log($sql);
@@ -463,22 +475,36 @@ final class Connection
 
     private function perform(string $sql, array $values): PDOStatement
     {
+        return $this->profile($sql, function () use ($sql, $values): PDOStatement {
+            $sth = $this->pdo()->prepare($sql);
+            foreach ($values as $key => $value) {
+                $placeholder = is_int($key) ? $key + 1 : $key;
+                $sth->bindValue($placeholder, $value);
+            }
+
+            $sth->execute();
+
+            return $sth;
+        });
+    }
+
+    /**
+     * Runs calls of PDO for one statement, with its line of the profiler
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return T
+     */
+    private function profile(string $sql, callable $call): mixed
+    {
         $start = microtime(true);
         $this->profiler?->start($sql, $start);
 
         // A failed query (or connect) also ends its line of the profiler (#503)
         try {
-            return $this->pdoCall(function () use ($sql, $values): PDOStatement {
-                $sth = $this->pdo()->prepare($sql);
-                foreach ($values as $key => $value) {
-                    $placeholder = is_int($key) ? $key + 1 : $key;
-                    $sth->bindValue($placeholder, $value);
-                }
-
-                $sth->execute();
-
-                return $sth;
-            });
+            return $this->pdoCall($call);
         } finally {
             $this->profiler?->end($start, microtime(true));
         }

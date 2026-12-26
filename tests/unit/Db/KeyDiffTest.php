@@ -209,7 +209,7 @@ final class KeyDiffTest extends AbstractTestCase
     }
 
     /**
-     * The drops of the table indexes on an expression: another definition, or
+     * The drops of the table indexes on an expression or with a condition (#747): another definition, or
      * not in the file. The morph drops them before the column changes (#410).
      */
     #[DataProvider('dialectProvider')]
@@ -221,16 +221,18 @@ final class KeyDiffTest extends AbstractTestCase
                 new Index('ix_b', ['c']),
                 new Index('ix_lower', [new IndexExpression('lower(c)')]),
                 new Index('ix_same', [new IndexExpression('abs(a)')]),
+                new Index('ix_state', ['a'], where: 'b = 2'),
             ],
             [
                 new Index('ix_b', ['b']),
                 new Index('ix_lower', [new IndexExpression('lower(b)')]),
                 new Index('ix_same', [new IndexExpression('abs(a)')]),
                 new Index('ix_gone', ['a', new IndexExpression('abs(a)')]),
+                new Index('ix_state', ['a'], where: 'b = 1'),
             ]
         );
 
-        $this->assertSame(['ix_lower', 'ix_gone'], $drops);
+        $this->assertSame(['ix_lower', 'ix_state', 'ix_gone'], $drops);
     }
 
     /**

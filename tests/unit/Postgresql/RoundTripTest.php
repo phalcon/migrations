@@ -116,6 +116,13 @@ final class RoundTripTest extends AbstractPostgresqlTestCase
                 $email,
                 [new IndexExpression("(email::text || '-x'::text)")]
             ),
+            'index_partial'           => self::expressionIndexCase(
+                'index_partial',
+                $email,
+                ['id', new IndexExpression('lower(email::text)')],
+                Index::TYPE_UNIQUE,
+                "email::text = ANY (ARRAY['a'::character varying::text, 'b'::character varying::text])"
+            ),
             // The database gives the value in the time zone of the session (#667)
             'timestamptz'        => RoundTripCase::column(
                 'timestamptz',

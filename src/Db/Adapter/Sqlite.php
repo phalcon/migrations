@@ -98,6 +98,20 @@ class Sqlite extends AbstractAdapter
     }
 
     /**
+     * The condition of the CREATE INDEX of a partial index: the text after the WHERE that comes after the
+     * list of the parts (#747)
+     */
+    private static function indexWhere(string $sql): string
+    {
+        // The possessive form does not go back, so a long gap does not stop the pattern
+        return (string) preg_replace(
+            '~\A\)(?:\s++|--[^\n]*+|/\*.*?\*/)*+WHERE~is',
+            '',
+            substr($sql, self::listParts($sql)[1])
+        );
+    }
+
+    /**
      * The parts of the first list in parentheses out of quotes, split at each
      * comma of the list, and the position of the parenthesis that ends the
      * list (the length of the text when the list has no end). A comma or a
@@ -409,8 +423,13 @@ class Sqlite extends AbstractAdapter
                 }
             }
 
-            $type         = $unique ? Index::TYPE_UNIQUE : '';
-            $indexes[$name] = new Index($name, $cols, $type);
+            // The text of the condition is only in the SQL of the index (#747)
+            $where = $idx['partial']
+                ? self::indexWhere($this->getIndexSql($this->schemaName($schema), $name))
+                : '';
+
+            $type           = $unique ? Index::TYPE_UNIQUE : '';
+            $indexes[$name] = new Index($name, $cols, $type, where: $where);
         }
 
         // SQLite gives no index for the primary key. A key of more than one

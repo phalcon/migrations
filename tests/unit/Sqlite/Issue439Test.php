@@ -36,13 +36,12 @@ final class Issue439Test extends AbstractSqliteTestCase
 
     /**
      * An object of the schema that stops the drop of the column code. The morph drops an index
-     * with an expression that the file does not have before the column drop (#410).
+     * with an expression (#410) or a condition (#747) that the file does not have before the column drop.
      */
     public static function failedDropProvider(): array
     {
         return [
-            'a partial index' => ['CREATE INDEX issue_439_users_part ON issue_439_users (note) WHERE code > 0'],
-            'a view'          => ['CREATE VIEW issue_439_users_view AS SELECT code FROM issue_439_users'],
+            'a view' => ['CREATE VIEW issue_439_users_view AS SELECT code FROM issue_439_users'],
         ];
     }
 
