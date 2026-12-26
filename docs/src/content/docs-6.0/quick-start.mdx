@@ -94,6 +94,8 @@ vendor/bin/phalcon-migrations run
 
 With `--table`, `run` migrates only the named tables of each version, but it adds the full version to the log. A later `run`, with or without `--table`, does not run the other tables of that version. It shows `Version 1.0.1 was already applied`. To run the other tables of the version, remove the version from the log, or roll back the version.
 
+`run` compares the names of `--table` with the names of the migration files, as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter. When no version has a file for a name, `run` stops with an error, and the tables and the log do not change. When only some versions have a file for the table, `run` also adds the other versions to the log. For a prefix, for example `--table=user*`, one file with the prefix is sufficient. The case of the letters of a prefix always matters.
+
 Use `--table` when one migrations directory has the migrations of more than one database, and each database uses its own tables and its own log.
 
 If a version of the log has no version directory, for example a version of a different branch, `run` shows a warning for that version:
