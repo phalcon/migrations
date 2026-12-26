@@ -348,7 +348,8 @@ The children of `RuntimeException`:
 | `SystemVersionedTable`            | `generate` reads a MariaDB system-versioned table, which the package does not support                      |
 | `TableHasOnlyGeneratedColumns`    | `generate` with data: a table has only generated columns, so a data file cannot keep its rows              |
 | `TableNameNotAFileName`           | `generate`: a table name has `/`, `\` or a NUL byte, or is `.` or `..`. It writes no file                  |
-| `TablePrefixNoMatch`              | The database has no table with the prefix of `tableName`, for example `inv*`                               |
+| `TableNotInMigrations`            | `run`: no migration file has a name of `tableName`                                                         |
+| `TablePrefixNoMatch`              | No table of the database, or for `run` no migration file, has the prefix of `tableName`, such as `inv*`    |
 | `TemporaryTableNeedsPrivilege`    | MySQL and MariaDB: the user cannot make the temporary table that shows a text with a `?`                   |
 | `TransactionEndedBySql`           | SQL ended the transaction of the version, for example a `COMMIT` that `execute()` sent                     |
 | `VersionAlreadyExists`            | `generate` of a version that exists, with no `force`                                                       |

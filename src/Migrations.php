@@ -45,6 +45,8 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableNotInMigrations;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
@@ -1026,6 +1028,45 @@ class Migrations
     }
 
     /**
+     * Each name of the option needs a migration file in one of the versions. With no file, the run
+     * would change no table, but write the versions in the log (#731). A version with no file of
+     * the table is correct: one folder can have the migrations of more than one database.
+     *
+     * @param ItemInterface[] $versionItems
+     *
+     * @throws TableNotInMigrations
+     * @throws TablePrefixNoMatch
+     */
+    private static function checkTableNames(
+        OptionStack $optionStack,
+        array $versionItems,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): void {
+        $tableName = (string) $optionStack->offsetGet('tableName');
+        if ($tableName === '@') {
+            return;
+        }
+
+        $missing = ModelMigration::getDatabase()->tableNames(self::tableNames($tableName));
+        foreach ($versionItems as $versionItem) {
+            $folder  = self::versionFolder($versionItem);
+            $files   = array_filter(
+                self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables),
+                static fn (string $name): bool => is_file(self::tableFile($folder, $name))
+            );
+            $missing = $missing->without($files);
+            if (count($missing) === 0 || (!empty($prefix) && $files !== [])) {
+                return;
+            }
+        }
+
+        [$name] = iterator_to_array($missing);
+
+        throw empty($prefix) ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
+    }
+
+    /**
      * Two versions with the same stamp: stop when they are the same version, or when they have the
      * same old class names
      *
@@ -1451,7 +1492,8 @@ class Migrations
         }
 
         $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
-        $plan   = new RunPlan(
+        self::checkTableNames($optionStack, $versionItems, $prefix, $listTables);
+        $plan = new RunPlan(
             $versionItems,
             $completedVersions,
             $finalVersion,
@@ -1900,7 +1942,9 @@ class Migrations
     /**
      * The tables of a version: the files of the folder of the version, in
      * the order of their names ("@"), else the tables of the option or of
-     * the prefix
+     * the prefix, one time each. A table has the name of its file (#731).
+     * With no file, the name stays: a rollback takes the definition of an
+     * older version.
      *
      * @return string[]
      */
@@ -1930,6 +1974,11 @@ class Migrations
             $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
         }
 
-        return self::tableNames($tableName);
+        $tables = [];
+        foreach (ModelMigration::getDatabase()->tableNames(self::tableNames($tableName))->unique() as $table) {
+            $tables[] = ModelMigration::fileTable($iterator->getPath(), $table) ?? $table;
+        }
+
+        return $tables;
     }
 }
