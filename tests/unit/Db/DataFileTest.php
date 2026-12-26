@@ -29,13 +29,26 @@ use stdClass;
 
 use function count;
 use function dirname;
+use function escapeshellarg;
 use function file_get_contents;
 use function file_put_contents;
+use function filesize;
 use function fopen;
 use function fwrite;
 use function get_resources;
 use function iterator_to_array;
+use function restore_error_handler;
 use function rewind;
+use function set_error_handler;
+use function shell_exec;
+use function sprintf;
+use function symlink;
+use function trigger_error;
+use function unlink;
+use function var_export;
+
+use const E_USER_WARNING;
+use const PHP_BINARY;
 
 /**
  * The format and the path of the data files, and the query of the export (#345). The query tests
@@ -308,6 +321,35 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * The rows come from the database during the write: only a warning of the write is an error of the file
+     *
+     * @see https://github.com/phalcon/migrations/issues/727
+     */
+    public function testWriteGivesAWarningOfTheRowsToTheErrorHandler(): void
+    {
+        $path     = $this->getOutputDir('data-file') . '/users.dat';
+        $messages = [];
+        $rows     = (static function (): Generator {
+            yield ['a' => 'x'];
+            trigger_error('A warning of the rows', E_USER_WARNING);
+            yield ['a' => 'y'];
+        })();
+        set_error_handler(static function (int $level, string $message) use (&$messages): bool {
+            $messages[] = $message;
+
+            return true;
+        });
+        try {
+            (new DataFile($path))->write($rows, []);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame(['A warning of the rows'], $messages);
+        $this->assertSame("x\ny\n", file_get_contents($path));
+    }
+
+    /**
      * The same rows give the same bytes as Generate::createDumpFiles() of 5.x (the fixture)
      */
     public function testWriteGivesTheBytesOfTheOldWriter(): void
@@ -353,6 +395,34 @@ final class DataFileTest extends AbstractTestCase
             . "NULL,NULL\n",
             file_get_contents($path)
         );
+    }
+
+    /**
+     * The disk takes the first bytes of the row: fputcsv() then gives their count, not false. The limit of the
+     * file size is for one process, so the write is in a second one.
+     *
+     * @see https://github.com/phalcon/migrations/issues/727
+     */
+    public function testWriteOfAPartOfARowThrows(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+        $code = sprintf(
+            'require %s; (new %s(%s))->write([["a" => str_repeat("x", 5000)]], []); echo "no error";',
+            var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true),
+            DataFile::class,
+            var_export($path, true)
+        );
+
+        $output = (string) shell_exec(sprintf(
+            "trap '' XFSZ; ulimit -f 1; %s -d display_errors=1 -r %s 2>&1",
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg($code)
+        ));
+
+        $this->assertGreaterThan(0, filesize($path));
+        $this->assertStringContainsString(CannotWriteFile::class . ": Unable to write '" . $path . "' file.", $output);
+        $this->assertStringContainsString('File too large', $output);
+        $this->assertStringNotContainsString('no error', $output);
     }
 
     /**
@@ -418,6 +488,10 @@ final class DataFileTest extends AbstractTestCase
         (new DataFile($path))->write([], []);
     }
 
+    /**
+     * fopen() decides, not a check before it: the error of the system is in the message, with no
+     * PHP warning
+     */
     public function testWriteToAFolderThatDoesNotExistThrows(): void
     {
         $path = $this->getOutputDir('data-file') . '/missing/users.dat';
@@ -429,9 +503,30 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * fopen() decides, not a check before it: the error of the system is in the message, with no
-     * PHP warning
+     * A device that is always full: with no error, the file has only a part of the rows
+     *
+     * @see https://github.com/phalcon/migrations/issues/727
      */
+    public function testWriteToAFullDiskThrows(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+        symlink('/dev/full', $path);
+
+        try {
+            (new DataFile($path))->write([['a' => 'x'], ['a' => 'y']], []);
+            $this->fail('The write has no error');
+        } catch (CannotWriteFile $error) {
+            $this->assertSame(
+                "Unable to write '" . $path
+                . "' file. Write of 2 bytes failed with errno=28 No space left on device",
+                $error->getMessage()
+            );
+        } finally {
+            // The link, not the device
+            unlink($path);
+        }
+    }
+
     /**
      * The trace of the error holds the rows: write() closes them, because a connection with open
      * rows can refuse each query

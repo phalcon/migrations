@@ -181,7 +181,14 @@ final class DataFile
                     $fields[] = $this->writeField($value, isset($numericColumns[$column]));
                 }
 
-                fputcsv($handle, $fields, ',', '"', '\\');
+                // When the disk takes only a part of the line, fputcsv() gives the count of these bytes, not
+                // false: the notice of PHP is then the only sign (#727)
+                [$written, $reason] = $this->withReason(
+                    static fn (): int|false => fputcsv($handle, $fields, ',', '"', '\\')
+                );
+                if ($written === false || $reason !== '') {
+                    throw new CannotWriteFile($this->path, $reason);
+                }
             }
         } catch (Throwable $error) {
             // The trace of the error can hold the rows. MySQL refuses each query while they are

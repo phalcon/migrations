@@ -13,7 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
-use ErrorException;
+use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -33,8 +33,6 @@ use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
-use function restore_error_handler;
-use function set_error_handler;
 use function symlink;
 use function unlink;
 
@@ -142,17 +140,13 @@ final class Issue707Test extends AbstractMysqlTestCase
         $ignoreArgs = (string) ini_set('zend.exception_ignore_args', '0');
         // A device that is always full
         symlink('/dev/full', $file);
-        set_error_handler(static function (int $level, string $message): never {
-            throw new ErrorException($message, 0, $level);
-        });
         try {
             Migration::generate(ItemCollection::createItem('1.0.0'), self::TABLE, 'always');
             $this->fail('The export has no error');
-        } catch (ErrorException $error) {
+        } catch (CannotWriteFile $error) {
             $this->assertStringContainsString('No space left on device', $error->getMessage());
             $this->assertSame('-05:00', $this->timeZone());
         } finally {
-            restore_error_handler();
             ini_set('zend.exception_ignore_args', $ignoreArgs);
             // The link, not the device: removeDir() deletes the real path
             unlink($file);
