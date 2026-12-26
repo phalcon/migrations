@@ -89,6 +89,8 @@ final class Issue749Test extends AbstractMysqlTestCase
             'DATETIME, ISO 8601'       => [Column::TYPE_DATETIME, null, '2026-01-02T12:00:00'],
             'DATETIME, no seconds'     => [Column::TYPE_DATETIME, null, '2026-01-02 12:00'],
             'DATETIME, only a day'     => [Column::TYPE_DATETIME, null, '2026-01-02'],
+            // MySQL gives a warning for these delimiters, and takes the default
+            'DATETIME, with slashes'   => [Column::TYPE_DATETIME, null, '2026/01/02 12:00'],
             'DATETIME(3), 1 digit'     => [Column::TYPE_DATETIME, 3, '2026-01-02 12:00:00.5'],
             'DATETIME(3), no fraction' => [Column::TYPE_DATETIME, 3, '2026-01-02 12:00:00'],
             'TIME, a day'              => [Column::TYPE_TIME, null, '1 12:00:00'],
