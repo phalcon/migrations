@@ -549,6 +549,29 @@ $indexes = [
 
 `generate` writes the prefix lengths that MySQL gives. The morph compares them: a new prefix length, or a prefix length that the file does not have, makes the index again. A prefix length is an integer above 0, for a column of the index. Else the morph of the file stops with `IndexPrefixNotValid`. MySQL makes a full index for a prefix length that is the length of the column, for example `10` on a `VARCHAR(10)` column: write no prefix length for such a column, else each run makes the index again. PostgreSQL and SQLite have no prefix length: the morph of such an index stops with `IndexPrefixNotSupported` before the SQL.
 
+On PostgreSQL and SQLite, an index can have a condition (a partial index): the index has only the rows for which the condition is true. Thus a `UNIQUE` index is a rule for these rows only. The argument `where` of `Index` gives the condition, the SQL after the `WHERE`:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+
+$indexes = [
+    new Index('subs_one_active', ['user_id'], 'UNIQUE', where: 'state = 1'),
+    new Index('subs_note', ['note'], where: 'note IS NOT NULL'),
+];
+```
+
+`generate` writes the text that the database gives. The morph compares the texts: another condition, or a condition that the file does not have, makes the index again. SQLite keeps the text of the file. PostgreSQL can give another text than the file. Then the morph makes the index again at each run, and prints this message:
+
+```
+The index <name> of the table <table>: the database gives the condition '<server text>' for '<file text>'. Write the text of the database in the migration file, else each run makes the index again.
+```
+
+A primary key cannot have a condition: such a file stops with `IndexWhereNotValid`. MySQL has no partial indexes: the add of such an index stops with the message of `IndexWhereNotSupported`, before its SQL.
+
+The package does not keep the other parts of an index. On PostgreSQL, these are the method (for example `USING hash`), the operator class, `DESC` and `NULLS NOT DISTINCT`, and the `INCLUDE` columns become usual columns of the index. On SQLite, this is `DESC` of a column.
+
 ## Foreign key definition
 
 `new Reference($name, $definition)` defines a foreign key in the `references` key of the definition. The `$definition` argument has these keys:

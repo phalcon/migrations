@@ -128,7 +128,7 @@ With no transaction (MySQL, or `--skip-transaction`):
   The foreign key 'fk_orders_user_id' of the table 'orders' did not come back: <the database error>
   ```
 
-  A key comes back as the package reads it from the database: its name, its columns and its type (`PRIMARY KEY`, `UNIQUE` or a plain index), and for a foreign key, the referenced table and columns and the `ON UPDATE` and `ON DELETE` rules. Other parts of a key do not come back, for example the `FULLTEXT` or `SPATIAL` type and a prefix length (MySQL), or the index method, a `WHERE` condition, `INCLUDE` columns, `DEFERRABLE` and `NOT VALID` (PostgreSQL).
+  A key comes back as the package reads it from the database: its name, its columns with their prefix lengths, its type (`PRIMARY KEY`, `UNIQUE` or a plain index) and its `WHERE` condition, and for a foreign key, the referenced table and columns and the `ON UPDATE` and `ON DELETE` rules. Other parts of a key do not come back, for example the `FULLTEXT` or `SPATIAL` type (MySQL), or the index method, `INCLUDE` columns, `DEFERRABLE` and `NOT VALID` (PostgreSQL).
 
 * On SQLite, if the version stops, the package drops each new table of the version that has a foreign key to a column that the referenced table does not have (see [Foreign key definition](/6.0/migration-files#foreign-key-definition)). The next `run` makes the table again.
 
