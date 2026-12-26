@@ -1,0 +1,6 @@
+# 3.0
+
+## Pages
+
+- [Changelog](https://migrations.phalcon.io/3.0/changelog/index.md) — The changes of each release of Phalcon Migrations 3.0.
+- [Introduction](https://migrations.phalcon.io/3.0/introduction/index.md) — The documentation of version 3.0 of Phalcon Migrations.

@@ -1,0 +1,30 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Phalcon Migrations",
+    "identifier": "https://migrations.phalcon.io/",
+    "documentationUrl": "https://migrations.phalcon.io/"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:migrations.phalcon.io:docs:index",
+      "displayName": "Phalcon Migrations documentation index",
+      "type": "text/plain",
+      "url": "https://migrations.phalcon.io/llms.txt",
+      "representativeQueries": [
+        "Find the Phalcon Migrations documentation",
+        "List topics covered by Phalcon Migrations"
+      ]
+    },
+    {
+      "identifier": "urn:air:migrations.phalcon.io:docs:home",
+      "displayName": "Phalcon Migrations overview",
+      "type": "text/markdown",
+      "url": "https://migrations.phalcon.io/index.md",
+      "representativeQueries": [
+        "Get started with Phalcon Migrations",
+        "Read an overview of Phalcon Migrations"
+      ]
+    }
+  ]
+}

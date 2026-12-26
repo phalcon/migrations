@@ -1,0 +1,1 @@
+import{t as e}from"./url-param-O-Ivxm52.kzIuTGPl.js";e(`[data-steps]`,function(e){let t=e.querySelectorAll(`ol`);return t.forEach(e=>e.setAttribute(`role`,`list`)),()=>{t.forEach(e=>e.removeAttribute(`role`))}});
