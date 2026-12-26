@@ -20,10 +20,12 @@ use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\FieldDefinition;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 use function array_map;
 use function implode;
+use function mb_internal_encoding;
 use function range;
 use function str_repeat;
 use function strval;
@@ -534,6 +536,31 @@ final class MysqlDialectTest extends AbstractDialectTestCase
             'options' => ['a'],
         ]));
         $this->assertNull($varchar->getOptions());
+    }
+
+    /**
+     * The server compares one letter at a time (#739): a sigma at the end of a word is a sigma, and
+     * the other letters are other columns. The setting of PHP for the encoding does not matter.
+     */
+    #[TestWith(['ID', 'id', true])]
+    #[TestWith(["\u{C9}T\u{C9}", "\u{E9}t\u{E9}", true])]
+    #[TestWith(["\u{39F}\u{3A3}", "\u{3BF}\u{3C3}", true])]
+    #[TestWith(["\u{39F}\u{3A3}", "\u{3BF}\u{3C2}", false])]
+    #[TestWith(["\u{130}D", 'id', true])]
+    #[TestWith(['ID', "\u{131}d", false])]
+    #[TestWith(['e', "\u{E9}", false])]
+    public function testNormalColumnName(string $first, string $second, bool $isSame): void
+    {
+        $dialect  = $this->dialect();
+        $encoding = mb_internal_encoding();
+        mb_internal_encoding('ISO-8859-1');
+        try {
+            $actual = $dialect->normalColumnName($first) === $dialect->normalColumnName($second);
+        } finally {
+            mb_internal_encoding($encoding);
+        }
+
+        $this->assertSame($isSame, $actual);
     }
 
     /**

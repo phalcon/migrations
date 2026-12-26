@@ -29,7 +29,7 @@ use function intdiv;
 use function is_scalar;
 use function is_string;
 use function ltrim;
-use function mb_strtolower;
+use function mb_convert_case;
 use function min;
 use function preg_match;
 use function preg_match_all;
@@ -355,11 +355,13 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
-     * MySQL compares column names in any case, also the case of a letter that is not ASCII (#578)
+     * MySQL compares column names in any case, also the case of a letter that is not ASCII (#578). It
+     * compares one letter at a time: mb_strtolower() changes a sigma at the end of a word to another
+     * letter, and an I with a dot to two characters (#739).
      */
     public function normalColumnName(string $name): string
     {
-        return mb_strtolower($name);
+        return mb_convert_case($name, MB_CASE_LOWER_SIMPLE, 'UTF-8');
     }
 
     /**
