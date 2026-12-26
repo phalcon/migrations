@@ -62,6 +62,13 @@ final class Issue751Test extends AbstractMysqlTestCase
         $this->assertSame([$default], array_map('strval', $this->grabColumnFromDatabase(self::TABLE, 'c')));
     }
 
+    public function testReadGivesNoDefault(): void
+    {
+        $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . ' (c INT NULL)');
+
+        $this->assertNull($this->describeColumns(self::TABLE)[0]->getDefault());
+    }
+
     /**
      * The server shows the default of a ZEROFILL column with its zeros
      */
@@ -76,13 +83,6 @@ final class Issue751Test extends AbstractMysqlTestCase
         $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . " (c {$type} DEFAULT {$default})");
 
         $this->assertSame($expected, $this->describeColumns(self::TABLE)[0]->getDefault());
-    }
-
-    public function testReadGivesNoDefault(): void
-    {
-        $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . ' (c INT NULL)');
-
-        $this->assertNull($this->describeColumns(self::TABLE)[0]->getDefault());
     }
 
     private function generate(string $dir): void
