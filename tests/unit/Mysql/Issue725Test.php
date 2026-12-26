@@ -67,6 +67,34 @@ final class Issue725Test extends AbstractMysqlTestCase
         ];
     }
 
+    /**
+     * Two times of the session are compared as they are
+     */
+    public function testMorphAsksNoServerForTheSameForm(): void
+    {
+        $this->createTable("TIMESTAMP NULL DEFAULT '2026-01-02 07:00:00'");
+
+        $this->assertCount(1, $this->morph($this->adapter('-05:00'), '2026-01-02 12:00:00'));
+        $this->assertSame([], $this->logged('SELECT CONVERT_TZ'));
+    }
+
+    /**
+     * The default of a text column is a text, also when it has the form of a moment
+     */
+    public function testMorphComparesTheTextOfATextColumn(): void
+    {
+        $this->createTable("VARCHAR(40) NULL DEFAULT '2026-01-02 07:00:00'");
+        $column = new Column('c', [
+            'type'    => Column::TYPE_VARCHAR,
+            'size'    => 40,
+            'notNull' => false,
+            'default' => '2026-01-02 12:00:00+00:00',
+        ]);
+
+        $this->assertCount(1, $this->morphColumn($this->adapter('-05:00'), $column));
+        $this->assertSame('2026-01-02 12:00:00+00:00', $this->liveDefault());
+    }
+
     #[DataProvider('sameMomentProvider')]
     public function testMorphKeepsTheSameMoment(string $zone, string $live, string $file): void
     {
@@ -266,11 +294,19 @@ final class Issue725Test extends AbstractMysqlTestCase
      */
     private function morph(Mysql $adapter, ?string $default): array
     {
+        return $this->morphColumn($adapter, $this->column($default));
+    }
+
+    /**
+     * @return list<string> The changes of the table
+     */
+    private function morphColumn(Mysql $adapter, Column $column): array
+    {
         $config = static::getMigrationsConfig();
         Migration::setup($config);
         (new ReflectionProperty(Migration::class, 'database'))->setValue(null, new Database($adapter, $config));
 
-        (new MigrationFake())->morphTable(self::TABLE, ['columns' => [$this->column($default)]]);
+        (new MigrationFake())->morphTable(self::TABLE, ['columns' => [$column]]);
 
         return $this->logged('ALTER TABLE');
     }
