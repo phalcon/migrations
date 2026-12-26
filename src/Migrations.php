@@ -1680,7 +1680,7 @@ class Migrations
      *
      * @param list<ItemInterface> $versionItems
      *
-     * @return array<string, list<string>>
+     * @return array<string, TableNames>
      */
     private static function planTables(
         OptionStack $optionStack,
@@ -1693,7 +1693,7 @@ class Migrations
             $folder = self::versionFolder($versionItem);
             $names  = self::versionTableNames($optionStack, new DirectoryIterator($folder), $prefix, $listTables);
 
-            $tables[(string) $versionItem] = array_values(array_filter(
+            $tables[(string) $versionItem] = ModelMigration::getDatabase()->tableNames(array_filter(
                 $names,
                 static fn (string $name): bool => self::hasMorphMethod(self::tableFile($folder, $name))
             ));
