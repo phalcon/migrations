@@ -61,6 +61,7 @@ use const PHP_OS;
 class Migration implements CommandsInterface
 {
     use BooleanOptionTrait;
+    use ValueOptionTrait;
 
     final public function __construct(protected Parser $parser)
     {
@@ -180,6 +181,8 @@ class Migration implements CommandsInterface
 
             return;
         }
+
+        $this->checkValues();
 
         $resolved = realpath($this->parser->get('directory', ''));
         $path     = ($resolved !== false ? $resolved : '') . DIRECTORY_SEPARATOR;

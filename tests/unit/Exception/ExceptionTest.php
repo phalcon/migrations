@@ -77,6 +77,7 @@ use Phalcon\Migrations\Exception\MorphDropsColumnsWithData;
 use Phalcon\Migrations\Exception\MorphDropsKeyColumn;
 use Phalcon\Migrations\Exception\MorphRenamesNextToDroppedColumn;
 use Phalcon\Migrations\Exception\MorphReplacesColumnData;
+use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
 use Phalcon\Migrations\Exception\ReferencedColumnNotInTable;
 use Phalcon\Migrations\Exception\ReferencedColumnsUnknown;
@@ -596,6 +597,12 @@ final class ExceptionTest extends AbstractTestCase
                 "The morph of the table 'users' changes the column 'total', which has data, to the STORED "
                 . "generated column 'sum'. MySQL and MariaDB write the result of the expression over the data. "
                 . 'To replace the column, drop it in one version and add the generated column in the next version.',
+            ],
+            'OptionNeedsValue' => [
+                OptionNeedsValue::class,
+                ['log-table'],
+                InvalidArgumentException::class,
+                'The option --log-table needs a value, for example --log-table=<value>',
             ],
             'ParametersNotDefined' => [
                 ParametersNotDefined::class,

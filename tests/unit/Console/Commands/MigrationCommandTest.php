@@ -25,6 +25,7 @@ use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
+use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\UnknownAction;
@@ -121,6 +122,27 @@ final class MigrationCommandTest extends AbstractTestCase
             'the CLI'      => [[], ['--lock-wait=1'], 1],
             'the config'   => [['lock-wait' => 1], [], 1],
             'the CLI wins' => [['lock-wait' => 2], ['--lock-wait=0'], 0],
+        ];
+    }
+
+    /**
+     * Each option that needs a value
+     */
+    public static function optionWithNoValueProvider(): array
+    {
+        return [
+            'config'                  => ['config'],
+            'data'                    => ['data'],
+            'descr'                   => ['descr'],
+            'directory'               => ['directory'],
+            'export-data-from-tables' => ['export-data-from-tables'],
+            'lock-wait'               => ['lock-wait'],
+            'log-path'                => ['log-path'],
+            'log-table'               => ['log-table'],
+            'migrations'              => ['migrations'],
+            'namespace'               => ['namespace'],
+            'table'                   => ['table'],
+            'version'                 => ['version'],
         ];
     }
 
@@ -1037,6 +1059,36 @@ final class MigrationCommandTest extends AbstractTestCase
         }
 
         $this->assertSame($message, str_contains($output, 'stopped with no transaction'));
+    }
+
+    /**
+     * The next argument is an option, or there is none: the parser gives true
+     *
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    #[DataProvider('optionWithNoValueProvider')]
+    public function testRunStopsForAnOptionWithNoValue(string $option): void
+    {
+        $dir = $this->getOutputDir('cmd-no-value');
+        mkdir($dir . '/m/1.0.0', 0755, true);
+        $this->writeSqliteConfig($dir, []);
+        // The parser keeps an earlier value of the option
+        $values = ['config' => 'config.php', 'directory' => $dir, 'migrations' => 'm'];
+        unset($values[$option]);
+        $argv = ['run', '--' . $option, '--force'];
+        foreach ($values as $name => $value) {
+            $argv[] = '--' . $name . '=' . $value;
+        }
+
+        $error = null;
+        try {
+            $this->runAction($argv);
+        } catch (OptionNeedsValue $exception) {
+            $error = $exception->getMessage();
+        }
+
+        $this->assertSame("The option --$option needs a value, for example --$option=<value>", $error);
+        $this->assertFileDoesNotExist($dir . '/db.sqlite');
     }
 
     /**
