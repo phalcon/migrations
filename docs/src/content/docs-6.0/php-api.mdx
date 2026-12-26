@@ -309,7 +309,7 @@ The children of `RuntimeException`:
 | `ConfigFileNotValid`              | PHP cannot read the configuration file as its format, for example a PHP file that does not return an array |
 | `ConfigNotFound`                  | The configuration file does not exist                                                                      |
 | `DatabaseTableHasNoColumns`       | `generate`: a PostgreSQL table has no column, or the user has no right on the columns of a table           |
-| `DatabaseTableNotFound`           | `generate`: the database has no table with a name of `--table`, or the user has no right on the table      |
+| `DatabaseTableNotFound`           | `generate`: a name of `--table` is not a table of the database, or the user has no right on the table      |
 | `Db\UnknownColumnTypeException`   | A column has a type that the package does not know, or (in `generate`) is of a PostgreSQL domain           |
 | `DirectoryNotCreated`             | The package cannot create the directory of the file log                                                    |
 | `DirectoryNotFound`               | The `--migrations` directory of `migrate-files` does not exist                                             |
