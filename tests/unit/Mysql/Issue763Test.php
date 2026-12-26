@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use PDOException;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue763Trait;
 
@@ -22,6 +23,18 @@ use Phalcon\Migrations\Tests\Issue763Trait;
 final class Issue763Test extends AbstractMysqlTestCase
 {
     use Issue763Trait;
+
+    /**
+     * Only the error for a missing right is a hidden column, for example not the error for a table that another
+     * program dropped
+     */
+    public function testAnotherErrorGoesOn(): void
+    {
+        $this->expectException(PDOException::class);
+        $this->expectExceptionMessage('1146');
+
+        $this->getPhalconDb()->hidesColumns($_ENV['MYSQL_TEST_DB_DATABASE'], 'issue_763_none', 1);
+    }
 
     /**
      * The server does not tell that the user sees all the columns
