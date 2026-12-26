@@ -42,7 +42,7 @@ CREATE TABLE `users` (
 ```
 
 * To export only some tables, use `--table` with table names, separated with commas. The package compares the names as `clean --table` does: on SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter.
-* For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories. The files `Users.php` and `users.php` are two tables for `export`: it prints the SQL of the two, also on a database where the case does not matter. The second `CREATE TABLE` then stops there, so keep one form of the name in the files.
+* For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories. The names of the files compare as the names of the tables in the database. On SQLite, and on MySQL with `lower_case_table_names` other than 0, `Users.php` and `users.php` are files of one table. On another database, they are two tables.
 * The names have no schema.
 * The output has no data.
 * The database does not change. If a `morph()` method has code other than `morphTable()`, `export` runs that code.

@@ -94,6 +94,7 @@ use function is_file;
 use function is_link;
 use function is_readable;
 use function is_writable;
+use function iterator_to_array;
 use function join;
 use function mkdir;
 use function preg_match;
@@ -105,6 +106,7 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
+use function str_replace;
 use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
@@ -444,8 +446,9 @@ class Migrations
             }
 
             // A listed table that the database does not have gets only its drop file (#347). The
-            // names compare as the database compares them.
-            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped);
+            // names compare as the database compares them. The file has the name of the database (#729).
+            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped)
+                ->namedAs($database->tableNames($database->adapter->listTables($database->schema ?? '')));
             ModelMigration::checkFileNames($listed);
 
             $migrations = [];
@@ -486,13 +489,19 @@ class Migrations
 
                 ModelMigration::setMigrationPath($dataFolder);
                 $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
+                $files      = [];
 
                 self::makeFolder($migrationPath);
                 foreach (array_keys($migrations) as $table) {
                     $file = DataFile::path($dataFolder . DIRECTORY_SEPARATOR, $version, (string) $table);
                     if (is_file($file)) {
-                        (new DataFile($file))->moveTo($migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
+                        $files[$table] = new DataFile($file);
                     }
+                }
+
+                self::removeOtherNames($migrationPath, array_keys($files), 'dat');
+                foreach ($files as $table => $file) {
+                    $file->moveTo($migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
                 }
             } finally {
                 ModelMigration::setMigrationPath($migrationsDir);
@@ -512,6 +521,7 @@ class Migrations
         $wasMigrated = false;
         if (!$dry) {
             self::makeFolder($migrationPath);
+            self::removeOtherNames($migrationPath, array_keys($migrations), 'php');
 
             foreach ($migrations as $tableName => $migration) {
                 $tableFile   = self::tableFile($migrationPath, $tableName);
@@ -1350,19 +1360,20 @@ class Migrations
         foreach ($migrations as $table => $migration) {
             $newest = null;
             foreach ($versions as $version) {
-                $file = self::tableFile(self::versionFolder($version), $table);
-                if (is_file($file)) {
-                    $newest = $file;
+                $folder = self::versionFolder($version);
+                $name   = ModelMigration::fileTable($folder, (string) $table);
+                if ($name !== null) {
+                    // Another letter case of the name is no change of the table (#729)
+                    $newest = str_replace(
+                        'TABLE_NAME = ' . var_export($name, true),
+                        'TABLE_NAME = ' . var_export((string) $table, true),
+                        (string) file_get_contents(self::tableFile($folder, $name))
+                    );
                     break;
                 }
             }
 
-            if ($newest === null) {
-                return false;
-            }
-
-            $current = self::normalizeMigration((string) file_get_contents($newest));
-            if ($current !== self::normalizeMigration($migration)) {
+            if ($newest === null || self::normalizeMigration($newest) !== self::normalizeMigration($migration)) {
                 return false;
             }
         }
@@ -1585,6 +1596,23 @@ class Migrations
     }
 
     /**
+     * With --force, the new file of a table takes the place of the file that has the name of the table in another
+     * letter case: a run would apply the two (#729)
+     *
+     * @param array<int|string> $tables
+     */
+    private static function removeOtherNames(string $folder, array $tables, string $extension): void
+    {
+        $names = ModelMigration::getDatabase()->tableNames($tables);
+        foreach (new DirectoryIterator($folder) as $file) {
+            $name = $file->getBasename('.' . $extension);
+            if ($file->getExtension() === $extension && !in_array($names->find($name), [null, $name], true)) {
+                unlink($file->getPathname());
+            }
+        }
+    }
+
+    /**
      * Removes all the versions from the log
      */
     private static function resetLog(array $options): void
@@ -1755,8 +1783,8 @@ class Migrations
     }
 
     /**
-     * The names of the table files of the version folders, one time each, in the order of the
-     * names
+     * The tables of the files of the version folders, one time each, in the order of the names. The
+     * files of a table can have its name in different letter cases: the name of the newest one (#729)
      *
      * @param ItemInterface[] $versions Each one with the path of its migrations folder
      *
@@ -1765,7 +1793,7 @@ class Migrations
     private static function tablesOf(array $versions): array
     {
         $tables = [];
-        foreach ($versions as $version) {
+        foreach (VersionCollection::sortDesc($versions) as $version) {
             $folder = self::versionFolder($version);
             foreach (new DirectoryIterator($folder) as $file) {
                 if (self::isPhpFile($file)) {
@@ -1774,8 +1802,7 @@ class Migrations
             }
         }
 
-        // A key of only digits becomes an integer: the names stay strings
-        $tables = array_map('strval', array_keys($tables));
+        $tables = iterator_to_array(ModelMigration::getDatabase()->tableNames(array_keys($tables))->unique());
         sort($tables);
 
         return $tables;

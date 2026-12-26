@@ -26,7 +26,8 @@ final class Issue661Test extends AbstractSqliteTestCase
     use Issue661Trait;
 
     /**
-     * SQLite finds the table with a name in another letter case: generate does not stop
+     * SQLite finds the table with a name in another letter case: generate does not stop, and the file has the
+     * name of the database (#729)
      */
     public function testGenerateOfANameInAnotherCaseWritesItsFile(): void
     {
@@ -35,6 +36,6 @@ final class Issue661Test extends AbstractSqliteTestCase
 
         $this->generate($dir, '1.0.0', 'ISSUE_661_A');
 
-        $this->assertStringContainsString("'columns'", (string) file_get_contents($dir . '/1.0.0/ISSUE_661_A.php'));
+        $this->assertStringContainsString("'columns'", (string) file_get_contents($dir . '/1.0.0/issue_661_a.php'));
     }
 }

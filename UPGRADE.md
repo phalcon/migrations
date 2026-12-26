@@ -926,12 +926,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   table. A `run` of such a file stopped with `table "Users" already exists`, and a rollback dropped
   the table with its rows, with no message. Now the `run` changes the table as it does for
   `users.php`: for example, it drops a column that the file does not have. The rollback of a version
-  that made the table stops with `RollbackDropsTablesWithData` when the table has rows. Use one
-  letter case in all the files of a table: a rollback does not find an earlier file with another
-  letter case, and drops the table when it is empty. The same rule is for the log table, and its
-  lock file now has the name in lower case. A foreign key that has the name of the table in another
-  letter case, for example `REFERENCES USERS (code)`, now also stops the drop of the column that it
-  refers to ([#681](https://github.com/phalcon/migrations/issues/681)).
+  that made the table stops with `RollbackDropsTablesWithData` when the table has rows. The same
+  rule is for the log table, and its lock file now has the name in lower case. A foreign key that
+  has the name of the table in another letter case, for example `REFERENCES USERS (code)`, now also
+  stops the drop of the column that it refers to
+  ([#681](https://github.com/phalcon/migrations/issues/681)).
 - A PHP boolean in `default` is a number on each server: `true` is `1` and `false` is `0`. Before,
   `false` was the empty text: MySQL stopped the `run` with 1067 and PostgreSQL with 22P02 for a
   number or a `BOOLEAN` column, and SQLite made the default `''` with no message. With `true`, each
@@ -1230,11 +1229,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `export-data-from-tables` compare the names with the case of the letters not counted, as the
   database does. `export --table=users` prints the SQL of the table `Users`, and
   `export-data-from-tables=users` exports its data. Before, a name in another case gave no SQL and
-  no data, with no message. If the migrations have the files `Users.php` and `users.php`, `export
-  --table=users` prints the SQL of the two files (before: only of `users.php`): keep one form of the
-  name. On each database, an integer in the array of `export-data-from-tables`, for example `123`,
-  is also the name of a table (before: no data)
+  no data, with no message. On each database, an integer in the array of `export-data-from-tables`,
+  for example `123`, is also the name of a table (before: no data)
   ([#709](https://github.com/phalcon/migrations/issues/709)).
+- SQLite, and MySQL with `lower_case_table_names` other than 0: the files `Users.php` and
+  `users.php` are files of one table, as in the database. `generate` writes the migration file and
+  the data file with the name of the table in the database, also with `--table=users` (was the name
+  of the option). With `--force`, these files take the place of the files with the other name in the
+  version. A name that is different only in the letter case makes no new version. `export` prints
+  one `CREATE TABLE`, from the newest file (was one for each name). A rollback finds the older file
+  with the other name. Before, it did not find this file, and dropped the table. On PostgreSQL, and
+  on MySQL with `lower_case_table_names` 0, these files are two tables. If the migrations also run
+  there, give all the files of a table the name that the table has in the database, also in
+  `TABLE_NAME` ([#729](https://github.com/phalcon/migrations/issues/729)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or

@@ -58,6 +58,19 @@ final class TableNamesTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/729
+     */
+    public function testFindTakesTheExactNameFirst(): void
+    {
+        $names = TableNames::fromIterable(['USERS', 'users', 'Orders'], $this->noCase());
+
+        $this->assertSame('users', $names->find('users'));
+        $this->assertSame('USERS', $names->find('Users'));
+        $this->assertSame('Orders', $names->find('orders'));
+        $this->assertNull($names->find('items'));
+    }
+
+    /**
      * A Traversable gives the names in its order; the keys do not count
      */
     public function testFromIterableTakesATraversable(): void
@@ -67,12 +80,33 @@ final class TableNamesTest extends AbstractTestCase
         $this->assertSame(['b', 'a', '123'], iterator_to_array($names));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/729
+     */
+    public function testNamedAsGivesTheNamesOfTheOtherList(): void
+    {
+        $names = TableNames::fromIterable(['USERS', 'new', 'orders', 'users'], $this->noCase());
+        $known = TableNames::fromIterable(['Items', 'Orders', 'Users'], $this->noCase());
+
+        $this->assertSame(['Users', 'new', 'Orders', 'Users'], iterator_to_array($names->namedAs($known)));
+    }
+
     public function testNamesAreStringsInTheirOrder(): void
     {
         $names = TableNames::fromIterable(['b', 'a', 123], $this->noCase());
 
         $this->assertCount(3, $names);
         $this->assertSame(['b', 'a', '123'], iterator_to_array($names));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/729
+     */
+    public function testUniqueKeepsTheFirstNameOfEachTable(): void
+    {
+        $names = TableNames::fromIterable(['b', 'Users', 'a', 'users', 'B', 'a'], $this->noCase());
+
+        $this->assertSame(['b', 'Users', 'a'], iterator_to_array($names->unique()));
     }
 
     public function testWithoutKeepsTheOtherNamesInTheirOrder(): void

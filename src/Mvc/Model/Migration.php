@@ -98,6 +98,7 @@ use function file_exists;
 use function file_get_contents;
 use function implode;
 use function in_array;
+use function is_file;
 use function is_object;
 use function is_string;
 use function method_exists;
@@ -105,6 +106,7 @@ use function preg_match;
 use function preg_quote;
 use function preg_replace;
 use function realpath;
+use function rsort;
 use function rtrim;
 use function sort;
 use function sprintf;
@@ -296,6 +298,32 @@ class Migration
         sort($tables);
 
         throw new RollbackDropsTablesWithData((string) $fromVersion, $tables);
+    }
+
+    /**
+     * The table name of the migration file of the table in the folder of a version. The database can ignore the
+     * letter case of a table name, so the name of the file can be different from the given name (#729).
+     *
+     * @internal
+     */
+    public static function fileTable(string $folder, string $tableName): ?string
+    {
+        // The exact name is the usual one: with no read of a folder of many files
+        if (is_file($folder . DIRECTORY_SEPARATOR . $tableName . '.php')) {
+            return $tableName;
+        }
+
+        $names = [];
+        foreach (new DirectoryIterator($folder) as $file) {
+            if ($file->getExtension() === 'php') {
+                $names[] = $file->getBasename('.php');
+            }
+        }
+
+        // A run applies two files of one table in the order of their names: the last one is the table of the version
+        rsort($names);
+
+        return self::$database->tableNames($names)->find($tableName);
     }
 
     /**
@@ -753,17 +781,17 @@ class Migration
      */
     private static function collectDefinition(Migration $migration, string $tableName): ?TableDefinition
     {
-        return self::collectMorph($migration)[$tableName] ?? null;
+        return self::collectMorph($migration, $tableName)[$tableName] ?? null;
     }
 
     /**
-     * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
-     * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
-     * not change (#438).
+     * Runs the morph() of the migration in the collect mode: the definition of morphTable() for the
+     * table, or null for the table of a dropTable(), with the name as the key (#347). With no
+     * morph(), null. The database does not change (#438).
      *
      * @return array<string, TableDefinition|null>|null
      */
-    private static function collectMorph(Migration $migration): ?array
+    private static function collectMorph(Migration $migration, string $tableName): ?array
     {
         if (!method_exists($migration, 'morph')) {
             return null;
@@ -773,7 +801,7 @@ class Migration
         try {
             $migration->morph();
 
-            return self::$collected;
+            return self::underName(self::$collected, $tableName);
         } finally {
             self::$collected = null;
         }
@@ -879,7 +907,9 @@ class Migration
 
         $prevVersions = VersionCollection::sortDesc($prevVersions);
         foreach ($prevVersions as $prevVersion) {
-            $migration = self::createClass($prevVersion, $tableName);
+            $folder    = $prevVersion->getPath() . DIRECTORY_SEPARATOR . $prevVersion->getVersion();
+            $name      = self::fileTable($folder, $tableName);
+            $migration = $name === null ? null : self::createClass($prevVersion, $name);
             if (is_object($migration) && method_exists($migration, 'morph')) {
                 return $migration;
             }
@@ -1524,11 +1554,11 @@ class Migration
     private static function stepCollect(string $tableName, Migration $migration): ?array
     {
         if (self::$stepCollected === null) {
-            return self::collectMorph($migration);
+            return self::collectMorph($migration, $tableName);
         }
 
         if (!array_key_exists($tableName, self::$stepCollected)) {
-            self::$stepCollected[$tableName] = self::collectMorph($migration);
+            self::$stepCollected[$tableName] = self::collectMorph($migration, $tableName);
         }
 
         return self::$stepCollected[$tableName];
@@ -1582,6 +1612,26 @@ class Migration
     private static function texts(Column $column): array
     {
         return [$column->getDefault(), $column->getGenerated(), ...array_values($column->getOptions() ?? [])];
+    }
+
+    /**
+     * The definition of the table in a file, with the given name: the database can ignore the letter case of a
+     * table name, and an older file can have another one (#729)
+     *
+     * @param array<array-key, TableDefinition|null> $collected
+     *
+     * @return array<array-key, TableDefinition|null>
+     */
+    private static function underName(array $collected, string $tableName): array
+    {
+        $definitions = [];
+        foreach ($collected as $table => $definition) {
+            if (self::$database->isSameTable((string) $table, $tableName)) {
+                $definitions[$tableName] = $definition;
+            }
+        }
+
+        return $definitions;
     }
 
     public function batchDelete(string $tableName): void
