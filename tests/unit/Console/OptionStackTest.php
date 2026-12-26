@@ -47,6 +47,9 @@ final class OptionStackTest extends AbstractTestCase
         return [
             ['foo-bar', 'bar-foo', 'foo-bar'],
             [null, 'bar-foo', 'bar-foo'],
+            ['', 'bar-foo', 'bar-foo'],
+            // The name of a table (#759)
+            ['0', 'bar-foo', '0'],
         ];
     }
 
