@@ -450,6 +450,7 @@ final class DataFileTest extends AbstractTestCase
     #[TestWith([-INF, '-INF'])]
     #[TestWith([-0.0, '-0'])]
     #[TestWith([1.5, '1.5'])]
+    #[TestWith([1.0E+25, '1.0E+25'])]
     public function testWriteOfAFloatGivesNoMessage(float $value, string $field): void
     {
         $path = $this->getOutputDir('data-file') . '/users.dat';
