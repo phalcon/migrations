@@ -33,6 +33,17 @@ final class Issue763Test extends AbstractMysqlTestCase
         $this->assertStops('issue_763');
     }
 
+    /**
+     * The second line of the name looks like a column in the text of SHOW CREATE TABLE
+     */
+    public function testGenerateWritesAColumnWithTwoLinesInItsName(): void
+    {
+        $this->getPhalconDb()->execute("ALTER TABLE issue_763 ADD COLUMN `a\n  ``b` INTEGER");
+        $this->grant('SELECT');
+
+        $this->assertSame(4, $this->generatedColumns());
+    }
+
     private function createUser(): void
     {
         $this->getPhalconDb()->execute("CREATE USER 'issue_763'@'%' IDENTIFIED BY 'issue_763'");

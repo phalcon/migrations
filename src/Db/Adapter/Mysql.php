@@ -233,7 +233,7 @@ class Mysql extends AbstractAdapter
     public function hidesColumns(string $schema, string $table, int $visible): bool
     {
         try {
-            return preg_match_all('/^  `/m', $this->createTableText($table, $schema)) > $visible;
+            return preg_match_all('/^  `(?:[^`]|``)++` /m', $this->createTableText($table, $schema)) > $visible;
         } catch (PDOException $exception) {
             if (($exception->errorInfo[1] ?? null) === self::TABLE_ACCESS_DENIED) {
                 return true;
