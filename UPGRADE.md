@@ -904,7 +904,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     default of a table that an old file made. The rows of such a table do not change: correct them
     with SQL. A `run` or a rollback of an old file now sets the default of the file, also in the
     first database. Before, it did not change this default. Before the first `run`, run `generate`
-    again for such a table ([#751](https://github.com/phalcon/migrations/issues/751)).
+    again for such a table. On PostgreSQL, the query does not find these rare defaults, for which
+    `generate` also makes one new version: a number with an exponent, for example `'1e+16'::double
+    precision` (the value is the same), a number above the range of `BIGINT` (was
+    `"9223372036854775807"`), and `'NaN'::numeric` or `'Infinity'::double precision` (a `run` of an
+    old file stops with `FailedToModifyColumn`)
+    ([#751](https://github.com/phalcon/migrations/issues/751)).
 
 ### Changes you can see
 

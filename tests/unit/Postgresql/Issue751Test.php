@@ -80,6 +80,7 @@ final class Issue751Test extends AbstractPostgresqlTestCase
     #[TestWith(['BIGINT', '-9223372036854775808', PHP_INT_MIN])]
     #[TestWith(['BIGINT', '9223372036854775807', PHP_INT_MAX])]
     #[TestWith(['BIGINT', "'5'::smallint", 5])]
+    #[TestWith(['INTEGER', "'-0'::double precision", 0])]
     #[TestWith(['INTEGER', '-7', -7])]
     #[TestWith(['INTEGER', '0.0', 0])]
     #[TestWith(['INTEGER', '100.00', 100])]

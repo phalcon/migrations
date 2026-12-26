@@ -617,9 +617,10 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         // An integer that is too large for PHP stays a text, with no zeros of ZEROFILL (#751)
-        $integer = $matches[1] . $matches[2];
+        $text    = $matches[1] . $matches[2];
+        $integer = (int) $text;
 
-        return (string) (int) $integer === $integer ? (int) $integer : $integer;
+        return $integer === 0 || (string) $integer === $text ? $integer : $text;
     }
 
     protected function qualifyTable(string $table, string $schema): string
