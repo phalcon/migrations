@@ -204,6 +204,18 @@ final class MysqlDialect extends AbstractDialect
         Column::TYPE_YEAR,
     ];
 
+    private const TIME_TYPES = [
+        Column::TYPE_DATE,
+        Column::TYPE_DATETIME,
+        Column::TYPE_TIME,
+        Column::TYPE_TIMESTAMP,
+    ];
+
+    /**
+     * The code of the message for a text that is not a correct date or time
+     */
+    private const TRUNCATED_TIME = 1292;
+
     /**
      * One value of an ENUM or a SET in quotes, with two quotes for a quote, and the comma to the
      * next value (#675). The possessive form does not go back into a value, so a long value does not
@@ -365,6 +377,9 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * The server reads a date or time in many forms, for example 2026-01-02 for a DATETIME, and stores one form
+     * (#749).
+     *
      * MariaDB gives the moment of a TIMESTAMP default in UTC, and MySQL the time of the session that made it.
      * The file can have the other form: a file of an earlier version, or a file of the other server (#725).
      * The compare is first in the time of the session, where one text can be two moments: the end of the summer
@@ -372,14 +387,16 @@ final class MysqlDialect extends AbstractDialect
      */
     public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
-        $default     = parent::storedDefault($column, $live, $adapter);
+        $type    = $this->normalType($column->getType());
+        $default = parent::storedDefault($column, $live, $adapter);
+        if ($default === null || $column->isDefaultExpression() || !in_array($type, self::TIME_TYPES, true)) {
+            return $default;
+        }
+
+        $default     = $this->storedTime($adapter, $column, (string) $default);
         $liveDefault = (string) $live->getDefault();
         $isLiveUtc   = str_ends_with($liveDefault, DataFile::UTC);
-        if (
-            $this->normalType($column->getType()) !== Column::TYPE_TIMESTAMP
-            || !is_string($default)
-            || str_ends_with($default, DataFile::UTC) === $isLiveUtc
-        ) {
+        if ($type !== Column::TYPE_TIMESTAMP || str_ends_with($default, DataFile::UTC) === $isLiveUtc) {
             return $default;
         }
 
@@ -402,7 +419,8 @@ final class MysqlDialect extends AbstractDialect
      * MySQL shows the default of a BIT column as a bit literal with a small b and no zeros at the
      * start, for example b'101' for B'0101' (#577). A number of 0 or more, in decimal digits, is
      * the bit literal of its value: 5 is b'101' (#603). MySQL shows the hex digits of a BINARY or
-     * VARBINARY default in upper case (#639).
+     * VARBINARY default in upper case (#639). A year with one or two digits is a year from 1970 to 2069
+     * (#749).
      */
     protected function normalDefault(string $type, mixed $value): mixed
     {
@@ -423,6 +441,10 @@ final class MysqlDialect extends AbstractDialect
             && preg_match('/\A0x([0-9a-fA-F]+)\z/', $value, $matches) === 1
         ) {
             return '0x' . strtoupper($matches[1]);
+        }
+
+        if ($type === Column::TYPE_YEAR && preg_match('/\A\d{1,2}\z/', (string) $value) === 1) {
+            return (string) ((int) $value + ((int) $value < 70 ? 2000 : 1900));
         }
 
         return parent::normalDefault($type, $value);
@@ -559,6 +581,36 @@ final class MysqlDialect extends AbstractDialect
         self::$lowerTableNames[$adapter] = $names;
 
         return $names[$name];
+    }
+
+    /**
+     * The date or time as the server stores it. The server refuses a default when its CAST has a warning (MariaDB has
+     * only a note for more than 6 digits after the seconds): the text then stays, so that the run stops. With
+     * max_error_count 0 the server has no messages, and the run does not stop. With no table in the SELECT, MariaDB
+     * also gives the messages of the statement before.
+     *
+     * A text with an offset stays: its CAST can be the default of the table when the server stores another moment.
+     */
+    private function storedTime(AdapterInterface $adapter, Column $column, string $default): string
+    {
+        if (preg_match('/\d[+-]\d\d:\d\d\z/', $default) === 1) {
+            return $default;
+        }
+
+        [$type, $size] = $this->normalStorage($column);
+        // The server rounds the time of a DATE default to a second, which can be on the next day
+        $cast          = $type === Column::TYPE_DATE
+            ? 'CAST(CAST(? AS DATETIME) AS DATE)'
+            : 'CAST(? AS ' . ($type === Column::TYPE_TIME ? 'TIME' : 'DATETIME') . '(' . (int) $size . '))';
+        $time          = $adapter->fetchOne("SELECT {$cast} AS value FROM (SELECT 1) AS one", [$default])['value'];
+
+        foreach ($adapter->fetchAll('SHOW WARNINGS') as $message) {
+            if ($message['Level'] === 'Warning' && (int) $message['Code'] === self::TRUNCATED_TIME) {
+                return $default;
+            }
+        }
+
+        return is_string($time) ? $time : $default;
     }
 
     /**

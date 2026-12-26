@@ -937,6 +937,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   for a `TIMESTAMP` column (PostgreSQL shows `2026-01-02 00:00:00`) or `12:00` for a `TIME` column,
   gives no change at each run. Before, each `run` set the default again
   ([#719](https://github.com/phalcon/migrations/issues/719)).
+- MySQL and MariaDB: a date or time default in another form than the server shows, for example
+  `2026-01-02` for a `DATETIME` column (the server shows `2026-01-02 00:00:00`), `12:00` for a
+  `TIME` column or `26` for a `YEAR` column, gives no change at each run. Before, each `run` changed
+  the column again ([#749](https://github.com/phalcon/migrations/issues/749)).
 - The type of a column in a file has no letter case: `'type' => 'DATETIME'` is the same as
   `Column::TYPE_DATETIME`, also in the SQL. Before, the SQL did not have the rules of the type. On
   MySQL, `'DATETIME'` with the default `CURRENT_TIMESTAMP` stopped the `run` with 1067, and
