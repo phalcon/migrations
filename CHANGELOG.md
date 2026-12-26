@@ -219,6 +219,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the PHP warning of PHP 8.5 for each `NaN` of a PostgreSQL `REAL` or `DOUBLE PRECISION` column in `generate` with data. An error handler that throws stopped `generate`. The data file is the same [#755](https://github.com/phalcon/migrations/issues/755)
 - Fixed `generate --table` for a name that is not a table, for example a view: it wrote a table file, and the next `generate` wrote a drop file. It now stops with `DatabaseTableNotFound` before it writes a file [#757](https://github.com/phalcon/migrations/issues/757)
 - Fixed `--table` for the table name `0` and the prefix `0*`: `run --table=0` ran the files of all the tables, and `run` and `generate` took `0*` as a name, not as a prefix. In the PHP API, the integer `0` as `tableName` is now also the table `0` [#759](https://github.com/phalcon/migrations/issues/759)
+- Fixed `run` for a migration file with the extension `php` in another letter case, for example `users.PHP`: the file did not run, but `run` wrote the version in the log. `run` and `export` now stop with `FileExtensionNotValid` [#761](https://github.com/phalcon/migrations/issues/761)
 
 ### Changed
 
