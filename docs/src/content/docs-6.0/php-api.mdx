@@ -74,7 +74,7 @@ Each method starts with the default state of the package. Thus one PHP process c
 | `tsBased`              | `bool`             | `true` - generate a timestamp based version. A value that is not empty, also the text `'false'`, means `true`: give a `bool` |
 | `descr`                | `string`           | Description of a timestamp based version. Use it with `tsBased`                                               |
 | `exportData`           | `string`           | `always` or `oncreate`. Other values throw an exception. See [Export data](/6.0/migration-methods#export-data)                      |
-| `exportDataFromTables` | `array`            | Tables to export data from. `generate` removes the spaces at the start and at the end of each name. The name of a PostgreSQL partitioned table exports the data of its partitions |
+| `exportDataFromTables` | `array`            | Tables to export data from, one name for each item. `generate` removes the spaces at the start and at the end of each name. The name of a PostgreSQL partitioned table exports the data of its partitions |
 | `noAutoIncrement`      | `bool`             | `true` - leave out the `AUTO_INCREMENT` value of the table                                                    |
 | `skip-ref-schema`      | `bool`             | `true` - leave out the schema of the referenced table in the foreign keys                                     |
 | `namespace`            | `string`           | Namespace of the generated migration classes                                                                  |
@@ -282,7 +282,7 @@ The children of `InvalidArgumentException`:
 | `RemovedCliOption`              | A CLI option that version 6.0 removed, for example `--exportDataFromTables`                               |
 | `RemovedOption`                 | A configuration key that version 6.0 removed, for example `migrationsDir`                                 |
 | `TableHasNoColumns`             | The `columns` of a table definition is an empty list                                                      |
-| `TableNameNotValid`             | `tableName` is not a text, for example `true` or an array                                                 |
+| `TableNameNotValid`             | `tableName` cannot be a table name: `true`, an array or a float                                           |
 | `UnknownAction`                 | The CLI action does not exist                                                                             |
 | `UnknownOption`                 | A key of the `application` block is near an option, for example `migratons`                               |
 | `UnsupportedDatabaseAdapter`    | The `adapter` is not `mysql`, `pgsql`, `postgresql` or `sqlite`                                           |

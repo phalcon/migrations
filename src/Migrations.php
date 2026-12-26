@@ -97,9 +97,10 @@ use function is_array;
 use function is_bool;
 use function is_dir;
 use function is_file;
+use function is_int;
 use function is_link;
 use function is_readable;
-use function is_scalar;
+use function is_string;
 use function is_writable;
 use function iterator_to_array;
 use function join;
@@ -198,6 +199,7 @@ class Migrations
     public static function clean(array $options): void
     {
         $config = self::startAction($options);
+        self::checkTableName($options);
 
         // One connection for the tables and the log (decision D4.4)
         ModelMigration::setup($config);
@@ -279,6 +281,7 @@ class Migrations
     public static function export(array $options): void
     {
         $config = self::startAction($options);
+        self::checkTableName($options);
 
         VersionCollection::setType(
             empty($options['tsBased']) ? VersionCollection::TYPE_INCREMENTAL : VersionCollection::TYPE_TIMESTAMPED
@@ -773,6 +776,7 @@ class Migrations
         }
 
         self::startAction($options);
+        self::checkTableName($options);
 
         // A wrong value stops the run before the connection, also with skip-lock. Null is no value, as in the
         // config. A text such as 'false' is not false (#348).
@@ -998,7 +1002,7 @@ class Migrations
 
         foreach ($exportTables as $table) {
             if (!self::isName($table)) {
-                throw new ExportTablesNotValid(get_debug_type($table));
+                throw new ExportTablesNotValid('a list with ' . get_debug_type($table));
             }
         }
     }
@@ -1405,12 +1409,16 @@ class Migrations
     }
 
     /**
-     * The value can be a table name: a name of digits can be an integer (#709), and null or an
-     * empty value is no name. True and an array are not a name (#737).
+     * The value can be a table name: a name of digits can be an integer (#709), and null or false
+     * is no name. True, an array and a float (1.0 is the text "1") are not a name (#737).
      */
     private static function isName(mixed $value): bool
     {
-        return $value === null || $value instanceof Stringable || (is_scalar($value) && $value !== true);
+        return $value === null
+            || $value === false
+            || is_int($value)
+            || is_string($value)
+            || $value instanceof Stringable;
     }
 
     /**
@@ -1807,7 +1815,6 @@ class Migrations
      *
      * @throws ConfigMustBeInstance
      * @throws DatabaseAdapterNotSet
-     * @throws TableNameNotValid
      */
     private static function startAction(array $options): Config
     {
@@ -1823,8 +1830,6 @@ class Migrations
         if ($config->adapter === null) {
             throw new DatabaseAdapterNotSet();
         }
-
-        self::checkTableName($options);
 
         return $config;
     }

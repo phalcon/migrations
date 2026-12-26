@@ -36,9 +36,11 @@ use Phalcon\Migrations\Tests\Fakes\Console\Commands\MigrationFake;
 use Phalcon\Migrations\Utils\Config;
 use Phalcon\Migrations\Version\ItemCollection;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 use function array_column;
+use function array_keys;
 use function array_merge;
 use function error_reporting;
 use function file_get_contents;
@@ -56,6 +58,8 @@ use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
 use function str_contains;
+use function str_ends_with;
+use function substr;
 use function var_export;
 
 use const E_USER_DEPRECATED;
@@ -308,6 +312,15 @@ final class MigrationCommandTest extends AbstractTestCase
 
         $params = $command->getPossibleParams();
 
+        // The provider has each option that needs a value (#737)
+        $withValue = [];
+        foreach (array_keys($params) as $param) {
+            if (str_ends_with($param, '=s')) {
+                $withValue[] = substr($param, 0, -2);
+            }
+        }
+
+        $this->assertEqualsCanonicalizing(array_keys(self::optionWithNoValueProvider()), $withValue);
         $this->assertIsArray($params);
         $this->assertArrayHasKey('config=s', $params);
         $this->assertArrayHasKey('data-only', $params);
@@ -1092,6 +1105,30 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * Each action checks each option, also an option that it does not use
+     *
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    #[TestWith(['clean'])]
+    #[TestWith(['export'])]
+    #[TestWith(['generate'])]
+    #[TestWith(['import-log'])]
+    #[TestWith(['list'])]
+    public function testRunStopsForAnOptionWithNoValueInEachAction(string $action): void
+    {
+        $dir = $this->getOutputDir('cmd-no-value');
+        mkdir($dir . '/m');
+        $this->writeSqliteConfig($dir, []);
+
+        $this->expectException(OptionNeedsValue::class);
+        $this->expectExceptionMessage('The option --lock-wait needs a value');
+
+        $this->runAction(
+            [$action, '--directory=' . $dir, '--config=config.php', '--migrations=m', '--force', '--lock-wait']
+        );
+    }
+
+    /**
      * An absolute --config does not start in the --directory.
      *
      * @see https://github.com/phalcon/migrations/issues/21
@@ -1189,6 +1226,18 @@ final class MigrationCommandTest extends AbstractTestCase
         $output = ob_get_clean();
 
         $this->assertStringContainsString('Help', $output);
+    }
+
+    /**
+     * The help comes also when an option has no value
+     *
+     * @see https://github.com/phalcon/migrations/issues/737
+     */
+    #[TestWith([['help', '--table']])]
+    #[TestWith([['--log-table']])]
+    public function testRunWithHelpActionAndNoValuePrintsHelp(array $argv): void
+    {
+        $this->assertStringContainsString('Help', $this->runAction($argv));
     }
 
     public function testRunWithHelpActionPrintsHelp(): void

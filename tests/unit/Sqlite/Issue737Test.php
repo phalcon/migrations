@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
 use Phalcon\Migrations\Exception\ExportTablesNotValid;
+use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\TableNameNotValid;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
@@ -47,6 +48,7 @@ final class Issue737Test extends AbstractSqliteTestCase
      */
     #[TestWith(['clean', true, 'bool'])]
     #[TestWith(['clean', ['users'], 'array'])]
+    #[TestWith(['clean', 1.0, 'float'])]
     #[TestWith(['export', true, 'bool'])]
     #[TestWith(['export', ['users'], 'array'])]
     #[TestWith(['generate', true, 'bool'])]
@@ -66,7 +68,7 @@ final class Issue737Test extends AbstractSqliteTestCase
      */
     public function testGenerateAndRunTakeANameOfDigits(): void
     {
-        $this->action('generate', ['tableName' => 123]);
+        $this->action('generate', ['exportDataFromTables' => [null, false], 'tableName' => 123]);
         $this->getPhalconDb()->execute('DROP TABLE "123"');
         $this->action('run', ['tableName' => 123]);
 
@@ -76,14 +78,49 @@ final class Issue737Test extends AbstractSqliteTestCase
 
     #[TestWith(['users', 'string'])]
     #[TestWith([true, 'bool'])]
-    #[TestWith([['users', ['roles']], 'array'])]
-    #[TestWith([['users', true], 'bool'])]
+    #[TestWith([['users', ['roles']], 'a list with array'])]
+    #[TestWith([['users', true], 'a list with bool'])]
+    #[TestWith([['users', 1.0], 'a list with float'])]
     public function testGenerateStopsForAListThatIsNotValid(mixed $exportTables, string $type): void
     {
         $this->expectException(ExportTablesNotValid::class);
         $this->expectExceptionMessage('needs a list of table names, not ' . $type);
 
         $this->action('generate', ['exportDataFromTables' => $exportTables, 'tableName' => '@']);
+    }
+
+    /**
+     * The actions listAll and importLog do not read the option
+     */
+    public function testOtherActionsDoNotReadTheTableName(): void
+    {
+        $this->action('listAll', ['tableName' => true]);
+
+        $this->expectException(FileLogEmpty::class);
+
+        $this->action('importLog', ['log-path' => $this->dir . '/no-log', 'tableName' => true]);
+    }
+
+    /**
+     * False is no value: all the tables. An object can be a text.
+     */
+    public function testRunTakesFalseAndAnObjectThatIsAText(): void
+    {
+        $this->action('generate', ['tableName' => '@']);
+        $this->getPhalconDb()->execute('DROP TABLE "123"');
+
+        $this->action('run', ['tableName' => new class () {
+            public function __toString(): string
+            {
+                return '123';
+            }
+        }]);
+        $this->assertTrue($this->getPhalconDb()->tableExists('123'));
+
+        $this->getPhalconDb()->execute('DROP TABLE "123"');
+        $this->getPhalconDb()->execute('DELETE FROM "phalcon_migrations"');
+        $this->action('run', ['tableName' => false]);
+        $this->assertTrue($this->getPhalconDb()->tableExists('123'));
     }
 
     private function action(string $action, array $options): void

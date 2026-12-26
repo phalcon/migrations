@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Utils;
 
 use ArrayObject;
+use Generator;
 use Phalcon\Migrations\Exception\ExportTablesNotValid;
 use Phalcon\Migrations\Exception\LockWaitNotValid;
 use Phalcon\Migrations\Exception\RemovedOption;
@@ -376,6 +377,15 @@ final class ConfigTest extends AbstractTestCase
         $config = Config::fromArray(['application' => ['export-data-from-tables' => new ArrayObject(['a', 'b'])]]);
 
         $this->assertSame(['a', 'b'], $config->exportDataFromTables);
+
+        // The two parts have the same keys
+        $names = (static function (): Generator {
+            yield from ['a', 'b'];
+            yield from ['c'];
+        })();
+        $config = Config::fromArray(['application' => ['export-data-from-tables' => $names]]);
+
+        $this->assertSame(['a', 'b', 'c'], $config->exportDataFromTables);
     }
 
     public function testFromArrayWithExportDataFromTablesAsString(): void

@@ -869,12 +869,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     stops with `OptionNeedsValue`, before it changes anything, when such an option has no value: for
     example `--log-table` at the end of the command, or `--table $TABLE` with an empty shell
     variable. Before, the command used `true` as the value. `run --log-table` made a new log table
-    with the name `1` and ran all the versions again, and `--log-path` made a log file with the name
-    `1`. If your database has such a table `1`, examine your data for rows that are there two times,
-    and drop the table. All the actions now also stop with `TableNameNotValid` when `tableName` in
-    the PHP API is not a text, for example `true` or an array. The key `export-data-from-tables`
-    (`exportDataFromTables` in the PHP API) with a value that is not a list of names, for example
-    `123` or `true`, stops with `ExportTablesNotValid`
+    with the name `1` and ran all the versions again. With the file log, `run --log-path` made a log
+    file with the name `1`, with the same result. `list` and `clean` also used the log table `1`. If
+    your database has such a table, examine your data for rows that are there two times, and drop
+    the table. In the PHP API, `clean()`, `export()`, `generate()` and `run()` now stop with
+    `TableNameNotValid` when `tableName` cannot be a name: `true`, an array or a float. The key
+    `export-data-from-tables` (`exportDataFromTables` in the PHP API) with a value that is not a
+    list of names, for example `123` or `true`, stops with `ExportTablesNotValid`
     ([#737](https://github.com/phalcon/migrations/issues/737)).
 
 ### Changes you can see

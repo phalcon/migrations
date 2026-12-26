@@ -122,7 +122,7 @@ final class Config
         if (is_string($exportDataFromTables)) {
             $exportDataFromTables = array_map('trim', explode(',', $exportDataFromTables));
         } elseif ($exportDataFromTables instanceof Traversable) {
-            $exportDataFromTables = iterator_to_array($exportDataFromTables);
+            $exportDataFromTables = iterator_to_array($exportDataFromTables, false);
         } elseif (!is_array($exportDataFromTables)) {
             throw new ExportTablesNotValid(get_debug_type($exportDataFromTables));
         }
