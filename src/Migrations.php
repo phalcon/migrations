@@ -109,7 +109,6 @@ use function sort;
 use function sprintf;
 use function str_repeat;
 use function str_replace;
-use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function strlen;
@@ -1268,15 +1267,15 @@ class Migrations
         }
 
         ModelMigration::setMigrationsDirs($existing);
-        $listed  = $database->tableNames(self::tableNames($scope));
+        $tables  = self::tablesOf($versions);
+        $listed  = $prefix === ''
+            ? $database->tableNames(self::tableNames($scope))
+            : $database->tableNames($tables)->startingWith($prefix);
         $known   = $database->tableNames([...$inDatabase, $logTable]);
         $dropped = [];
-        foreach (self::tablesOf($versions) as $table) {
-            $inScope = $scope === '@'
-                || ($prefix !== '' && str_starts_with($table, $prefix))
-                || ($prefix === '' && $listed->contains($table));
+        foreach ($tables as $table) {
             if (
-                $inScope
+                ($scope === '@' || $listed->contains($table))
                 && !$known->contains($table)
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {

@@ -100,6 +100,20 @@ final class TableNamesTest extends AbstractTestCase
     }
 
     /**
+     * The prefix is a number of characters, not of bytes
+     *
+     * @see https://github.com/phalcon/migrations/issues/733
+     */
+    public function testStartingWithComparesTheFirstCharacters(): void
+    {
+        $names = TableNames::fromIterable(['Users', 'us', 'u', 'roles', 'US_x', 'Été_a', 'été_b'], $this->noCase());
+
+        $this->assertSame(['Users', 'us', 'US_x'], iterator_to_array($names->startingWith('us')));
+        $this->assertSame(['Été_a'], iterator_to_array($names->startingWith('ÉTé_')));
+        $this->assertSame([], iterator_to_array($names->startingWith('x')));
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/729
      */
     public function testUniqueKeepsTheFirstNameOfEachTable(): void

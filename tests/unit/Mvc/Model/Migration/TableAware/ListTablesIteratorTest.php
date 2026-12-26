@@ -16,10 +16,11 @@ namespace Phalcon\Migrations\Tests\Unit\Mvc\Model\Migration\TableAware;
 use DirectoryIterator;
 use InvalidArgumentException;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
+use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Mvc\Model\Migration\TableAware\ListTablesIterator;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Utils\Config;
 
-use function explode;
 use function touch;
 
 final class ListTablesIteratorTest extends AbstractTestCase
@@ -29,6 +30,15 @@ final class ListTablesIteratorTest extends AbstractTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // The compare of the names is the compare of the database (#733)
+        Migration::setup(Config::fromArray([
+            'database' => [
+                'adapter' => 'sqlite',
+                'dbname'  => ':memory:',
+            ],
+        ]));
+
         $this->iterator = new ListTablesIterator();
     }
 
@@ -47,17 +57,17 @@ final class ListTablesIteratorTest extends AbstractTestCase
     public function testListTablesForPrefixFiltersFiles(): void
     {
         $dir      = $this->getOutputDir('list-tables-iterator');
-        touch($dir . '/prefix_table1.php');
         touch($dir . '/prefix_table2.php');
+        touch($dir . '/Prefix_table3.php');
+        touch($dir . '/prefix_table1.old.php');
+        touch($dir . '/prefix_table1.php');
+        touch($dir . '/prefix_data.dat');
         touch($dir . '/other_table.php');
 
         $dirIterator = new DirectoryIterator($dir);
         $result      = $this->iterator->listTablesForPrefix('prefix_', $dirIterator);
 
-        $tables = explode(',', $result);
-        $this->assertContains('prefix_table1', $tables);
-        $this->assertContains('prefix_table2', $tables);
-        $this->assertNotContains('other_table', $tables);
+        $this->assertSame('Prefix_table3,prefix_table1,prefix_table1.old,prefix_table2', $result);
     }
 
     public function testListTablesForPrefixReturnsEmptyStringWhenNoMatch(): void

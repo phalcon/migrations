@@ -19,8 +19,7 @@ use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
 
 use function implode;
-use function strlen;
-use function substr;
+use function iterator_to_array;
 
 class ListTablesDb implements ListTablesInterface
 {
@@ -40,13 +39,9 @@ class ListTablesDb implements ListTablesInterface
             return '';
         }
 
-        $length = strlen($tablePrefix);
-        foreach ($tablesList as $key => $value) {
-            if (substr($value, 0, $length) !== $tablePrefix) {
-                unset($tablesList[$key]);
-            }
-        }
-
+        $tablesList = iterator_to_array(
+            ModelMigration::getDatabase()->tableNames($tablesList)->startingWith($tablePrefix)
+        );
         if (empty($tablesList)) {
             throw new TablePrefixNoMatch();
         }

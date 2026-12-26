@@ -24,6 +24,8 @@ use function array_values;
 use function count;
 use function in_array;
 use function iterator_to_array;
+use function mb_strlen;
+use function mb_substr;
 
 /**
  * The table names, in their order. The same name can be in the list two times (for example
@@ -109,6 +111,22 @@ final readonly class TableNames implements Countable, IteratorAggregate
     {
         return new self(
             array_map(static fn (string $table): string => $known->find($table) ?? $table, $this->names),
+            $this->isSame
+        );
+    }
+
+    /**
+     * The names whose first characters are the prefix, in their order (#733)
+     */
+    public function startingWith(string $prefix): self
+    {
+        $length = mb_strlen($prefix, 'UTF-8');
+
+        return new self(
+            array_filter(
+                $this->names,
+                fn (string $table): bool => ($this->isSame)(mb_substr($table, 0, $length, 'UTF-8'), $prefix)
+            ),
             $this->isSame
         );
     }
