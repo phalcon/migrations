@@ -13,7 +13,6 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
-use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -112,11 +111,12 @@ final class Issue749Test extends AbstractMysqlTestCase
     public function testMessageOfAnEarlierStatementDoesNotCount(): void
     {
         $adapter = Migration::getAdapter();
+        $dialect = $adapter->getConnection()->getDialect();
         $column  = $this->column(Column::TYPE_TIME, null, '12:00');
 
         $adapter->fetchOne("SELECT CAST('text' AS TIME) AS value");
 
-        $this->assertSame('12:00:00', $adapter->getConnection()->getDialect()->storedDefault($column, $column, $adapter));
+        $this->assertSame('12:00:00', $dialect->storedDefault($column, $column, $adapter));
     }
 
     public function testMorphAsksTheServerOneTime(): void
