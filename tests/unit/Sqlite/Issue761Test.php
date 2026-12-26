@@ -18,6 +18,7 @@ use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function copy;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
@@ -79,6 +80,22 @@ final class Issue761Test extends AbstractSqliteTestCase
         );
         $this->assertFalse($this->getPhalconDb()->tableExists('users'));
         $this->assertSame([], Migrations::getCompletedVersions($this->options()));
+    }
+
+    /**
+     * The file did not run, so the user must know it. Also when the table has a second file.
+     */
+    public function testRunStopsForAVersionInTheLog(): void
+    {
+        $this->assertNull($this->stop(fn () => Migrations::run($this->options())));
+
+        $file = $this->dir . '/1.0.0/users.PHP';
+        copy($this->dir . '/1.0.0/users.php', $file);
+
+        $this->assertSame(
+            (new FileExtensionNotValid($file))->getMessage(),
+            $this->stop(fn () => Migrations::run($this->options()))
+        );
     }
 
     /**

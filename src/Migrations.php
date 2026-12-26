@@ -1176,7 +1176,7 @@ class Migrations
     {
         foreach ($versions as $version) {
             foreach (new DirectoryIterator(self::versionFolder($version)) as $file) {
-                if (self::isPhpFile($file) && $file->getExtension() !== 'php') {
+                if ($file->getExtension() !== 'php' && self::isPhpFile($file)) {
                     throw new FileExtensionNotValid($file->getPathname());
                 }
             }

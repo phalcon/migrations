@@ -377,8 +377,8 @@ final class ExceptionTest extends AbstractTestCase
                 ['/srv/migrations/1.0.0/users.PHP'],
                 RuntimeException::class,
                 "The migration file '/srv/migrations/1.0.0/users.PHP' cannot run: its extension must be 'php' in small"
-                . ' letters. Change the extension. If a database has the version in its log, the file did not run'
-                . ' there: move the file to a new version.',
+                . ' letters. Change the extension. A database that has the version in its log does not run the file'
+                . ' after this change: examine the table there.',
             ],
             'FileLogEmpty' => [
                 FileLogEmpty::class,

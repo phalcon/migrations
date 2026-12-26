@@ -928,15 +928,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     writes the rows into the table of the view, or stops with an error for a duplicate key. A `run`
     of the drop file of a view stops on PostgreSQL. If a `run` made a table in place of a view, drop
     the table and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
-97. Find the migration files whose extension `php` is not in small letters, for example `users.PHP`:
-    `find migrations -iname '*.php' ! -name '*.php'`. `run` and `export` now stop with
-    `FileExtensionNotValid` for such a file, before `run` changes a table. Before, `run` did not run
-    the file, said "was successfully migrated", and wrote the version in the log. Change the
-    extension to `.php`. A database that has the version in its log does not run the file after this
-    change. For such a database, examine the table: if no later version has a file for the same
-    table, move the file to a new version. If a later version has a file for the table, its
-    `morph()` has the full definition of the table, and a new version is not necessary
-    ([#761](https://github.com/phalcon/migrations/issues/761)).
+97. In your migrations folder, find the files whose extension `php` is not in small letters, for
+    example `users.PHP`: `find . -iname '*.php' ! -name '*.php' ! -type d`. `run` and `export` now
+    stop with `FileExtensionNotValid` for such a file, before `run` changes a table. Before, `run`
+    did not run the file, said "was successfully migrated", and wrote the version in the log. Only
+    `run --table=users` on a file system that ignores the letter case (Windows, macOS) ran it.
+    Change the extension to `.php`. A database that has the version in its log does not run the file
+    after this change. For such a database, look at the later versions. If no later version has a
+    file for the table, move the file, and its data file (`.dat`), to a new version. If a later
+    version has a file for the table, do not move the file: a `morph()` with an old definition drops
+    the newer columns. A later file with a `morph()` has the full definition of the table, so the
+    table is correct. If the later files have only an `up()`, add the missing change to a new
+    version ([#761](https://github.com/phalcon/migrations/issues/761)).
 
 ### Changes you can see
 
