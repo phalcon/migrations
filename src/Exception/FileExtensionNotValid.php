@@ -21,7 +21,9 @@ class FileExtensionNotValid extends RuntimeException
     public function __construct(string $file)
     {
         parent::__construct(
-            "The migration file '{$file}' cannot run: its extension must be 'php' in small letters. Change the extension."
+            "The migration file '{$file}' cannot run: its extension must be 'php' in small letters. Change the"
+            . ' extension. If a database has the version in its log, the file did not run there: move the file to a new'
+            . ' version.'
         );
     }
 }
