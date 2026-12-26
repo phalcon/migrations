@@ -37,6 +37,7 @@ use function is_string;
 use function mb_check_encoding;
 use function mb_convert_encoding;
 use function preg_match;
+use function preg_match_all;
 use function preg_quote;
 use function rtrim;
 use function str_contains;
@@ -130,6 +131,11 @@ class Mysql extends AbstractAdapter
     private const NUMBER_DEFAULT = '/^-?\d+(?:\.\d+)?(?:e[-+]?\d+)?\z/i';
 
     /**
+     * The code of the error for a command on a table that the user has no right to use
+     */
+    private const TABLE_ACCESS_DENIED = 1142;
+
+    /**
      * The types with a text, as information_schema shows them: a literal default can have a
      * character of 4 bytes (#703)
      */
@@ -218,6 +224,23 @@ class Mysql extends AbstractAdapter
         }
 
         return $options;
+    }
+
+    /**
+     * SHOW CREATE TABLE has each column. The server refuses it to a user with rights only on columns: with a
+     * right on each column, the user sees all the columns, but the server does not tell it (#763).
+     */
+    public function hidesColumns(string $schema, string $table, int $visible): bool
+    {
+        try {
+            return preg_match_all('/^  `/m', $this->createTableText($table, $schema)) > $visible;
+        } catch (PDOException $exception) {
+            if (($exception->errorInfo[1] ?? null) === self::TABLE_ACCESS_DENIED) {
+                return true;
+            }
+
+            throw $exception;
+        }
     }
 
     /**

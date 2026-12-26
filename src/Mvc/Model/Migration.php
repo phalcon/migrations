@@ -36,6 +36,7 @@ use Phalcon\Migrations\Db\References;
 use Phalcon\Migrations\Db\TableDefinition;
 use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
@@ -327,6 +328,7 @@ class Migration
     }
 
     /**
+     * @throws DatabaseColumnsNotVisible
      * @throws DatabaseTableHasNoColumns
      * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable
@@ -376,6 +378,11 @@ class Migration
             throw self::$database->adapter->tableExists($table, $defaultSchema ?? '')
                 ? new DatabaseTableHasNoColumns($table)
                 : new DatabaseTableNotFound($table);
+        }
+
+        // A run of a file with only the visible columns drops the other ones with their data (#763)
+        if (self::$database->adapter->hidesColumns($defaultSchema ?? '', $table, count($columns))) {
+            throw new DatabaseColumnsNotVisible($table);
         }
 
         $indexes    = self::$database->adapter->listIndexes($defaultSchema ?? '', $table);
@@ -443,6 +450,7 @@ class Migration
     /**
      * @param array $skipTables Tables with no migration (for example the log table)
      *
+     * @throws DatabaseColumnsNotVisible
      * @throws DatabaseTableHasNoColumns
      * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable

@@ -29,6 +29,7 @@ use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
@@ -224,6 +225,14 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The configuration has no database adapter. Set 'adapter' in the 'database' block "
                 . 'to mysql, pgsql, postgresql or sqlite.',
+            ],
+            'DatabaseColumnsNotVisible' => [
+                DatabaseColumnsNotVisible::class,
+                ['users'],
+                RuntimeException::class,
+                "The database can hide columns of the table 'users' from the user of the connection: the user has a right"
+                . ' on some columns, but no SELECT right on the table. Give the user the SELECT right on the table, or leave'
+                . ' the table out of generate.',
             ],
             'DatabaseTableHasNoColumns' => [
                 DatabaseTableHasNoColumns::class,
