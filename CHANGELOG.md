@@ -220,6 +220,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `generate --table` for a name that is not a table, for example a view: it wrote a table file, and the next `generate` wrote a drop file. It now stops with `DatabaseTableNotFound` before it writes a file [#757](https://github.com/phalcon/migrations/issues/757)
 - Fixed `--table` for the table name `0` and the prefix `0*`: `run --table=0` ran the files of all the tables, and `run` and `generate` took `0*` as a name, not as a prefix. In the PHP API, the integer `0` as `tableName` is now also the table `0` [#759](https://github.com/phalcon/migrations/issues/759)
 - Fixed `run` for a migration file with the extension `php` in another letter case, for example `users.PHP`: the file did not run, but `run` wrote the version in the log. `run` and `export` now stop with `FileExtensionNotValid` [#761](https://github.com/phalcon/migrations/issues/761)
+- Fixed `generate` on PostgreSQL, MySQL and MariaDB for a user with a right on only some columns of a table: the file had only these columns, and a `run` of the file dropped the other columns with their data. `generate` now stops with `DatabaseColumnsNotVisible`. `AdapterInterface` has the new method `hidesColumns()` [#763](https://github.com/phalcon/migrations/issues/763)
 
 ### Changed
 
