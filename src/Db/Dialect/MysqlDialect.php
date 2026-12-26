@@ -285,10 +285,15 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * A moment of the data file with no offset: MariaDB refuses the offset, and the session is in
-     * UTC (#707)
+     * UTC (#707). A number of a BIT column with no quotes: from a text, the server takes the codes of
+     * the characters (#765).
      */
     public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
     {
+        if ($type === Column::TYPE_BIT && preg_match('/\A\d+\z/', $value) === 1) {
+            return $value;
+        }
+
         return $adapter->quote(
             $type === Column::TYPE_TIMESTAMP && str_ends_with($value, DataFile::UTC)
                 ? substr($value, 0, -strlen(DataFile::UTC))
