@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\FileExtensionNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
@@ -370,6 +371,13 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "Failed to modify column 'name' in table 'users'. In 'UsersMigration_100' "
                 . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FileExtensionNotValid' => [
+                FileExtensionNotValid::class,
+                ['/srv/migrations/1.0.0/users.PHP'],
+                RuntimeException::class,
+                "The migration file '/srv/migrations/1.0.0/users.PHP' cannot run: its extension must be 'php' in small"
+                . ' letters. Change the extension.',
             ],
             'FileLogEmpty' => [
                 FileLogEmpty::class,

@@ -37,6 +37,7 @@ use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\ExportTablesNotValid;
+use Phalcon\Migrations\Exception\FileExtensionNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
@@ -1163,7 +1164,8 @@ class Migrations
     /**
      * Stop before any change when two versions are the same version, or when
      * two versions have the same old class names (for example 1.0.10 and
-     * 1.1.0, which have the same stamp)
+     * 1.1.0, which have the same stamp). Also stop for a migration file that
+     * does not run, because its extension is not in small letters (#761).
      *
      * @param ItemInterface[] $versions
      * @param array           $completedVersions The versions in the log, as keys
@@ -1172,6 +1174,14 @@ class Migrations
      */
     private static function checkVersions(array $versions, array $completedVersions = []): void
     {
+        foreach ($versions as $version) {
+            foreach (new DirectoryIterator(self::versionFolder($version)) as $file) {
+                if (self::isPhpFile($file) && $file->getExtension() !== 'php') {
+                    throw new FileExtensionNotValid($file->getPathname());
+                }
+            }
+        }
+
         // One order for the message: equal versions by the folder and the name
         usort(
             $versions,
