@@ -90,10 +90,7 @@ use function explode;
 use function fclose;
 use function file_exists;
 use function file_get_contents;
-use function file_put_contents;
 use function fopen;
-use function ftruncate;
-use function fwrite;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -113,7 +110,6 @@ use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function realpath;
-use function rewind;
 use function rmdir;
 use function rtrim;
 use function sort;
@@ -122,7 +118,6 @@ use function str_repeat;
 use function str_replace;
 use function strcasecmp;
 use function strcmp;
-use function stream_get_contents;
 use function strlen;
 use function touch;
 use function trim;
@@ -486,72 +481,56 @@ class Migrations
             return $migrations;
         };
 
-        // The data of all the tables is from one moment (#345)
+        $migrations = [];
         if ($compare) {
-            $migrations = $generateTables();
-        } else {
-            // The data files go to a hidden folder first, and into the version folder only when no
-            // table stops generate: a stop changes no file of the version (#663)
-            $version    = $versionItem->getVersion();
-            $dataFolder = rtrim($migrationsDir, '\\/') . DIRECTORY_SEPARATOR . '.generate-' . $version;
+            $migrations = $generateTables() + self::dropMigrations($dropped, $versionItem);
+            if ($migrations !== [] && self::isUnchanged($migrations, $dirs)) {
+                if (self::isConsole()) {
+                    print Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL;
+                }
+
+                return;
+            }
+        }
+
+        if (!$dry) {
+            // The files go to a hidden folder first, and into the version folder only when no table and no
+            // write stops generate: a stop changes no file of the version (#663, #753)
+            $version     = $versionItem->getVersion();
+            $writeFolder = rtrim($migrationsDir, '\\/') . DIRECTORY_SEPARATOR . '.generate-' . $version;
             if (!is_writable($migrationsDir)) {
-                throw new CannotWriteDirectory($dataFolder);
+                throw new CannotWriteDirectory($writeFolder);
             }
 
             // Of a generate that was killed
-            self::removeFolder($dataFolder);
+            self::removeFolder($writeFolder);
             try {
-                if (
-                    file_exists($dataFolder)
-                    || !mkdir($dataFolder . DIRECTORY_SEPARATOR . $version, recursive: true)
-                ) {
-                    throw new DirectoryNotCreated($dataFolder);
+                $newFiles = $writeFolder . DIRECTORY_SEPARATOR . $version;
+                if (file_exists($writeFolder) || !mkdir($newFiles, recursive: true)) {
+                    throw new DirectoryNotCreated($writeFolder);
                 }
 
-                ModelMigration::setMigrationPath($dataFolder);
-                $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables);
-                $files      = [];
+                if (!$compare) {
+                    // The data of all the tables is from one moment (#345)
+                    ModelMigration::setMigrationPath($writeFolder);
+                    $migrations = $database->dialect->readSnapshot($database->adapter, $generateTables)
+                        + self::dropMigrations($dropped, $versionItem);
+                }
+
+                foreach ($migrations as $table => $migration) {
+                    (new DataFile(self::tableFile($newFiles, $table)))->writeText($migration);
+                }
 
                 self::makeFolder($migrationPath);
-                foreach (array_keys($migrations) as $table) {
-                    $file = DataFile::path($dataFolder . DIRECTORY_SEPARATOR, $version, (string) $table);
-                    if (is_file($file)) {
-                        $files[$table] = new DataFile($file);
-                    }
-                }
-
-                self::removeOtherNames($migrationPath, array_keys($files), 'dat');
-                foreach ($files as $table => $file) {
-                    $file->moveTo($migrationPath . DIRECTORY_SEPARATOR . $table . '.dat');
-                }
+                self::moveFiles($newFiles, $migrationPath, array_keys($migrations));
             } finally {
                 ModelMigration::setMigrationPath($migrationsDir);
-                self::removeFolder($dataFolder);
-            }
-        }
-        $migrations += self::dropMigrations($dropped, $versionItem);
-
-        if ($compare && $migrations !== [] && self::isUnchanged($migrations, $dirs)) {
-            if (self::isConsole()) {
-                print Color::info('Nothing to generate: no table changed since the last version') . PHP_EOL;
-            }
-
-            return;
-        }
-
-        $wasMigrated = false;
-        if (!$dry) {
-            self::makeFolder($migrationPath);
-            self::removeOtherNames($migrationPath, array_keys($migrations), 'php');
-
-            foreach ($migrations as $tableName => $migration) {
-                $tableFile   = self::tableFile($migrationPath, $tableName);
-                $wasMigrated = file_put_contents($tableFile, $migration) || $wasMigrated;
+                self::removeFolder($writeFolder);
             }
         }
 
         if (self::isConsole()) {
-            if ($wasMigrated) {
+            if (!$dry && $migrations !== []) {
                 print Color::success(
                     self::VERSION . $versionItem->getVersion() . ' was successfully generated'
                 ) . PHP_EOL;
@@ -1634,6 +1613,27 @@ class Migrations
     }
 
     /**
+     * Moves the new files of the tables into the version folder, the data files first
+     *
+     * @param list<int|string> $tables
+     *
+     * @throws CannotWriteFile
+     */
+    private static function moveFiles(string $from, string $to, array $tables): void
+    {
+        foreach (['dat', 'php'] as $extension) {
+            $names = array_filter(
+                $tables,
+                static fn (int|string $table): bool => is_file("$from/$table.$extension")
+            );
+            self::removeOtherNames($to, $names, $extension);
+            foreach ($names as $table) {
+                (new DataFile("$from/$table.$extension"))->moveTo("$to/$table.$extension");
+            }
+        }
+    }
+
+    /**
      * The part of a migration that changes, but not with the structure: the
      * AUTO_INCREMENT value (MySQL). A file in the old format (a named class)
      * is not the same as a new file, so the first generate after it writes
@@ -2098,8 +2098,7 @@ class Migrations
     }
 
     /**
-     * Writes the versions in the file log, over the old text: a write that empties the file first loses all the
-     * versions when the disk is full. When the write fails, the old text comes back in its place (#741).
+     * Writes the versions in the file log. When the write fails, the log keeps its versions (#741).
      *
      * @param array<int|string> $versions
      *
@@ -2108,30 +2107,6 @@ class Migrations
     private static function writeFileLog(array $versions): void
     {
         sort($versions, SORT_NATURAL);
-        $text   = implode("\n", $versions);
-        $file   = (string) self::$storage;
-        $handle = self::openFileLog();
-        // A device has no old text, no length and no position
-        $isFile = is_file($file);
-        $old    = '';
-        if ($isFile) {
-            $old = (string) stream_get_contents($handle);
-            rewind($handle);
-        }
-
-        [$isWritten, $reason] = DataFile::withReason(
-            static fn (): bool => fwrite($handle, $text) === strlen($text)
-                && (!$isFile || ftruncate($handle, strlen($text)))
-        );
-        if (!$isWritten && $isFile) {
-            rewind($handle);
-            fwrite($handle, $old);
-            ftruncate($handle, strlen($old));
-        }
-
-        fclose($handle);
-        if (!$isWritten) {
-            throw new CannotWriteFile($file, $reason === '' ? 'The write failed' : $reason);
-        }
+        (new DataFile((string) self::$storage))->replaceText(implode("\n", $versions));
     }
 }

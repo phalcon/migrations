@@ -25,18 +25,24 @@ use function array_map;
 use function fclose;
 use function fgetcsv;
 use function file_exists;
+use function file_put_contents;
 use function fopen;
 use function fputcsv;
+use function ftruncate;
+use function fwrite;
 use function implode;
 use function is_array;
 use function is_bool;
+use function is_file;
 use function is_resource;
 use function is_string;
 use function rename;
 use function restore_error_handler;
+use function rewind;
 use function set_error_handler;
 use function stream_get_contents;
 use function stripslashes;
+use function strlen;
 use function strrpos;
 use function substr;
 
@@ -49,6 +55,8 @@ use function substr;
  * a numeric column is NULL: the caller gives no numeric columns for SQLite
  * (#615). A boolean is 1 or 0. A stream is a text of its bytes (#609). A moment
  * of a MySQL TIMESTAMP column is in UTC, with the offset +00:00 (#707).
+ *
+ * A migration file and the file log are only a text: replaceText() and writeText() (#753).
  *
  * @internal
  */
@@ -195,6 +203,39 @@ final class DataFile
     }
 
     /**
+     * Writes the text over the old text of a file that exists: a write that empties the file first loses the old
+     * text when the disk is full. When the write fails, the old text comes back in its place (#741).
+     *
+     * @throws CannotWriteFile
+     */
+    public function replaceText(string $text): void
+    {
+        $handle = $this->open('r+');
+        // A device has no old text, no length and no position
+        $isFile = is_file($this->path);
+        $old    = '';
+        if ($isFile) {
+            $old = (string) stream_get_contents($handle);
+            rewind($handle);
+        }
+
+        [$isWritten, $reason] = self::withReason(
+            static fn (): bool => fwrite($handle, $text) === strlen($text)
+                && (!$isFile || ftruncate($handle, strlen($text)))
+        );
+        if (!$isWritten && $isFile) {
+            rewind($handle);
+            fwrite($handle, $old);
+            ftruncate($handle, strlen($old));
+        }
+
+        fclose($handle);
+        if (!$isWritten) {
+            throw new CannotWriteFile($this->path, $reason === '' ? 'The write failed' : $reason);
+        }
+    }
+
+    /**
      * Makes or empties the file, then writes one line for each row
      *
      * @param iterable<array<string, mixed>> $rows          The rows, keyed by the column name
@@ -244,8 +285,21 @@ final class DataFile
     }
 
     /**
-     * Opens the file for read ('r') or write ('w'). fopen() decides: an error gives an exception
-     * with the reason of the system.
+     * Makes or empties the file, then writes the text
+     *
+     * @throws CannotWriteFile
+     */
+    public function writeText(string $text): void
+    {
+        [$written, $reason] = self::withReason(fn (): int|false => file_put_contents($this->path, $text));
+        if ($written === false) {
+            throw new CannotWriteFile($this->path, $reason);
+        }
+    }
+
+    /**
+     * Opens the file for read ('r') or write ('w', or 'r+' for a file that exists). fopen() decides: an error
+     * gives an exception with the reason of the system.
      *
      * @return resource
      *

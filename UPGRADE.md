@@ -1035,14 +1035,29 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   during the read, the version folder is the same as before, also with `--force` and after an SQL
   error. Before, the stop left new `.dat` files next to the old `.php` files. If
   `generate --force` of an earlier version of the package stopped, generate that migration version
-  again. `generate` with data first deletes a folder that has the name of its hidden folder. When
-  the process of `generate` was killed, its hidden folder can stay: delete it
+  again. `generate` first deletes a folder that has the name of its hidden folder. When the process
+  of `generate` was killed, its hidden folder can stay: delete it
   ([#663](https://github.com/phalcon/migrations/issues/663)).
 - `generate` with data stops with `CannotWriteFile` when the disk does not take a row of a data
   file, for example when it is full. The version folder is then the same as before. Before, PHP
   showed the notice `fputcsv(): Write of ... bytes failed`, `generate` said "Success", and the data
   file had only a part of the rows. If you find this notice in the PHP log, generate that migration
   version again ([#727](https://github.com/phalcon/migrations/issues/727)).
+- `generate` and `migrate-files` stop with `CannotWriteFile` when they cannot write a migration
+  file, for example when the disk is full. `generate` now writes each file to the hidden folder
+  `.generate-<version>` first, also with no data, and then moves the files into the version folder.
+  With `--force`, the migrations folder and the version folder must be writable. When the write to
+  the hidden folder fails, the version folder is the same as before. When a move fails, the version
+  folder can have new and old files: correct the cause, then run `generate --force` again. A move
+  fails, for example, when a folder has the name of the file, or when the version folder is a link
+  to another disk that is full. Before, `generate` gave only a PHP warning or notice with exit code
+  0, and the version had an empty file, a part of a file, or no file for the table. If you find an
+  empty `.php` file in a version folder, generate that migration version again. With `--force`,
+  `generate` now replaces the old file: it also replaces a file that has no write permission, it
+  replaces a link and not its target, and the file gets the permissions of a new file.
+  `migrate-files` does not change the file that it cannot write. Before, it said `Updated` for this
+  file, and with a full disk the file lost its end
+  ([#753](https://github.com/phalcon/migrations/issues/753)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).

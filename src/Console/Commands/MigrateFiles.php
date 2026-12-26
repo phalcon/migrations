@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Console\Commands;
 
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use RecursiveDirectoryIterator;
@@ -24,7 +25,6 @@ use SplFileInfo;
 use function array_keys;
 use function array_values;
 use function file_get_contents;
-use function file_put_contents;
 use function realpath;
 use function sprintf;
 use function str_replace;
@@ -130,7 +130,7 @@ class MigrateFiles implements CommandsInterface
             if ($dryRun) {
                 print Color::info("[dry-run] Would update: {$relative}") . PHP_EOL;
             } else {
-                file_put_contents($file->getPathname(), $modified);
+                (new DataFile($file->getPathname()))->replaceText($modified);
                 print Color::success("Updated: {$relative}") . PHP_EOL;
             }
 

@@ -24,6 +24,7 @@ use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use Phalcon\Migrations\Tests\Fakes\Utils\FakeFullDiskWrapper;
 use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\TestWith;
 use stdClass;
@@ -43,6 +44,8 @@ use function rewind;
 use function set_error_handler;
 use function shell_exec;
 use function sprintf;
+use function stream_wrapper_register;
+use function stream_wrapper_unregister;
 use function symlink;
 use function trigger_error;
 use function unlink;
@@ -274,6 +277,59 @@ final class DataFileTest extends AbstractTestCase
         $this->assertSame([['1', '0', '']], iterator_to_array((new DataFile($path))->read([1 => true])));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    #[TestWith(['a longer text'])]
+    #[TestWith(['old'])]
+    #[TestWith([''])]
+    public function testReplaceTextGivesTheNewText(string $text): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.php';
+        file_put_contents($path, 'old text');
+
+        (new DataFile($path))->replaceText($text);
+
+        $this->assertStringEqualsFile($path, $text);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testReplaceTextKeepsTheOldTextOnAFullDisk(): void
+    {
+        FakeFullDiskWrapper::$content = 'old text';
+        FakeFullDiskWrapper::$size    = 10;
+        stream_wrapper_register('full-disk', FakeFullDiskWrapper::class);
+        try {
+            (new DataFile('full-disk://users.php'))->replaceText('a longer text');
+            $this->fail('The write has no error');
+        } catch (CannotWriteFile $error) {
+            $this->assertSame("Unable to write 'full-disk://users.php' file. The write failed", $error->getMessage());
+        } finally {
+            stream_wrapper_unregister('full-disk');
+        }
+
+        $this->assertSame('old text', FakeFullDiskWrapper::$content);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testReplaceTextMakesNoFile(): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.php';
+
+        try {
+            (new DataFile($path))->replaceText('text');
+            $this->fail('The write has no error');
+        } catch (CannotWriteFile $error) {
+            $this->assertSame("Unable to write '$path' file. No such file or directory", $error->getMessage());
+        }
+
+        $this->assertFileDoesNotExist($path);
+    }
+
     public function testRoundTripGivesBackEachValue(): void
     {
         $data = require dirname(__DIR__, 2) . '/_data/issue-345/rows.php';
@@ -489,6 +545,41 @@ final class DataFileTest extends AbstractTestCase
             ],
             iterator_to_array($file->read())
         );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    #[TestWith(['text'])]
+    #[TestWith([''])]
+    public function testWriteTextMakesTheFile(string $text): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.php';
+
+        (new DataFile($path))->writeText($text);
+
+        $this->assertStringEqualsFile($path, $text);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testWriteTextOfAPartOfTheTextThrows(): void
+    {
+        FakeFullDiskWrapper::$content = '';
+        FakeFullDiskWrapper::$size    = 3;
+        stream_wrapper_register('full-disk', FakeFullDiskWrapper::class);
+        try {
+            $this->expectException(CannotWriteFile::class);
+            $this->expectExceptionMessage(
+                "Unable to write 'full-disk://users.php' file."
+                . ' Only 3 of 4 bytes written, possibly out of free disk space'
+            );
+
+            (new DataFile('full-disk://users.php'))->writeText('text');
+        } finally {
+            stream_wrapper_unregister('full-disk');
+        }
     }
 
     public function testWriteToADirectoryThrows(): void
