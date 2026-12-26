@@ -940,6 +940,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the newer columns. A later file with a `morph()` has the full definition of the table, so the
     table is correct. If the later files have only an `up()`, add the missing change to a new
     version ([#761](https://github.com/phalcon/migrations/issues/761)).
+98. PostgreSQL, MySQL and MariaDB: examine the rights of the user that runs `generate`. The database
+    shows only the columns on which the user has a right. `generate` wrote a file with only these
+    columns, with no message, and a `run` of this file dropped the other columns with their data.
+    `generate` now stops with `DatabaseColumnsNotVisible` before it writes a file. Give the user the
+    `SELECT` right on the table. On MySQL and MariaDB, `generate` also stops when the user has the
+    right on each column, but not on the table: the server does not tell that the user sees all the
+    columns. To find the tables with a right on a column, use an administrator and `SELECT DISTINCT
+    grantee, table_schema, table_name FROM information_schema.column_privileges` on MySQL and
+    MariaDB, or `SELECT DISTINCT attrelid::regclass FROM pg_attribute WHERE attacl IS NOT NULL AND
+    attrelid >= 16384` on PostgreSQL. If this user generated files for such a table, compare the
+    columns in each file with the columns of the table. Add the missing columns to the files before
+    the next `run`. If a `run` dropped columns from a database, restore them and their data from a
+    backup ([#763](https://github.com/phalcon/migrations/issues/763)).
 
 ### Changes you can see
 
