@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use PDOException;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
@@ -429,6 +430,11 @@ class Mysql extends AbstractAdapter
             ) {
                 // The hex literal is the bytes of the default: in quotes, it is a text (#582)
                 $sql .= ' DEFAULT ' . $default;
+            } elseif ($type === Column::TYPE_TIMESTAMP && str_ends_with((string) $default, DataFile::UTC)) {
+                // MariaDB refuses the offset, and MySQL has it from 8.0.19: the time of the session (#725)
+                $sql .= ' DEFAULT ' . $this->connection->quote(
+                    MysqlDialect::convertMoment($this, (string) $default) ?? (string) $default
+                );
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }
@@ -590,7 +596,7 @@ class Mysql extends AbstractAdapter
      */
     protected function fetchColumnRows(string $schema, string $table): array
     {
-        $rows = $this->realTextRows(parent::fetchColumnRows($schema, $table), $schema, $table);
+        $rows = $this->realTextRows($this->momentRows($schema, $table), $schema, $table);
         if (in_array('longtext', array_column($rows, 'type'), true) && $this->isMariadb()) {
             return $this->jsonRows($rows, $schema, $table);
         }
@@ -932,6 +938,31 @@ class Mysql extends AbstractAdapter
             '\\t'  => "\t",
             '\\b'  => "\x08",
         ]);
+    }
+
+    /**
+     * The rows of the column read. MariaDB shows the literal default of a TIMESTAMP column in the time zone of
+     * the session: such a row has the moment in UTC, with the offset of a data file (#725). The second read is
+     * exact also in the hour that comes two times at the end of the summer time. A zero date is no moment.
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function momentRows(string $schema, string $table): array
+    {
+        $isMoment = static fn (array $row): bool => $row['type'] === 'timestamp'
+            && preg_match("/^'(?!0000)/", (string) $row['default_value']) === 1;
+
+        $rows = parent::fetchColumnRows($schema, $table);
+        if (array_filter($rows, $isMoment) === [] || !$this->isMariadb()) {
+            return $rows;
+        }
+
+        return array_map(
+            static fn (array $row): array => $isMoment($row)
+                ? ['default_value' => substr((string) $row['default_value'], 0, -1) . DataFile::UTC . "'"] + $row
+                : $row,
+            $this->dialect->inUtc($this, fn (): array => parent::fetchColumnRows($schema, $table))
+        );
     }
 
     /**
