@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Closure;
 use Generator;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
@@ -169,7 +170,9 @@ final class DataFile
      */
     public function write(iterable $rows, array $numericColumns, array $utcColumns = []): void
     {
-        $handle = $this->open('w');
+        $handle  = $this->open('w');
+        $reason  = '';
+        $handler = $this->reasonHandler($reason);
         try {
             foreach ($rows as $row) {
                 $fields = [];
@@ -181,7 +184,15 @@ final class DataFile
                     $fields[] = $this->writeField($value, isset($numericColumns[$column]));
                 }
 
-                fputcsv($handle, $fields, ',', '"', '\\');
+                // When the disk takes only a part of the line, fputcsv() gives the count of these bytes, not
+                // false: the notice of PHP is then the only sign. The fields are texts, so there is no other
+                // message. The handler is only for this call: a warning of the rows goes to the user (#727)
+                set_error_handler($handler);
+                $written = fputcsv($handle, $fields, ',', '"', '\\');
+                restore_error_handler();
+                if ($written === false || $reason !== '') {
+                    throw new CannotWriteFile($this->path, $reason);
+                }
             }
         } catch (Throwable $error) {
             // The trace of the error can hold the rows. MySQL refuses each query while they are
@@ -232,6 +243,20 @@ final class DataFile
     }
 
     /**
+     * An error handler that keeps the reason of the system in $reason, and stops the PHP warning
+     */
+    private function reasonHandler(string &$reason): Closure
+    {
+        return static function (int $level, string $message) use (&$reason): bool {
+            // The reason is the last part of the message: "fopen(<path>): Failed to open stream: <reason>" or
+            // "fputcsv(): <reason>"
+            $reason = substr($message, (int) strrpos($message, ': ') + 2);
+
+            return true;
+        };
+    }
+
+    /**
      * Calls a function of the file system with no PHP warning
      *
      * @template T
@@ -243,12 +268,7 @@ final class DataFile
     private function withReason(callable $call): array
     {
         $reason = '';
-        set_error_handler(static function (int $level, string $message) use (&$reason): bool {
-            // The message is "fopen(<path>): Failed to open stream: <reason>"
-            $reason = substr($message, (int) strrpos($message, ': ') + 2);
-
-            return true;
-        });
+        set_error_handler($this->reasonHandler($reason));
         try {
             $result = $call();
         } finally {
@@ -258,7 +278,10 @@ final class DataFile
         return [$result, $reason];
     }
 
-    private function writeField(mixed $value, bool $numeric): mixed
+    /**
+     * The text of the field: PHP can give a warning for it, for example for a NaN (#727)
+     */
+    private function writeField(mixed $value, bool $numeric): string
     {
         if (is_resource($value)) {
             // PDO pgsql gives a BYTEA value as a stream: the field has its bytes (#609)
@@ -278,9 +301,9 @@ final class DataFile
 
         if (is_bool($value)) {
             // A PostgreSQL boolean: 1 or 0, not an empty field for false
-            return (int) $value;
+            return $value ? '1' : '0';
         }
 
-        return $value ?? 'NULL';
+        return (string) ($value ?? 'NULL');
     }
 }

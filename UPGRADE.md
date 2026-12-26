@@ -979,6 +979,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   again. `generate` with data first deletes a folder that has the name of its hidden folder. When
   the process of `generate` was killed, its hidden folder can stay: delete it
   ([#663](https://github.com/phalcon/migrations/issues/663)).
+- `generate` with data stops with `CannotWriteFile` when the disk does not take a row of a data
+  file, for example when it is full. The version folder is then the same as before. Before, PHP
+  showed the notice `fputcsv(): Write of ... bytes failed`, `generate` said "Success", and the data
+  file had only a part of the rows. If you find this notice in the PHP log, generate that migration
+  version again ([#727](https://github.com/phalcon/migrations/issues/727)).
 - PostgreSQL: the default of a `DOUBLE PRECISION` column in a file compares by its value, for
   example `"1.50"` is the same as `1.5`. Before, another form of the same value changed the
   default at each run ([#529](https://github.com/phalcon/migrations/issues/529)).
