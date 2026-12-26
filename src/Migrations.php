@@ -45,6 +45,8 @@ use Phalcon\Migrations\Exception\MigrationsDirNotFound;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\RuntimeException;
+use Phalcon\Migrations\Exception\TableNotInMigrations;
+use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
 use Phalcon\Migrations\Exception\TransactionLeftOpen;
 use Phalcon\Migrations\Exception\VersionClassNamesCollide;
@@ -1026,6 +1028,49 @@ class Migrations
     }
 
     /**
+     * Each name of the option needs a migration file in one of the versions. With no file, the run
+     * would change no table, but write the versions in the log (#731). A version with no file of
+     * the table is correct: one folder can have the migrations of more than one database.
+     *
+     * @param ItemInterface[] $versionItems
+     *
+     * @throws TableNotInMigrations
+     * @throws TablePrefixNoMatch
+     */
+    private static function checkTableNames(
+        OptionStack $optionStack,
+        array $versionItems,
+        string $prefix,
+        ListTablesIterator $listTables
+    ): void {
+        $tableName = (string) $optionStack->offsetGet('tableName');
+        if ($tableName === '@') {
+            return;
+        }
+
+        $files = [];
+        foreach ($versionItems as $versionItem) {
+            $folder = new DirectoryIterator(self::versionFolder($versionItem));
+            $files  = [...$files, ...self::versionTableNames($optionStack, $folder, $prefix, $listTables)];
+        }
+
+        if (!empty($prefix)) {
+            if ($files === []) {
+                throw new TablePrefixNoMatch();
+            }
+
+            return;
+        }
+
+        $files = ModelMigration::getDatabase()->tableNames($files);
+        foreach (self::tableNames($tableName) as $name) {
+            if (!$files->contains($name)) {
+                throw new TableNotInMigrations($name);
+            }
+        }
+    }
+
+    /**
      * Two versions with the same stamp: stop when they are the same version, or when they have the
      * same old class names
      *
@@ -1451,7 +1496,8 @@ class Migrations
         }
 
         $prefix = $optionStack->getPrefixOption($optionStack->offsetGet('tableName'));
-        $plan   = new RunPlan(
+        self::checkTableNames($optionStack, $versionItems, $prefix, $listTables);
+        $plan = new RunPlan(
             $versionItems,
             $completedVersions,
             $finalVersion,
@@ -1899,8 +1945,9 @@ class Migrations
 
     /**
      * The tables of a version: the files of the folder of the version, in
-     * the order of their names ("@"), else the tables of the option or of
-     * the prefix
+     * the order of their names ("@"), else the files of the tables of the
+     * option or of the prefix, one time each, in the order of the option.
+     * The names compare as the database compares them (#731).
      *
      * @return string[]
      */
@@ -1910,26 +1957,32 @@ class Migrations
         string $prefix,
         ListTablesIterator $listTables
     ): array {
-        if ($optionStack->offsetGet('tableName') === '@') {
-            $migrationFiles = [];
-            foreach ($iterator as $fileInfo) {
-                if (!self::isPhpFile($fileInfo)) {
-                    continue;
-                }
-
-                $migrationFiles[] = $fileInfo->getBasename('.php');
+        $migrationFiles = [];
+        foreach ($iterator as $fileInfo) {
+            if (!self::isPhpFile($fileInfo)) {
+                continue;
             }
 
-            sort($migrationFiles);
+            $migrationFiles[] = $fileInfo->getBasename('.php');
+        }
 
+        sort($migrationFiles);
+
+        $tableName = $optionStack->offsetGet('tableName');
+        if ($tableName === '@') {
             return $migrationFiles;
         }
 
-        $tableName = $optionStack->offsetGet('tableName');
         if (!empty($prefix)) {
             $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
         }
 
-        return self::tableNames($tableName);
+        $tables = [];
+        foreach (self::tableNames($tableName) as $name) {
+            $table  = ModelMigration::getDatabase()->tableNames([$name]);
+            $tables = [...$tables, ...array_filter($migrationFiles, $table->contains(...))];
+        }
+
+        return array_values(array_unique($tables));
     }
 }

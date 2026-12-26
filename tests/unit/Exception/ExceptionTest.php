@@ -91,6 +91,7 @@ use Phalcon\Migrations\Exception\SystemVersionedTable;
 use Phalcon\Migrations\Exception\TableHasNoColumns;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
 use Phalcon\Migrations\Exception\TableNameNotAFileName;
+use Phalcon\Migrations\Exception\TableNotInMigrations;
 use Phalcon\Migrations\Exception\TablePrefixNoMatch;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
@@ -694,6 +695,14 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The name of the table 'a\\0b' cannot be a file name: it has '/', '\\' or a NUL byte, or it "
                 . "is '.' or '..'. Rename the table, or leave it out of generate.",
+            ],
+            'TableNotInMigrations' => [
+                TableNotInMigrations::class,
+                ['user'],
+                RuntimeException::class,
+                "No migration file has the name of the table 'user': the name is not correct (a comma at the end of the"
+                . ' list gives an empty name), it has another letter case than the file on a database that counts the'
+                . ' case, or the migrations directory is not correct. Correct the name, or leave it out of run.',
             ],
             'TablePrefixNoMatch' => [
                 TablePrefixNoMatch::class,
