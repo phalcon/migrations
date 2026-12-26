@@ -136,9 +136,10 @@ class Mysql extends AbstractAdapter
     private const TABLE_ACCESS_DENIED = 1142;
 
     /**
-     * The code of the error for a table that does not exist: only for a user with a right on the database (#767)
+     * The codes of the errors for a table that does not exist: a name that is too long, a name that is not
+     * permitted, and no such table, which only a user with a right on the database gets (#767)
      */
-    private const TABLE_NOT_FOUND = 1146;
+    private const TABLE_NOT_FOUND = [1059, 1103, 1146];
 
     /**
      * The types with a text, as information_schema shows them: a literal default can have a
@@ -241,11 +242,12 @@ class Mysql extends AbstractAdapter
         try {
             return preg_match_all('/[(,]\n  `/', $this->createTableText($table, $schema)) > $visible;
         } catch (PDOException $exception) {
-            return match ($exception->errorInfo[1] ?? null) {
-                self::TABLE_ACCESS_DENIED => true,
-                self::TABLE_NOT_FOUND     => false,
-                default                   => throw $exception,
-            };
+            $code = $exception->errorInfo[1] ?? null;
+            if ($code !== self::TABLE_ACCESS_DENIED && !in_array($code, self::TABLE_NOT_FOUND, true)) {
+                throw $exception;
+            }
+
+            return $code === self::TABLE_ACCESS_DENIED;
         }
     }
 

@@ -1300,8 +1300,8 @@ class Migrations
      * log table never gets a drop. For all the tables, with no table in the database other than
      * the log table, there is no drop: a database with no table is not a drop of all the tables.
      * A list writes the drop of each listed table (a prefix with no table stops before this).
-     * The database does not show a table on which the user has no right: such a table is not
-     * dropped (#767).
+     * The database does not show a table on which the user has no right: generate stops for such
+     * a table (#767).
      *
      * @param string[] $dirs
      *

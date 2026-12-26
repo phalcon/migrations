@@ -63,9 +63,16 @@ trait Issue767Trait
         $this->assertStops($tables);
     }
 
-    private function assertStops(string $tables): void
+    /**
+     * @param string ...$sql The statements of the owner after version 1.0.0
+     */
+    private function assertStops(string $tables, string ...$sql): void
     {
         $dir = $this->filesOfTheOwner();
+        foreach ($sql as $statement) {
+            $this->getPhalconDb()->execute($statement);
+        }
+
         try {
             $this->generate($dir, '1.0.1', $tables, 'issue_767');
         } catch (DatabaseTableNotVisible $exception) {

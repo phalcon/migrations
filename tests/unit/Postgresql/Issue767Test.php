@@ -25,11 +25,24 @@ final class Issue767Test extends AbstractPostgresqlTestCase
     use Issue767Trait;
 
     /**
+     * A table can have no column
+     */
+    #[TestWith(['ALTER TABLE issue_767_b DROP COLUMN id'])]
+    #[TestWith(['DROP TABLE issue_767_b', 'CREATE TABLE issue_767_b (id INTEGER) PARTITION BY RANGE (id)'])]
+    public function testGenerateStopsForEachKindOfTable(string ...$sql): void
+    {
+        $this->grant('issue_767_a');
+
+        $this->assertStops('@', ...$sql);
+    }
+
+    /**
      * The catalog shows each table to each user. A sequence with the name of the dropped table is not a table.
      */
     #[TestWith([null])]
     #[TestWith(['CREATE SEQUENCE issue_767_b'])]
     #[TestWith(['CREATE VIEW issue_767_b AS SELECT 1 AS id'])]
+    #[TestWith(['CREATE MATERIALIZED VIEW issue_767_b AS SELECT 1 AS id'])]
     public function testGenerateWritesTheDropFileOfADroppedTable(?string $sql): void
     {
         $this->grant('issue_767_a');

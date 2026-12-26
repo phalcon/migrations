@@ -961,7 +961,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 99. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not
     extend `AbstractAdapter`, add the method `hidesColumns(string $schema, string $table, int
     $visible): bool`. PHP does not load the class without it. If the database has no rights on
-    columns, return `false` ([#763](https://github.com/phalcon/migrations/issues/763)).
+    columns, return `false`. Return `false` also for a table that does not exist
+    ([#763](https://github.com/phalcon/migrations/issues/763)).
 100. MySQL and MariaDB: find the tables with a `BIT` column whose rows a `run` loaded from a data
      file (`generate --data`). To list the `BIT` columns, use `SELECT table_schema, table_name,
      column_name FROM information_schema.columns WHERE data_type = 'bit'`. An earlier version loaded
@@ -980,10 +981,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      dropped the table with its rows. If a table must stay, remove its drop file before the next
      `run`. If a `run` dropped a table, restore it from a backup. `generate` now stops with
      `DatabaseTableNotVisible`, before it writes a file, for a table of the migrations that can
-     exist, but that the user does not see. Run `generate` with a user that has rights on the
-     database (MySQL, MariaDB) or on all its tables (PostgreSQL). On MySQL and MariaDB, `generate`
-     also stops for a table that was dropped when the user has rights only on tables: the server
-     does not tell such a user if a table exists
+     exist, but that the user does not see. Run `generate` with a user that has the `SELECT` right
+     on the database (MySQL, MariaDB) or on all its tables (PostgreSQL). On MySQL and MariaDB,
+     `generate` also stops for a table that was dropped when the user has rights only on tables: the
+     server does not tell such a user if a table exists
      ([#767](https://github.com/phalcon/migrations/issues/767)).
 
 ### Changes you can see

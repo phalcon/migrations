@@ -17,8 +17,6 @@ use PDOException;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue763Trait;
 
-use function str_repeat;
-
 /**
  * @see https://github.com/phalcon/migrations/issues/763
  */
@@ -27,15 +25,15 @@ final class Issue763Test extends AbstractMysqlTestCase
     use Issue763Trait;
 
     /**
-     * Only the error for a missing right is a hidden column, for example not the error for a name that is too
-     * long
+     * Only the error for a missing right is a hidden column, for example not the error for a wrong name of a
+     * database
      */
     public function testAnotherErrorGoesOn(): void
     {
         $this->expectException(PDOException::class);
-        $this->expectExceptionMessageMatches('/1059|1103/');
+        $this->expectExceptionMessage('1102');
 
-        $this->getPhalconDb()->hidesColumns($_ENV['MYSQL_TEST_DB_DATABASE'], str_repeat('a', 65), 1);
+        $this->getPhalconDb()->hidesColumns('issue_763 ', 'issue_763', 1);
     }
 
     /**
