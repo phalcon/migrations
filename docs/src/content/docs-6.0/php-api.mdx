@@ -308,6 +308,7 @@ The children of `RuntimeException`:
 | `CannotWriteFile`                 | The package cannot write a migration or data file, the file log, or the lock file of a SQLite database     |
 | `ConfigFileNotValid`              | PHP cannot read the configuration file as its format, for example a PHP file that does not return an array |
 | `ConfigNotFound`                  | The configuration file does not exist                                                                      |
+| `DatabaseColumnsNotVisible`       | `generate`: the user has a right on only some columns, so the database can hide the other columns          |
 | `DatabaseTableHasNoColumns`       | `generate`: a PostgreSQL table has no column, or the user has no right on the columns of a table           |
 | `DatabaseTableNotFound`           | `generate`: a name of `--table` is not a table of the database, or the user has no right on the table      |
 | `Db\UnknownColumnTypeException`   | A column has a type that the package does not know, or (in `generate`) is of a PostgreSQL domain           |

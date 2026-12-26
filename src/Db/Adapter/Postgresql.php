@@ -364,6 +364,20 @@ class Postgresql extends AbstractAdapter
         return $options;
     }
 
+    /**
+     * pg_attribute shows each column to each user (#763)
+     */
+    public function hidesColumns(string $schema, string $table, int $visible): bool
+    {
+        return $this->fetchOne(
+            'SELECT COUNT(*) AS columns FROM pg_catalog.pg_attribute a'
+            . ' JOIN pg_catalog.pg_class c ON c.oid = a.attrelid'
+            . ' JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace'
+            . ' WHERE n.nspname = :schema AND c.relname = :table AND a.attnum > 0 AND NOT a.attisdropped',
+            ['schema' => $schema, 'table' => $table]
+        )['columns'] > $visible;
+    }
+
     public function listIndexes(string $schema, string $table): array
     {
         $rows = $this->connection->fetchAll(

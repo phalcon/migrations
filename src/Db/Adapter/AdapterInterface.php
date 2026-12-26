@@ -83,6 +83,14 @@ interface AdapterInterface
 
     public function getTableOptions(string $schema, string $table): array;
 
+    /**
+     * True when the table can have more columns than the visible ones: the database does not show a column on
+     * which the user has no right (#763)
+     *
+     * @param int $visible The number of the columns of listColumns(), one or more
+     */
+    public function hidesColumns(string $schema, string $table, int $visible): bool;
+
     /** @return Column[] */
     public function listColumns(string $schema, string $table): array;
 

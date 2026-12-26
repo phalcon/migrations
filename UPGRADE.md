@@ -940,6 +940,28 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     the newer columns. A later file with a `morph()` has the full definition of the table, so the
     table is correct. If the later files have only an `up()`, add the missing change to a new
     version ([#761](https://github.com/phalcon/migrations/issues/761)).
+98. PostgreSQL, MySQL and MariaDB: examine the rights of the user that runs `generate`. The database
+    shows only the columns on which the user has a right. `generate` wrote a file with only these
+    columns, with no message, and a `run` of this file dropped the other columns with their data.
+    `generate` now stops with `DatabaseColumnsNotVisible` before it writes a file. Give the user the
+    `SELECT` right on the table. On MariaDB, give the rights `SELECT` and `REFERENCES` on the
+    database: with only `SELECT`, MariaDB does not show the foreign keys, and `generate` writes a
+    file with no foreign key. On MySQL and MariaDB, `generate` also stops when the user has the
+    right on each column, but not on the table: the server does not tell that the user sees all the
+    columns. To find the tables with a right on a column, use an administrator. On MySQL and
+    MariaDB, use `SELECT DISTINCT grantee, table_schema, table_name FROM
+    information_schema.column_privileges`. On PostgreSQL, use `SELECT DISTINCT attrelid::regclass
+    FROM pg_attribute WHERE attacl IS NOT NULL AND attrelid >= 16384` in each database. The result
+    can also have a view, or a role in place of the user. If such a user generated files for one of
+    these tables, examine the files before the next `run`: the columns, the primary key, the indexes
+    and the foreign keys can be incomplete. To get the full definition, run `generate` for the table
+    with a user that has all the rights, in an empty folder, and add the missing parts to the old
+    files. If a `run` dropped columns from a database, restore them and their data from a backup
+    ([#763](https://github.com/phalcon/migrations/issues/763)).
+99. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not
+    extend `AbstractAdapter`, add the method `hidesColumns(string $schema, string $table, int
+    $visible): bool`. PHP does not load the class without it. If the database has no rights on
+    columns, return `false` ([#763](https://github.com/phalcon/migrations/issues/763)).
 
 ### Changes you can see
 
