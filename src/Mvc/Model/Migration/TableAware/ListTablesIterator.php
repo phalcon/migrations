@@ -29,7 +29,7 @@ class ListTablesIterator implements ListTablesInterface
      */
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {
-        if (empty($tablePrefix) || $iterator === null) {
+        if ($tablePrefix === '' || $iterator === null) {
             throw new ParametersNotDefined(__METHOD__);
         }
 

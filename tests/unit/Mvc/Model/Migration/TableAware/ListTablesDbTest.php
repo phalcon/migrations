@@ -39,6 +39,16 @@ final class ListTablesDbTest extends AbstractTestCase
         $this->listTables = new ListTablesDb();
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/759
+     */
+    public function testListTablesForPrefixAcceptsThePrefixZero(): void
+    {
+        $this->createTables(['0', '0abc', '10']);
+
+        $this->assertSame('0,0abc', $this->listTables->listTablesForPrefix('0'));
+    }
+
     public function testListTablesForPrefixFiltersTables(): void
     {
         $this->createTables(['prefix_one', 'other', 'prefix_two']);

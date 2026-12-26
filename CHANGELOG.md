@@ -218,6 +218,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `generate` and `migrate-files` when they cannot write a migration file, for example with a full disk: they stop with `CannotWriteFile`, and the old files stay. Before, `generate` could make an empty file with the exit code 0, and `migrate-files` said `Updated` and could cut the end of the file. `generate` now writes all the files to its hidden folder first, also with no data [#753](https://github.com/phalcon/migrations/issues/753)
 - Fixed the PHP warning of PHP 8.5 for each `NaN` of a PostgreSQL `REAL` or `DOUBLE PRECISION` column in `generate` with data. An error handler that throws stopped `generate`. The data file is the same [#755](https://github.com/phalcon/migrations/issues/755)
 - Fixed `generate --table` for a name that is not a table, for example a view: it wrote a table file, and the next `generate` wrote a drop file. It now stops with `DatabaseTableNotFound` before it writes a file [#757](https://github.com/phalcon/migrations/issues/757)
+- Fixed `--table` for the table name `0` and the prefix `0*`: `run --table=0` ran the files of all the tables, and `run` and `generate` took `0*` as a name, not as a prefix. In the PHP API, the integer `0` as `tableName` is now also the table `0` [#759](https://github.com/phalcon/migrations/issues/759)
 
 ### Changed
 

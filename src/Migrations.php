@@ -424,7 +424,7 @@ class Migrations
         $prefix    = '';
         if ($tableList !== '@') {
             $prefix = $optionStack->getPrefixOption($tableList);
-            if (!empty($prefix)) {
+            if ($prefix !== '') {
                 $tableList = $listTables->listTablesForPrefix($prefix);
             }
 
@@ -1099,14 +1099,14 @@ class Migrations
                 static fn (string $name): bool => is_file(self::tableFile($folder, $name))
             );
             $missing = $missing->without($files);
-            if (count($missing) === 0 || (!empty($prefix) && $files !== [])) {
+            if (count($missing) === 0 || ($prefix !== '' && $files !== [])) {
                 return;
             }
         }
 
         [$name] = iterator_to_array($missing);
 
-        throw empty($prefix) ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
+        throw $prefix === '' ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
     }
 
     /**
@@ -2090,7 +2090,7 @@ class Migrations
         }
 
         // All the files of the prefix, as with no prefix (#733)
-        if (!empty($prefix)) {
+        if ($prefix !== '') {
             return self::tableNames($listTables->listTablesForPrefix($prefix, $iterator));
         }
 
