@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 use Phalcon\Cop\Parser;
 use Phalcon\Migrations\Console\Color;
 use Phalcon\Migrations\Console\Commands\MigrateFiles;
+use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\DirectoryNotFound;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
@@ -23,13 +24,19 @@ use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 use function array_merge;
+use function chmod;
 use function file_get_contents;
 use function file_put_contents;
+use function function_exists;
+use function is_link;
 use function mkdir;
 use function ob_end_clean;
 use function ob_get_clean;
 use function ob_start;
+use function posix_geteuid;
 use function preg_replace;
+use function symlink;
+use function unlink;
 
 use const PHP_EOL;
 
@@ -56,6 +63,26 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertIsArray($params);
         $this->assertArrayHasKey('migrations=s', $params);
         $this->assertArrayHasKey('dry-run', $params);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testRunKeepsALink(): void
+    {
+        $target = $this->getOutputDir('migrate-files-target') . '/users.php';
+        $dir    = $this->getOutputDir('migrate-files-link');
+        $link   = $dir . '/users.php';
+        file_put_contents($target, "<?php\nuse Phalcon\\Db\\Column;\n");
+        symlink($target, $link);
+        try {
+            $this->runCommand(['--migrations=' . $dir]);
+
+            $this->assertTrue(is_link($link));
+            $this->assertStringEqualsFile($target, "<?php\nuse Phalcon\\Migrations\\Db\\Column;\n");
+        } finally {
+            unlink($link);
+        }
     }
 
     public function testRunPrintsEachUpdatedFile(): void
@@ -106,6 +133,32 @@ final class MigrateFilesTest extends AbstractTestCase
         $output = ob_get_clean();
 
         $this->assertStringContainsString('0 file(s)', $output);
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testRunStopsForAFileThatIsNotWritable(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('The root user can write each file');
+        }
+
+        $dir  = $this->getOutputDir('migrate-files-read-only');
+        $file = $dir . '/users.php';
+        $text = "<?php\nuse Phalcon\\Db\\Column;\n";
+        file_put_contents($file, $text);
+        chmod($file, 0444);
+
+        $this->expectOutputString('');
+        try {
+            (new MigrateFiles($this->makeParser(['--migrations=' . $dir])))->run();
+            $this->fail('The command did not stop');
+        } catch (CannotWriteFile $error) {
+            $this->assertSame("Unable to write '$file' file. Permission denied", $error->getMessage());
+        }
+
+        $this->assertStringEqualsFile($file, $text);
     }
 
     public function testRunThrowsWhenDirectoryNotFound(): void
