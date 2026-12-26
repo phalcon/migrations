@@ -50,7 +50,7 @@ The package writes the file after the version changed the database. If this writ
 Version 1.0.1 changed the database, but the log does not have the change. Before you run again, correct the log: add the version after a run, or remove it after a rollback.
 ```
 
-The file has one version on each line. If you edit the file, the spaces of a line, an empty line, and a byte order mark (which some editors on Windows write) are not a part of a version. With no transaction (MySQL, or `--skip-transaction`), the same message can come for the database log.
+The file has one version on each line. If you edit the file, the spaces at the start and at the end of a line, an empty line, and a UTF-8 byte order mark (which some editors on Windows write) are not a part of a version. With no transaction (MySQL, or `--skip-transaction`), the same message can come for the database log.
 
 ## Move the file log to the database
 
