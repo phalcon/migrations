@@ -30,6 +30,7 @@ use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
@@ -463,9 +464,14 @@ class Migrations
 
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them. The file has the name of the database (#729).
-            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped)
-                ->namedAs($database->tableNames($database->adapter->listTables($database->schema ?? '')));
+            $inDatabase = $database->tableNames($database->adapter->listTables($database->schema ?? ''));
+            $listed     = $database->tableNames(self::tableNames($tableList))->without($dropped)->namedAs($inDatabase);
             ModelMigration::checkFileNames($listed);
+
+            // The database shows the columns of a view, but a view is not a table (#757)
+            foreach ($listed->without([...$inDatabase]) as $table) {
+                throw new DatabaseTableNotFound($table);
+            }
 
             $migrations = [];
             foreach ($listed as $table) {
