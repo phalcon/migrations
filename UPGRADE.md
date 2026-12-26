@@ -966,11 +966,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      file (`generate --data`). To list the `BIT` columns, use `SELECT table_schema, table_name,
      column_name FROM information_schema.columns WHERE data_type = 'bit'`. An earlier version loaded
      the number of the data file as a text. Thus the row has the codes of the characters (`5` gave
-     53), or the `run` stopped with error 1406. The load now writes the number. The rows that an
+     53), or the `run` stopped with error 1406. With a `sql_mode` that is not strict, the row has
+     all its bits set in place of this error. The load now writes the number. The rows that an
      earlier version loaded keep their values: compare them with the data file, and correct them
-     with SQL. A data file that `generate` made from such wrong rows also has the wrong numbers:
-     correct it. If you wrote a digit in a data file to get the code of this character, write the
-     code, for example `53` in place of `5`
+     with SQL. For a column `v`, the condition `HEX(v) REGEXP '^(3[0-9])+$'` finds the rows that can
+     have such codes. A data file that `generate` made from wrong rows also has the wrong numbers:
+     correct it. If you wrote a number in a data file to get the codes of its characters, write the
+     value of these codes, for example `53` in place of `5`, or `12594` in place of `12`
      ([#765](https://github.com/phalcon/migrations/issues/765)).
 
 ### Changes you can see

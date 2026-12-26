@@ -270,6 +270,10 @@ final class MysqlDialectTest extends AbstractDialectTestCase
      */
     #[TestWith([Column::TYPE_BIT, '5', '5'])]
     #[TestWith([Column::TYPE_BIT, '18446744073709551615', '18446744073709551615'])]
+    #[TestWith([Column::TYPE_BIT, '007', '007'])]
+    #[TestWith([Column::TYPE_BIT, 'A', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, '5.0', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, ' 5', "'q'"])]
     #[TestWith([Column::TYPE_BIT, "5\n", "'q'"])]
     #[TestWith([Column::TYPE_BIT, '-5', "'q'"])]
     #[TestWith([Column::TYPE_BIT, '', "'q'"])]
