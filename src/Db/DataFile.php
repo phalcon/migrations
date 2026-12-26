@@ -111,6 +111,42 @@ final class DataFile
         return $dir . $version . '/' . $table . '.dat';
     }
 
+    /**
+     * Calls a function of the file system with no PHP warning
+     *
+     * @template T
+     *
+     * @param callable(): T $call
+     *
+     * @return array{T, string} The result, and the reason of the system for an error
+     */
+    public static function withReason(callable $call): array
+    {
+        $reason = '';
+        set_error_handler(self::reasonHandler($reason));
+        try {
+            $result = $call();
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$result, $reason];
+    }
+
+    /**
+     * An error handler that keeps the reason of the system in $reason, and stops the PHP warning
+     */
+    private static function reasonHandler(string &$reason): Closure
+    {
+        return static function (int $level, string $message) use (&$reason): bool {
+            // The reason is the last part of the message: "fopen(<path>): Failed to open stream: <reason>" or
+            // "fputcsv(): <reason>"
+            $reason = substr($message, (int) strrpos($message, ': ') + 2);
+
+            return true;
+        };
+    }
+
     public function exists(): bool
     {
         return file_exists($this->path);
@@ -123,7 +159,7 @@ final class DataFile
      */
     public function moveTo(string $path): void
     {
-        [$moved, $reason] = $this->withReason(fn (): bool => rename($this->path, $path));
+        [$moved, $reason] = self::withReason(fn (): bool => rename($this->path, $path));
         if (!$moved) {
             throw new CannotWriteFile($path, $reason);
         }
@@ -172,7 +208,7 @@ final class DataFile
     {
         $handle  = $this->open('w');
         $reason  = '';
-        $handler = $this->reasonHandler($reason);
+        $handler = self::reasonHandler($reason);
         try {
             foreach ($rows as $row) {
                 $fields = [];
@@ -218,7 +254,7 @@ final class DataFile
      */
     private function open(string $mode): mixed
     {
-        [$handle, $reason] = $this->withReason(fn (): mixed => fopen($this->path, $mode));
+        [$handle, $reason] = self::withReason(fn (): mixed => fopen($this->path, $mode));
         if ($handle === false) {
             throw $mode === 'r' ? new CannotReadFile($this->path, $reason) : new CannotWriteFile($this->path, $reason);
         }
@@ -240,42 +276,6 @@ final class DataFile
         }
 
         return stripslashes($field);
-    }
-
-    /**
-     * An error handler that keeps the reason of the system in $reason, and stops the PHP warning
-     */
-    private function reasonHandler(string &$reason): Closure
-    {
-        return static function (int $level, string $message) use (&$reason): bool {
-            // The reason is the last part of the message: "fopen(<path>): Failed to open stream: <reason>" or
-            // "fputcsv(): <reason>"
-            $reason = substr($message, (int) strrpos($message, ': ') + 2);
-
-            return true;
-        };
-    }
-
-    /**
-     * Calls a function of the file system with no PHP warning
-     *
-     * @template T
-     *
-     * @param callable(): T $call
-     *
-     * @return array{T, string} The result, and the reason of the system for an error
-     */
-    private function withReason(callable $call): array
-    {
-        $reason = '';
-        set_error_handler($this->reasonHandler($reason));
-        try {
-            $result = $call();
-        } finally {
-            restore_error_handler();
-        }
-
-        return [$result, $reason];
     }
 
     /**

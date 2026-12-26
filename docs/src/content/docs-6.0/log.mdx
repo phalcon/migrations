@@ -40,6 +40,18 @@ To keep the file log, use one of these settings:
 
 A project that used the file log of version 5 with no setting now uses the database log. Its log table is empty, so `run` stops before it changes the database, and tells you to run `import-log`. `list` stops with the same error. See [Move the file log to the database](#move-the-file-log-to-the-database).
 
+## The write of the file log
+
+An action that changes the file log opens its file for a read and a write. `run` opens the file before each version that it applies or rolls back, and `clean` of all the tables opens it before the drop. When PHP cannot open the file, the action stops with `CannotWriteFile`, before this change of the database. The versions that the same `run` finished before stay in the database and in the log. `list`, a dry run, and a `run` that has nothing to do only read the file.
+
+The package writes the file after the version changed the database. If this write fails, for example because the disk is full, the file keeps its versions, and the action stops with this message:
+
+```
+Version 1.0.1 changed the database, but the log does not have the change. Before you run again, correct the log: add the version after a run, or remove it after a rollback.
+```
+
+The file has one version on each line. With no transaction (MySQL, or `--skip-transaction`), the same message can come for the database log.
+
 ## Move the file log to the database
 
 The `import-log` action copies the versions of the file log into the log table of the database. It does this one time, for a new log table.

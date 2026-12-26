@@ -87,9 +87,13 @@ use function date;
 use function defined;
 use function dirname;
 use function explode;
+use function fclose;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
+use function fopen;
+use function ftruncate;
+use function fwrite;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -109,6 +113,7 @@ use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function realpath;
+use function rewind;
 use function rmdir;
 use function rtrim;
 use function sort;
@@ -117,6 +122,7 @@ use function str_repeat;
 use function str_replace;
 use function strcasecmp;
 use function strcmp;
+use function stream_get_contents;
 use function strlen;
 use function touch;
 use function trim;
@@ -182,9 +188,7 @@ class Migrations
         } else {
             $currentVersions           = self::getCompletedVersions($options);
             $currentVersions[$version] = 1;
-            $currentVersions           = array_keys($currentVersions);
-            sort($currentVersions, SORT_NATURAL);
-            file_put_contents(self::$storage, implode("\n", $currentVersions));
+            self::writeFileLog(array_keys($currentVersions));
         }
     }
 
@@ -221,6 +225,10 @@ class Migrations
             }
 
             return;
+        }
+
+        if ($tableName === '@') {
+            self::checkFileLogWrite($options);
         }
 
         $adapter->dropTables($tables, $schema);
@@ -738,9 +746,7 @@ class Migrations
         } else {
             $currentVersions = self::getCompletedVersions($options);
             unset($currentVersions[$version]);
-            $currentVersions = array_keys($currentVersions);
-            sort($currentVersions, SORT_NATURAL);
-            file_put_contents(self::$storage, implode("\n", $currentVersions));
+            self::writeFileLog(array_keys($currentVersions));
         }
     }
 
@@ -898,7 +904,7 @@ class Migrations
 
         // The file log is not a part of the transaction: its line comes after the commit
         if (!$databaseLog) {
-            $log();
+            self::logTheChange($version, $log);
         }
     }
 
@@ -918,7 +924,6 @@ class Migrations
     ): void {
         try {
             $tables();
-            $log();
         } catch (Throwable $exception) {
             print Color::error(
                 ModelMigration::DIRECTION_FORWARD === $direction
@@ -932,6 +937,8 @@ class Migrations
 
             throw $exception;
         }
+
+        self::logTheChange($version, $log);
     }
 
     /**
@@ -957,6 +964,19 @@ class Migrations
             self::logFilePath($options),
             count($versions)
         );
+    }
+
+    /**
+     * A file log that PHP cannot write stops the action before it changes the database (#741)
+     *
+     * @throws CannotWriteFile
+     */
+    private static function checkFileLogWrite(array $options): void
+    {
+        if (!self::usesDatabaseLog($options)) {
+            self::connectionSetup($options);
+            fclose(self::openFileLog());
+        }
     }
 
     /**
@@ -1497,6 +1517,28 @@ class Migrations
     }
 
     /**
+     * Writes a version in the log, or removes it, after the change of the database stays. When this fails, a new
+     * run would apply the version two times: the message tells the user to correct the log first (#741).
+     *
+     * @param callable(): void $log
+     *
+     * @throws Throwable
+     */
+    private static function logTheChange(string $version, callable $log): void
+    {
+        try {
+            $log();
+        } catch (Throwable $exception) {
+            print Color::error(
+                self::VERSION . $version . ' changed the database, but the log does not have the change. Before you'
+                    . ' run again, correct the log: add the version after a run, or remove it after a rollback.'
+            );
+
+            throw $exception;
+        }
+    }
+
+    /**
      * Makes the folder when it is not there
      */
     private static function makeFolder(string $folder): void
@@ -1599,6 +1641,25 @@ class Migrations
     private static function normalizeMigration(string $migration): string
     {
         return (string) preg_replace("/'AUTO_INCREMENT' => '\d*'/", "'AUTO_INCREMENT' => ''", $migration);
+    }
+
+    /**
+     * Opens the file log for a read and a write. It does not make the file: a file that goes away during a run
+     * must not become an empty log (#715).
+     *
+     * @return resource
+     *
+     * @throws CannotWriteFile
+     */
+    private static function openFileLog(): mixed
+    {
+        $file              = (string) self::$storage;
+        [$handle, $reason] = DataFile::withReason(static fn (): mixed => fopen($file, 'r+'));
+        if ($handle === false) {
+            throw new CannotWriteFile($file, $reason);
+        }
+
+        return $handle;
     }
 
     /**
@@ -1718,7 +1779,7 @@ class Migrations
                 'DELETE FROM ' . $storage->getConnection()->quoteIdentifier(self::getLogTable($options))
             );
         } else {
-            file_put_contents((string) self::$storage, '');
+            self::writeFileLog([]);
         }
     }
 
@@ -1757,6 +1818,8 @@ class Migrations
                 print Color::info(self::VERSION . (string) $version . ' was already rolled back');
                 continue;
             }
+
+            self::checkFileLogWrite($optionStack->getOptions());
 
             $tableNames = self::stepTableNames($optionStack, $version, $prefix, $listTables);
             $from       = $step['from'];
@@ -2031,5 +2094,43 @@ class Migrations
         }
 
         return $tables;
+    }
+
+    /**
+     * Writes the versions in the file log, over the old text: a write that empties the file first loses all the
+     * versions when the disk is full. When the write fails, the old text comes back in its place (#741).
+     *
+     * @param array<int|string> $versions
+     *
+     * @throws CannotWriteFile
+     */
+    private static function writeFileLog(array $versions): void
+    {
+        sort($versions, SORT_NATURAL);
+        $text   = implode("\n", $versions);
+        $file   = (string) self::$storage;
+        $handle = self::openFileLog();
+        // A device has no old text, no length and no position
+        $isFile = is_file($file);
+        $old    = '';
+        if ($isFile) {
+            $old = (string) stream_get_contents($handle);
+            rewind($handle);
+        }
+
+        [$isWritten, $reason] = DataFile::withReason(
+            static fn (): bool => fwrite($handle, $text) === strlen($text)
+                && (!$isFile || ftruncate($handle, strlen($text)))
+        );
+        if (!$isWritten && $isFile) {
+            rewind($handle);
+            fwrite($handle, $old);
+            ftruncate($handle, strlen($old));
+        }
+
+        fclose($handle);
+        if (!$isWritten) {
+            throw new CannotWriteFile($file, $reason === '' ? 'The write failed' : $reason);
+        }
     }
 }
