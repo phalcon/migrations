@@ -17,7 +17,6 @@ use DirectoryIterator;
 use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\DatabaseError;
-use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Migrations;
 
@@ -208,21 +207,19 @@ trait Issue663Trait
     }
 
     /**
-     * The database stops the export of the second name: the new folder does not stay
+     * The database stops the export of the second table: the new folder does not stay
      */
     public function testSqlErrorOfTheExportLeavesNoFolder(): void
     {
         $dir = $this->getOutputDir(__FUNCTION__);
         $this->createTable('issue_663_a');
-        $this->getPhalconDb()->execute('CREATE VIEW issue_663_view AS ' . self::QUERY_WITH_ERROR);
+        $this->createTableWithError();
 
         try {
-            $this->generate($dir, 'issue_663_a,issue_663_view');
+            $this->generate($dir, 'issue_663_a,issue_663_error');
             $this->fail('generate did not stop');
         } catch (DatabaseError) {
             $this->assertSame([], $this->folders($dir));
-        } finally {
-            $this->getPhalconDb()->execute('DROP VIEW issue_663_view');
         }
     }
 
@@ -236,11 +233,12 @@ trait Issue663Trait
         $this->generate($dir, 'issue_663_a');
         $old = $this->files($dir . '/1.0.0');
         $this->changeTable('issue_663_a');
+        $this->createTableWithError();
 
         try {
-            $this->generate($dir, 'issue_663_a,issue_663_missing', ['force' => true]);
+            $this->generate($dir, 'issue_663_a,issue_663_error', ['force' => true]);
             $this->fail('generate did not stop');
-        } catch (DatabaseTableNotFound) {
+        } catch (DatabaseError) {
             $this->assertSame($old, $this->files($dir . '/1.0.0'));
             $this->assertSame(['1.0.0'], $this->folders($dir));
         }
@@ -256,6 +254,16 @@ trait Issue663Trait
     {
         $this->getPhalconDb()->execute("CREATE TABLE {$table} (id INTEGER NOT NULL PRIMARY KEY)");
         $this->getPhalconDb()->execute("INSERT INTO {$table} VALUES (7)");
+    }
+
+    /**
+     * The table issue_663_error: the database shows its columns, and stops the read of its rows
+     */
+    private function createTableWithError(): void
+    {
+        foreach (self::TABLE_WITH_ERROR as $statement) {
+            $this->getPhalconDb()->execute($statement);
+        }
     }
 
     /**
