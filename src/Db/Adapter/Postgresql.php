@@ -719,12 +719,16 @@ class Postgresql extends AbstractAdapter
 
         // A literal of another date or time type than the column, for example a TIMESTAMPTZ or a TIMESTAMP(3)
         // literal on a TIMESTAMP column: its value is not the value of the text, so it keeps the cast (#721)
-        $default = $row['default_value'] ?? null;
-        if (
-            is_string($default)
+        $default   = $row['default_value'] ?? null;
+        $isAnother = is_string($default)
             && preg_match(PostgresqlDialect::TIME_LITERAL, $default, $matches) === 1
-            && $matches['type'] !== $row['type']
-        ) {
+            && $matches['type'] !== $row['type'];
+
+        // A number that is not an integer, for example 5.6 or '5.5'::double precision, on an integer column:
+        // PostgreSQL rounds it at each insert by the rule of its type (#751)
+        $isAnother = $isAnother
+            || (in_array($row['type'], self::INTEGER_TYPES, true) && is_string($definition['default'] ?? null));
+        if ($isAnother) {
             $definition['default']           = $default;
             $definition['defaultExpression'] = true;
         }

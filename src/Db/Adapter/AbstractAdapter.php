@@ -57,6 +57,11 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected const GENERATED_SQL = 'NULL';
 
+    /**
+     * The integer types, as information_schema shows them
+     */
+    protected const INTEGER_TYPES = ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'];
+
     protected const ON_UPDATE_SQL = 'NULL';
 
     /**
@@ -604,9 +609,18 @@ abstract class AbstractAdapter implements AdapterInterface
 
         // A decimal, numeric, float, double or real default stays the text of the database: a PHP
         // float does not keep each digit (#528, #529)
-        $intTypes = ['bigint', 'int', 'integer', 'mediumint', 'smallint', 'tinyint'];
+        if (
+            !in_array(strtolower($type), self::INTEGER_TYPES, true)
+            || preg_match('/\A(-?)0*(\d+)(?:\.0+)?\z/', (string) $value, $matches) !== 1
+        ) {
+            return $value;
+        }
 
-        return in_array(strtolower($type), $intTypes, true) ? (int) $value : $value;
+        // An integer that is too large for PHP stays a text, with no zeros of ZEROFILL (#751)
+        $text    = $matches[1] . $matches[2];
+        $integer = (int) $text;
+
+        return $integer === 0 || (string) $integer === $text ? $integer : $text;
     }
 
     protected function qualifyTable(string $table, string $schema): string

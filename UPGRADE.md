@@ -890,6 +890,26 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     'state = 1')`. A new database that a `run` of an old file made has the index for all the rows: a
     new version with the condition makes the partial index
     ([#747](https://github.com/phalcon/migrations/issues/747)).
+95. PostgreSQL, MySQL and MariaDB: find the integer columns with a default that `generate` changed.
+    On PostgreSQL, this is a number with digits after the point, for example `5.6`: `SELECT
+    table_schema, table_name, column_name, column_default FROM information_schema.columns WHERE
+    data_type IN ('bigint', 'integer', 'smallint') AND column_default ~
+    '^''?-?\d+\.\d*[1-9]\d*(''::|$)'`. On MySQL and MariaDB, this is a `BIGINT UNSIGNED` default of
+    more than `9223372036854775807`: `SELECT table_schema, table_name, column_name, column_default
+    FROM information_schema.columns WHERE column_type LIKE 'bigint%unsigned%' AND
+    CAST(column_default AS UNSIGNED) > 9223372036854775807`. `generate` wrote `"5"` for `5.6` and
+    `"9223372036854775807"` for `18446744073709551615`, with no message. In a table that a `run`
+    made from such a file, an insert can give another value. `generate` now writes the default of
+    the table, so it makes one new version for these tables. A `run` of this version corrects the
+    default of a table that an old file made. The rows of such a table do not change: correct them
+    with SQL. A `run` or a rollback of an old file now sets the default of the file, also in the
+    first database. Before, it did not change this default. Before the first `run`, run `generate`
+    again for such a table. On PostgreSQL, the query does not find these rare defaults, for which
+    `generate` also makes one new version: a number with an exponent, for example `'1e+16'::double
+    precision` (the value is the same), a number above the range of `BIGINT` (was
+    `"9223372036854775807"`), and `'NaN'::numeric` or `'Infinity'::double precision` (a `run` of an
+    old file stops with `FailedToModifyColumn`)
+    ([#751](https://github.com/phalcon/migrations/issues/751)).
 
 ### Changes you can see
 
@@ -1102,6 +1122,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     cast and `'defaultExpression' => true`, for example `'default' => "'2026-01-02'::date"` for a
     `TIMESTAMPTZ` column (was the text `"2026-01-02"`)
     ([#721](https://github.com/phalcon/migrations/issues/721));
+  - an integer column has the default of the table. PostgreSQL: `'default' => "5.6"` with
+    `'defaultExpression' => true` (was `"5"`), also with a cast, for example `"'5.5'::double
+    precision"`. MySQL and MariaDB: `"18446744073709551615"` for a `BIGINT UNSIGNED` column (was
+    `"9223372036854775807"`) ([#751](https://github.com/phalcon/migrations/issues/751));
   - MariaDB: a literal default of a `TIMESTAMP` column is in UTC with its offset, for example
     `2026-01-02 12:00:00+00:00` (was in the time zone of the session, with no offset), so `generate`
     in another time zone makes no new version for it
