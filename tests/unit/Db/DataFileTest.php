@@ -52,9 +52,9 @@ use function unlink;
 use function var_export;
 
 use const E_USER_WARNING;
+use const INF;
 use const NAN;
 use const PHP_BINARY;
-use const PHP_VERSION_ID;
 
 /**
  * The format and the path of the data files, and the query of the export (#345). The query tests
@@ -380,21 +380,18 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * PHP 8.5 gives a warning for the text of a NaN, for example from a PostgreSQL DOUBLE PRECISION column: this
-     * is no error of the disk
+     * A warning for the text of a value is no error of the disk
      *
      * @see https://github.com/phalcon/migrations/issues/727
      */
-    #[TestWith([NAN, 'NAN', PHP_VERSION_ID >= 80500 ? ['unexpected NAN value was coerced to string'] : []])]
-    #[TestWith([['x'], 'Array', ['Array to string conversion']])]
-    public function testWriteGivesAWarningOfAFieldToTheErrorHandler(mixed $value, string $field, array $expected): void
+    public function testWriteGivesAWarningOfAFieldToTheErrorHandler(): void
     {
         $path = $this->getOutputDir('data-file') . '/users.dat';
 
-        $this->assertSame($expected, $this->warnings(
-            static fn () => (new DataFile($path))->write([['a' => $value], ['a' => 'y']], [])
+        $this->assertSame(['Array to string conversion'], $this->warnings(
+            static fn () => (new DataFile($path))->write([['a' => ['x']], ['a' => 'y']], [])
         ));
-        $this->assertSame($field . "\ny\n", file_get_contents($path));
+        $this->assertSame("Array\ny\n", file_get_contents($path));
     }
 
     /**
@@ -441,6 +438,26 @@ final class DataFileTest extends AbstractTestCase
         );
 
         $this->assertSame("1,1\n2,0\n", file_get_contents($path));
+    }
+
+    /**
+     * PHP 8.5 gives a warning for the cast of a NaN to a text
+     *
+     * @see https://github.com/phalcon/migrations/issues/755
+     */
+    #[TestWith([NAN, 'NAN'])]
+    #[TestWith([INF, 'INF'])]
+    #[TestWith([-INF, '-INF'])]
+    #[TestWith([-0.0, '-0'])]
+    #[TestWith([1.5, '1.5'])]
+    public function testWriteOfAFloatGivesNoMessage(float $value, string $field): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+
+        $this->assertSame([], $this->warnings(
+            static fn () => (new DataFile($path))->write([['a' => $value]], ['a' => true])
+        ));
+        $this->assertSame($field . "\n", file_get_contents($path));
     }
 
     /**

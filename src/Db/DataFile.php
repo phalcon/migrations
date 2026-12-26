@@ -34,6 +34,8 @@ use function implode;
 use function is_array;
 use function is_bool;
 use function is_file;
+use function is_float;
+use function is_nan;
 use function is_resource;
 use function is_string;
 use function rename;
@@ -333,7 +335,7 @@ final class DataFile
     }
 
     /**
-     * The text of the field: PHP can give a warning for it, for example for a NaN (#727)
+     * The text of the field: PHP can give a warning for it, for example for an array (#727)
      */
     private function writeField(mixed $value, bool $numeric): string
     {
@@ -356,6 +358,11 @@ final class DataFile
         if (is_bool($value)) {
             // A PostgreSQL boolean: 1 or 0, not an empty field for false
             return $value ? '1' : '0';
+        }
+
+        // PHP 8.5 gives a warning for the cast of a NaN to a text (#755)
+        if (is_float($value) && is_nan($value)) {
+            return 'NAN';
         }
 
         return (string) ($value ?? 'NULL');
