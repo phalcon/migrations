@@ -47,6 +47,11 @@ final class OptionStackTest extends AbstractTestCase
         return [
             ['foo-bar', 'bar-foo', 'foo-bar'],
             [null, 'bar-foo', 'bar-foo'],
+            ['', 'bar-foo', 'bar-foo'],
+            // Only null and an empty text are no value (#759)
+            ['0', 'bar-foo', '0'],
+            [0, 'bar-foo', 0],
+            [false, 'bar-foo', false],
         ];
     }
 

@@ -181,13 +181,15 @@ class OptionStack implements ArrayAccess
     }
 
     /**
+     * Only null and an empty text are no value: 0 can be the name of a table (#759)
+     *
      * @param mixed       $offset
      * @param mixed|null  $value
      * @param mixed|null  $default
      */
     public function offsetSetOrDefault($offset, $value = null, $default = null): void
     {
-        $this->options[$offset] = $value ?: $default;
+        $this->options[$offset] = $value === null || $value === '' ? $default : $value;
     }
 
     /**

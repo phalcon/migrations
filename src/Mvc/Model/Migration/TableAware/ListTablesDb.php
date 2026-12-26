@@ -28,7 +28,7 @@ class ListTablesDb implements ListTablesInterface
      */
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {
-        if (empty($tablePrefix)) {
+        if ($tablePrefix === '') {
             throw new ParametersNotDefined(__METHOD__);
         }
 

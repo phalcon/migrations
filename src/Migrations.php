@@ -30,6 +30,7 @@ use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
@@ -423,7 +424,7 @@ class Migrations
         $prefix    = '';
         if ($tableList !== '@') {
             $prefix = $optionStack->getPrefixOption($tableList);
-            if (!empty($prefix)) {
+            if ($prefix !== '') {
                 $tableList = $listTables->listTablesForPrefix($prefix);
             }
 
@@ -463,9 +464,14 @@ class Migrations
 
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them. The file has the name of the database (#729).
-            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped)
-                ->namedAs($database->tableNames($database->adapter->listTables($database->schema ?? '')));
+            $inDatabase = $database->tableNames($database->adapter->listTables($database->schema ?? ''));
+            $listed     = $database->tableNames(self::tableNames($tableList))->without($dropped)->namedAs($inDatabase);
             ModelMigration::checkFileNames($listed);
+
+            // The database shows the columns of a view, but a view is not a table (#757)
+            foreach ($listed->without([...$inDatabase]) as $table) {
+                throw new DatabaseTableNotFound($table);
+            }
 
             $migrations = [];
             foreach ($listed as $table) {
@@ -1093,14 +1099,14 @@ class Migrations
                 static fn (string $name): bool => is_file(self::tableFile($folder, $name))
             );
             $missing = $missing->without($files);
-            if (count($missing) === 0 || (!empty($prefix) && $files !== [])) {
+            if (count($missing) === 0 || ($prefix !== '' && $files !== [])) {
                 return;
             }
         }
 
         [$name] = iterator_to_array($missing);
 
-        throw empty($prefix) ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
+        throw $prefix === '' ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
     }
 
     /**
@@ -2084,7 +2090,7 @@ class Migrations
         }
 
         // All the files of the prefix, as with no prefix (#733)
-        if (!empty($prefix)) {
+        if ($prefix !== '') {
             return self::tableNames($listTables->listTablesForPrefix($prefix, $iterator));
         }
 
