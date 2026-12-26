@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\TableNames;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 
 use function iterator_to_array;
+use function mb_strtolower;
 use function str_starts_with;
 use function strcasecmp;
 
@@ -97,6 +98,47 @@ final class TableNamesTest extends AbstractTestCase
 
         $this->assertCount(3, $names);
         $this->assertSame(['b', 'a', '123'], iterator_to_array($names));
+    }
+
+    /**
+     * The prefix is a number of characters, not of bytes
+     *
+     * @see https://github.com/phalcon/migrations/issues/733
+     */
+    public function testStartingWithComparesTheFirstCharacters(): void
+    {
+        $names = TableNames::fromIterable(['Users', 'us', 'u', 'roles', 'US_x', 'Été_a', 'été_b'], $this->noCase());
+
+        $this->assertSame(['Users', 'us', 'US_x'], iterator_to_array($names->startingWith('us')));
+        $this->assertSame(['Été_a'], iterator_to_array($names->startingWith('ÉTé_')));
+        $this->assertSame([], iterator_to_array($names->startingWith('x')));
+
+        // The two letters have a different number of bytes
+        $names = TableNames::fromIterable(
+            ["\u{1E9E}_a", "\u{DF}_b"],
+            static fn (string $first, string $second): bool => mb_strtolower($first) === mb_strtolower($second)
+        );
+
+        $this->assertSame(["\u{1E9E}_a", "\u{DF}_b"], iterator_to_array($names->startingWith("\u{DF}_")));
+    }
+
+    /**
+     * A name of SQLite can have each byte: with no valid UTF-8, the prefix is a number of bytes
+     *
+     * @see https://github.com/phalcon/migrations/issues/733
+     */
+    public function testStartingWithTakesANameThatIsNotUtf8(): void
+    {
+        $names = TableNames::fromIterable(["\xC9t\xC9_a", "\xC9", 'users'], $this->noCase());
+
+        $this->assertSame(["\xC9t\xC9_a"], iterator_to_array($names->startingWith("\xC9T")));
+        $this->assertSame(["\xC9t\xC9_a", "\xC9"], iterator_to_array($names->startingWith("\xC9")));
+        $this->assertSame(['users'], iterator_to_array($names->startingWith('us')));
+
+        // The first byte of a letter
+        $names = TableNames::fromIterable(["\u{C9}t", 'users'], $this->noCase());
+
+        $this->assertSame(["\u{C9}t"], iterator_to_array($names->startingWith("\xC3")));
     }
 
     /**

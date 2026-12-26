@@ -44,6 +44,7 @@ final class ListTablesDbTest extends AbstractTestCase
         $this->createTables(['prefix_one', 'other', 'prefix_two']);
 
         $this->assertSame('prefix_one,prefix_two', $this->listTables->listTablesForPrefix('prefix_'));
+        $this->assertSame('prefix_one,prefix_two', $this->listTables->listTablesForPrefix('PREFIX_'));
     }
 
     public function testListTablesForPrefixReturnsEmptyStringWithoutTables(): void

@@ -104,6 +104,7 @@ final class Issue731Test extends AbstractSqliteTestCase
     #[TestWith(['Users,roles', ['Users', 'roles']])]
     #[TestWith(['roles,users', ['roles', 'Users']])]
     #[TestWith(['ro*', ['roles']])]
+    #[TestWith(['us*', ['Users']])]
     public function testRunKeepsTheOrderOfTheNames(string $tableName, array $expected): void
     {
         $this->runVersions($tableName);
@@ -146,7 +147,6 @@ final class Issue731Test extends AbstractSqliteTestCase
     #[TestWith(['Users,', new TableNotInMigrations('')])]
     #[TestWith(['*', new TableNotInMigrations('*')])]
     #[TestWith(['xx*', new TablePrefixNoMatch()])]
-    #[TestWith(['us*', new TablePrefixNoMatch()])]
     public function testRunStopsBeforeTheLogForANameInNoFile(string $tableName, RuntimeException $expected): void
     {
         rename(

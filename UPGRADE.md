@@ -1253,6 +1253,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   on MySQL with `lower_case_table_names` 0, these files are two tables. If the migrations also run
   there, give all the files of a table the name that the table has in the database, also in
   `TABLE_NAME` ([#729](https://github.com/phalcon/migrations/issues/729)).
+- A prefix in `--table`, for example `--table=user*`, compares as the database compares table names.
+  On SQLite, and on MySQL with `lower_case_table_names` other than 0, `generate --table=user*` now
+  also writes the table `Users`, or its drop file, and `run --table=user*` also runs, or rolls back,
+  the file `Users.php`. On all databases, `run` compares the prefix with the full name of a table,
+  with no extension: `--table=user*` now also runs a file with a dot in its name, for example
+  `user.old.php`, and `--table=users.*` does not run `users.php`. The files run in the order of
+  their names. Before, when another table had the prefix, `generate` and `run` left out the table
+  `Users`, and `run` left out `user.old`, with no message. If such a table is missing in a database,
+  remove its versions from the log and run them again. In PHP,
+  `ListTablesIterator::listTablesForPrefix()` now needs `Migration::setup()` first, as
+  `ListTablesDb` does ([#733](https://github.com/phalcon/migrations/issues/733)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or

@@ -15,17 +15,17 @@ namespace Phalcon\Migrations\Mvc\Model\Migration\TableAware;
 
 use DirectoryIterator;
 use Phalcon\Migrations\Exception\ParametersNotDefined;
+use Phalcon\Migrations\Mvc\Model\Migration as ModelMigration;
 
-use function array_unique;
-use function explode;
 use function implode;
-use function strlen;
-use function substr;
+use function iterator_to_array;
+use function sort;
 
 class ListTablesIterator implements ListTablesInterface
 {
     /**
-     * Get table names with prefix for running migration
+     * Get table names with prefix for running migration. The names compare as the database of
+     * Migration::setup() compares them (#733).
      */
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {
@@ -34,14 +34,18 @@ class ListTablesIterator implements ListTablesInterface
         }
 
         $fileNames = [];
-        $length    = strlen($tablePrefix);
         foreach ($iterator as $fileInfo) {
-            if (substr($fileInfo->getFilename(), 0, $length) === $tablePrefix) {
-                $file        = explode('.', $fileInfo->getFilename());
-                $fileNames[] = $file[0];
+            if ($fileInfo->getExtension() === 'php') {
+                $fileNames[] = $fileInfo->getBasename('.php');
             }
         }
 
-        return implode(',', array_unique($fileNames));
+        // As with no prefix: the order of the names, not of the folder
+        sort($fileNames);
+
+        return implode(
+            ',',
+            iterator_to_array(ModelMigration::getDatabase()->tableNames($fileNames)->startingWith($tablePrefix))
+        );
     }
 }
