@@ -345,7 +345,7 @@ abstract class AbstractDialect implements DialectInterface
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
 
-    public function storedDefault(Column $column, AdapterInterface $adapter): mixed
+    public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
         return $this->normalizeColumn($column, $adapter)->getDefault();
     }

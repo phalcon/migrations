@@ -179,10 +179,11 @@ interface DialectInterface
     public function readType(string $databaseType): string;
 
     /**
-     * The default of a column of a file, in the normal form and as the database stores it. The adapter is
-     * for a query: the morph calls it only when the file and the table have another text (#719).
+     * The default of a column of a file, in the normal form and as the database stores it. The live column
+     * is its column of the table. The adapter is for a query: the morph calls it only when the file and the
+     * table have another text (#719).
      */
-    public function storedDefault(Column $column, AdapterInterface $adapter): mixed;
+    public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed;
 
     /**
      * The columns of $columns that the database cannot drop with ALTER TABLE,

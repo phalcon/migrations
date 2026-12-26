@@ -40,6 +40,13 @@ use function trim;
  */
 final class PostgresqlDialect extends AbstractDialect
 {
+    /**
+     * A default that is one literal with a cast to a date or time type, for example '2026-01-02'::date. The
+     * name of an enum can start with such a type: time_kind (#721)
+     */
+    public const TIME_LITERAL = "/^'(?<text>[^']+)'::"
+        . "(?<type>(?:date|interval|time(?:stamp)?(?:\(\d\))? with(?:out)? time zone)(?:[ (][^']*)?)$/";
+
     protected const DDL_NO_SIZE = [
         Column::TYPE_BIGINTEGER,
         Column::TYPE_BLOB,
@@ -348,17 +355,29 @@ final class PostgresqlDialect extends AbstractDialect
     /**
      * The server reads a date or time in many forms, for example 2026-01-02 for a TIMESTAMP, and stores
      * one form (#719). The time function is not such a text.
+     *
+     * generate of an earlier version wrote only the text of a literal of another type than the column: a file
+     * with this text, or with the same moment, keeps the default of the table (#721).
      */
-    public function storedDefault(Column $column, AdapterInterface $adapter): mixed
+    public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
         $type    = $this->normalType($column->getType());
         $default = (string) $column->getDefault();
+        if (
+            $live->isDefaultExpression()
+            && preg_match(self::TIME_LITERAL, (string) $live->getDefault(), $matches) === 1
+            && $this->momentInUtc(Column::TYPE_TIMESTAMPTZ, $matches['text'])
+                === $this->momentInUtc(Column::TYPE_TIMESTAMPTZ, $default)
+        ) {
+            return $this->normalizeColumn($live, $adapter)->getDefault();
+        }
+
         if (
             $column->isDefaultExpression()
             || !in_array($type, self::TIME_TYPES, true)
             || preg_match('/^(?:CURRENT_TIMESTAMP|NOW\()/i', $default) === 1
         ) {
-            return parent::storedDefault($column, $adapter);
+            return parent::storedDefault($column, $live, $adapter);
         }
 
         return $this->momentInUtc($type, $adapter->fetchOne(

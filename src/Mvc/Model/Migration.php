@@ -1769,7 +1769,11 @@ class Migration
                         $fieldDefinition = $fieldDefinition->withStoredDefault(
                             $localFieldDefinition,
                             static fn (Column $column): mixed
-                                => $dialect->storedDefault($column, self::$database->adapter)
+                                => $dialect->storedDefault(
+                                    $column,
+                                    $localFieldDefinition->getColumn(),
+                                    self::$database->adapter
+                                )
                         );
                         if ($fieldDefinition->isChanged($localFieldDefinition)) {
                             self::$database->adapter->modifyColumn(

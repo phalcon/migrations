@@ -824,6 +824,21 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     data file into another database: PostgreSQL ignores the offset in a `TIMESTAMP` column, so the
     value is the time in UTC, and SQLite keeps the offset in the text
     ([#707](https://github.com/phalcon/migrations/issues/707)).
+90. PostgreSQL: find the columns with a default that is a literal of another date or time type than
+    the column, for example `'2026-01-02 12:00:00+00'::timestamptz` or `'2026-01-02
+    12:00:00'::timestamp(0)` on a `TIMESTAMP` column: `SELECT table_schema, table_name, column_name,
+    data_type, column_default FROM information_schema.columns WHERE column_default ~
+    '^''[^'']+''::(date|interval|time(stamp)?(\(\d\))? with(out)? time zone)($|[ (])' AND
+    column_default NOT LIKE '%::' || data_type AND data_type <> 'interval'`. `generate` wrote only
+    the text of such a default, with no cast. A table that a `run` made from the file has another
+    default, with no message, or the `run` stopped (an `INTERVAL` literal of more than 24 hours on a
+    `TIME` column). `generate` now writes the default with its cast and `'defaultExpression' =>
+    true`, so it makes one new version for these tables. A `run` of this version corrects the
+    default of a table that an old file made. The rows of such a table do not change: correct them
+    with SQL. A `run` of an old file on the first table does not change the default, when the column
+    has no other change. With another change of the column, for example a new comment, the `run`
+    sets the default of the file: run `generate` again before you change such a column
+    ([#721](https://github.com/phalcon/migrations/issues/721)).
 
 ### Changes you can see
 
@@ -1024,6 +1039,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     partitioned table has an expression, or a column that is not a boolean, a number, or a date or
     time. A moment in the literal of an array or of a range, with a year of five digits, or before
     Christ also does not change ([#717](https://github.com/phalcon/migrations/issues/717));
+  - PostgreSQL: a default that is a literal of another date or time type than the column has its
+    cast and `'defaultExpression' => true`, for example `'default' => "'2026-01-02'::date"` for a
+    `TIMESTAMPTZ` column (was the text `"2026-01-02"`)
+    ([#721](https://github.com/phalcon/migrations/issues/721));
   - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
     `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
     text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on
