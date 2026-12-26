@@ -222,21 +222,6 @@ final class MysqlDialect extends AbstractDialect
     private static ?WeakMap $lowerTableNames = null;
 
     /**
-     * A moment in UTC with its offset as the time of the session, or a time of the session as such a moment
-     * (#725). Null for a text that is no time.
-     */
-    public static function convertMoment(AdapterInterface $adapter, string $text): ?string
-    {
-        $isUtc = str_ends_with($text, DataFile::UTC);
-        $time  = $adapter->quote($isUtc ? substr($text, 0, -strlen(DataFile::UTC)) : $text);
-        $utc   = $adapter->quote(DataFile::UTC);
-        $zones = $isUtc ? $utc . ', @@session.time_zone' : '@@session.time_zone, ' . $utc;
-        $value = $adapter->fetchOne("SELECT CONVERT_TZ({$time}, {$zones}) AS value")['value'];
-
-        return is_string($value) ? $value . ($isUtc ? '' : DataFile::UTC) : null;
-    }
-
-    /**
      * The default of the SQL for a moment in UTC: the time of the session, because MariaDB refuses the offset, and
      * MySQL has it from 8.0.19. This time can be another moment: in the hour that comes two times at the end of
      * the summer time, or out of the range of a TIMESTAMP. The offset then stays, so MariaDB stops (#725).
@@ -246,6 +231,21 @@ final class MysqlDialect extends AbstractDialect
         $time = self::convertMoment($adapter, $moment);
 
         return $time !== null && self::convertMoment($adapter, $time) === $moment ? $time : $moment;
+    }
+
+    /**
+     * A moment in UTC with its offset as the time of the session, or a time of the session as such a moment
+     * (#725). Null for a text that is no time.
+     */
+    private static function convertMoment(AdapterInterface $adapter, string $text): ?string
+    {
+        $isUtc = str_ends_with($text, DataFile::UTC);
+        $time  = $adapter->quote($isUtc ? substr($text, 0, -strlen(DataFile::UTC)) : $text);
+        $utc   = $adapter->quote(DataFile::UTC);
+        $zones = $isUtc ? $utc . ', @@session.time_zone' : '@@session.time_zone, ' . $utc;
+        $value = $adapter->fetchOne("SELECT CONVERT_TZ({$time}, {$zones}) AS value")['value'];
+
+        return is_string($value) ? $value . ($isUtc ? '' : DataFile::UTC) : null;
     }
 
     /**
