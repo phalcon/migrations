@@ -227,13 +227,14 @@ class Mysql extends AbstractAdapter
     }
 
     /**
-     * SHOW CREATE TABLE has each column. The server refuses it to a user with rights only on columns: with a
-     * right on each column, the user sees all the columns, but the server does not tell it (#763).
+     * SHOW CREATE TABLE has each column: a line that starts with its name, after "(" or ",". The server refuses
+     * the command to a user with rights only on columns: with a right on each column, the user sees all the
+     * columns, but the server does not tell it (#763).
      */
     public function hidesColumns(string $schema, string $table, int $visible): bool
     {
         try {
-            return preg_match_all('/^  `(?:[^`]|``)++` /m', $this->createTableText($table, $schema)) > $visible;
+            return preg_match_all('/[(,]\n  `/', $this->createTableText($table, $schema)) > $visible;
         } catch (PDOException $exception) {
             if (($exception->errorInfo[1] ?? null) === self::TABLE_ACCESS_DENIED) {
                 return true;

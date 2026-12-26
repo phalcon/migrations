@@ -35,6 +35,15 @@ final class Issue763Test extends AbstractPostgresqlTestCase
         $this->assertSame(3, $this->generatedColumns());
     }
 
+    public function testGenerateWritesATableThatHasMoreColumnsInAnotherSchema(): void
+    {
+        $this->getPhalconDb()->execute('CREATE SCHEMA issue_763_other');
+        $this->getPhalconDb()->execute('CREATE TABLE issue_763_other.issue_763 (LIKE issue_763, more INTEGER)');
+        $this->grant('SELECT');
+
+        $this->assertSame(3, $this->generatedColumns());
+    }
+
     private function createUser(): void
     {
         $db = $this->getPhalconDb();
@@ -45,6 +54,7 @@ final class Issue763Test extends AbstractPostgresqlTestCase
     private function dropUser(): void
     {
         $db = $this->getPhalconDb();
+        $db->execute('DROP SCHEMA IF EXISTS issue_763_other CASCADE');
         if ($db->fetchOne("SELECT 1 AS found FROM pg_catalog.pg_roles WHERE rolname = 'issue_763'") !== []) {
             $db->execute('DROP OWNED BY issue_763');
             $db->execute('DROP ROLE issue_763');

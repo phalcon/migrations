@@ -661,6 +661,8 @@ PostgreSQL accepts a table with no column (`CREATE TABLE t ()`). The package doe
 
 On PostgreSQL and MySQL, a user with, for example, only the `DELETE` right on a table sees the table, but not its columns. `generate` then also stops with `DatabaseTableHasNoColumns`. Give the user the `SELECT` right on the table.
 
+On PostgreSQL, MySQL and MariaDB, a user with a right on only some columns of a table does not see the other columns. `generate` then stops with `DatabaseColumnsNotVisible`, before it writes a file. Give the user the `SELECT` right on the table. On MariaDB, give the rights `SELECT` and `REFERENCES` on the database: with only `SELECT`, MariaDB does not show the foreign keys, and `generate` writes a file with no foreign key.
+
 On PostgreSQL, `generate` writes these options for partitioned tables and partitions:
 
 | Option            | Table               | Value                                                                    |

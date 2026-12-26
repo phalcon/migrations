@@ -281,14 +281,6 @@ class Sqlite extends AbstractAdapter
         return [];
     }
 
-    /**
-     * SQLite has no rights (#763)
-     */
-    public function hidesColumns(string $schema, string $table, int $visible): bool
-    {
-        return false;
-    }
-
     public function listColumns(string $schema, string $table): array
     {
         // A hidden column of a virtual table stays out, as with table_info (#542)

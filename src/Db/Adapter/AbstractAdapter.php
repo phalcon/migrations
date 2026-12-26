@@ -217,6 +217,14 @@ abstract class AbstractAdapter implements AdapterInterface
         return (string) $this->connection->fetchValue(static::CURRENT_SCHEMA_SQL);
     }
 
+    /**
+     * SQLite has no rights (#763)
+     */
+    public function hidesColumns(string $schema, string $table, int $visible): bool
+    {
+        return false;
+    }
+
     public function listColumns(string $schema, string $table): array
     {
         $rows    = $this->fetchColumnRows($schema, $table);

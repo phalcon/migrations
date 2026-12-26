@@ -58,6 +58,7 @@ trait Issue763Trait
     #[TestWith(['SELECT (id, name)', 'issue_763'])]
     #[TestWith(['UPDATE (note)', 'issue_763'])]
     #[TestWith(['SELECT (id), DELETE', 'issue_763'])]
+    #[TestWith(['SELECT (id, name), DELETE', 'issue_763'])]
     #[TestWith(['SELECT (id)', '@'])]
     public function testGenerateStopsForARightOnSomeColumns(string $right, string $tables): void
     {

@@ -47,11 +47,14 @@ final class Issue763Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The second line of the name looks like a column in the text of SHOW CREATE TABLE
+     * The second line of the name looks like a column in the text of SHOW CREATE TABLE, also in the line of the
+     * index
      */
     public function testGenerateWritesAColumnWithTwoLinesInItsName(): void
     {
-        $this->getPhalconDb()->execute("ALTER TABLE issue_763 ADD COLUMN `a\n  ``b` INTEGER");
+        $this->getPhalconDb()->execute(
+            "ALTER TABLE issue_763 ADD COLUMN `a\n  ```` b` INTEGER, ADD INDEX issue_763_b (`a\n  ```` b`)"
+        );
         $this->grant('SELECT');
 
         $this->assertSame(4, $this->generatedColumns());

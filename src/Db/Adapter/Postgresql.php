@@ -369,7 +369,7 @@ class Postgresql extends AbstractAdapter
      */
     public function hidesColumns(string $schema, string $table, int $visible): bool
     {
-        return (int) $this->fetchOne(
+        return $this->fetchOne(
             'SELECT COUNT(*) AS columns FROM pg_catalog.pg_attribute a'
             . ' JOIN pg_catalog.pg_class c ON c.oid = a.attrelid'
             . ' JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace'
