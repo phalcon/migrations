@@ -22,9 +22,9 @@ class DatabaseColumnsNotVisible extends RuntimeException
     public function __construct(string $table)
     {
         parent::__construct(
-            "The database can hide columns of the table '{$table}' from the user of the connection: the user has a right"
-            . ' on some columns, but no SELECT right on the table. Give the user the SELECT right on the table, or leave'
-            . ' the table out of generate.'
+            "The database can hide columns of the table '{$table}' from the user of the connection: the user has a"
+            . ' right on some columns, but no SELECT right on the table. Give the user the SELECT right on the'
+            . ' table, or leave the table out of generate.'
         );
     }
 }

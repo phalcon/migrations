@@ -28,8 +28,8 @@ use Phalcon\Migrations\Exception\ConfigFormatNotSupported;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
-use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
+use Phalcon\Migrations\Exception\DatabaseError;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
@@ -230,9 +230,9 @@ final class ExceptionTest extends AbstractTestCase
                 DatabaseColumnsNotVisible::class,
                 ['users'],
                 RuntimeException::class,
-                "The database can hide columns of the table 'users' from the user of the connection: the user has a right"
-                . ' on some columns, but no SELECT right on the table. Give the user the SELECT right on the table, or leave'
-                . ' the table out of generate.',
+                "The database can hide columns of the table 'users' from the user of the connection: the user has a"
+                . ' right on some columns, but no SELECT right on the table. Give the user the SELECT right on the'
+                . ' table, or leave the table out of generate.',
             ],
             'DatabaseTableHasNoColumns' => [
                 DatabaseTableHasNoColumns::class,
