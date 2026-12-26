@@ -103,11 +103,12 @@ class Sqlite extends AbstractAdapter
      */
     private static function indexWhere(string $sql): string
     {
-        return trim((string) preg_replace(
-            '~\A\)(?:\s|--[^\n]*|/\*.*?\*/)*WHERE~is',
+        // The possessive form does not go back, so a long gap does not stop the pattern
+        return (string) preg_replace(
+            '~\A\)(?:\s++|--[^\n]*+|/\*.*?\*/)*+WHERE~is',
             '',
             substr($sql, self::listParts($sql)[1])
-        ));
+        );
     }
 
     /**

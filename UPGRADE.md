@@ -881,13 +881,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `SELECT indexrelid::regclass, pg_get_expr(indpred, indrelid, true) FROM pg_index WHERE indpred
     IS NOT NULL`. On SQLite, use `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql
     LIKE '%WHERE%'`. A migration file of an earlier version has no condition for such an index, and
-    a `run` or a rollback of it now drops the index and makes it for all the rows. Before, the index
-    of the table did not change. When two rows have the same value, the database refuses such a
-    `UNIQUE` index, and the `run` stops. Before the first `run`, run `generate` again for such a
-    table, or add the condition to the file as the argument `where` of `Index`, for example `new
-    Index('subs_one_active', ['user_id'], 'UNIQUE', where: 'state = 1')`. A new database that a
-    `run` of an old file made has the index for all the rows: a new version with the condition makes
-    the partial index ([#747](https://github.com/phalcon/migrations/issues/747)).
+    a `run` or a rollback of it now drops the index and makes it for all the rows, and prints a
+    line. Before, the index of the table did not change. When two rows have the same value, the
+    database refuses such a `UNIQUE` index, and the `run` stops. PostgreSQL refuses the drop of the
+    index of an `EXCLUDE` constraint, and the `run` stops with `FailedToDropIndex`. Before the first
+    `run`, run `generate` again for such a table, or add the condition to the file as the argument
+    `where` of `Index`, for example `new Index('subs_one_active', ['user_id'], 'UNIQUE', where:
+    'state = 1')`. A new database that a `run` of an old file made has the index for all the rows: a
+    new version with the condition makes the partial index
+    ([#747](https://github.com/phalcon/migrations/issues/747)).
 
 ### Changes you can see
 

@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue747Trait;
@@ -41,7 +43,50 @@ final class Issue747Test extends AbstractPostgresqlTestCase
             'characters'         => ["note <> 'it''s 100% \$x \\ \"q\" \u{E9}'"],
             'a line end'         => ["note <> 'a\nb' AND note IS NOT NULL"],
             'the text of a list' => ["note <> 'ARRAY[''''::character varying]::text[]'"],
+            'casts in a list'    => ["note IN ('a'::varchar(5), 'b'::text, 'c')"],
+            'operators of JSONB' => ["note::jsonb ? 'a?' AND note::jsonb ?| ARRAY['b', ':c']"],
         ];
+    }
+
+    /**
+     * PDO does not read the operator ? of JSONB as a placeholder, also in a part of the index
+     */
+    public function testAddIndexWithTheOperatorOfJsonb(): void
+    {
+        $this->createTable('state = 1');
+        $adapter = Migration::getAdapter();
+        $schema  = (string) Migration::getSchema();
+        $index   = new Index('issue_747_ix', [new IndexExpression("(note::jsonb ? 'a'::text)")], where: 'state = 2');
+
+        $adapter->addIndex('issue_747', $schema, $index);
+
+        $this->assertTrue($index->hasSameParts($adapter->listIndexes($schema, 'issue_747')['issue_747_ix']));
+    }
+
+    /**
+     * The first text of a list and the text after a round trip are one condition: no message, and the next version
+     * changes no index
+     */
+    public function testRunKeepsTheFirstTextOfAList(): void
+    {
+        $index = "new Index('issue_747_ux', ['user_id'], 'UNIQUE', where: "
+            . "\"note::text = ANY (ARRAY['a'::character varying, 'b'::character varying]::text[])\")";
+        foreach (['1.0.0', '1.0.1'] as $version) {
+            $this->writeIndex($version, $index);
+            $this->replaceInFile(
+                $version,
+                'issue_747',
+                "new Column('state'",
+                "new Column('note', ['type' => Column::TYPE_VARCHAR, 'size' => 20]), new Column('state'"
+            );
+        }
+
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+
+        $this->assertNull($error);
+        $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
+        $this->assertStringNotContainsString('makes the index again', $output);
+        $this->assertStringNotContainsString('DROP INDEX', $output);
     }
 
     /**

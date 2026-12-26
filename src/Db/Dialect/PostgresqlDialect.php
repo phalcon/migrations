@@ -289,7 +289,7 @@ final class PostgresqlDialect extends AbstractDialect
     private const VARCHAR_LIST = '/(?:\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+")(*SKIP)(*FAIL)'
         . '|(ARRAY\[' . self::VARCHAR_VALUE . '(?:, ' . self::VARCHAR_VALUE . ')*+)\]::text\[\]/';
 
-    private const VARCHAR_VALUE = '(?:\'(?:[^\']++|\'\')*+\'|NULL)::character varying';
+    private const VARCHAR_VALUE = '(?:\'(?:[^\']++|\'\')*+\'|NULL)(?:::text)?::character varying(?:\(\d+\))?';
 
     /**
      * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks

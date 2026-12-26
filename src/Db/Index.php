@@ -21,6 +21,7 @@ use function in_array;
 use function is_int;
 use function ksort;
 use function strtoupper;
+use function trim;
 
 use const SORT_STRING;
 
@@ -34,6 +35,8 @@ final class Index
      * @var array<int|string, int>
      */
     private readonly array $prefixLengths;
+
+    private readonly string $where;
 
     /**
      * @param array<string|IndexExpression> $columns       The parts: a column name, or an
@@ -52,9 +55,11 @@ final class Index
         private readonly array $columns,
         private readonly string $type = '',
         array $prefixLengths = [],
-        private readonly string $where = '',
+        string $where = '',
     ) {
-        if ($where !== '' && in_array($type, [self::TYPE_PRIMARY, self::TYPE_PRIMARY_ALT], true)) {
+        // The database gives the condition with no spaces at its ends
+        $this->where = trim($where);
+        if ($this->where !== '' && $this->isPrimary()) {
             throw new IndexWhereNotValid($name);
         }
 

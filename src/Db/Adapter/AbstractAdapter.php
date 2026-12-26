@@ -102,7 +102,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     public function addIndex(string $table, string $schema, Index $index): void
     {
-        $this->connection->execute($this->buildAddIndexSql($table, $schema, $index));
+        $this->connection->executeDdl($this->buildAddIndexSql($table, $schema, $index));
     }
 
     public function addPrimaryKey(string $table, string $schema, Index $index): void
@@ -138,7 +138,7 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $sql = $this->getCreateTableSql($table, $schema, $definition);
         foreach ([...$sql['tables'], ...$sql['indexes'], ...$sql['references']] as $statement) {
-            $this->connection->execute($statement);
+            $this->connection->executeDdl($statement);
         }
     }
 

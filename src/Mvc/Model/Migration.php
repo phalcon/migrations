@@ -2280,8 +2280,8 @@ class Migration
 
     /**
      * Drops each table index on an expression (#410) or with a condition (#747) that the morph drops.
-     * An index that the file does not have prints a line. When the file has no indexes, they do not
-     * change.
+     * An index that the file does not have, or has with no condition, prints a line. When the file has
+     * no indexes, they do not change.
      */
     private function dropExpressionIndexes(
         DialectInterface $dialect,
@@ -2298,11 +2298,18 @@ class Migration
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         $tableSet     = Indexes::fromIterable($tableIndexes);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            if ($fileSet->named($name) === null) {
+            $fileIndex = $fileSet->named($name);
+            $where     = (string) $tableSet->named($name)?->getWhere();
+            if ($fileIndex === null) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has '
-                    . ($tableSet->named($name)?->hasExpression() ? 'a part on an expression' : 'a WHERE condition')
+                    . ($where === '' ? 'a part on an expression' : 'a WHERE condition')
                     . ' and is not in the migration file: the morph drops it'
+                );
+            } elseif ($where !== '' && $fileIndex->getWhere() === '') {
+                print Color::info(
+                    'The index ' . $name . ' of the table ' . $tableName . " has the condition '" . $where . "' and the"
+                    . ' migration file has no condition: the morph makes the index for all the rows'
                 );
             }
 

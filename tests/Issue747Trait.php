@@ -124,6 +124,27 @@ trait Issue747Trait
     }
 
     /**
+     * A file of an earlier version has no condition: the rule of the index is then for all the rows, so the morph
+     * says it
+     */
+    public function testRunReportsAConditionThatTheFileDoesNotHave(): void
+    {
+        $this->writeIndex('1.0.0', "new Index('issue_747_ux', ['user_id'], 'UNIQUE', where: 'state = 1')");
+        $this->writeIndex('1.0.1', "new Index('issue_747_ux', ['user_id'], 'UNIQUE', where: 'state = 2')");
+        $this->writeIndex('1.0.2', "new Index('issue_747_ux', ['user_id'], 'UNIQUE')");
+
+        [$other] = $this->runVersions(['version' => '1.0.1']);
+        [$none]  = $this->runVersions();
+
+        $this->assertStringNotContainsString('all the rows', $other);
+        $this->assertStringContainsString(
+            "The index issue_747_ux of the table issue_747 has the condition 'state = 2' and the migration file has "
+            . 'no condition: the morph makes the index for all the rows',
+            $none
+        );
+    }
+
+    /**
      * The file does not have the index: the morph drops it before the column of its condition
      */
     public function testRunDropsTheIndexBeforeTheColumnOfItsCondition(): void
@@ -170,7 +191,7 @@ trait Issue747Trait
             'CREATE TABLE issue_747 (id INTEGER NOT NULL PRIMARY KEY, user_id INTEGER NOT NULL,'
             . ' state INTEGER NOT NULL, note VARCHAR(20))'
         );
-        Migration::getAdapter()->execute(
+        Migration::getAdapter()->getConnection()->executeDdl(
             'CREATE UNIQUE INDEX issue_747_ux ON issue_747 (user_id) WHERE ' . $condition
         );
     }

@@ -195,15 +195,27 @@ final class IndexTest extends AbstractTestCase
             }
         }
     }
+
+    /**
+     * The database gives the condition with no spaces at its ends (#747)
+     */
+    public function testWhereHasNoSpacesAtItsEnds(): void
+    {
+        $this->assertSame('state = 1', (new Index('ix', ['id'], where: "\n    state = 1\n"))->getWhere());
+        $this->assertSame('', (new Index('ix', ['id'], where: ' '))->getWhere());
+        $this->assertSame('', (new Index('t_pkey', ['id'], Index::TYPE_PRIMARY, where: ' '))->getWhere());
+    }
+
     /**
      * A primary key is for all the rows (#747)
      */
-    #[TestWith([Index::TYPE_PRIMARY])]
-    #[TestWith([Index::TYPE_PRIMARY_ALT])]
-    public function testWhereOfAPrimaryKeyStops(string $type): void
+    #[TestWith(['t_pkey', Index::TYPE_PRIMARY])]
+    #[TestWith(['t_pkey', Index::TYPE_PRIMARY_ALT])]
+    #[TestWith(['PRIMARY', ''])]
+    public function testWhereOfAPrimaryKeyStops(string $name, string $type): void
     {
         $this->expectException(IndexWhereNotValid::class);
 
-        new Index('t_pkey', ['id'], $type, where: 'state = 1');
+        new Index($name, ['id'], $type, where: 'state = 1');
     }
 }

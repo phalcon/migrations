@@ -19,6 +19,7 @@ use Phalcon\Migrations\Tests\AbstractSqliteTestCase;
 use Phalcon\Migrations\Tests\Issue747Trait;
 
 use function explode;
+use function str_repeat;
 use function trim;
 
 /**
@@ -72,11 +73,17 @@ final class Issue747Test extends AbstractSqliteTestCase
         $adapter->execute('CREATE TABLE issue_747 (id INTEGER NOT NULL PRIMARY KEY, state INTEGER, note TEXT)');
         $adapter->execute('CREATE INDEX "a) where (b" ON issue_747(lower(note),state)/* ) where x */where(state = 1)');
         $adapter->execute("CREATE INDEX [c] ON issue_747 (id) -- WHERE no\n  WhErE  state > 2 ;");
+        $adapter->execute('CREATE INDEX d ON issue_747 (id)' . str_repeat(' ', 50000) . 'WHERE state > 3');
+        $adapter->execute('CREATE INDEX e ON issue_747 (id)' . str_repeat("-- no\n", 20000) . 'WHERE state > 4');
+        $adapter->execute('CREATE INDEX f ON issue_747 (id)' . str_repeat('/* no */', 20000) . 'WHERE state > 5');
 
         $indexes = $adapter->listIndexes('', 'issue_747');
 
         $this->assertSame('(state = 1)', $indexes['a) where (b']->getWhere());
         $this->assertSame('state > 2', $indexes['c']->getWhere());
+        $this->assertSame('state > 3', $indexes['d']->getWhere());
+        $this->assertSame('state > 4', $indexes['e']->getWhere());
+        $this->assertSame('state > 5', $indexes['f']->getWhere());
     }
 
     /**

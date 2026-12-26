@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
+use Phalcon\Migrations\Db\Index;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -377,11 +378,27 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         "a = 'ARRAY[''''::character varying]::text[]'::text AND \"ARRAY['x'::character varying]::text[]\" = 1",
         "a = 'ARRAY[''''::character varying]::text[]'::text AND \"ARRAY['x'::character varying]::text[]\" = 1",
     ])]
+    #[TestWith([
+        "a = ANY (ARRAY['a'::character varying(5), 'b'::text::character varying]::text[])",
+        "a = ANY (ARRAY['a'::character varying(5)::text, 'b'::text::character varying::text])",
+    ])]
     #[TestWith(["a = ANY (ARRAY[1, 2]::text[])", "a = ANY (ARRAY[1, 2]::text[])"])]
     public function testNormalExpressionOfAVarcharList(string $text, string $expected): void
     {
         $this->assertSame($expected, $this->dialect()->normalExpression($text));
         $this->assertSame($expected, $this->dialect()->normalExpression($expected));
+    }
+
+    /**
+     * The compare of an index has the normal form of its condition (#747)
+     */
+    public function testNormalIndexHasTheNormalFormOfTheCondition(): void
+    {
+        $file  = new Index('ix', ['id'], where: "a = ANY (ARRAY['a'::character varying]::text[])");
+        $table = new Index('ix', ['id'], where: "a = ANY (ARRAY['a'::character varying::text])");
+
+        $this->assertFalse($file->hasSameParts($table));
+        $this->assertTrue($this->dialect()->normalizeIndex($file)?->hasSameParts($table));
     }
 
     public function testQuoteIdentifier(): void
