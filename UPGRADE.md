@@ -845,12 +845,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     such a default in the time zone of the session, and `generate` wrote this text with no offset. A
     `run` in another time zone gave the column another default, with no message. `generate` now
     writes the default in UTC with the offset `+00:00`, for example `2026-01-02 12:00:00+00:00`, so
-    it makes one new version for these tables. A `run` gives the same moment in each time zone. An
-    old file works as before: the time zone of the session of the `run` gives the moment. If this
-    was not the time zone of the old `generate`, the table has a wrong default: run `generate` on a
-    database with the correct default, and a `run` of the new version corrects it. The rows of the
-    table do not change: correct them with SQL. MySQL has no such change: it shows the default as
-    you wrote it ([#725](https://github.com/phalcon/migrations/issues/725)).
+    it makes one new version for these tables. A `run` gives the same moment in each time zone. In a
+    named time zone, for example `America/New_York`, one hour comes two times at the end of the
+    summer time. For a default in the second of these hours, MariaDB stops the `run` with `Invalid
+    default value`: set the time zone of the server to `+00:00` for this `run`. An old file works as
+    before: the time zone of the session of the `run` gives the moment. If this was not the time
+    zone of the old `generate`, the table has a wrong default: run `generate` on a database with the
+    correct default, and a `run` of the new version corrects it. The rows of the table do not
+    change: correct them with SQL. MySQL has no such change: it shows the default as you wrote it
+    ([#725](https://github.com/phalcon/migrations/issues/725)).
 
 ### Changes you can see
 

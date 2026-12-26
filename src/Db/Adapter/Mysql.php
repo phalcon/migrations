@@ -431,10 +431,7 @@ class Mysql extends AbstractAdapter
                 // The hex literal is the bytes of the default: in quotes, it is a text (#582)
                 $sql .= ' DEFAULT ' . $default;
             } elseif ($type === Column::TYPE_TIMESTAMP && str_ends_with((string) $default, DataFile::UTC)) {
-                // MariaDB refuses the offset, and MySQL has it from 8.0.19: the time of the session (#725)
-                $sql .= ' DEFAULT ' . $this->connection->quote(
-                    MysqlDialect::convertMoment($this, (string) $default) ?? (string) $default
-                );
+                $sql .= ' DEFAULT ' . $this->connection->quote(MysqlDialect::sessionDefault($this, (string) $default));
             } else {
                 $sql .= ' DEFAULT ' . $this->connection->quote((string) $default);
             }

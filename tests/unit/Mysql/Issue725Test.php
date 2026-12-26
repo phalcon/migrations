@@ -27,7 +27,6 @@ use ReflectionProperty;
 
 use function array_filter;
 use function array_values;
-use function str_contains;
 use function str_starts_with;
 
 /**
@@ -58,7 +57,11 @@ final class Issue725Test extends AbstractMysqlTestCase
      */
     public static function sameMomentProvider(): array
     {
+        // New York has the time 01:30 two times on this day: at 05:30 and at 06:30 in UTC
         return [
+            'an old file, 01:30, first'   => ['America/New_York', '2026-11-01 05:30:00', '2026-11-01 01:30:00'],
+            'an old file, 01:30, second'  => ['America/New_York', '2026-11-01 06:30:00', '2026-11-01 01:30:00'],
+            'an old file, summer time'    => ['America/New_York', '2026-07-02 12:00:00', '2026-07-02 08:00:00'],
             'UTC in the file'             => ['-05:00', '2026-01-02 12:00:00', '2026-01-02 12:00:00+00:00'],
             'an old file, New York'       => ['-05:00', '2026-01-02 12:00:00', '2026-01-02 07:00:00'],
             'an old file, Kolkata'        => ['+05:30', '2026-01-02 12:00:00', '2026-01-02 17:30:00'],
@@ -210,6 +213,24 @@ final class Issue725Test extends AbstractMysqlTestCase
         foreach ([...$this->logged('CREATE TABLE'), ...$this->logged('ALTER TABLE')] as $sql) {
             $this->assertStringContainsString("DEFAULT '{$expected}'", $sql);
         }
+    }
+
+    /**
+     * New York has the time 01:30 two times on this day. The server takes the first one for the text, so the SQL
+     * has the offset for the second one: MySQL knows it, and MariaDB stops.
+     */
+    #[TestWith(['2026-11-01 05:30:00+00:00', '2026-11-01 01:30:00'])]
+    #[TestWith(['2026-11-01 06:30:00+00:00', '2026-11-01 06:30:00+00:00'])]
+    #[TestWith(['2026-07-02 12:00:00+00:00', '2026-07-02 08:00:00'])]
+    public function testSqlInTheHourThatComesTwoTimes(string $file, string $expected): void
+    {
+        $this->adapter('America/New_York')->createTable(
+            self::TABLE,
+            $_ENV['MYSQL_TEST_DB_DATABASE'],
+            ['columns' => [$this->column($file)]]
+        );
+
+        $this->assertStringContainsString("DEFAULT '{$expected}'", $this->logged('CREATE TABLE')[0]);
     }
 
     public function testSqlOfADayThatDoesNotExistStops(): void

@@ -237,6 +237,18 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * The default of the SQL for a moment in UTC: the time of the session, because MariaDB refuses the offset, and
+     * MySQL has it from 8.0.19. This time can be another moment: in the hour that comes two times at the end of
+     * the summer time, or out of the range of a TIMESTAMP. The offset then stays, so MariaDB stops (#725).
+     */
+    public static function sessionDefault(AdapterInterface $adapter, string $moment): string
+    {
+        $time = self::convertMoment($adapter, $moment);
+
+        return $time !== null && self::convertMoment($adapter, $time) === $moment ? $time : $moment;
+    }
+
+    /**
      * The bits of a number in decimal digits, with no zeros at the start. A BIT(64) value can be
      * over PHP_INT_MAX: the division by 2 is on the digits (#603).
      */
@@ -353,16 +365,24 @@ final class MysqlDialect extends AbstractDialect
     /**
      * MariaDB gives the moment of a TIMESTAMP default in UTC, and MySQL the time of the session that made it.
      * The file can have the other form: a file of an earlier version, or a file of the other server (#725).
+     * The compare is first in the time of the session, where one text can be two moments: the end of the summer
+     * time.
      */
     public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
-        $default = parent::storedDefault($column, $live, $adapter);
+        $default     = parent::storedDefault($column, $live, $adapter);
+        $liveDefault = (string) $live->getDefault();
+        $isLiveUtc   = str_ends_with($liveDefault, DataFile::UTC);
         if (
             $this->normalType($column->getType()) !== Column::TYPE_TIMESTAMP
             || !is_string($default)
-            || str_ends_with($default, DataFile::UTC) === str_ends_with((string) $live->getDefault(), DataFile::UTC)
+            || str_ends_with($default, DataFile::UTC) === $isLiveUtc
         ) {
             return $default;
+        }
+
+        if ($isLiveUtc && self::convertMoment($adapter, $liveDefault) === $default) {
+            return $liveDefault;
         }
 
         return self::convertMoment($adapter, $default) ?? $default;
