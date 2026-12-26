@@ -307,6 +307,7 @@ class Migration
      */
     public static function fileTable(string $folder, string $tableName): ?string
     {
+        // The exact name is the usual one: with no read of a folder of many files
         if (is_file($folder . DIRECTORY_SEPARATOR . $tableName . '.php')) {
             return $tableName;
         }
@@ -780,9 +781,9 @@ class Migration
     }
 
     /**
-     * Runs the morph() of the migration in the collect mode: the definitions of morphTable() by
-     * table, with null for a table of dropTable() (#347). With no morph(), null. The database does
-     * not change (#438). The definition of the table has the given name, see underName().
+     * Runs the morph() of the migration in the collect mode: the definition of morphTable() for the
+     * table, or null for the table of a dropTable(), with the name as the key (#347). With no
+     * morph(), null. The database does not change (#438).
      *
      * @return array<string, TableDefinition|null>|null
      */
@@ -1610,7 +1611,7 @@ class Migration
     }
 
     /**
-     * The definitions of a file with the given name for its table: the database can ignore the letter case of a
+     * The definition of the table in a file, with the given name: the database can ignore the letter case of a
      * table name, and an older file can have another one (#729)
      *
      * @param array<array-key, TableDefinition|null> $collected
@@ -1621,9 +1622,9 @@ class Migration
     {
         $definitions = [];
         foreach ($collected as $table => $definition) {
-            $name = self::$database->isSameTable((string) $table, $tableName) ? $tableName : $table;
-
-            $definitions[$name] = $definition;
+            if (self::$database->isSameTable((string) $table, $tableName)) {
+                $definitions[$tableName] = $definition;
+            }
         }
 
         return $definitions;

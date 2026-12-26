@@ -58,6 +58,19 @@ final class TableNamesTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/729
+     */
+    public function testFindTakesTheExactNameFirst(): void
+    {
+        $names = TableNames::fromIterable(['USERS', 'users', 'Orders'], $this->noCase());
+
+        $this->assertSame('users', $names->find('users'));
+        $this->assertSame('USERS', $names->find('Users'));
+        $this->assertSame('Orders', $names->find('orders'));
+        $this->assertNull($names->find('items'));
+    }
+
+    /**
      * A Traversable gives the names in its order; the keys do not count
      */
     public function testFromIterableTakesATraversable(): void
