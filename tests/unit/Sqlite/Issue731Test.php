@@ -26,9 +26,7 @@ use function file_put_contents;
 use function is_file;
 use function ob_get_clean;
 use function ob_start;
-use function rename;
 use function str_replace;
-use function unlink;
 
 /**
  * The tables of run: a name finds the files as the database compares the names, and a name with no file stops the run
@@ -143,23 +141,17 @@ final class Issue731Test extends AbstractSqliteTestCase
     #[TestWith(['user', new TableNotInMigrations('user')])]
     #[TestWith(['Users,rolse', new TableNotInMigrations('rolse')])]
     #[TestWith(['rolse,Users', new TableNotInMigrations('rolse')])]
-    #[TestWith(['Upper.PHP', new TableNotInMigrations('Upper.PHP')])]
     #[TestWith(['Users,', new TableNotInMigrations('')])]
     #[TestWith(['*', new TableNotInMigrations('*')])]
     #[TestWith(['xx*', new TablePrefixNoMatch()])]
     public function testRunStopsBeforeTheLogForANameInNoFile(string $tableName, RuntimeException $expected): void
     {
-        rename(
-            $this->writeMigrationFile($this->dir, '1.0.0', 'Upper', ['id'], false),
-            $this->dir . '/1.0.0/Upper.PHP'
-        );
         foreach ([[], ['dry' => true], ['version' => '1.0.0']] as $options) {
             $this->assertRunStops($expected, $tableName, $options);
             $this->assertSame([], $this->tables());
             $this->assertSame([], $this->log());
         }
 
-        unlink($this->dir . '/1.0.0/Upper.PHP');
         $this->runVersions('@');
 
         $this->assertRunStops($expected, $tableName, []);

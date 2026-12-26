@@ -325,6 +325,7 @@ The children of `RuntimeException`:
 | `FailedToDropIndex`               | The database cannot drop an index                                                                          |
 | `FailedToDropPrimaryKey`          | The database cannot drop a primary key                                                                     |
 | `FailedToModifyColumn`            | The database cannot change a column                                                                        |
+| `FileExtensionNotValid`           | `run`, `export`: the extension of a migration file is not `php` in small letters                           |
 | `FileLogEmpty`                    | `import-log`: the file log does not exist or has no version                                                |
 | `FourByteTextLost`                | On MySQL and MariaDB, the file has `?` for a character of 4 bytes of the live column (an old file)         |
 | `GeneratedColumnChangeNotSupported` | The database has no `ALTER TABLE` for the change of a generated column, for example to or from `VIRTUAL` |
