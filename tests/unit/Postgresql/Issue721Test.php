@@ -29,6 +29,7 @@ use function ob_start;
 use function preg_replace;
 use function putenv;
 use function str_replace;
+use function str_starts_with;
 
 /**
  * A default can be a literal of another date or time type than the column. Its value is then not the value
@@ -62,16 +63,23 @@ final class Issue721Test extends AbstractPostgresqlTestCase
     public static function anotherTypeProvider(): array
     {
         $moment = "'2026-01-02 23:00:00+00'::timestamp with time zone";
+        $digits = "'2026-01-02 23:00:00.123456";
 
         return [
-            'DATE, a moment'         => ['DATE', $moment],
-            'TIME, a moment'         => ['TIME', $moment],
-            'TIME, an interval'      => ['TIME', "'26:00:00'::interval"],
-            'TIMESTAMP, a day'       => ['TIMESTAMP', "'2026-01-02'::date"],
-            'TIMESTAMP, a moment'    => ['TIMESTAMP', $moment],
-            'TIMESTAMPTZ, a day'     => ['TIMESTAMPTZ', "'2026-01-02'::date"],
-            'TIMESTAMPTZ, no zone'   => ['TIMESTAMPTZ', "'2026-01-02 23:00:00'::timestamp without time zone"],
-            'VARCHAR, a moment'      => ['VARCHAR(60)', $moment],
+            'DATE, a moment'           => ['DATE', $moment],
+            'DATE, a precision'        => ['DATE', "'2026-01-02 23:00:00+00'::timestamp(0) with time zone"],
+            'TIME, a moment'           => ['TIME', $moment],
+            'TIME, an interval'        => ['TIME', "'26:00:00'::interval"],
+            'TIME, interval(0)'        => ['TIME', "'26:00:00'::interval(0)"],
+            'TIMESTAMP, a day'         => ['TIMESTAMP', "'2026-01-02'::date"],
+            'TIMESTAMP, a moment'      => ['TIMESTAMP', $moment],
+            'TIMESTAMP, a precision'   => ['TIMESTAMP(0)', "{$digits}+00'::timestamp(3) with time zone"],
+            'TIMESTAMP, less digits'   => ['TIMESTAMP', "{$digits}'::timestamp(3) without time zone"],
+            'TIMESTAMPTZ, a day'       => ['TIMESTAMPTZ', "'2026-01-02'::date"],
+            'TIMESTAMPTZ, a precision' => ['TIMESTAMPTZ', "'2026-01-02 23:00:00'::timestamp(0) without time zone"],
+            'TIMESTAMPTZ, less digits' => ['TIMESTAMPTZ', "{$digits}+00'::timestamp(3) with time zone"],
+            'TIMESTAMPTZ, no zone'     => ['TIMESTAMPTZ', "'2026-01-02 23:00:00'::timestamp without time zone"],
+            'VARCHAR, a moment'        => ['VARCHAR(60)', $moment],
         ];
     }
 
@@ -167,7 +175,8 @@ final class Issue721Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * generate of an earlier version wrote only the text of the literal, in the time zone of its session
+     * generate of an earlier version wrote only the text of the literal: a moment in UTC for a TIMESTAMP or
+     * TIMESTAMPTZ column, and in the time zone of its session for another column
      */
     #[DataProvider('anotherTypeProvider')]
     public function testRunOfAnOlderFileKeepsTheDefault(string $type, string $default): void
@@ -176,7 +185,11 @@ final class Issue721Test extends AbstractPostgresqlTestCase
         $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . " (id INTEGER, c {$type} DEFAULT {$default})");
         $this->generate($dir, 'America/New_York');
         $file = $dir . '/1.0.0/' . self::TABLE . '.php';
-        $text = str_replace('23:00:00+00', '18:00:00-05', explode("'", $default)[1]);
+        $text = explode("'", $default)[1];
+        if (!str_starts_with($type, 'TIMESTAMP')) {
+            $text = str_replace('23:00:00+00', '18:00:00-05', $text);
+        }
+
         file_put_contents($file, preg_replace(
             "/'default' => \"[^\"]*\",\s+'defaultExpression' => true,/",
             "'default' => \"{$text}\",",
@@ -185,7 +198,11 @@ final class Issue721Test extends AbstractPostgresqlTestCase
         ));
         $this->assertSame(1, $count);
 
-        $this->assertStringNotContainsString('ALTER TABLE', $this->runFile($dir));
+        foreach (['America/New_York', 'Asia/Kolkata'] as $zone) {
+            putenv('PGTZ=' . $zone);
+            $this->assertStringNotContainsString('ALTER TABLE', $this->runFile($dir), $zone);
+            $this->getPhalconDb()->execute('DROP TABLE phalcon_migrations');
+        }
 
         // generate then makes one new version, with the cast
         $this->generate($dir, 'America/New_York');

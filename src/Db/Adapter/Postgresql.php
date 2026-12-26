@@ -714,8 +714,8 @@ class Postgresql extends AbstractAdapter
             $definition['scale'] -= 2048;
         }
 
-        // A literal of another date or time type than the column, for example a TIMESTAMPTZ literal on a
-        // TIMESTAMP column: its value is not the value of the text, so the default keeps the cast (#721)
+        // A literal of another date or time type than the column, for example a TIMESTAMPTZ or a TIMESTAMP(3)
+        // literal on a TIMESTAMP column: its value is not the value of the text, so it keeps the cast (#721)
         $default = $row['default_value'] ?? null;
         if (
             is_string($default)

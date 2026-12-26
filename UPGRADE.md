@@ -825,16 +825,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     value is the time in UTC, and SQLite keeps the offset in the text
     ([#707](https://github.com/phalcon/migrations/issues/707)).
 90. PostgreSQL: find the columns with a default that is a literal of another date or time type than
-    the column, for example `'2026-01-02 12:00:00+00'::timestamptz` on a `TIMESTAMP` column: `SELECT
-    table_schema, table_name, column_name, data_type, column_default FROM information_schema.columns
-    WHERE column_default ~ '^''[^'']+''::(date|interval|time)' AND column_default NOT LIKE '%::' ||
-    data_type`. `generate` wrote only the text of such a default, with no cast. A table that a `run`
-    made from the file has another default, with no message, or the `run` stopped (an `INTERVAL`
-    literal of more than 24 hours on a `TIME` column). `generate` now writes the default with its
-    cast and `'defaultExpression' => true`, so it makes one new version for these tables. A `run` of
-    this version corrects the default of a table that an old file made. The rows of such a table do
-    not change: correct them with SQL. A `run` of an old file on the first table does not change the
-    default, when the time zone of the session is the time zone of the old `generate`
+    the column, for example `'2026-01-02 12:00:00+00'::timestamptz` or `'2026-01-02
+    12:00:00'::timestamp(0)` on a `TIMESTAMP` column: `SELECT table_schema, table_name, column_name,
+    data_type, column_default FROM information_schema.columns WHERE column_default ~
+    '^''[^'']+''::(date|interval|time(stamp)?(\(\d\))? with(out)? time zone)($|[ (])' AND
+    column_default NOT LIKE '%::' || data_type AND data_type <> 'interval'`. `generate` wrote only
+    the text of such a default, with no cast. A table that a `run` made from the file has another
+    default, with no message, or the `run` stopped (an `INTERVAL` literal of more than 24 hours on a
+    `TIME` column). `generate` now writes the default with its cast and `'defaultExpression' =>
+    true`, so it makes one new version for these tables. A `run` of this version corrects the
+    default of a table that an old file made. The rows of such a table do not change: correct them
+    with SQL. A `run` of an old file on the first table does not change the default, when the column
+    has no other change. With another change of the column, for example a new comment, the `run`
+    sets the default of the file: run `generate` again before you change such a column
     ([#721](https://github.com/phalcon/migrations/issues/721)).
 
 ### Changes you can see

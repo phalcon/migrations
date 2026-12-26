@@ -45,7 +45,7 @@ final class PostgresqlDialect extends AbstractDialect
      * name of an enum can start with such a type: time_kind (#721)
      */
     public const TIME_LITERAL = "/^'(?<text>[^']+)'::"
-        . "(?<type>date|interval|time(?:stamp)? with(?:out)? time zone)(?:[ (][^']*)?$/";
+        . "(?<type>(?:date|interval|time(?:stamp)?(?:\(\d\))? with(?:out)? time zone)(?:[ (][^']*)?)$/";
 
     protected const DDL_NO_SIZE = [
         Column::TYPE_BIGINTEGER,
@@ -357,7 +357,7 @@ final class PostgresqlDialect extends AbstractDialect
      * one form (#719). The time function is not such a text.
      *
      * generate of an earlier version wrote only the text of a literal of another type than the column: a file
-     * with this text keeps the default of the table (#721).
+     * with this text, or with the same moment, keeps the default of the table (#721).
      */
     public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
@@ -366,7 +366,8 @@ final class PostgresqlDialect extends AbstractDialect
         if (
             $live->isDefaultExpression()
             && preg_match(self::TIME_LITERAL, (string) $live->getDefault(), $matches) === 1
-            && $matches['text'] === $default
+            && $this->momentInUtc(Column::TYPE_TIMESTAMPTZ, $matches['text'])
+                === $this->momentInUtc(Column::TYPE_TIMESTAMPTZ, $default)
         ) {
             return $this->normalizeColumn($live, $adapter)->getDefault();
         }
