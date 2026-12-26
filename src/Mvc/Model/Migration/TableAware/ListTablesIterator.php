@@ -24,7 +24,8 @@ use function sort;
 class ListTablesIterator implements ListTablesInterface
 {
     /**
-     * Get table names with prefix for running migration
+     * Get table names with prefix for running migration. The names compare as the database of
+     * Migration::setup() compares them (#733).
      */
     public function listTablesForPrefix(string $tablePrefix, ?DirectoryIterator $iterator = null): string
     {

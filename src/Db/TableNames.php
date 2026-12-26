@@ -24,6 +24,7 @@ use function array_values;
 use function count;
 use function in_array;
 use function iterator_to_array;
+use function mb_check_encoding;
 use function mb_strlen;
 use function mb_substr;
 
@@ -116,16 +117,18 @@ final readonly class TableNames implements Countable, IteratorAggregate
     }
 
     /**
-     * The names whose first characters are the prefix, in their order (#733)
+     * The names whose first characters are the prefix, in their order (#733). A prefix that is not
+     * UTF-8 has bytes, not characters.
      */
     public function startingWith(string $prefix): self
     {
-        $length = mb_strlen($prefix, 'UTF-8');
+        $encoding = mb_check_encoding($prefix, 'UTF-8') ? 'UTF-8' : '8bit';
+        $length   = mb_strlen($prefix, $encoding);
 
         return new self(
             array_filter(
                 $this->names,
-                fn (string $table): bool => ($this->isSame)(mb_substr($table, 0, $length, 'UTF-8'), $prefix)
+                fn (string $table): bool => ($this->isSame)(mb_substr($table, 0, $length, $encoding), $prefix)
             ),
             $this->isSame
         );

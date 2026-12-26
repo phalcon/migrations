@@ -45,6 +45,9 @@ final class Issue733Test extends AbstractPostgresqlTestCase
             $this->writeMigrationFile($dir, '1.0.0', 'I733_Users', ['id'], false);
             $db->execute('DROP TABLE "I733_Users", "i733_user_roles"');
             Migrations::run($options + ['migrationsInDb' => true, 'tableName' => 'i733_u*']);
+
+            $db->execute('ALTER TABLE "i733_user_roles" ADD COLUMN c INTEGER');
+            Migrations::generate($options + ['tableName' => 'i733_u*']);
         } finally {
             ob_get_clean();
         }
@@ -52,5 +55,10 @@ final class Issue733Test extends AbstractPostgresqlTestCase
         $this->assertSame(['i733_user_roles.php'], $files);
         $this->assertTrue($db->tableExists('i733_user_roles'));
         $this->assertFalse($db->tableExists('I733_Users'));
+        $this->assertSame(
+            ['i733_user_roles.php'],
+            array_map(basename(...), (array) glob($dir . '/1.0.1/*.php')),
+            'No drop file for I733_Users'
+        );
     }
 }

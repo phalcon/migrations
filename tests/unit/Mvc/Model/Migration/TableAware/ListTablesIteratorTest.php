@@ -62,12 +62,17 @@ final class ListTablesIteratorTest extends AbstractTestCase
         touch($dir . '/prefix_table1.old.php');
         touch($dir . '/prefix_table1.php');
         touch($dir . '/prefix_data.dat');
+        touch($dir . '/prefix_upper.PHP');
+        touch($dir . '/100.php');
+        touch($dir . '/11.php');
         touch($dir . '/other_table.php');
 
         $dirIterator = new DirectoryIterator($dir);
         $result      = $this->iterator->listTablesForPrefix('prefix_', $dirIterator);
 
         $this->assertSame('Prefix_table3,prefix_table1,prefix_table1.old,prefix_table2', $result);
+        // The order of a run with no prefix
+        $this->assertSame('11,100', $this->iterator->listTablesForPrefix('1', $dirIterator));
     }
 
     public function testListTablesForPrefixReturnsEmptyStringWhenNoMatch(): void

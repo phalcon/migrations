@@ -80,6 +80,22 @@ final class Issue733Test extends AbstractSqliteTestCase
     }
 
     /**
+     * The last file is the table, as with no --table
+     */
+    public function testRunTakesTheTwoFilesOfATable(): void
+    {
+        $this->writeMigrationFile($this->dir, '1.0.0', 'Users', ['id', 'a'], false);
+        $this->writeMigrationFile($this->dir, '1.0.0', 'users', ['id', 'b'], false);
+
+        $this->quiet(fn () => Migrations::run($this->options('user*') + ['migrationsInDb' => true]));
+
+        $this->assertSame(
+            ['id', 'b'],
+            array_column($this->getPhalconDb()->fetchAll('PRAGMA table_info("users")'), 'name')
+        );
+    }
+
+    /**
      * @return list<string>
      */
     private function files(string $version): array

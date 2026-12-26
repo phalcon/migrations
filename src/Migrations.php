@@ -1267,15 +1267,14 @@ class Migrations
         }
 
         ModelMigration::setMigrationsDirs($existing);
-        $tables  = self::tablesOf($versions);
-        $listed  = $prefix === ''
-            ? $database->tableNames(self::tableNames($scope))
-            : $database->tableNames($tables)->startingWith($prefix);
+        $tables  = $database->tableNames(self::tablesOf($versions));
+        $tables  = $prefix === '' ? $tables : $tables->startingWith($prefix);
+        $listed  = $database->tableNames(self::tableNames($scope));
         $known   = $database->tableNames([...$inDatabase, $logTable]);
         $dropped = [];
         foreach ($tables as $table) {
             if (
-                ($scope === '@' || $listed->contains($table))
+                ($scope === '@' || $prefix !== '' || $listed->contains($table))
                 && !$known->contains($table)
                 && ModelMigration::getTableDefinition($highest, $table) !== null
             ) {
@@ -1940,10 +1939,10 @@ class Migrations
 
     /**
      * The tables of a version: the files of the folder of the version, in
-     * the order of their names ("@"), else the tables of the option or of
-     * the prefix, one time each. A table has the name of its file (#731).
-     * With no file, the name stays: a rollback takes the definition of an
-     * older version.
+     * the order of their names ("@"), or only the files of the prefix, else
+     * the tables of the option, one time each. A table has the name of its
+     * file (#731). With no file, the name stays: a rollback takes the
+     * definition of an older version.
      *
      * @return string[]
      */
@@ -1968,13 +1967,14 @@ class Migrations
             return $migrationFiles;
         }
 
-        $tableName = $optionStack->offsetGet('tableName');
+        // All the files of the prefix, as with no prefix (#733)
         if (!empty($prefix)) {
-            $tableName = $listTables->listTablesForPrefix($prefix, $iterator);
+            return self::tableNames($listTables->listTablesForPrefix($prefix, $iterator));
         }
 
+        $names  = self::tableNames($optionStack->offsetGet('tableName'));
         $tables = [];
-        foreach (ModelMigration::getDatabase()->tableNames(self::tableNames($tableName))->unique() as $table) {
+        foreach (ModelMigration::getDatabase()->tableNames($names)->unique() as $table) {
             $tables[] = ModelMigration::fileTable($iterator->getPath(), $table) ?? $table;
         }
 
