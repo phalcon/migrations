@@ -68,6 +68,12 @@ final class Issue753Test extends AbstractTestCase
 
     protected function tearDown(): void
     {
+        // removeDir() of the next test cannot remove a link that has no target
+        $file = $this->dir . '/migrations/1.0.0/a.php';
+        if (is_link($file)) {
+            unlink($file);
+        }
+
         $this->pdo = null;
         Migrations::resetStorage();
 

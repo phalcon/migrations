@@ -25,6 +25,8 @@ use Phalcon\Migrations\Tests\AbstractTestCase;
 
 use function array_merge;
 use function chmod;
+use function dirname;
+use function escapeshellarg;
 use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
@@ -35,9 +37,13 @@ use function ob_get_clean;
 use function ob_start;
 use function posix_geteuid;
 use function preg_replace;
+use function shell_exec;
+use function sprintf;
+use function str_pad;
 use function symlink;
 use function unlink;
 
+use const PHP_BINARY;
 use const PHP_EOL;
 
 final class MigrateFilesTest extends AbstractTestCase
@@ -83,6 +89,32 @@ final class MigrateFilesTest extends AbstractTestCase
         } finally {
             unlink($link);
         }
+    }
+
+    /**
+     * The new text is 11 bytes longer, and the disk does not take the end of it. The limit of the file size is for
+     * one process, so the command is in a second one.
+     *
+     * @see https://github.com/phalcon/migrations/issues/753
+     */
+    public function testRunKeepsTheFileOnAFullDisk(): void
+    {
+        $dir  = $this->getOutputDir('migrate-files-full-disk');
+        $file = $dir . '/users.php';
+        $text = str_pad("<?php\nuse Phalcon\\Db\\Column;\n", 1020, '#');
+        file_put_contents($file, $text);
+
+        $output = (string) shell_exec(sprintf(
+            "trap '' XFSZ; ulimit -f 1; %s %s migrate-files --migrations=%s 2>&1",
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg(dirname(__DIR__, 4) . '/bin/phalcon-migrations'),
+            escapeshellarg($dir)
+        ));
+
+        $this->assertStringContainsString("Unable to write '$file' file.", $output);
+        $this->assertStringContainsString('File too large', $output);
+        $this->assertStringNotContainsString('Updated', $output);
+        $this->assertStringEqualsFile($file, $text);
     }
 
     public function testRunPrintsEachUpdatedFile(): void

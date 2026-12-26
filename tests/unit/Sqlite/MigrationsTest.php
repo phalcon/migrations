@@ -497,9 +497,10 @@ final class MigrationsTest extends AbstractTestCase
         $before = file_get_contents($migrations . '/1.0.0/mig_dry_force.php');
         $this->db()->execute('ALTER TABLE "mig_dry_force" ADD COLUMN "name" TEXT');
 
-        $this->quiet(fn () => Migrations::generate($options + ['force' => true, 'dry' => true]));
+        $output = $this->quiet(fn () => Migrations::generate($options + ['force' => true, 'dry' => true]));
 
         $this->assertSame($before, file_get_contents($migrations . '/1.0.0/mig_dry_force.php'));
+        $this->assertStringNotContainsString('successfully generated', $output);
     }
 
     public function testGenerateOfEmptyDatabasePrintsNothingToGenerate(): void
