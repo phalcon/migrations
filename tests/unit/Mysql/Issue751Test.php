@@ -67,10 +67,11 @@ final class Issue751Test extends AbstractMysqlTestCase
      */
     #[TestWith(['BIGINT', '-9223372036854775808', PHP_INT_MIN])]
     #[TestWith(['BIGINT UNSIGNED', '9223372036854775807', PHP_INT_MAX])]
+    #[TestWith(['BIGINT(20) ZEROFILL', '9223372036854775808', '9223372036854775808'])]
     #[TestWith(['INT', '5.6', 6])]
     #[TestWith(['INT(5) ZEROFILL', '5', 5])]
     #[TestWith(['TINYINT', '-7', -7])]
-    public function testReadGivesAnInteger(string $type, string $default, int $expected): void
+    public function testReadGivesTheNumber(string $type, string $default, int|string $expected): void
     {
         $this->getPhalconDb()->execute('CREATE TABLE ' . self::TABLE . " (c {$type} DEFAULT {$default})");
 
