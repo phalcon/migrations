@@ -22,6 +22,7 @@ use function array_filter;
 use function array_map;
 use function array_values;
 use function count;
+use function in_array;
 use function iterator_to_array;
 
 /**
@@ -67,13 +68,7 @@ final readonly class TableNames implements Countable, IteratorAggregate
      */
     public function contains(string $table): bool
     {
-        foreach ($this->names as $name) {
-            if (($this->isSame)($table, $name)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->find($table) !== null;
     }
 
     public function count(): int
@@ -82,11 +77,55 @@ final readonly class TableNames implements Countable, IteratorAggregate
     }
 
     /**
+     * The name of the table in the list: the exact name, else the first name that the compare finds (#729)
+     */
+    public function find(string $table): ?string
+    {
+        if (in_array($table, $this->names, true)) {
+            return $table;
+        }
+
+        foreach ($this->names as $name) {
+            if (($this->isSame)($table, $name)) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return ArrayIterator<int, string>
      */
     public function getIterator(): ArrayIterator
     {
         return new ArrayIterator($this->names);
+    }
+
+    /**
+     * Each name as the other list has it. A name that is not in the other list stays (#729).
+     */
+    public function namedAs(self $known): self
+    {
+        return new self(
+            array_map(static fn (string $table): string => $known->find($table) ?? $table, $this->names),
+            $this->isSame
+        );
+    }
+
+    /**
+     * One name for each table, the first (#729)
+     */
+    public function unique(): self
+    {
+        $names = [];
+        foreach ($this->names as $name) {
+            if (!(new self($names, $this->isSame))->contains($name)) {
+                $names[] = $name;
+            }
+        }
+
+        return new self($names, $this->isSame);
     }
 
     /**

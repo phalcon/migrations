@@ -105,6 +105,7 @@ use function rtrim;
 use function sort;
 use function sprintf;
 use function str_repeat;
+use function str_replace;
 use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
@@ -309,11 +310,12 @@ class Migrations
         // The names compare as the database compares them (#709)
         $filter    = $tableName === '@' ? null : $database->tableNames(self::tableNames($tableName));
 
-        // The tables of all the folders: one definition for each table, the newest
-        $tables = self::tablesOf(array_filter(
+        // The tables of all the folders: one definition for each table, the newest. The files of a table can have
+        // its name in different letter cases (#729).
+        $tables = $database->tableNames(self::tablesOf(array_filter(
             $versions,
             static fn (ItemInterface $version): bool => VersionCollection::compare($version, $finalVersion) <= 0
-        ));
+        )))->unique();
 
         $sql = ['tables' => [], 'indexes' => [], 'partitions' => [], 'references' => []];
         foreach ($tables as $table) {
@@ -444,8 +446,9 @@ class Migrations
             }
 
             // A listed table that the database does not have gets only its drop file (#347). The
-            // names compare as the database compares them.
-            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped);
+            // names compare as the database compares them. The file has the name of the database (#729).
+            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped)
+                ->namedAs($database->tableNames($database->adapter->listTables($database->schema ?? '')));
             ModelMigration::checkFileNames($listed);
 
             $migrations = [];
@@ -1220,7 +1223,7 @@ class Migrations
         $listed  = $database->tableNames(self::tableNames($scope));
         $known   = $database->tableNames([...$inDatabase, $logTable]);
         $dropped = [];
-        foreach (self::tablesOf($versions) as $table) {
+        foreach ($database->tableNames(self::tablesOf($versions))->unique() as $table) {
             $inScope = $scope === '@'
                 || ($prefix !== '' && str_starts_with($table, $prefix))
                 || ($prefix === '' && $listed->contains($table));
@@ -1350,19 +1353,20 @@ class Migrations
         foreach ($migrations as $table => $migration) {
             $newest = null;
             foreach ($versions as $version) {
-                $file = self::tableFile(self::versionFolder($version), $table);
-                if (is_file($file)) {
-                    $newest = $file;
+                $folder = self::versionFolder($version);
+                $name   = ModelMigration::fileTable($folder, (string) $table);
+                if ($name !== null) {
+                    // Another letter case of the name is no change of the table (#729)
+                    $newest = str_replace(
+                        "TABLE_NAME = '" . $name . "'",
+                        "TABLE_NAME = '" . $table . "'",
+                        (string) file_get_contents(self::tableFile($folder, $name))
+                    );
                     break;
                 }
             }
 
-            if ($newest === null) {
-                return false;
-            }
-
-            $current = self::normalizeMigration((string) file_get_contents($newest));
-            if ($current !== self::normalizeMigration($migration)) {
+            if ($newest === null || self::normalizeMigration($newest) !== self::normalizeMigration($migration)) {
                 return false;
             }
         }

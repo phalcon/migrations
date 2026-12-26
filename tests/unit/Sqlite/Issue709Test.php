@@ -71,7 +71,7 @@ final class Issue709Test extends AbstractSqliteTestCase
     }
 
     /**
-     * The files Users.php and users.php: export prints the SQL of the two, with and with no --table
+     * The files Users.php and users.php are one table (#729): the same SQL with and with no --table
      */
     public function testExportOfTwoFilesOfTheTableIsTheSameWithNoName(): void
     {
@@ -92,7 +92,7 @@ final class Issue709Test extends AbstractSqliteTestCase
     {
         $this->generate(['USERS'], 'users');
 
-        $this->assertTrue($this->hasData('users'));
+        $this->assertTrue($this->hasData('Users'));
     }
 
     private function export(string $tableName): string
