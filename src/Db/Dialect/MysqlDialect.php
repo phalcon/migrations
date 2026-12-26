@@ -585,19 +585,24 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * The date or time as the server stores it. The server refuses a default when its CAST has a warning (MariaDB has
-     * only a note for more than 6 digits after the seconds): the text then stays, so that the run stops. With no
-     * table in the SELECT, MariaDB also gives the messages of the statement before.
+     * only a note for more than 6 digits after the seconds): the text then stays, so that the run stops. With
+     * max_error_count 0 the server has no messages, and the run does not stop. With no table in the SELECT, MariaDB
+     * also gives the messages of the statement before.
+     *
+     * A text with an offset stays: its CAST can be the default of the table when the server stores another moment.
      */
     private function storedTime(AdapterInterface $adapter, Column $column, string $default): string
     {
+        if (preg_match('/\d[+-]\d\d:\d\d\z/', $default) === 1) {
+            return $default;
+        }
+
         [$type, $size] = $this->normalStorage($column);
-        $isUtc         = $type === Column::TYPE_TIMESTAMP && str_ends_with($default, DataFile::UTC);
-        $castType      = $this->ddlType($type === Column::TYPE_TIMESTAMP ? Column::TYPE_DATETIME : $type)
-            . ($size === null ? '' : '(' . (int) $size . ')');
-        $time          = $adapter->fetchOne(
-            "SELECT CAST(? AS {$castType}) AS value FROM (SELECT 1) AS one",
-            [$isUtc ? substr($default, 0, -strlen(DataFile::UTC)) : $default]
-        )['value'];
+        // The server rounds the time of a DATE default to a second, which can be on the next day
+        $cast          = $type === Column::TYPE_DATE
+            ? 'CAST(CAST(? AS DATETIME) AS DATE)'
+            : 'CAST(? AS ' . ($type === Column::TYPE_TIME ? 'TIME' : 'DATETIME') . '(' . (int) $size . '))';
+        $time          = $adapter->fetchOne("SELECT {$cast} AS value FROM (SELECT 1) AS one", [$default])['value'];
 
         foreach ($adapter->fetchAll('SHOW WARNINGS') as $message) {
             if ($message['Level'] === 'Warning' && (int) $message['Code'] === self::TRUNCATED_TIME) {
@@ -605,7 +610,7 @@ final class MysqlDialect extends AbstractDialect
             }
         }
 
-        return is_string($time) ? $time . ($isUtc ? DataFile::UTC : '') : $default;
+        return is_string($time) ? $time : $default;
     }
 
     /**

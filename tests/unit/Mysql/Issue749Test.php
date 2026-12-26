@@ -63,6 +63,8 @@ final class Issue749Test extends AbstractMysqlTestCase
     {
         return [
             'another day'      => [Column::TYPE_DATE, null, '2026-1-2', '2026-01-03'],
+            // MySQL stores the next day for this text
+            'a rounded day'    => [Column::TYPE_DATE, null, '2026-01-02 23:59:59.9', '2026-01-02'],
             'another second'   => [Column::TYPE_DATETIME, null, '2026-01-02', '2026-01-02 00:00:01'],
             'another fraction' => [Column::TYPE_DATETIME, 3, '2026-01-02 12:00', '2026-01-02 12:00:00.001'],
             'another moment'   => [Column::TYPE_TIMESTAMP, null, '2026-01-02 12:00', '2026-01-02 10:00:00'],
@@ -82,6 +84,7 @@ final class Issue749Test extends AbstractMysqlTestCase
             'DATE, a number'           => [Column::TYPE_DATE, null, 20260102],
             'DATE, a year of 2 digits' => [Column::TYPE_DATE, null, '26-01-02'],
             'DATE, no zeros'           => [Column::TYPE_DATE, null, '2026-1-2'],
+            'DATE, the next day'       => [Column::TYPE_DATE, null, '2026-01-02 23:59:59.9'],
             'DATE, with a time'        => [Column::TYPE_DATE, null, '2026-01-02 12:00:00'],
             'DATETIME, 9 digits'       => [Column::TYPE_DATETIME, null, '2026-01-02 12:00:00.123456789'],
             'DATETIME, a fraction'     => [Column::TYPE_DATETIME, null, '2026-01-02 12:00:00.7'],
@@ -96,6 +99,7 @@ final class Issue749Test extends AbstractMysqlTestCase
             'TIME, a day'              => [Column::TYPE_TIME, null, '1 12:00:00'],
             'TIME, a number'           => [Column::TYPE_TIME, null, 1200],
             'TIME, negative'           => [Column::TYPE_TIME, null, '-1:00'],
+            'TIME, no offset'          => [Column::TYPE_TIME, null, '-12:00'],
             'TIME, no seconds'         => [Column::TYPE_TIME, null, '12:00'],
             'TIME(2), 1 digit'         => [Column::TYPE_TIME, 2, '12:00:00.5'],
             'TIMESTAMP, no seconds'    => [Column::TYPE_TIMESTAMP, null, '2026-01-02 12:00'],
@@ -170,19 +174,19 @@ final class Issue749Test extends AbstractMysqlTestCase
     }
 
     /**
-     * MySQL gives the moment in the time zone of the session. MariaDB refuses the first two texts.
+     * The CAST of a text with an offset can be the live default when the server stores another one: the server rounds
+     * the first text with no change to the time zone of the session, and New York has the time 01:30 two times on this
+     * day
      */
-    #[TestWith([null, '2026-01-02 12:00:00+02:00'])]
-    #[TestWith([null, '2026-01-02T12:00:00+00:00'])]
-    #[TestWith([3, '2026-01-02 12:00:00.5+00:00'])]
-    public function testMorphKeepsTheSameMoment(?int $size, string $default): void
+    #[TestWith(['-05:00', Column::TYPE_DATETIME, '2026-01-02 12:00:00.5+00:00', '2026-01-02 07:00:01'])]
+    #[TestWith(['America/New_York', Column::TYPE_TIMESTAMP, '2026-11-01 01:30:00-05:00', '2026-11-01 01:30:00-04:00'])]
+    public function testMorphSetsADefaultWithAnOffset(string $zone, string $type, string $default, string $live): void
     {
-        $column = $this->column(Column::TYPE_TIMESTAMP, $size, $default);
-        Migration::getAdapter()->execute("SET time_zone = '-05:00'");
-        $this->createTable('INT');
+        Migration::getAdapter()->execute("SET time_zone = '{$zone}'");
+        $this->createTable($this->ddlType($type, null) . " NULL DEFAULT '{$live}'");
 
-        $this->assertCount(1, $this->morph($column));
-        $this->assertSame([], $this->morph($column));
+        $this->assertCount(1, $this->morph($this->column($type, null, $default)));
+        $this->assertSame([], $this->casts());
     }
 
     /**
@@ -205,12 +209,14 @@ final class Issue749Test extends AbstractMysqlTestCase
     }
 
     /**
-     * The server refuses these texts as a default. The CAST of the first three is the live default.
+     * The server refuses these texts as a default. The CAST of the first three is the live default. A year has no
+     * three digits.
      */
     #[TestWith([Column::TYPE_DATE, '2026-01-02T12:00:00Z', '2026-01-02'])]
     #[TestWith([Column::TYPE_DATETIME, '2026-01-02T12:00:00Z', '2026-01-02 12:00:00'])]
     #[TestWith([Column::TYPE_TIME, '839:00:00', '838:59:59'])]
     #[TestWith([Column::TYPE_DATE, '2026-02-30', '2026-02-28'])]
+    #[TestWith([Column::TYPE_YEAR, '126', '2026'])]
     public function testMorphStopsForADefaultThatTheServerRefuses(string $type, string $default, string $live): void
     {
         $this->createTable($this->ddlType($type, null) . " NULL DEFAULT '{$live}'");
