@@ -910,6 +910,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `"9223372036854775807"`), and `'NaN'::numeric` or `'Infinity'::double precision` (a `run` of an
     old file stops with `FailedToModifyColumn`)
     ([#751](https://github.com/phalcon/migrations/issues/751)).
+96. Examine the `--table` lists of your `generate` commands for the name of a view, for example in a
+    script. `generate` now stops with `DatabaseTableNotFound` for a name that is not a table: a
+    view, a foreign table or a table of an extension (PostgreSQL), or an internal table of SQLite,
+    for example `sqlite_master`. Remove such a name from the list. To make a view, use SQL in a
+    migration. Before, `generate` wrote a table file for such a name, and the next `generate` wrote
+    a drop file. Find these files: their name is the name of a view. To list the views, use `SELECT
+    table_schema, table_name FROM information_schema.views`, or on SQLite `SELECT name FROM
+    sqlite_master WHERE type = 'view'`. Remove the table file, the data file and the drop file of a
+    view from all the versions. If you do not, a `run` on a new database makes a table in place of
+    the view. On the database with the view, a `run` of the table file stops on SQLite, and a `run`
+    of the drop file stops on PostgreSQL. If a `run` made a table in place of a view, drop the table
+    and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
 
 ### Changes you can see
 
