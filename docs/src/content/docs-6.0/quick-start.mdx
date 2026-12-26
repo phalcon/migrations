@@ -70,7 +70,7 @@ The `--table` option accepts:
 
 `generate` and `run` compare a name and a prefix as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=user*` also gives the table `Users`.
 
-The package removes the spaces at the start and at the end of each name. For example, `--table="users, roles"` gives the tables `users` and `roles`. This also applies to `--export-data-from-tables` and `export-data-from-tables`.
+The package removes the spaces, tabs and new lines at the start and at the end of each name. For example, `--table="users, roles"` gives the tables `users` and `roles`. This also applies to `--export-data-from-tables` and `export-data-from-tables`.
 
 For the data options, see [Export data](/6.0/migration-methods#export-data).
 

@@ -41,33 +41,56 @@ final class Issue735Test extends AbstractSqliteTestCase
     }
 
     /**
+     * The list has a name, but no table: no data, and always a new version
+     */
+    public function testGenerateKeepsANameOfSpacesInTheList(): void
+    {
+        $dir = $this->getOutputDir('issue-735');
+
+        $this->generate($dir, ['  '], '@');
+        $this->generate($dir, ['  '], '@');
+
+        $this->assertSame(['1.0.0', '1.0.1'], array_map(basename(...), (array) glob($dir . '/*')));
+        $this->assertSame([], glob($dir . '/*/*.dat'));
+    }
+
+    /**
      * An empty item of a YAML list is null, and a name of digits is an integer
      *
      * @param list<int|string|null> $exportTables
      * @param list<string>          $dataFiles
      */
     #[TestWith([['users ', "\troles\n"], ['roles.dat', 'users.dat']])]
+    #[TestWith([['users ', "\troles\n"], ['roles.dat', 'users.dat'], '123,roles,users'])]
+    #[TestWith([['users ', "\troles\n"], ['users.dat'], 'us*'])]
     #[TestWith([[null, 123, ' '], ['123.dat']])]
     #[TestWith([[' 123'], ['123.dat']])]
     #[TestWith([[' a,b '], ['a,b.dat']])]
     #[TestWith([['users, roles'], []])]
-    public function testGenerateTrimsTheNames(array $exportTables, array $dataFiles): void
+    public function testGenerateTrimsTheNames(array $exportTables, array $dataFiles, string $tableName = '@'): void
     {
         $dir = $this->getOutputDir('issue-735');
 
+        $this->generate($dir, $exportTables, $tableName);
+
+        $this->assertSame($dataFiles, array_map(basename(...), (array) glob($dir . '/1.0.0/*.dat')));
+    }
+
+    /**
+     * @param list<int|string|null> $exportTables
+     */
+    private function generate(string $dir, array $exportTables, string $tableName): void
+    {
         ob_start();
         try {
             Migrations::generate([
                 'config'               => static::getMigrationsConfig(),
                 'exportDataFromTables' => $exportTables,
                 'migrationsDir'        => $dir,
-                'tableName'            => '@',
-                'version'              => '1.0.0',
+                'tableName'            => $tableName,
             ]);
         } finally {
             ob_get_clean();
         }
-
-        $this->assertSame($dataFiles, array_map(basename(...), (array) glob($dir . '/1.0.0/*.dat')));
     }
 }
