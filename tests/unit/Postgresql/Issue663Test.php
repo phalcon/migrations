@@ -24,7 +24,20 @@ final class Issue663Test extends AbstractPostgresqlTestCase
     use Issue663Trait;
 
     /**
-     * A division by zero (22012)
+     * The rows include the rows of the foreign table, and its wrapper cannot read (55000)
      */
-    private const QUERY_WITH_ERROR = 'SELECT 1 / (id - 7) AS id FROM issue_663_a';
+    private const TABLE_WITH_ERROR = [
+        'CREATE TABLE issue_663_error (id INTEGER NOT NULL)',
+        'CREATE FOREIGN DATA WRAPPER issue_663_wrapper',
+        'CREATE SERVER issue_663_server FOREIGN DATA WRAPPER issue_663_wrapper',
+        'CREATE FOREIGN TABLE issue_663_foreign () INHERITS (issue_663_error) SERVER issue_663_server',
+    ];
+
+    protected function tearDown(): void
+    {
+        // The wrapper is not in the schema of the test
+        $this->getPhalconDb()->execute('DROP FOREIGN DATA WRAPPER IF EXISTS issue_663_wrapper CASCADE');
+
+        parent::tearDown();
+    }
 }

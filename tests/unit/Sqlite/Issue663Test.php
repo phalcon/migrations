@@ -24,7 +24,9 @@ final class Issue663Test extends AbstractSqliteTestCase
     use Issue663Trait;
 
     /**
-     * The text is not JSON
+     * The table with the content does not exist
      */
-    private const QUERY_WITH_ERROR = "SELECT json('{') AS id";
+    private const TABLE_WITH_ERROR = [
+        "CREATE VIRTUAL TABLE issue_663_error USING fts5(id, content='issue_663_none')",
+    ];
 }

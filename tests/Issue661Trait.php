@@ -98,8 +98,6 @@ trait Issue661Trait
     }
 
     /**
-     * With data, the table before the missing table can have a data file when generate stops
-     *
      * @param array<string, mixed> $options
      */
     #[DataProvider('optionProvider')]
@@ -111,27 +109,6 @@ trait Issue661Trait
         $this->assertStops($dir, '1.0.0', 'issue_661_a,issue_661_missing', 'issue_661_missing', $options);
 
         $this->assertDirectoryDoesNotExist($dir . '/1.0.0');
-    }
-
-    /**
-     * A view is not a table, but the database shows its columns: as before, it gets a file
-     */
-    public function testGenerateOfAViewWritesItsFile(): void
-    {
-        $this->createTables('issue_661_a');
-        $dir = $this->getOutputDir(__FUNCTION__);
-        $this->getPhalconDb()->execute('CREATE VIEW issue_661_view AS SELECT id FROM issue_661_a');
-
-        try {
-            $this->generate($dir, '1.0.0', 'issue_661_view');
-        } finally {
-            $this->getPhalconDb()->execute('DROP VIEW issue_661_view');
-        }
-
-        $this->assertStringContainsString(
-            "'columns'",
-            (string) file_get_contents($dir . '/1.0.0/issue_661_view.php')
-        );
     }
 
     /**

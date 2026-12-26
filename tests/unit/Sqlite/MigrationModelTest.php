@@ -17,6 +17,7 @@ use PDOException;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\RuntimeException as MigrationsException;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -77,6 +78,16 @@ final class MigrationModelTest extends AbstractTestCase
         // Size 2 and five rows: 2, 2 and 1 rows. The default size is 1024.
         $this->assertSame([2, 2, 1], $this->insertSizes(5, 2));
         $this->assertSame([1024, 1], $this->insertSizes(1025));
+    }
+
+    /**
+     * Migrations::generate() examines the name before this method (#757)
+     */
+    public function testGenerateOfATableThatDoesNotExistStops(): void
+    {
+        $this->expectException(DatabaseTableNotFound::class);
+
+        Migration::generate(new IncrementalItem('1.0.0'), 'mm_gen_missing');
     }
 
     public function testGenerateWithAdapterNameInUpperCase(): void

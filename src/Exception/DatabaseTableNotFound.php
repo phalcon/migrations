@@ -23,8 +23,9 @@ class DatabaseTableNotFound extends RuntimeException
     {
         parent::__construct(
             "The database shows no table '{$table}': the name is not correct (a comma at the end of the list gives"
-            . ' an empty name), the table was dropped, it is a materialized view or a temporary table, or the user'
-            . ' of the connection has no right on it. Correct the name, or leave it out of generate.'
+            . ' an empty name), the table was dropped, it is not a table that generate supports (for example a view,'
+            . ' a temporary table, a foreign table or a table of an extension), or the user of the connection has no'
+            . ' right on it. Correct the name, or leave it out of generate.'
         );
     }
 }
