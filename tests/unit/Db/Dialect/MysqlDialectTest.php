@@ -264,6 +264,31 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * Only a number of a BIT column has no quotes
+     *
+     * @see https://github.com/phalcon/migrations/issues/765
+     */
+    #[TestWith([Column::TYPE_BIT, '5', '5'])]
+    #[TestWith([Column::TYPE_BIT, '18446744073709551615', '18446744073709551615'])]
+    #[TestWith([Column::TYPE_BIT, '007', '007'])]
+    #[TestWith([Column::TYPE_BIT, 'A', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, '5.0', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, ' 5', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, "5\n", "'q'"])]
+    #[TestWith([Column::TYPE_BIT, '-5', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, '', "'q'"])]
+    #[TestWith([Column::TYPE_BIT, "\x05", "'q'"])]
+    #[TestWith([Column::TYPE_VARCHAR, '5', "'q'"])]
+    #[TestWith([null, '5', "'q'"])]
+    public function testDataLiteralOfANumberOfABitColumnHasNoQuotes(?string $type, string $value, string $literal): void
+    {
+        $adapter = $this->createStub(AdapterInterface::class);
+        $adapter->method('quote')->willReturn("'q'");
+
+        $this->assertSame($literal, $this->dialect()->dataLiteral($adapter, $type, $value));
+    }
+
+    /**
      * MySQL stores DECIMAL with no size as DECIMAL(10,0), so the read of the column has size 10
      * and the file with no size is the same column.
      *
