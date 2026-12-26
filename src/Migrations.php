@@ -1365,7 +1365,8 @@ class Migrations
 
     /**
      * The versions of the file log: each line trimmed, with no empty line and
-     * no version two times, in the order of the file
+     * no version two times, in the order of the file. A byte order mark, which an
+     * editor can write, ends a line and is not a part of a version (#743).
      */
     private static function fileLogVersions(string $file): array
     {
@@ -1378,7 +1379,7 @@ class Migrations
         }
 
         $versions = [];
-        foreach ((array) preg_split('/\r\n|\r|\n/', (string) file_get_contents($file)) as $line) {
+        foreach ((array) preg_split('/\r\n|\r|\n|\xEF\xBB\xBF/', (string) file_get_contents($file)) as $line) {
             $line = trim((string) $line);
             if ($line !== '') {
                 $versions[$line] = $line;
