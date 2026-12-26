@@ -48,8 +48,10 @@ final class OptionStackTest extends AbstractTestCase
             ['foo-bar', 'bar-foo', 'foo-bar'],
             [null, 'bar-foo', 'bar-foo'],
             ['', 'bar-foo', 'bar-foo'],
-            // The name of a table (#759)
+            // Only null and an empty text are no value (#759)
             ['0', 'bar-foo', '0'],
+            [0, 'bar-foo', 0],
+            [false, 'bar-foo', false],
         ];
     }
 

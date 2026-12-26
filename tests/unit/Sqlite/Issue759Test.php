@@ -52,7 +52,10 @@ final class Issue759Test extends AbstractSqliteTestCase
 
         $this->assertSame(['0.php', '0abc.php'], $this->files('1.0.0'));
 
+        // The table users is not in the prefix: no drop file
+        $this->writeMigrationFile($this->dir, '1.0.0', 'users', ['id'], false);
         $this->getPhalconDb()->execute('DROP TABLE "0"');
+        $this->getPhalconDb()->execute('DROP TABLE "users"');
         $this->quiet(fn () => Migrations::generate($this->options('0*')));
 
         $this->assertSame(['0.php', '0abc.php'], $this->files('1.0.1'));
@@ -63,11 +66,12 @@ final class Issue759Test extends AbstractSqliteTestCase
      * @param list<string> $expected
      */
     #[TestWith(['0', ['0']])]
+    #[TestWith([0, ['0']])]
     #[TestWith(['0*', ['0', '0abc']])]
     #[TestWith(['0,users', ['0', 'users']])]
     #[TestWith(['', ['0', '0abc', '10', 'users']])]
     #[TestWith([null, ['0', '0abc', '10', 'users']])]
-    public function testRunMakesOnlyTheTablesOfTheOption(?string $tableName, array $expected): void
+    public function testRunMakesOnlyTheTablesOfTheOption(int|string|null $tableName, array $expected): void
     {
         foreach (['0', '0abc', '10', 'users'] as $table) {
             $this->writeMigrationFile($this->dir, '1.0.0', $table, ['id'], false);
@@ -103,7 +107,7 @@ final class Issue759Test extends AbstractSqliteTestCase
     /**
      * @return array<string, mixed>
      */
-    private function options(?string $tableName): array
+    private function options(int|string|null $tableName): array
     {
         return [
             'config'         => static::getMigrationsConfig(),
