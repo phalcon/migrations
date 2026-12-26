@@ -356,8 +356,8 @@ final class MysqlDialect extends AbstractDialect
 
     /**
      * MySQL compares column names in any case, also the case of a letter that is not ASCII (#578). It
-     * compares one letter at a time: mb_strtolower() changes a sigma at the end of a word to another
-     * letter, and an I with a dot to two characters (#739).
+     * compares one letter at a time: mb_strtolower() changes an I with a dot to two characters, and, on
+     * PHP 8.3 and later, a sigma at the end of a word to another letter (#739).
      */
     public function normalColumnName(string $name): string
     {
