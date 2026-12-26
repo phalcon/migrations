@@ -904,16 +904,7 @@ class Migrations
 
         // The file log is not a part of the transaction: its line comes after the commit
         if (!$databaseLog) {
-            try {
-                $log();
-            } catch (Throwable $exception) {
-                print Color::error(
-                    self::VERSION . $version . ' changed the database, but the file log does not have the change.'
-                        . ' Correct the versions in the file before you run again.'
-                );
-
-                throw $exception;
-            }
+            self::logTheChange($version, $log);
         }
     }
 
@@ -933,7 +924,6 @@ class Migrations
     ): void {
         try {
             $tables();
-            $log();
         } catch (Throwable $exception) {
             print Color::error(
                 ModelMigration::DIRECTION_FORWARD === $direction
@@ -947,6 +937,8 @@ class Migrations
 
             throw $exception;
         }
+
+        self::logTheChange($version, $log);
     }
 
     /**
@@ -1525,6 +1517,28 @@ class Migrations
     }
 
     /**
+     * Writes a version in the log, or removes it, after the change of the database stays. When this fails, a new
+     * run would apply the version two times: the message tells the user to correct the log first (#741).
+     *
+     * @param callable(): void $log
+     *
+     * @throws Throwable
+     */
+    private static function logTheChange(string $version, callable $log): void
+    {
+        try {
+            $log();
+        } catch (Throwable $exception) {
+            print Color::error(
+                self::VERSION . $version . ' changed the database, but the log does not have the change. Before you'
+                    . ' run again, correct the log: add the version after a run, or remove it after a rollback.'
+            );
+
+            throw $exception;
+        }
+    }
+
+    /**
      * Makes the folder when it is not there
      */
     private static function makeFolder(string $folder): void
@@ -2096,13 +2110,19 @@ class Migrations
         $text   = implode("\n", $versions);
         $file   = (string) self::$storage;
         $handle = self::openFileLog();
-        // A device has no old text and no length
+        // A device has no old text, no length and no position
         $isFile = is_file($file);
-        $old    = $isFile ? (string) stream_get_contents($handle) : '';
-        rewind($handle);
-        [$written, $reason] = DataFile::withReason(static fn (): int|false => fwrite($handle, $text));
-        $isWritten          = $written === strlen($text) && (!$isFile || ftruncate($handle, $written));
-        if (!$isWritten) {
+        $old    = '';
+        if ($isFile) {
+            $old = (string) stream_get_contents($handle);
+            rewind($handle);
+        }
+
+        [$isWritten, $reason] = DataFile::withReason(
+            static fn (): bool => fwrite($handle, $text) === strlen($text)
+                && (!$isFile || ftruncate($handle, strlen($text)))
+        );
+        if (!$isWritten && $isFile) {
             rewind($handle);
             fwrite($handle, $old);
             ftruncate($handle, strlen($old));
@@ -2110,7 +2130,7 @@ class Migrations
 
         fclose($handle);
         if (!$isWritten) {
-            throw new CannotWriteFile($file, $reason);
+            throw new CannotWriteFile($file, $reason === '' ? 'The write failed' : $reason);
         }
     }
 }

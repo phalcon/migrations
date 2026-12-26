@@ -1283,12 +1283,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   has the data. A table whose name in the database has a space at its start or at its end cannot be
   in this list now. To export its data, use `--data=always`
   ([#735](https://github.com/phalcon/migrations/issues/735)).
-- The file log: `run` and `clean` stop with `CannotWriteFile`, before they change the database, when
-  PHP cannot write the log file. Before, they gave only a PHP warning and a success message, and the
-  log did not have the change: the next `run` ran the version again. A `log-path` that is a folder
-  also stops them. Before, it was an empty log, and each `run` ran all the versions. When the disk
-  is full, the log keeps its versions. Before, such a write left an empty log
-  ([#741](https://github.com/phalcon/migrations/issues/741)).
+- The file log: `run` and `clean` stop with `CannotWriteFile` when PHP cannot open the log file for
+  a read and a write, before the change of the database. Before, they gave only a PHP warning and a
+  success message, and the log did not have the change: the next `run` ran the version again. A
+  `log-path` that is a folder also stops them. Before, it was an empty log, and each `run` ran all
+  the versions. When the disk is full, the log keeps its versions, and the action stops with a
+  message that tells you to correct the log. Before, such a write removed versions from the log,
+  with no error ([#741](https://github.com/phalcon/migrations/issues/741)).
 - SQLite: `--skip-foreign-checks` turns off `PRAGMA foreign_keys` during the migration, and then
   puts back the value of before ([#343](https://github.com/phalcon/migrations/issues/343)).
 - The morph applies a change of the column order or the type of an index, and of the actions or
