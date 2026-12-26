@@ -42,6 +42,19 @@ final class ListTablesIteratorTest extends AbstractTestCase
         $this->iterator = new ListTablesIterator();
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/759
+     */
+    public function testListTablesForPrefixAcceptsThePrefixZero(): void
+    {
+        $dir = $this->getOutputDir('list-tables-zero');
+        touch($dir . '/0.php');
+        touch($dir . '/0abc.php');
+        touch($dir . '/10.php');
+
+        $this->assertSame('0,0abc', $this->iterator->listTablesForPrefix('0', new DirectoryIterator($dir)));
+    }
+
     public function testListTablesForPrefixDeduplicatesFiles(): void
     {
         $dir = $this->getOutputDir('list-tables-dedup');
@@ -90,7 +103,7 @@ final class ListTablesIteratorTest extends AbstractTestCase
     {
         $this->expectException(ParametersNotDefined::class);
 
-        $this->iterator->listTablesForPrefix('');
+        $this->iterator->listTablesForPrefix('', new DirectoryIterator($this->getOutputDir('list-tables-no-prefix')));
     }
 
     public function testListTablesForPrefixThrowsOnNullIterator(): void

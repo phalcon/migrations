@@ -24,7 +24,9 @@ final class Issue663Test extends AbstractMysqlTestCase
     use Issue663Trait;
 
     /**
-     * The subquery gives two rows (1242)
+     * A MERGE table cannot read an InnoDB table (1168)
      */
-    private const QUERY_WITH_ERROR = 'SELECT (SELECT 1 UNION ALL SELECT 2) AS id';
+    private const TABLE_WITH_ERROR = [
+        'CREATE TABLE issue_663_error (id INTEGER NOT NULL) ENGINE=MERGE UNION=(issue_663_a)',
+    ];
 }

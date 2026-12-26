@@ -50,6 +50,7 @@ use Phalcon\Migrations\Exception\FailedToDropForeignKey;
 use Phalcon\Migrations\Exception\FailedToDropIndex;
 use Phalcon\Migrations\Exception\FailedToDropPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Exception\FileExtensionNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
@@ -237,8 +238,9 @@ final class ExceptionTest extends AbstractTestCase
                 ['missing'],
                 RuntimeException::class,
                 "The database shows no table 'missing': the name is not correct (a comma at the end of the list"
-                . ' gives an empty name), the table was dropped, it is a materialized view or a temporary table, or'
-                . ' the user of the connection has no right on it. Correct the name, or leave it out of generate.',
+                . ' gives an empty name), the table was dropped, it is not a table that generate supports (for example'
+                . ' a view, a temporary table, a foreign table or a table of an extension), or the user of the'
+                . ' connection has no right on it. Correct the name, or leave it out of generate.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,
@@ -369,6 +371,14 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "Failed to modify column 'name' in table 'users'. In 'UsersMigration_100' "
                 . 'migration. DB error: SQLSTATE[HY000]: no',
+            ],
+            'FileExtensionNotValid' => [
+                FileExtensionNotValid::class,
+                ['/srv/migrations/1.0.0/users.PHP'],
+                RuntimeException::class,
+                "The migration file '/srv/migrations/1.0.0/users.PHP' cannot run: its extension must be 'php' in small"
+                . ' letters. Change the extension. A database that has the version in its log does not run the file'
+                . ' after this change: examine the table there.',
             ],
             'FileLogEmpty' => [
                 FileLogEmpty::class,

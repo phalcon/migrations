@@ -30,12 +30,14 @@ use Phalcon\Migrations\Exception\CannotWriteDirectory;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\ConfigMustBeInstance;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DescrNeedsTsBased;
 use Phalcon\Migrations\Exception\DescrNotValid;
 use Phalcon\Migrations\Exception\DirectoryNotCreated;
 use Phalcon\Migrations\Exception\EqualVersions;
 use Phalcon\Migrations\Exception\ExportDataNotValid;
 use Phalcon\Migrations\Exception\ExportTablesNotValid;
+use Phalcon\Migrations\Exception\FileExtensionNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\InvalidArgumentException;
 use Phalcon\Migrations\Exception\LogFolderIsFile;
@@ -423,7 +425,7 @@ class Migrations
         $prefix    = '';
         if ($tableList !== '@') {
             $prefix = $optionStack->getPrefixOption($tableList);
-            if (!empty($prefix)) {
+            if ($prefix !== '') {
                 $tableList = $listTables->listTablesForPrefix($prefix);
             }
 
@@ -463,9 +465,14 @@ class Migrations
 
             // A listed table that the database does not have gets only its drop file (#347). The
             // names compare as the database compares them. The file has the name of the database (#729).
-            $listed = $database->tableNames(self::tableNames($tableList))->without($dropped)
-                ->namedAs($database->tableNames($database->adapter->listTables($database->schema ?? '')));
+            $inDatabase = $database->tableNames($database->adapter->listTables($database->schema ?? ''));
+            $listed     = $database->tableNames(self::tableNames($tableList))->without($dropped)->namedAs($inDatabase);
             ModelMigration::checkFileNames($listed);
+
+            // The database shows the columns of a view, but a view is not a table (#757)
+            foreach ($listed->without([...$inDatabase]) as $table) {
+                throw new DatabaseTableNotFound($table);
+            }
 
             $migrations = [];
             foreach ($listed as $table) {
@@ -1093,14 +1100,14 @@ class Migrations
                 static fn (string $name): bool => is_file(self::tableFile($folder, $name))
             );
             $missing = $missing->without($files);
-            if (count($missing) === 0 || (!empty($prefix) && $files !== [])) {
+            if (count($missing) === 0 || ($prefix !== '' && $files !== [])) {
                 return;
             }
         }
 
         [$name] = iterator_to_array($missing);
 
-        throw empty($prefix) ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
+        throw $prefix === '' ? new TableNotInMigrations($name) : new TablePrefixNoMatch();
     }
 
     /**
@@ -1157,7 +1164,8 @@ class Migrations
     /**
      * Stop before any change when two versions are the same version, or when
      * two versions have the same old class names (for example 1.0.10 and
-     * 1.1.0, which have the same stamp)
+     * 1.1.0, which have the same stamp). Also stop for a migration file that
+     * does not run, because its extension is not in small letters (#761).
      *
      * @param ItemInterface[] $versions
      * @param array           $completedVersions The versions in the log, as keys
@@ -1166,6 +1174,14 @@ class Migrations
      */
     private static function checkVersions(array $versions, array $completedVersions = []): void
     {
+        foreach ($versions as $version) {
+            foreach (new DirectoryIterator(self::versionFolder($version)) as $file) {
+                if ($file->getExtension() !== 'php' && self::isPhpFile($file)) {
+                    throw new FileExtensionNotValid($file->getPathname());
+                }
+            }
+        }
+
         // One order for the message: equal versions by the folder and the name
         usort(
             $versions,
@@ -2084,7 +2100,7 @@ class Migrations
         }
 
         // All the files of the prefix, as with no prefix (#733)
-        if (!empty($prefix)) {
+        if ($prefix !== '') {
             return self::tableNames($listTables->listTablesForPrefix($prefix, $iterator));
         }
 

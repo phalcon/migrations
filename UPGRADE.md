@@ -910,6 +910,36 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     `"9223372036854775807"`), and `'NaN'::numeric` or `'Infinity'::double precision` (a `run` of an
     old file stops with `FailedToModifyColumn`)
     ([#751](https://github.com/phalcon/migrations/issues/751)).
+96. Examine the `--table` lists of your `generate` commands, for example in a script. `generate` now
+    stops with `DatabaseTableNotFound` for a name that is not a table: a view, a foreign table or a
+    table of an extension (PostgreSQL), a sequence (MariaDB), or an internal table of SQLite, for
+    example `sqlite_master`. Remove such a name from the list. To make a view, use SQL in a
+    migration. On PostgreSQL, `generate` also stops for a name of more than 63 bytes: the database
+    cuts such a name, so use the name that the database shows. Before, `generate` wrote a table file
+    for each of these names, and the next `generate` wrote a drop file. It still writes this drop
+    file when the old table file is there. Before the next `generate` or `run`, find the files with
+    such a name, and remove the table file, the data file and the drop file from all the versions.
+    To list the views, use `SELECT table_schema, table_name FROM information_schema.views`, or on
+    SQLite `SELECT name FROM sqlite_master WHERE type = 'view'`. For a PostgreSQL name of more than
+    63 bytes, then run `generate` with the name that the database shows: a `run` of the old drop
+    file of such a name drops the live table with its rows, with no error. For a view, a `run` of
+    the table file on a new database makes a table in place of the view. On the database with the
+    view, it stops on SQLite. On the other databases, a `run` of a table file with a data file
+    writes the rows into the table of the view, or stops with an error for a duplicate key. A `run`
+    of the drop file of a view stops on PostgreSQL. If a `run` made a table in place of a view, drop
+    the table and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
+97. In your migrations folder, find the files whose extension `php` is not in small letters, for
+    example `users.PHP`: `find . -iname '*.php' ! -name '*.php' ! -type d`. `run` and `export` now
+    stop with `FileExtensionNotValid` for such a file, before `run` changes a table. Before, `run`
+    did not run the file, said "was successfully migrated", and wrote the version in the log. Only
+    `run --table=users` on a file system that ignores the letter case (Windows, macOS) ran it.
+    Change the extension to `.php`. A database that has the version in its log does not run the file
+    after this change. For such a database, look at the later versions. If no later version has a
+    file for the table, move the file, and its data file (`.dat`), to a new version. If a later
+    version has a file for the table, do not move the file: a `morph()` with an old definition drops
+    the newer columns. A later file with a `morph()` has the full definition of the table, so the
+    table is correct. If the later files have only an `up()`, add the missing change to a new
+    version ([#761](https://github.com/phalcon/migrations/issues/761)).
 
 ### Changes you can see
 
