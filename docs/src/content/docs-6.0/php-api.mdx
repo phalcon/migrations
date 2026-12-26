@@ -311,6 +311,7 @@ The children of `RuntimeException`:
 | `DatabaseColumnsNotVisible`       | `generate`: the user has a right on only some columns, so the database can hide the other columns          |
 | `DatabaseTableHasNoColumns`       | `generate`: a PostgreSQL table has no column, or the user has no right on the columns of a table           |
 | `DatabaseTableNotFound`           | `generate`: a name of `--table` is not a table of the database, or the user has no right on the table      |
+| `DatabaseTableNotVisible`         | `generate`: a table of the migrations can exist, but the database does not show it to the user             |
 | `Db\UnknownColumnTypeException`   | A column has a type that the package does not know, or (in `generate`) is of a PostgreSQL domain           |
 | `DirectoryNotCreated`             | The package cannot create the directory of the file log                                                    |
 | `DirectoryNotFound`               | The `--migrations` directory of `migrate-files` does not exist                                             |

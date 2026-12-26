@@ -257,8 +257,9 @@ final class ExceptionTest extends AbstractTestCase
                 DatabaseTableNotVisible::class,
                 ['users'],
                 RuntimeException::class,
-                "The migrations have the table 'users', but the database does not show it to the user of the connection."
-                . ' The table can exist: a run of its drop file would then drop it with its rows. Run generate with a'
+                "The migrations have the table 'users', but the database does not show it to the user of the"
+                . ' connection. The table can exist: a run of its drop file would then drop it with its rows.'
+                . ' Run generate with a'
                 . ' user that has rights on the database (MySQL, MariaDB) or on all its tables (PostgreSQL), or give a'
                 . ' list of the other tables.',
             ],
