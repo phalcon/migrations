@@ -839,6 +839,21 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     has no other change. With another change of the column, for example a new comment, the `run`
     sets the default of the file: run `generate` again before you change such a column
     ([#721](https://github.com/phalcon/migrations/issues/721)).
+91. MariaDB: find the `TIMESTAMP` columns with a literal default: `SELECT table_name, column_name,
+    column_default FROM information_schema.columns WHERE table_schema = DATABASE() AND data_type =
+    'timestamp' AND column_default LIKE '''%' AND column_default NOT LIKE '''0000%'`. MariaDB shows
+    such a default in the time zone of the session, and `generate` wrote this text with no offset. A
+    `run` in another time zone gave the column another default, with no message. `generate` now
+    writes the default in UTC with the offset `+00:00`, for example `2026-01-02 12:00:00+00:00`, so
+    it makes one new version for these tables. A `run` gives the same moment in each time zone. In a
+    named time zone, for example `America/New_York`, one hour comes two times at the end of the
+    summer time. For a default in the second of these hours, MariaDB stops the `run` with `Invalid
+    default value`: set the time zone of the server to `+00:00` for this `run`. An old file works as
+    before: the time zone of the session of the `run` gives the moment. If this was not the time
+    zone of the old `generate`, the table has a wrong default: run `generate` on a database with the
+    correct default, and a `run` of the new version corrects it. The rows of the table do not
+    change: correct them with SQL. MySQL has no such change: it shows the default as you wrote it
+    ([#725](https://github.com/phalcon/migrations/issues/725)).
 
 ### Changes you can see
 
@@ -1043,6 +1058,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     cast and `'defaultExpression' => true`, for example `'default' => "'2026-01-02'::date"` for a
     `TIMESTAMPTZ` column (was the text `"2026-01-02"`)
     ([#721](https://github.com/phalcon/migrations/issues/721));
+  - MariaDB: a literal default of a `TIMESTAMP` column is in UTC with its offset, for example
+    `2026-01-02 12:00:00+00:00` (was in the time zone of the session, with no offset), so `generate`
+    in another time zone makes no new version for it
+    ([#725](https://github.com/phalcon/migrations/issues/725));
   - PostgreSQL, MySQL and SQLite: the default `true` or `false` of a `BOOLEAN` column is `"1"` or
     `"0"`, with no flag (was `"true"` or `"false"` on PostgreSQL and for a text on SQLite, and this
     text with `'defaultExpression' => true` for `DEFAULT (true)` on MySQL and `DEFAULT true` on
