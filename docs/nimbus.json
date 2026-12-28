@@ -1,7 +1,8 @@
 {
   "$schema": "https://nimbus-docs.com/schema/nimbus.json",
   "version": "0.6.6",
-  "templatesTag": "templates-v0.6.6",
+  "lastReviewedNimbusVersion": "0.21.1",
+  "templatesTag": "templates-v0.10.0",
   "variant": "empty",
   "registry": "https://nimbus-docs.com/registry",
   "install": {
@@ -14,29 +15,53 @@
     {
       "slug": "popover",
       "type": "registry:ui",
-      "version": "0.8.2",
+      "version": "0.21.1",
       "source": "https://nimbus-docs.com/registry",
-      "hash": "sha256:3ad5f4ef9481e6af165954dfe2edd1478b84a41a8e6ef66e99a14d5186c7a475",
+      "hash": "sha256:1e9c5da6177a5cd296f2fcd3be00b3ff25dca92eb5259bf5f9f938b9784c929d",
       "files": [
         "src/components/ui/popover/Popover.astro",
         "src/components/ui/popover/PopoverContent.astro",
         "src/components/ui/popover/PopoverTrigger.astro",
         "src/components/ui/popover/index.ts",
         "src/components/ui/popover/popover.client.ts"
-      ]
+      ],
+      "fileHashes": {
+        "src/components/ui/popover/Popover.astro": "sha256:e17e73037fb07134a905181a53507396825a0295ce6624d3d604d92836b4993b",
+        "src/components/ui/popover/PopoverContent.astro": "sha256:11df5954a76f0e8be53f5a87402683dd26381d984f42f6beb9f2d4e99b94254f",
+        "src/components/ui/popover/PopoverTrigger.astro": "sha256:51ebfe033cadd5a287657eca1aa39ff201739dc885415dff37e278da42ebfb83",
+        "src/components/ui/popover/index.ts": "sha256:3ebe8e8356065dc37af316224a4b266c80234641eea82c29b8c6e7e3d372c5fc",
+        "src/components/ui/popover/popover.client.ts": "sha256:63255680808d8ce01b59dcfd041c1e66e3b7ccde8ea5fc04e9149fabdf15ca3e"
+      }
     },
     {
       "slug": "version-switcher",
       "type": "registry:ui",
-      "version": "0.8.2",
+      "version": "0.21.1",
       "source": "https://nimbus-docs.com/registry",
-      "hash": "sha256:390bf93537278f1a3ad54ae5fa97318891e41573643e50f869166ef8da7f013d",
+      "hash": "sha256:b12bbdb26b876403cddd83472c7a75653041c1722e0a283cfae4b09afd3118d2",
       "files": [
         "src/components/ui/version-switcher/README.md",
         "src/components/ui/version-switcher/VersionSwitcher.astro",
         "src/components/ui/version-switcher/index.ts"
-      ]
+      ],
+      "fileHashes": {
+        "src/components/ui/version-switcher/README.md": "sha256:5d28b9a8bd8f696efb1a518a5d56435fddb53d865af008df9cea4a5c80029a59",
+        "src/components/ui/version-switcher/VersionSwitcher.astro": "sha256:acdbd5e2da6a77df70db0cf461b4bc7c94cd87355d4b17c22695ce48afdd243c",
+        "src/components/ui/version-switcher/index.ts": "sha256:32762ad0d535d1bcaca0babda65e812cc245df2b40e9bc2408ec39f8f16e5289"
+      }
+    },
+    {
+      "slug": "cn",
+      "type": "registry:lib",
+      "version": "0.21.1",
+      "source": "https://nimbus-docs.com/registry",
+      "hash": "sha256:7c54894573a1398333b41a63838db5de40ba05ad3fdb71048414baf912bb0070",
+      "files": [
+        "src/lib/cn.ts"
+      ],
+      "fileHashes": {
+        "src/lib/cn.ts": "sha256:4575f5bcc29804b00c7cc1e3090aec2194b462bdd3c33a5620dc47d09bfe26d8"
+      }
     }
-  ],
-  "lastReviewedNimbusVersion": "0.20.2"
+  ]
 }
