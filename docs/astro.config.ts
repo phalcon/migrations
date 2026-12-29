@@ -8,4 +8,4 @@ import * as generated from "./src/versions.generated.mjs";
 // The site makes the nimbus(...) call itself: `nimbus-docs check` reads it here.
 const settings = { root: new URL("./", import.meta.url), values, generated, tools };
 
-export default defineDocsSite(settings, nimbus(nimbusConfig(settings), nimbusOptions));
+export default defineDocsSite(settings, nimbus(nimbusConfig(settings), nimbusOptions(settings)));
