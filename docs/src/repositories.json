@@ -3,16 +3,16 @@
         {
             "id": "phalcon/cphalcon",
             "url": "https://github.com/phalcon/cphalcon",
-            "stars": 10820,
+            "stars": 10821,
             "stable": {
-                "tag": "v5.24.2",
-                "version": "5.24.2",
-                "date": "2026-12-04"
+                "tag": "v5.25.0",
+                "version": "5.25.0",
+                "date": "2026-12-25"
             },
             "latest": {
-                "tag": "v5.24.2",
-                "version": "5.24.2",
-                "date": "2026-12-04"
+                "tag": "v5.25.0",
+                "version": "5.25.0",
+                "date": "2026-12-25"
             }
         },
         {
@@ -20,14 +20,14 @@
             "url": "https://github.com/phalcon/phalcon",
             "stars": 262,
             "stable": {
-                "tag": "v6.0.0",
-                "version": "6.0.0",
-                "date": "2026-11-28"
+                "tag": "v6.1.0",
+                "version": "6.1.0",
+                "date": "2026-12-25"
             },
             "latest": {
-                "tag": "v6.0.0",
-                "version": "6.0.0",
-                "date": "2026-11-28"
+                "tag": "v6.1.0",
+                "version": "6.1.0",
+                "date": "2026-12-25"
             }
         },
         {
@@ -40,16 +40,16 @@
         {
             "id": "zephir-lang/zephir",
             "url": "https://github.com/zephir-lang/zephir",
-            "stars": 3377,
+            "stars": 3378,
             "stable": {
-                "tag": "1.11.0",
-                "version": "1.11.0",
-                "date": "2026-11-28"
+                "tag": "2.0.0",
+                "version": "2.0.0",
+                "date": "2026-12-25"
             },
             "latest": {
-                "tag": "1.11.0",
-                "version": "1.11.0",
-                "date": "2026-11-28"
+                "tag": "2.0.0",
+                "version": "2.0.0",
+                "date": "2026-12-25"
             }
         },
         {
@@ -72,14 +72,14 @@
             "url": "https://github.com/phalcon/crest",
             "stars": 1,
             "stable": {
-                "tag": "v2.0.0",
-                "version": "2.0.0",
-                "date": "2026-12-21"
+                "tag": "v2.1.0",
+                "version": "2.1.0",
+                "date": "2026-12-25"
             },
             "latest": {
-                "tag": "v2.0.0",
-                "version": "2.0.0",
-                "date": "2026-12-21"
+                "tag": "v2.1.0",
+                "version": "2.1.0",
+                "date": "2026-12-25"
             }
         },
         {
@@ -107,7 +107,7 @@
         {
             "id": "phalcon/phalcon-devtools",
             "url": "https://github.com/phalcon/phalcon-devtools",
-            "stars": 1321,
+            "stars": 1322,
             "stable": {
                 "tag": "v4.2.0",
                 "version": "4.2.0",
