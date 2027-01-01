@@ -21,7 +21,7 @@ A directory with fewer than three parts in its name, for example `1.1`, stops `r
 The name of the version folder '1.1' (in '/var/www/shop/db/migrations') is not a full version. Rename the folder to '1.1.0'.
 ```
 
-Each file returns an object of an anonymous class, which extends `Phalcon\Migrations\Mvc\Model\Migration`. The `TABLE_NAME` constant of the class has the table name. The methods use `self::TABLE_NAME` in place of the table name. Any table name works, also a name with a space or a quote.
+Each file returns an object of an anonymous class, which extends `Phalcon\Migrations\Mvc\Model\Migration`. The `TABLE_NAME` constant of the class has the table name. The methods use `self::TABLE_NAME` in place of the table name. Any table name works, also a name with a space or a quote. PostgreSQL keeps only the first 63 bytes of a table name. A file with a longer name is for the table with the cut name, and two names with the same first 63 bytes are one table.
 
 A generated file is similar to this (shortened) example:
 
