@@ -25,6 +25,7 @@ use function date_create_immutable;
 use function in_array;
 use function is_scalar;
 use function is_string;
+use function mb_check_encoding;
 use function mb_strcut;
 use function preg_match;
 use function preg_replace_callback;
@@ -335,11 +336,11 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
-     * PostgreSQL keeps the case of a quoted name, and cuts a long name between two characters (#774)
+     * PostgreSQL keeps the case of a quoted name, and cuts a long name (#774)
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
-        return mb_strcut($first, 0, self::NAME_BYTES, 'UTF-8') === mb_strcut($second, 0, self::NAME_BYTES, 'UTF-8');
+        return $this->cutName($first) === $this->cutName($second);
     }
 
     /**
@@ -488,6 +489,17 @@ final class PostgresqlDialect extends AbstractDialect
         }
 
         return $previous;
+    }
+
+    /**
+     * The part of a name that PostgreSQL keeps: it cuts between two characters. A name that is not UTF-8 is from a
+     * database with one byte for each character.
+     */
+    private function cutName(string $name): string
+    {
+        return mb_check_encoding($name, 'UTF-8')
+            ? mb_strcut($name, 0, self::NAME_BYTES, 'UTF-8')
+            : substr($name, 0, self::NAME_BYTES);
     }
 
     /**

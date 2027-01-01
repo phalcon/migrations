@@ -985,12 +985,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      ([#767](https://github.com/phalcon/migrations/issues/767)).
 102. PostgreSQL: find the migration files for a table name of more than 63 bytes. To list them, use
      `find . -name '*.php' | LC_ALL=C awk -F/ 'length($NF) > 67'` in your migrations folder. The
-     database keeps only the first 63 bytes of such a name, but `generate` compared the full name.
-     It wrote a drop file for the long name, and a `run` of this file dropped the live table with
-     its rows, with no error. If the table must stay, remove the drop file (a file with
+     database keeps at most the first 63 bytes of such a name, but `generate` compared the full
+     name. It wrote a drop file for the long name, and a `run` of this file dropped the live table
+     with its rows, with no error. If the table must stay, remove the drop file (a file with
      `dropTable(`) before the next `run`. If a `run` dropped the rows, restore them from a backup.
      The package now compares the names as the database does. The new file of `generate` has the
-     name that the database shows, and the older files with the long name can stay. If two of the
+     name that the database shows, and the older files with the long name can stay. `run`, `export`
+     and `clean` also compare the names in this way. Thus `clean --table` with the long name now
+     drops the table, `clean --data-only` no longer empties a log table with a long name, and `run`
+     can stop with `MissedVersionSharesTables` for a missed version with such a name. If two of the
      names have the same first 63 bytes, they are one table in the database: give one of the tables
      another name ([#774](https://github.com/phalcon/migrations/issues/774)).
 

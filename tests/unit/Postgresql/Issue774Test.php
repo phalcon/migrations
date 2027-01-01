@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
+use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -20,6 +21,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use function array_diff;
 use function array_keys;
 use function array_values;
+use function file_put_contents;
+use function mkdir;
 use function ob_get_clean;
 use function ob_start;
 use function scandir;
@@ -37,13 +40,38 @@ final class Issue774Test extends AbstractPostgresqlTestCase
 
     private const LONG = self::CUT . '_orders';
 
-    public function testExportPrintsTheNewestFileOfTheTable(): void
+    public function testCleanDropsTheTableOfTheLongName(): void
+    {
+        $dir = $this->tableOfTheLongName(self::LONG);
+
+        $this->act('clean', $dir, ['tableName' => self::LONG]);
+
+        $this->assertFalse($this->getPhalconDb()->tableExists(self::CUT, $this->getDefaultSchema()));
+    }
+
+    /**
+     * The log is in a table with the cut name
+     */
+    public function testCleanOfTheDataKeepsTheLog(): void
+    {
+        $dir = $this->getOutputDir('issue-774');
+        $this->writeMigrationFile($dir, '1.0.0', 'issue_774_other', ['id'], false);
+        $this->act('run', $dir, ['log-table' => self::LONG]);
+
+        $this->act('clean', $dir, ['data-only' => true, 'log-table' => self::LONG]);
+
+        $this->assertNumRecords(1, self::CUT);
+    }
+
+    #[TestWith(['@'])]
+    #[TestWith([self::LONG])]
+    public function testExportPrintsTheNewestFileOfTheTable(string $tables): void
     {
         $dir = $this->getOutputDir('issue-774');
         $this->writeMigrationFile($dir, '1.0.0', self::LONG, ['id'], false);
         $this->writeMigrationFile($dir, '1.0.1', self::CUT, ['id', 'c'], false);
 
-        $output = $this->act('export', $dir);
+        $output = $this->act('export', $dir, ['tableName' => $tables]);
 
         $this->assertSame(1, substr_count($output, 'CREATE TABLE'), $output);
         $this->assertSame(1, substr_count($output, '"c"'), $output);
@@ -132,6 +160,52 @@ final class Issue774Test extends AbstractPostgresqlTestCase
 
         $this->assertSame(['id'], array_keys($this->getPhalconDb()->listColumns($this->getDefaultSchema(), self::CUT)));
         $this->assertNumRecords(2, self::CUT);
+    }
+
+    /**
+     * The table of the foreign key goes out first
+     */
+    public function testRunDropsTheTablesInTheOrderOfTheForeignKey(): void
+    {
+        $dir = $this->tableOfTheLongName(self::LONG);
+        $this->getPhalconDb()->execute('DELETE FROM ' . self::CUT);
+        $this->getPhalconDb()->execute(
+            'CREATE TABLE issue_774_orders (id INTEGER, customer_id INTEGER REFERENCES ' . self::CUT . ' (id))'
+        );
+        mkdir($dir . '/1.0.1');
+        foreach ([self::LONG, 'issue_774_orders'] as $table) {
+            file_put_contents(
+                $dir . '/1.0.1/' . $table . '.php',
+                "<?php\n\nreturn new class extends Phalcon\\Migrations\\Mvc\\Model\\Migration {\n"
+                . "    public function morph(): void\n    {\n        \$this->dropTable('" . $table . "');\n    }\n};\n"
+            );
+        }
+
+        $this->act('run', $dir);
+
+        $this->assertFalse($this->getPhalconDb()->tableExists(self::CUT, $this->getDefaultSchema()));
+        $this->assertFalse($this->getPhalconDb()->tableExists('issue_774_orders', $this->getDefaultSchema()));
+    }
+
+    public function testRunOfTheCutNameRunsTheFileOfTheLongName(): void
+    {
+        $dir = $this->getOutputDir('issue-774');
+        $this->writeMigrationFile($dir, '1.0.0', self::LONG, ['id'], false);
+
+        $this->act('run', $dir, ['tableName' => self::CUT]);
+
+        $this->assertTrue($this->getPhalconDb()->tableExists(self::CUT, $this->getDefaultSchema()));
+    }
+
+    public function testRunStopsForAMissedVersionOfTheTable(): void
+    {
+        $dir = $this->getOutputDir('issue-774');
+        $this->writeMigrationFile($dir, '1.0.1', self::CUT, ['id', 'c'], false);
+        $this->act('run', $dir);
+        $this->writeMigrationFile($dir, '1.0.0', self::LONG, ['id'], false);
+
+        $this->expectException(MissedVersionSharesTables::class);
+        $this->act('run', $dir);
     }
 
     /**
