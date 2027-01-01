@@ -335,6 +335,25 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * PostgreSQL cuts a name to 63 bytes, and keeps each character whole (#774)
+     */
+    #[TestWith([63, 'a', 'b', true])]
+    #[TestWith([62, 'a', 'b', false])]
+    #[TestWith([63, '', 'a', true])]
+    #[TestWith([62, '', 'a', false])]
+    #[TestWith([62, '', 'é', true])]
+    #[TestWith([61, 'è', 'é', false])]
+    #[TestWith([60, '', '😀', true])]
+    #[TestWith([59, '', '😀', false])]
+    public function testIsSameTableNameOfALongName(int $length, string $first, string $second, bool $same): void
+    {
+        $name = str_repeat('t', $length);
+
+        $this->assertSame($same, $this->dialect()->isSameTableName(null, $name . $first, $name . $second));
+        $this->assertSame($same, $this->dialect()->isSameTableName(null, $name . $second, $name . $first));
+    }
+
+    /**
      * PostgreSQL keeps a generated column and its kind (#541)
      */
     public function testKeepsTheGeneratedColumn(): void

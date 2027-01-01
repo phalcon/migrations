@@ -25,6 +25,7 @@ use function date_create_immutable;
 use function in_array;
 use function is_scalar;
 use function is_string;
+use function mb_strcut;
 use function preg_match;
 use function preg_replace_callback;
 use function rtrim;
@@ -40,6 +41,11 @@ use function trim;
  */
 final class PostgresqlDialect extends AbstractDialect
 {
+    /**
+     * The longest name that PostgreSQL keeps, in bytes
+     */
+    public const NAME_BYTES = 63;
+
     /**
      * A default that is one literal with a cast to a date or time type, for example '2026-01-02'::date. The
      * name of an enum can start with such a type: time_kind (#721)
@@ -329,11 +335,11 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
-     * PostgreSQL keeps the case of a quoted name
+     * PostgreSQL keeps the case of a quoted name, and cuts a long name between two characters (#774)
      */
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool
     {
-        return $first === $second;
+        return mb_strcut($first, 0, self::NAME_BYTES, 'UTF-8') === mb_strcut($second, 0, self::NAME_BYTES, 'UTF-8');
     }
 
     /**
