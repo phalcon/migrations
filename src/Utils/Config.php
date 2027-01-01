@@ -150,7 +150,7 @@ final class Config
             noAutoIncrement:      self::toBool($app['no-auto-increment']   ?? false),
             password:             $db['password']  ?? null,
             port:                 isset($db['port']) ? (int) $db['port'] : null,
-            // An empty schema, for example of an environment variable, is no schema (#776)
+            // An empty schema, for example from an environment variable, is no schema (#776)
             schema:               ($db['schema'] ?? '') === '' ? null : $db['schema'],
             skipForeignChecks:    self::toBool($app['skip-foreign-checks'] ?? false),
             skipLock:             self::toBool($app['skip-lock']           ?? false),
