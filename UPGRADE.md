@@ -914,20 +914,17 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     stops with `DatabaseTableNotFound` for a name that is not a table: a view, a foreign table or a
     table of an extension (PostgreSQL), a sequence (MariaDB), or an internal table of SQLite, for
     example `sqlite_master`. Remove such a name from the list. To make a view, use SQL in a
-    migration. On PostgreSQL, `generate` also stops for a name of more than 63 bytes: the database
-    cuts such a name, so use the name that the database shows. Before, `generate` wrote a table file
-    for each of these names, and the next `generate` wrote a drop file. It still writes this drop
-    file when the old table file is there. Before the next `generate` or `run`, find the files with
-    such a name, and remove the table file, the data file and the drop file from all the versions.
-    To list the views, use `SELECT table_schema, table_name FROM information_schema.views`, or on
-    SQLite `SELECT name FROM sqlite_master WHERE type = 'view'`. For a PostgreSQL name of more than
-    63 bytes, then run `generate` with the name that the database shows: a `run` of the old drop
-    file of such a name drops the live table with its rows, with no error. For a view, a `run` of
-    the table file on a new database makes a table in place of the view. On the database with the
-    view, it stops on SQLite. On the other databases, a `run` of a table file with a data file
-    writes the rows into the table of the view, or stops with an error for a duplicate key. A `run`
-    of the drop file of a view stops on PostgreSQL. If a `run` made a table in place of a view, drop
-    the table and make the view with SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
+    migration. Before, `generate` wrote a table file for each of these names, and the next
+    `generate` wrote a drop file. It still writes this drop file when the old table file is there.
+    Before the next `generate` or `run`, find the files with such a name, and remove the table file,
+    the data file and the drop file from all the versions. To list the views, use `SELECT
+    table_schema, table_name FROM information_schema.views`, or on SQLite `SELECT name FROM
+    sqlite_master WHERE type = 'view'`. For a view, a `run` of the table file on a new database
+    makes a table in place of the view. On the database with the view, it stops on SQLite. On the
+    other databases, a `run` of a table file with a data file writes the rows into the table of the
+    view, or stops with an error for a duplicate key. A `run` of the drop file of a view stops on
+    PostgreSQL. If a `run` made a table in place of a view, drop the table and make the view with
+    SQL ([#757](https://github.com/phalcon/migrations/issues/757)).
 97. In your migrations folder, find the files whose extension `php` is not in small letters, for
     example `users.PHP`: `find . -iname '*.php' ! -name '*.php' ! -type d`. `run` and `export` now
     stop with `FileExtensionNotValid` for such a file, before `run` changes a table. Before, `run`
@@ -986,6 +983,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `generate` also stops for a table that was dropped when the user has rights only on tables: the
      server does not tell such a user if a table exists
      ([#767](https://github.com/phalcon/migrations/issues/767)).
+102. PostgreSQL: find the migration files for a table name of more than 63 bytes. To list them, use
+     `find . -name '*.php' | LC_ALL=C awk -F/ 'length($NF) > 67'` in your migrations folder. The
+     database keeps at most the first 63 bytes of such a name, but `generate` compared the full
+     name. It wrote a drop file for the long name, and a `run` of this file dropped the live table
+     with its rows, with no error. If the table must stay, remove the drop file (a file with
+     `dropTable(`) before the next `run`. If a `run` dropped the rows, restore them from a backup.
+     The package now compares the names as the database does. The new file of `generate` has the
+     name that the database shows, and the older files with the long name can stay. `run`, `export`
+     and `clean` also compare the names in this way. Thus `clean --table` with the long name now
+     drops the table, `clean --data-only` no longer empties a log table with a long name, and `run`
+     can stop with `MissedVersionSharesTables` for a missed version with such a name. If two of the
+     names have the same first 63 bytes, they are one table in the database: give one of the tables
+     another name ([#774](https://github.com/phalcon/migrations/issues/774)).
 
 ### Changes you can see
 

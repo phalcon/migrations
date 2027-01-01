@@ -335,6 +335,49 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * PostgreSQL cuts a name to 63 bytes, and keeps each character whole (#774)
+     */
+    #[TestWith([63, 'a', 'b', true])]
+    #[TestWith([62, 'a', 'b', false])]
+    #[TestWith([63, '', 'a', true])]
+    #[TestWith([62, '', 'a', false])]
+    #[TestWith([62, '', 'é', true])]
+    #[TestWith([61, 'è', 'é', false])]
+    #[TestWith([60, '', '😀', true])]
+    #[TestWith([59, '', '😀', false])]
+    public function testIsSameTableNameOfALongName(int $length, string $first, string $second, bool $same): void
+    {
+        $name = str_repeat('t', $length);
+
+        $this->assertSame($same, $this->dialect()->isSameTableName(null, $name . $first, $name . $second));
+        $this->assertSame($same, $this->dialect()->isSameTableName(null, $name . $second, $name . $first));
+    }
+
+    /**
+     * A database with an encoding of one byte for each character cuts a name at 63 bytes. mb_strcut() gives other
+     * results for such a name, and not the same ones on PHP 8.2 and 8.4 (#774)
+     */
+    #[TestWith(["\xE9", "\xE9_tail", true])]
+    #[TestWith(["\xE9_x", "\xE8_x", false])]
+    public function testIsSameTableNameOfALongNameThatIsNotUtf8(string $first, string $second, bool $same): void
+    {
+        $name = str_repeat('t', 62);
+
+        $this->assertSame($same, $this->dialect()->isSameTableName(null, $name . $first, $name . $second));
+    }
+
+    /**
+     * The difference is at byte 41. mb_strcut() of PHP 8.4 gives only the first 9 bytes of the two names (#774)
+     */
+    public function testIsSameTableNameOfALongNameThatIsNotUtf8WithADifferenceInTheMiddle(): void
+    {
+        $start = str_repeat('t', 10) . str_repeat("\x80", 30);
+        $end   = str_repeat("\x80", 30);
+
+        $this->assertFalse($this->dialect()->isSameTableName(null, $start . "\x81" . $end, $start . "\x82" . $end));
+    }
+
+    /**
      * PostgreSQL keeps a generated column and its kind (#541)
      */
     public function testKeepsTheGeneratedColumn(): void

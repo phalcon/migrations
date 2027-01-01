@@ -974,7 +974,7 @@ class Postgresql extends AbstractAdapter
         $number = '';
         do {
             $end    = '_seq' . $number;
-            $front  = mb_strcut($table . '_' . $column, 0, 63 - strlen($end), 'UTF-8');
+            $front  = mb_strcut($table . '_' . $column, 0, PostgresqlDialect::NAME_BYTES - strlen($end), 'UTF-8');
             $name   = $this->qualifyTable($front . $end, $schema);
             $number = (int) $number + 1;
         } while ($this->connection->fetchValue('SELECT to_regclass(:name)', ['name' => $name]) !== null);
