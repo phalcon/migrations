@@ -223,6 +223,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `generate` on PostgreSQL, MySQL and MariaDB for a user with a right on only some columns of a table: the file had only these columns, and a `run` of the file dropped the other columns with their data. `generate` now stops with `DatabaseColumnsNotVisible`. `AdapterInterface` has the new method `hidesColumns()` [#763](https://github.com/phalcon/migrations/issues/763)
 - Fixed the load of a data file on MySQL and MariaDB for a `BIT` column: the number was sent as a text, so `run` wrote the codes of the characters (`5` gave 53), or stopped with the error 1406 [#765](https://github.com/phalcon/migrations/issues/765)
 - Fixed `generate` on PostgreSQL, MySQL and MariaDB for a table on which the user has no right: it wrote a drop file for the table, and a `run` of the file dropped the table with its rows. It now stops with `DatabaseTableNotVisible` [#767](https://github.com/phalcon/migrations/issues/767)
+- Fixed a table name of more than 63 bytes on PostgreSQL, which cuts such a name: `generate` wrote a drop file for the long name of a migration file, and a `run` of the file dropped the live table with its rows. The package now compares the cut names, also in `run`, `export` and `clean` [#774](https://github.com/phalcon/migrations/issues/774)
 
 ### Changed
 
