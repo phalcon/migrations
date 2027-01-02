@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db\Adapter;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
+use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
@@ -387,14 +388,19 @@ class Postgresql extends AbstractAdapter
             // a part on an expression is 0: it has no column, so the name is
             // null (#391), and the read takes the text of the part (#410). A
             // partitioned table has the relkind 'p' (#443). A partial index has a
-            // condition (#747).
+            // condition (#747). The INCLUDE columns come after the indnkeyatts key
+            // columns. PostgreSQL before 15 has no column indnullsnotdistinct, so the
+            // read is in the JSON of the row. A primary key has no NULL (#786).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
                  ix.indisprimary        AS is_primary,
                  a.attname              AS column_name,
                  pg_get_indexdef(ix.indexrelid, k.position::int, true) AS expression,
-                 pg_get_expr(ix.indpred, ix.indrelid, true) AS condition
+                 pg_get_expr(ix.indpred, ix.indrelid, true) AS condition,
+                 k.position > ix.indnkeyatts AS is_included,
+                 NOT ix.indisprimary
+                     AND COALESCE((to_jsonb(ix) ->> 'indnullsnotdistinct')::boolean, false) AS nulls_not_distinct
              FROM pg_class t
              JOIN pg_index ix  ON t.oid = ix.indrelid
              JOIN pg_class i   ON i.oid = ix.indexrelid
@@ -411,12 +417,14 @@ class Postgresql extends AbstractAdapter
         $parts = [];
         foreach ($rows as $row) {
             $parts[] = [
-                'name'    => $row['key_name'],
-                'part'    => $row['column_name']
+                'name'             => $row['key_name'],
+                'part'             => $row['column_name']
                     ?? new IndexExpression($this->dialect->normalExpression((string) $row['expression'])),
-                'primary' => (bool) $row['is_primary'],
-                'unique'  => !$row['non_unique'],
-                'where'   => $this->dialect->normalExpression((string) $row['condition']),
+                'primary'          => (bool) $row['is_primary'],
+                'unique'           => !$row['non_unique'],
+                'where'            => $this->dialect->normalExpression((string) $row['condition']),
+                'include'          => (bool) $row['is_included'],
+                'nullsNotDistinct' => (bool) $row['nulls_not_distinct'],
             ];
         }
 
@@ -701,12 +709,20 @@ class Postgresql extends AbstractAdapter
         foreach ($definition['indexes'] ?? [] as $index) {
             if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
-                $parts[] = "    PRIMARY KEY ({$cols})";
+                $parts[] = "    PRIMARY KEY ({$cols})" . $this->buildIndexOptionsSql($index);
             }
         }
 
         return "CREATE TABLE {$t} (\n" . implode(",\n", $parts) . "\n)"
             . $this->buildTableOptionsSql($definition['options'] ?? []);
+    }
+
+    protected function buildIndexOptionsSql(Index $index): string
+    {
+        $include = $index->getInclude();
+
+        return ($include === [] ? '' : ' INCLUDE (' . $this->quoteColumns($include) . ')')
+            . ($index->isNullsNotDistinct() ? ' NULLS NOT DISTINCT' : '');
     }
 
     /**

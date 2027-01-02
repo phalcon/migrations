@@ -51,19 +51,20 @@ class Snippet
     }
 
     /**
+     * An index with named arguments: the condition of a partial index (PostgreSQL and SQLite, #747), the
+     * INCLUDE columns and NULLS NOT DISTINCT (PostgreSQL, #786)
+     */
+    public function getIndexWithArgumentsTemplate(): string
+    {
+        return "new Index(%s, [%s], %s, %s)";
+    }
+
+    /**
      * An index with the prefix lengths of its column parts (MySQL, #624)
      */
     public function getIndexWithLengthsTemplate(): string
     {
         return "new Index(%s, [%s], %s, [%s])";
-    }
-
-    /**
-     * A partial index (PostgreSQL and SQLite, #747)
-     */
-    public function getIndexWithWhereTemplate(): string
-    {
-        return "new Index(%s, [%s], %s, where: %s)";
     }
 
     public function getMorphTemplate(): string

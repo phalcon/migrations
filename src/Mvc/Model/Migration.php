@@ -2111,7 +2111,7 @@ class Migration
             $columns
         );
         foreach ($table->indexes() as $index) {
-            foreach ($index->getColumns() as $part) {
+            foreach ([...$index->getColumns(), ...$index->getInclude()] as $part) {
                 if (is_string($part) && !in_array($dialect->normalColumnName($part), $names, true)) {
                     throw new IndexColumnNotInTable($tableName, $index->getName(), $part);
                 }
@@ -2334,6 +2334,7 @@ class Migration
                 );
             }
 
+            $this->reportLostOptions($tableName, $tableSet->named($name), $fileIndex);
             $this->dropIndex($tableName, $schemaName, $name);
         }
     }
@@ -2496,11 +2497,12 @@ class Migration
         string $schema,
         TableDefinition $table
     ): void {
-        $diff = KeyDiff::between(
+        $tableIndexes = self::$database->adapter->listIndexes($schema, $tableName);
+        $diff         = KeyDiff::between(
             $dialect,
             $schema,
             $table,
-            self::$database->adapter->listIndexes($schema, $tableName),
+            $tableIndexes,
             self::$database->adapter->listReferences($schema, $tableName)
         );
 
@@ -2512,11 +2514,15 @@ class Migration
             $this->dropIndex($tableName, $schema, $name);
         }
 
+        $fileSet  = Indexes::fromIterable($table->indexes());
+        $tableSet = Indexes::fromIterable($tableIndexes);
         foreach ($diff->dropIndexes as $name) {
+            $this->reportLostOptions($tableName, $tableSet->named($name), $fileSet->named($name));
             $this->dropIndex($tableName, $schema, $name);
         }
 
         if ($diff->dropPrimaryKey) {
+            $this->reportLostOptions($tableName, $tableSet->readPrimaryKey(), $diff->addPrimaryKey);
             $this->dropPrimaryKey($tableName, $schema);
         }
 
@@ -2646,6 +2652,34 @@ class Migration
                     . ', else each run makes the index again.'
                 );
             }
+        }
+    }
+
+    /**
+     * Before the drop of an index that the morph makes again: a line when the file, for example of an earlier
+     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786)
+     */
+    private function reportLostOptions(string $tableName, ?Index $tableIndex, ?Index $fileIndex): void
+    {
+        if ($tableIndex === null || $fileIndex === null) {
+            return;
+        }
+
+        $lost = [];
+        if ($tableIndex->getInclude() !== [] && $fileIndex->getInclude() === []) {
+            $lost[] = 'INCLUDE columns';
+        }
+
+        if ($tableIndex->isNullsNotDistinct() && !$fileIndex->isNullsNotDistinct()) {
+            $lost[] = 'NULLS NOT DISTINCT';
+        }
+
+        if ($lost !== []) {
+            print Color::info(
+                'The index ' . $tableIndex->getName() . ' of the table ' . $tableName . ' has '
+                . implode(' and ', $lost) . ' and the index of the migration file does not: the morph makes the'
+                . ' index of the file'
+            );
         }
     }
 }

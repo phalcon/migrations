@@ -46,6 +46,10 @@ final class Index
      * @param string                        $where         PostgreSQL and SQLite: the condition of a
      *                                                     partial index, as the SQL after the WHERE
      *                                                     for the database of the file (#747)
+     * @param string[]                      $include       PostgreSQL: the columns that the index has
+     *                                                     and that are not a part of its key (#786)
+     * @param bool                          $nullsNotDistinct PostgreSQL 15 and later: NULL is equal to
+     *                                                     NULL for a UNIQUE index (#786)
      *
      * @throws IndexPrefixNotValid
      * @throws IndexWhereNotValid
@@ -56,6 +60,8 @@ final class Index
         private readonly string $type = '',
         array $prefixLengths = [],
         string $where = '',
+        private readonly array $include = [],
+        private readonly bool $nullsNotDistinct = false,
     ) {
         // The database gives the condition with no spaces at its ends
         $this->where = trim($where);
@@ -113,6 +119,16 @@ final class Index
         return $this->columns;
     }
 
+    /**
+     * The INCLUDE columns, which are not in getColumns() (#786)
+     *
+     * @return string[]
+     */
+    public function getInclude(): array
+    {
+        return $this->include;
+    }
+
     public function getName(): string
     {
         return $this->name;
@@ -157,13 +173,20 @@ final class Index
      * The same parts in the same order: a column name by its name, an expression by its text. A
      * name is never an expression (#410). Also the same prefix lengths, in any order of the list:
      * a name with a length in it, for example v(4), is not the column v with a length (#624). Also
-     * the same text of the condition (#747).
+     * the same text of the condition (#747), the same INCLUDE columns and NULLS NOT DISTINCT (#786).
      */
     public function hasSameParts(Index $other): bool
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns())
             && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths())
-            && $this->where === $other->getWhere();
+            && $this->where === $other->getWhere()
+            && $this->include === $other->getInclude()
+            && $this->nullsNotDistinct === $other->isNullsNotDistinct();
+    }
+
+    public function isNullsNotDistinct(): bool
+    {
+        return $this->nullsNotDistinct;
     }
 
     /**

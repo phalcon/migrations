@@ -25,9 +25,17 @@ use PHPUnit\Framework\Attributes\TestWith;
  * @see https://github.com/phalcon/migrations/issues/410
  * @see https://github.com/phalcon/migrations/issues/624
  * @see https://github.com/phalcon/migrations/issues/747
+ * @see https://github.com/phalcon/migrations/issues/786
  */
 final class IndexTest extends AbstractTestCase
 {
+    public function testGetInclude(): void
+    {
+        $this->assertSame(['w', 'x'], (new Index('ix', ['v'], include: ['w', 'x']))->getInclude());
+        $this->assertSame(['v'], (new Index('ix', ['v'], include: ['w', 'x']))->getColumns());
+        $this->assertSame([], (new Index('ix', ['v']))->getInclude());
+    }
+
     public function testGetPrefixLengths(): void
     {
         $this->assertSame(['v' => 4], (new Index('ix', ['v', 'w'], '', ['v' => 4]))->getPrefixLengths());
@@ -61,6 +69,26 @@ final class IndexTest extends AbstractTestCase
         $this->assertFalse($index->hasSameParts(new Index('ix', ['v'], where: 'state = 2')));
         $this->assertFalse($index->hasSameParts(new Index('ix', ['v'])));
         $this->assertFalse((new Index('ix', ['v']))->hasSameParts($index));
+    }
+
+    public function testHasSamePartsComparesTheIncludedColumns(): void
+    {
+        $index = new Index('ix', ['v'], include: ['w']);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['v'], include: ['w'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v'], include: ['x'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v', 'w'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v'])));
+        $this->assertFalse((new Index('ix', ['v']))->hasSameParts($index));
+    }
+
+    public function testHasSamePartsComparesTheNulls(): void
+    {
+        $index = new Index('ix', ['v'], 'UNIQUE', nullsNotDistinct: true);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['v'], 'UNIQUE', nullsNotDistinct: true)));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v'], 'UNIQUE')));
+        $this->assertFalse((new Index('ix', ['v'], 'UNIQUE'))->hasSameParts($index));
     }
 
     public function testHasSamePartsComparesThePrefixLengths(): void
@@ -121,6 +149,12 @@ final class IndexTest extends AbstractTestCase
                 $column . ' / ' . $text
             );
         }
+    }
+
+    public function testIsNullsNotDistinct(): void
+    {
+        $this->assertTrue((new Index('ix', ['v'], 'UNIQUE', nullsNotDistinct: true))->isNullsNotDistinct());
+        $this->assertFalse((new Index('ix', ['v'], 'UNIQUE'))->isNullsNotDistinct());
     }
 
     /**

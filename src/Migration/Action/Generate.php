@@ -191,20 +191,20 @@ class Generate
 
         $indexes = [];
         foreach ($this->getIndexes() as $indexName => $indexDefinition) {
-            [$fields, $indexType, $lengths, $where] = $indexDefinition;
+            [$fields, $indexType, $lengths, $arguments] = $indexDefinition;
             $definitions = implode(", ", $fields);
-            // Only MySQL has prefix lengths, and MySQL has no partial index
+            // Only MySQL has prefix lengths, and MySQL has none of the named arguments
             $template  = match (true) {
-                $lengths !== [] => $snippet->getIndexWithLengthsTemplate(),
-                $where !== ''   => $snippet->getIndexWithWhereTemplate(),
-                default         => $snippet->getIndexTemplate(),
+                $lengths !== []   => $snippet->getIndexWithLengthsTemplate(),
+                $arguments !== [] => $snippet->getIndexWithArgumentsTemplate(),
+                default           => $snippet->getIndexTemplate(),
             };
             $indexes[] = sprintf(
                 $template,
                 $this->wrapText((string) $indexName),
                 $definitions,
                 $this->wrapWithQuotes((string) $indexType),
-                $where === '' ? implode(', ', $lengths) : $where
+                implode(', ', $lengths === [] ? $arguments : $lengths)
             );
         }
 
@@ -358,10 +358,22 @@ class Generate
                 $lengths[] = $this->wrapText((string) $column) . ' => ' . $length;
             }
 
-            if (!empty($definition)) {
-                $where = $index->getWhere() === '' ? '' : $this->wrapText($index->getWhere());
+            $arguments = [];
+            if ($index->getWhere() !== '') {
+                $arguments[] = 'where: ' . $this->wrapText($index->getWhere());
+            }
 
-                yield $name => [$definition, $index->getType(), $lengths, $where];
+            if ($index->getInclude() !== []) {
+                $include     = array_map($this->wrapText(...), $index->getInclude());
+                $arguments[] = 'include: [' . implode(', ', $include) . ']';
+            }
+
+            if ($index->isNullsNotDistinct()) {
+                $arguments[] = 'nullsNotDistinct: true';
+            }
+
+            if (!empty($definition)) {
+                yield $name => [$definition, $index->getType(), $lengths, $arguments];
             }
         }
     }

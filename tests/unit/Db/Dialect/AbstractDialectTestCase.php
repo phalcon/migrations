@@ -292,6 +292,21 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/786
+     */
+    public function testNormalIndexKeepsTheIncludedColumnsAndTheNulls(): void
+    {
+        $dialect = $this->dialect();
+        $index   = new Index('ix', ['v'], 'UNIQUE', include: ['w'], nullsNotDistinct: true);
+        $primary = new Index('t_pkey', ['v', 'x'], Index::TYPE_PRIMARY, include: ['w']);
+
+        $this->assertSame(['w'], $dialect->normalizeIndex($index)->getInclude());
+        $this->assertTrue($dialect->normalizeIndex($index)->isNullsNotDistinct());
+        $this->assertFalse($dialect->normalizeIndex(new Index('ix', ['v'], 'UNIQUE'))->isNullsNotDistinct());
+        $this->assertSame(['w'], $dialect->normalizeIndex($primary)->getInclude());
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/393
      */
     public function testNormalIndexKeepsTheOrderAndTheType(): void

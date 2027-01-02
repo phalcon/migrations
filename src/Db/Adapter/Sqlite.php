@@ -633,7 +633,8 @@ class Sqlite extends AbstractAdapter
             if ($primaryColumns !== []) {
                 $parts[] = '    PRIMARY KEY ('
                     . $this->quoteColumns($primaryColumns, $primary === null ? [] : $this->prefixLengths($primary))
-                    . ')';
+                    . ')'
+                    . ($primary === null ? '' : $this->buildIndexOptionsSql($primary));
             }
         }
 

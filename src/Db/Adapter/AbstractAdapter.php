@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\IndexOptionNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 
 use function implode;
@@ -305,7 +306,7 @@ abstract class AbstractAdapter implements AdapterInterface
         $t    = $this->qualifyTable($table, $schema);
         $cols = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
 
-        return "ALTER TABLE {$t} ADD PRIMARY KEY ({$cols})";
+        return "ALTER TABLE {$t} ADD PRIMARY KEY ({$cols})" . $this->buildIndexOptionsSql($index);
     }
 
     protected function buildAttachPartitionSql(string $table, string $schema, string $parent, string $bound): string
@@ -344,13 +345,14 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
+        $option = $this->buildIndexOptionsSql($index);
         $where  = $index->getWhere();
         if ($where !== '') {
             // The line end stops a comment, else the comment takes the semicolon of the export (#747)
             $where = ' WHERE ' . $where . (str_contains($where, '--') ? "\n" : '');
         }
 
-        return "CREATE {$unique}INDEX {$name} ON {$table} ({$cols}){$where}";
+        return "CREATE {$unique}INDEX {$name} ON {$table} ({$cols}){$option}{$where}";
     }
 
     abstract protected function buildCreateTableSql(string $table, string $schema, array $definition): string;
@@ -378,6 +380,21 @@ abstract class AbstractAdapter implements AdapterInterface
         }
 
         return $sql;
+    }
+
+    /**
+     * The SQL after the columns of an index: only PostgreSQL has INCLUDE columns and NULLS NOT DISTINCT. An
+     * index with no such part has another rule: stop before the SQL (#786).
+     *
+     * @throws IndexOptionNotSupported
+     */
+    protected function buildIndexOptionsSql(Index $index): string
+    {
+        if ($index->getInclude() !== [] || $index->isNullsNotDistinct()) {
+            throw new IndexOptionNotSupported($index->getName());
+        }
+
+        return '';
     }
 
     /**
@@ -530,7 +547,8 @@ abstract class AbstractAdapter implements AdapterInterface
 
     /**
      * The indexes of a read, from the parts of each index in their order. The last part of an
-     * index gives its type and its condition (PostgreSQL, #747). A column part can have a prefix length (MySQL, #624).
+     * index gives its type, and on PostgreSQL its condition (#747) and its NULLS NOT DISTINCT (#786). A column
+     * part can have a prefix length (MySQL, #624), or be an INCLUDE column (PostgreSQL, #786).
      *
      * @param list<array{
      *     name: string,
@@ -538,7 +556,9 @@ abstract class AbstractAdapter implements AdapterInterface
      *     length?: int|null,
      *     primary: bool,
      *     unique: bool,
-     *     where?: string
+     *     where?: string,
+     *     include?: bool,
+     *     nullsNotDistinct?: bool
      * }> $parts
      *
      * @return array<int|string, Index>
@@ -547,11 +567,19 @@ abstract class AbstractAdapter implements AdapterInterface
     {
         $groups = [];
         foreach ($parts as $part) {
-            $groups[$part['name']]['columns'][] = $part['part'];
+            $groups[$part['name']]['columns'] ??= [];
+            $groups[$part['name']]['include'] ??= [];
             $groups[$part['name']]['lengths'] ??= [];
             $groups[$part['name']]['primary']   = $part['primary'];
             $groups[$part['name']]['unique']    = $part['unique'];
             $groups[$part['name']]['where']     = $part['where'] ?? '';
+            $groups[$part['name']]['nulls']     = $part['nullsNotDistinct'] ?? false;
+            if (is_string($part['part']) && ($part['include'] ?? false)) {
+                $groups[$part['name']]['include'][] = $part['part'];
+            } else {
+                $groups[$part['name']]['columns'][] = $part['part'];
+            }
+
             if (is_string($part['part']) && isset($part['length'])) {
                 $groups[$part['name']]['lengths'][$part['part']] = $part['length'];
             }
@@ -568,7 +596,15 @@ abstract class AbstractAdapter implements AdapterInterface
             }
 
             // A name of digits is an int as an array key (#711)
-            $indexes[$name] = new Index((string) $name, $data['columns'], $type, $data['lengths'], $data['where']);
+            $indexes[$name] = new Index(
+                (string) $name,
+                $data['columns'],
+                $type,
+                $data['lengths'],
+                $data['where'],
+                $data['include'],
+                $data['nulls']
+            );
         }
 
         return $indexes;
