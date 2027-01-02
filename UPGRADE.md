@@ -1560,6 +1560,12 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `<table>_pkey` of the table. A second morph changes nothing ([#386](https://github.com/phalcon/migrations/issues/386)).
 - MySQL: the morph keeps the index that MySQL made for a foreign key, also when the file does not
   list it ([#405](https://github.com/phalcon/migrations/issues/405)), and it changes the columns of a foreign key ([#361](https://github.com/phalcon/migrations/issues/361)).
+- MySQL and MariaDB: the morph changes an index or a primary key that a foreign key needs, for
+  example to another name or to more columns. It also changes a primary key with an
+  `AUTO_INCREMENT` column. When the server refuses the drop of the old key, the morph drops the old
+  keys and adds the new keys in one `ALTER TABLE`. Before, the `run` stopped with
+  `FailedToDropIndex` or `FailedToDropPrimaryKey`
+  ([#790](https://github.com/phalcon/migrations/issues/790)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with
