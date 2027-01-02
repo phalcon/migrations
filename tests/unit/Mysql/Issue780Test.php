@@ -34,9 +34,13 @@ final class Issue780Test extends AbstractMysqlTestCase
     #[TestWith(['ś', 'issue_780', 'fk_e'], 'a schema name that is equal for the collation')]
     #[TestWith(['s', 'issué_780', 'fk_e'], 'a table name that is equal for the collation')]
     #[TestWith(['s', 'issue_780', 'fk_é'], 'a key name that is equal for the collation')]
+    #[TestWith(['S', 'issue_780', 'fk_e'], 'a schema name in another letter case')]
+    #[TestWith(['s', 'Issue_780', 'fk_e'], 'a table name in another letter case')]
+    #[TestWith(['s', 'issue_780', 'FK_E'], 'a key name in another letter case')]
     public function testAForeignKeyHasItsOwnRules(string $otherSchema, string $otherTable, string $otherKey): void
     {
         $references = $this->referencesWithRules(
+            0,
             [$otherSchema, $otherTable, $otherKey, 'RESTRICT', 'CASCADE'],
             ['s', 'issue_780', 'fk_e', 'CASCADE', 'SET NULL']
         );
@@ -48,11 +52,17 @@ final class Issue780Test extends AbstractMysqlTestCase
     }
 
     /**
-     * With lower_case_table_names, a view can show a name in small letters
+     * MariaDB shows the schema and the table of a condition as the query wrote them, and in the
+     * other view as they are stored
      */
-    public function testTheLetterCaseOfTheNamesDoesNotCount(): void
+    #[TestWith([1])]
+    #[TestWith([2])]
+    public function testTheLetterCaseDoesNotCountWithLowerCaseTableNames(int $lowerCaseTableNames): void
     {
-        $references = $this->referencesWithRules(['S', 'Issue_780', 'FK_E', 'CASCADE', 'SET NULL']);
+        $references = $this->referencesWithRules(
+            $lowerCaseTableNames,
+            ['S', 'Issue_780', 'fk_e', 'CASCADE', 'SET NULL']
+        );
 
         $this->assertSame('SET NULL', $references['fk_e']->getOnDelete());
     }
@@ -65,7 +75,7 @@ final class Issue780Test extends AbstractMysqlTestCase
      *
      * @return array<int|string, Reference>
      */
-    private function referencesWithRules(array ...$rules): array
+    private function referencesWithRules(int $lowerCaseTableNames, array ...$rules): array
     {
         $db      = $this->getPhalconDb();
         $options = ' DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci';
@@ -87,10 +97,17 @@ final class Issue780Test extends AbstractMysqlTestCase
             );
         }
 
-        $adapter = new class (Connection::fromConfig(static::getMigrationsConfig())) extends Mysql {
+        $connection = Connection::fromConfig(static::getMigrationsConfig());
+        $adapter    = new class ($connection, $lowerCaseTableNames) extends Mysql {
+            public function __construct(Connection $connection, private readonly int $lowerCaseTableNames)
+            {
+                parent::__construct($connection);
+            }
+
             public function fetchAll(string $sql, array $values = []): array
             {
                 return parent::fetchAll(strtr($sql, [
+                    '@@lower_case_table_names'                   => (string) $this->lowerCaseTableNames,
                     'information_schema.KEY_COLUMN_USAGE'        => 'issue_780_keys',
                     'information_schema.REFERENTIAL_CONSTRAINTS' => 'issue_780_rules',
                 ]), $values);

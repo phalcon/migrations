@@ -328,9 +328,11 @@ class Mysql extends AbstractAdapter
     public function listReferences(string $schema, string $table): array
     {
         // Since MariaDB 12.1, the name of a foreign key is unique only in its table. MariaDB also compares e and é as
-        // equal, but each can be a name: the compare ignores only the letter case (#780).
+        // equal, but each can be a name: the compare is exact (#780). With lower_case_table_names, the two views can
+        // show a schema or a table in a different letter case.
         $same = static fn (string $name): string =>
-            "CAST(LOWER(kcu.{$name}) AS BINARY) = CAST(LOWER(rc.{$name}) AS BINARY)";
+            "CAST(IF(@@lower_case_table_names = 0, kcu.{$name}, LOWER(kcu.{$name})) AS BINARY)"
+            . " = CAST(IF(@@lower_case_table_names = 0, rc.{$name}, LOWER(rc.{$name})) AS BINARY)";
         $rows = $this->fetchAll(
             "SELECT kcu.CONSTRAINT_NAME    AS constraint_name,
                     kcu.COLUMN_NAME        AS column_name,
@@ -343,7 +345,7 @@ class Mysql extends AbstractAdapter
              LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
                     ON  {$same('CONSTRAINT_SCHEMA')}
                     AND {$same('TABLE_NAME')}
-                    AND {$same('CONSTRAINT_NAME')}
+                    AND CAST(kcu.CONSTRAINT_NAME AS BINARY) = CAST(rc.CONSTRAINT_NAME AS BINARY)
              WHERE  kcu.TABLE_SCHEMA = :schema
              AND    kcu.TABLE_NAME   = :table
              AND    kcu.REFERENCED_TABLE_NAME IS NOT NULL
