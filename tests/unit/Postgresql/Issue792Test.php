@@ -208,20 +208,6 @@ final class Issue792Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * generate writes an EXCLUDE constraint as a plain index: the morph does not remove its rule
-     */
-    public function testRunKeepsAnExcludeConstraint(): void
-    {
-        $this->createTable('CONSTRAINT issue_792_ix EXCLUDE USING btree (note WITH =)');
-        $this->writeTable('1.0.0', 'issue_792', ['id', 'note', 'state']);
-
-        [, $error] = $this->runVersions();
-
-        $this->assertInstanceOf(FailedToDropIndex::class, $error);
-        $this->assertSame(['issue_792_ix x'], $this->constraints());
-    }
-
-    /**
      * A plain index and a foreign key of the table can have the same name
      */
     public function testRunKeepsTheForeignKeyWithTheNameOfTheIndex(): void
@@ -310,7 +296,7 @@ final class Issue792Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The foreign keys and the UNIQUE and EXCLUDE constraints of the table, each with its type
+     * The foreign keys and the UNIQUE constraints of the table, each with its type
      *
      * @return string[]
      */
@@ -318,7 +304,7 @@ final class Issue792Test extends AbstractPostgresqlTestCase
     {
         return array_column(Migration::getAdapter()->fetchAll(
             "SELECT conname || ' ' || CAST(contype AS text) AS value FROM pg_constraint"
-            . " WHERE conrelid = '" . Migration::getSchema() . ".issue_792'::regclass AND contype IN ('f', 'u', 'x')"
+            . " WHERE conrelid = '" . Migration::getSchema() . ".issue_792'::regclass AND contype IN ('f', 'u')"
             . ' ORDER BY conname'
         ), 'value');
     }

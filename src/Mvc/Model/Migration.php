@@ -393,6 +393,25 @@ class Migration
         $references = self::$database->adapter->listReferences($defaultSchema ?? '', $table);
         $options    = self::$database->adapter->getTableOptions($defaultSchema ?? '', $table);
 
+        // The plain index of an EXCLUDE constraint has no rule, and its name stops the add of the constraint
+        // with SQL (#796)
+        if ($live instanceof Postgresql) {
+            // The text goes into the SQL: it has all the digits of a float (#788)
+            $exclusions = $dialect->withAllDigits(
+                $live,
+                static fn (): array => $live->listExclusions($defaultSchema ?? '', $table)
+            );
+            foreach ($exclusions as $name => $sql) {
+                unset($indexes[$name]);
+                if ($sql !== '') {
+                    print Color::info(
+                        'The table ' . $table . ' has the constraint ' . $name . ', and a migration file cannot have'
+                        . ' it. Add it with SQL: ' . $sql
+                    );
+                }
+            }
+        }
+
         // SQLite accepts a foreign key to a primary key that does not exist (#689)
         foreach ($references as $reference) {
             if (in_array(null, $reference->getReferencedColumns(), true)) {
@@ -1370,6 +1389,29 @@ class Migration
         $toVersion   = $toVersion ?: VersionCollection::createItem($toVersion);
 
         return VersionCollection::compare($fromVersion, $toVersion) === 0 ? null : [$fromVersion, $toVersion];
+    }
+
+    /**
+     * The indexes of the table that the morph compares with the file. The index of an EXCLUDE constraint
+     * (PostgreSQL) that the file does not have is not one of them: generate prints the SQL of the constraint (#796).
+     *
+     * @return Index[]
+     */
+    private static function morphIndexes(string $schema, string $tableName, Indexes $fileSet): array
+    {
+        $adapter = self::$database->adapter;
+        $indexes = $adapter->listIndexes($schema, $tableName);
+        if (!$adapter instanceof Postgresql) {
+            return $indexes;
+        }
+
+        $exclusions = $adapter->listExclusions($schema, $tableName);
+
+        return array_filter(
+            $indexes,
+            static fn (Index $index): bool => !isset($exclusions[$index->getName()])
+                || $fileSet->named($index->getName()) !== null
+        );
     }
 
     /**
@@ -2389,7 +2431,7 @@ class Migration
 
         $fileIndexes  = $file->indexes();
         $fileSet      = Indexes::fromIterable($fileIndexes);
-        $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
+        $tableIndexes = self::morphIndexes($schemaName, $tableName, $fileSet);
         $tableSet     = Indexes::fromIterable($tableIndexes);
         foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes, $retyped) as $name) {
             $fileIndex  = $fileSet->named($name);
@@ -2582,7 +2624,8 @@ class Migration
         TableDefinition $table,
         array $nullFields
     ): void {
-        $tableIndexes = self::$database->adapter->listIndexes($schema, $tableName);
+        $fileSet      = Indexes::fromIterable($table->indexes());
+        $tableIndexes = self::morphIndexes($schema, $tableName, $fileSet);
         $diff         = KeyDiff::between(
             $dialect,
             $schema,
@@ -2595,7 +2638,6 @@ class Migration
             $this->dropForeignKey($tableName, $schema, $name);
         }
 
-        $fileSet  = Indexes::fromIterable($table->indexes());
         $tableSet = Indexes::fromIterable($tableIndexes);
         try {
             foreach ($diff->dropForeignKeyIndexes as $name) {

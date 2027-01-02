@@ -242,9 +242,8 @@ class Postgresql extends AbstractAdapter
 
     /**
      * PostgreSQL does not drop the index of a UNIQUE constraint: the constraint goes, and its index
-     * has the same name (#792). An EXCLUDE constraint stays refused: generate writes it as a plain
-     * index, so the file does not show its rule. A UNIQUE constraint with WITHOUT OVERLAPS
-     * (PostgreSQL 18, conperiod) also stays refused: an index does not have its rule.
+     * has the same name (#792). An EXCLUDE constraint (#796) and a UNIQUE constraint with WITHOUT
+     * OVERLAPS (PostgreSQL 18, conperiod) stay refused: an index does not have their rule.
      */
     public function dropIndex(string $table, string $schema, string $name): void
     {
@@ -426,6 +425,43 @@ class Postgresql extends AbstractAdapter
             . " AND c.relkind IN ('r', 'p')" . ($visible > 0 ? ' AND a.attnum > 0' : ''),
             ['schema' => $schema, 'table' => $table]
         )['columns'] > $visible;
+    }
+
+    /**
+     * The EXCLUDE constraints of the table, by name, with the SQL that adds each of them. The name is also the
+     * name of the index. As in a migration file, the table has no schema. A partition gets the constraint of its
+     * partitioned table: its SQL is an empty text (#796).
+     *
+     * @return array<int|string, string>
+     */
+    public function listExclusions(string $schema, string $table): array
+    {
+        $t    = $this->connection->quoteIdentifier($table);
+        $rows = $this->connection->fetchAll(
+            // No regclass: it needs a right on the schema
+            "SELECT con.conname,
+                    con.conparentid <> 0          AS is_inherited,
+                    pg_get_constraintdef(con.oid) AS definition
+             FROM pg_catalog.pg_constraint con
+             JOIN pg_catalog.pg_class t     ON t.oid = con.conrelid
+             JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+             WHERE con.contype = 'x'
+             AND   t.relname   = :table
+             AND   n.nspname   = :schema
+             ORDER BY con.conname",
+            ['schema' => $schema, 'table' => $table]
+        );
+
+        $exclusions = [];
+        foreach ($rows as $row) {
+            $name = $this->connection->quoteIdentifier($row['conname']);
+
+            $exclusions[$row['conname']] = $row['is_inherited']
+                ? ''
+                : "ALTER TABLE {$t} ADD CONSTRAINT {$name} {$row['definition']}";
+        }
+
+        return $exclusions;
     }
 
     public function listIndexes(string $schema, string $table): array

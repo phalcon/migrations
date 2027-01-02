@@ -1126,6 +1126,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      database that a `run` of an old file made, find and correct the rows that the correct rule
      refuses. Then a new version with the correct index makes the index again
      ([#794](https://github.com/phalcon/migrations/issues/794)).
+112. PostgreSQL: find the `EXCLUDE` constraints. To list them, use
+     `SELECT conrelid::regclass, conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'x'`.
+     A migration file of an earlier version has a plain index in place of such a constraint. Thus
+     a database that a `run` of such a file made accepts rows that the constraint refuses. Now
+     `generate` does not write this index, and prints the SQL that adds the constraint. In a
+     database that a `run` of an old file made, find and correct the rows that the constraint
+     refuses. Then run `generate` again for such a table, and put two statements in the method
+     `up()` of the new version: `ALTER TABLE <table> DROP CONSTRAINT IF EXISTS <name>`, and then
+     the SQL of `generate`. Thus each database gets the constraint: a new one, one that an old
+     file made, and one that has the constraint. Do not use the method `afterCreateTable()` of
+     the new version: it does not run, because the old version makes the table
+     ([#796](https://github.com/phalcon/migrations/issues/796)).
 
 ### Changes you can see
 
@@ -1501,6 +1513,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     Index('users_email', ['email'], 'UNIQUE')`). On PostgreSQL, the text of an expression also
     has its `COLLATE`. A `run` of the file makes the same index (was an index with another
     rule) ([#794](https://github.com/phalcon/migrations/issues/794));
+  - PostgreSQL: no index for an `EXCLUDE` constraint (was a plain index, which has no such rule).
+    `generate` prints the SQL that adds the constraint
+    ([#796](https://github.com/phalcon/migrations/issues/796));
   - MySQL (not MariaDB): a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for
     example `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00`
     is `""` (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));
@@ -1616,6 +1631,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   makes the index of the file, when a column or an expression has a collation in the table and no
   collation in the file. Before, the morph did not find this difference: see step 111
   ([#794](https://github.com/phalcon/migrations/issues/794)).
+- PostgreSQL: the morph keeps an `EXCLUDE` constraint that the file does not have. Before, the
+  `run` stopped with `FailedToDropIndex`. When a version drops a column of the constraint,
+  PostgreSQL drops the constraint with it, also when the constraint has a condition. Before, a
+  `run` with such a condition stopped ([#796](https://github.com/phalcon/migrations/issues/796)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with
