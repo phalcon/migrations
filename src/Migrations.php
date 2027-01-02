@@ -1299,7 +1299,8 @@ class Migrations
      * The scope is all the tables ("@"), the tables of the prefix, or the tables of the list. The
      * log table never gets a drop. With no table in the database other than the log table, there
      * is no drop: a database with no table is not a drop of all the tables. generate then stops
-     * for a list (#782), and a prefix with no table stops before this.
+     * for a list (#782). A prefix with no table stops before this, and a prefix that only the log
+     * table has gets no drop.
      * The database does not show a table on which the user has no right: generate stops for such
      * a table (#767).
      *

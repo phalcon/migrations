@@ -26,7 +26,8 @@ class DatabaseTableNotFound extends RuntimeException
             . ' an empty name), the table was dropped, it is not a table that generate supports (for example a view,'
             . ' a temporary table, a foreign table or a table of an extension), the user of the connection has no'
             . ' right on it, or the configuration has the name of another database or schema. Correct the name or the'
-            . ' configuration, or leave the name out of generate.'
+            . ' configuration, or leave the name out of generate. To drop the last table of a database, write its drop'
+            . ' file by hand.'
         );
     }
 }

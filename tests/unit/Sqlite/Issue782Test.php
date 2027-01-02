@@ -66,4 +66,28 @@ final class Issue782Test extends AbstractSqliteTestCase
         $this->assertSame(['.', '..', '1.0.0'], scandir($this->dir));
         $this->assertInstanceOf(DatabaseTableNotFound::class, $error);
     }
+
+    /**
+     * The prefix matches the log table, so generate does not stop
+     */
+    public function testGenerateWithAPrefixOfOnlyTheLogTableWritesNoDropFile(): void
+    {
+        $this->writeTable('1.0.0', 'phalcon_782', ['id']);
+        $this->runVersions();
+        $this->getPhalconDb()->execute('DROP TABLE phalcon_782');
+
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => [$this->dir],
+                'tableName'     => 'phalcon*',
+                'version'       => '1.1.0',
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+
+        $this->assertFileDoesNotExist($this->dir . '/1.1.0/phalcon_782.php');
+    }
 }

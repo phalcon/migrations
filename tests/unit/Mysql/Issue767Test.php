@@ -50,6 +50,18 @@ final class Issue767Test extends AbstractMysqlTestCase
     }
 
     /**
+     * The user sees no table, but the cause is not a database with no table (#782)
+     */
+    public function testGenerateStopsForAListWithNoRightOnATable(): void
+    {
+        $this->getPhalconDb()->execute(
+            'GRANT EXECUTE ON `' . $_ENV['MYSQL_TEST_DB_DATABASE'] . "`.* TO 'issue_767'@'%'"
+        );
+
+        $this->assertStops('issue_767_b');
+    }
+
+    /**
      * The view has the name of the dropped table
      */
     public function testGenerateWritesTheDropFileForAViewThatTheUserSees(): void
