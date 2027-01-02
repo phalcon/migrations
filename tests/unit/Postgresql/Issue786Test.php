@@ -303,13 +303,16 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The server does not drop the index of a constraint: the run stops, and the rule of the table stays. With no
-     * transaction, a second statement for the keys (#790) would give another error.
+     * The server does not drop the index that a foreign key of another table needs: the run stops, and the rule of the
+     * table stays. With no transaction, a second statement for the keys (#790) would give another error.
      */
-    public function testRunStopsForTheIndexOfAConstraint(): void
+    public function testRunStopsWhenAnotherTableNeedsTheIndex(): void
     {
-        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note', 'state'], 'UNIQUE')");
-        $this->createTable('PRIMARY KEY (id), CONSTRAINT issue_786_ix UNIQUE (note) INCLUDE (state)');
+        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note'], 'UNIQUE', include: ['state'])");
+        $this->writeIndex('1.0.1', "new Index('issue_786_ix', ['note', 'state'], 'UNIQUE')");
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+        $this->assertNull($error);
+        Migration::getAdapter()->execute('CREATE TABLE issue_786_b (note INTEGER REFERENCES issue_786 (note))');
 
         [, $error] = $this->runVersions(['skip-transaction' => true]);
 

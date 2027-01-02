@@ -218,9 +218,26 @@ class Postgresql extends AbstractAdapter
         $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT IF EXISTS {$n}");
     }
 
+    /**
+     * PostgreSQL does not drop the index of a UNIQUE constraint: the constraint goes, and its index
+     * has the same name (#792). An EXCLUDE constraint stays refused: generate writes it as a plain
+     * index, so the file does not show its rule.
+     */
     public function dropIndex(string $table, string $schema, string $name): void
     {
-        $n = $this->connection->quoteIdentifier($name);
+        $t          = $this->qualifyTable($table, $schema);
+        $n          = $this->connection->quoteIdentifier($name);
+        $constraint = $this->connection->fetchValue(
+            'SELECT conname FROM pg_catalog.pg_constraint'
+            . " WHERE conrelid = to_regclass(:table) AND conname = :name AND contype = 'u'",
+            ['table' => $t, 'name' => $name]
+        );
+        if (is_string($constraint)) {
+            $this->connection->execute("ALTER TABLE {$t} DROP CONSTRAINT {$n}");
+
+            return;
+        }
+
         if ($schema !== '') {
             $n = $this->connection->quoteIdentifier($schema) . '.' . $n;
         }
