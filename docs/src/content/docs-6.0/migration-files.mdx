@@ -716,7 +716,7 @@ public function up(): void
 }
 ```
 
-When only the constraint is new, `generate` prints the message and writes no version: write the new version by hand. In `execute()`, write `??` for an operator with a `?`, for example `data ?? 'k'`, because PDO reads a `?` as a placeholder.
+When only the constraint is new, `generate` prints the message and writes no version: write the new version by hand. In `execute()`, write `??` for an operator with a `?`, for example `data ?? 'k'`. See [Custom SQL](/6.0/migration-methods#custom-sql).
 
 For a partition, `generate` prints no message for a constraint of its partitioned table: PostgreSQL adds the constraint to each partition.
 

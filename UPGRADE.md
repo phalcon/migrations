@@ -1138,6 +1138,21 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      file made, and one that has the constraint. Do not use the method `afterCreateTable()` of
      the new version: it does not run, because the old version makes the table
      ([#796](https://github.com/phalcon/migrations/issues/796)).
+113. PostgreSQL: find the columns in your files that have `??` in a `default` or in `generated`, which you
+     wrote for the JSONB operator `?` (also `??|` and `??&`). Write one `?`: the package now sends the
+     text of the file with no change, also when a version adds or changes a column. In the SQL that you
+     send with `getConnection()->execute()`, `??` stays necessary. With PHP 8.2 or 8.3, also find the
+     texts that a `run` changed. When a default, a comment, the expression of a generated column or the
+     bound of a partition had a backslash before a quote and a later `?`, a version that added or changed
+     it stored `$1` in place of the `?`, with no message. To find the defaults and the expressions, use
+     `SELECT adrelid::regclass, pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) ~ '\$[0-9]'`.
+     To find the comments, use
+     `SELECT objoid::regclass, objsubid, description FROM pg_description WHERE classoid = 'pg_class'::regclass AND description ~ '\$[0-9]'`.
+     To find the bounds, use
+     `SELECT oid::regclass, pg_get_expr(relpartbound, oid) FROM pg_class WHERE pg_get_expr(relpartbound, oid) ~ '\$[0-9]'`.
+     To correct a default or a comment, write a new version with the same file. Correct the other texts
+     with SQL. Do not run `generate` on such a database before: it writes the wrong text in the file
+     ([#798](https://github.com/phalcon/migrations/issues/798)).
 
 ### Changes you can see
 
@@ -1635,6 +1650,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `run` stopped with `FailedToDropIndex`. When a version drops a column of the constraint,
   PostgreSQL drops the constraint with it, also when the constraint has a condition. Before, a
   `run` with such a condition stopped ([#796](https://github.com/phalcon/migrations/issues/796)).
+- PostgreSQL: a version can add or change a column with the JSONB operators `?`, `?|` and `?&` in
+  its default or in its expression. Before, the `run` stopped with a syntax error at `$1`. With
+  PHP 8.2 and 8.3, a default, a comment, an expression and the bound of a partition keep each `?`:
+  see step 113 ([#798](https://github.com/phalcon/migrations/issues/798)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with

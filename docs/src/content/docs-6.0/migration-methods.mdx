@@ -264,6 +264,8 @@ return new class extends Migration {
 };
 ```
 
+In the SQL of these methods, a `?` is a placeholder. For an operator with a `?`, for example `?`, `?|` and `?&` of JSONB on PostgreSQL, write `??`, for example `data ?? 'k'`. Give a text as a value, and do not write it in the SQL: with PHP 8.2 and 8.3 on PostgreSQL, PDO also reads a `?` in a text as a placeholder when the SQL has a backslash before a quote. In the definition of a column in `morphTable()`, for example in `default` and `generated`, write one `?`.
+
 On PostgreSQL, the package sets the date style and, with a `schema` in the configuration, the search path of its connection. A `RESET ALL` in a migration removes these settings for the rest of the run, and a `SET` stays for the next versions of the run. To change a setting for one version only, use `SET LOCAL`. It has no effect with `--skip-transaction`.
 
 ## Export data
