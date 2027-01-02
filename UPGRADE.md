@@ -942,18 +942,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     columns, with no message, and a `run` of this file dropped the other columns with their data.
     `generate` now stops with `DatabaseColumnsNotVisible` before it writes a file. Give the user the
     `SELECT` right on the table. On MariaDB, give the rights `SELECT` and `REFERENCES` on the
-    database: with only `SELECT`, MariaDB does not show the foreign keys, and `generate` writes a
-    file with no foreign key. On MySQL and MariaDB, `generate` also stops when the user has the
-    right on each column, but not on the table: the server does not tell that the user sees all the
-    columns. To find the tables with a right on a column, use an administrator. On MySQL and
-    MariaDB, use `SELECT DISTINCT grantee, table_schema, table_name FROM
-    information_schema.column_privileges`. On PostgreSQL, use `SELECT DISTINCT attrelid::regclass
-    FROM pg_attribute WHERE attacl IS NOT NULL AND attrelid >= 16384` in each database. The result
-    can also have a view, or a role in place of the user. If such a user generated files for one of
-    these tables, examine the files before the next `run`: the columns, the primary key, the indexes
-    and the foreign keys can be incomplete. To get the full definition, run `generate` for the table
-    with a user that has all the rights, in an empty folder, and add the missing parts to the old
-    files. If a `run` dropped columns from a database, restore them and their data from a backup
+    database: with only `SELECT`, MariaDB does not show the rules of the foreign keys (see step
+    104). On MySQL and MariaDB, `generate` also stops when the user has the right on each column,
+    but not on the table: the server does not tell that the user sees all the columns. To find the
+    tables with a right on a column, use an administrator. On MySQL and MariaDB, use `SELECT
+    DISTINCT grantee, table_schema, table_name FROM information_schema.column_privileges`. On
+    PostgreSQL, use `SELECT DISTINCT attrelid::regclass FROM pg_attribute WHERE attacl IS NOT NULL
+    AND attrelid >= 16384` in each database. The result can also have a view, or a role in place of
+    the user. If such a user generated files for one of these tables, examine the files before the
+    next `run`: the columns, the primary key, the indexes and the foreign keys can be incomplete. To
+    get the full definition, run `generate` for the table with a user that has all the rights, in an
+    empty folder, and add the missing parts to the old files. If a `run` dropped columns from a
+    database, restore them and their data from a backup
     ([#763](https://github.com/phalcon/migrations/issues/763)).
 99. If a class of your code implements `Phalcon\Migrations\Db\Adapter\AdapterInterface` and does not
     extend `AbstractAdapter`, add the method `hidesColumns(string $schema, string $table, int
@@ -1010,6 +1010,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      give the name of their schema: with an empty `schema`, `generate --table=users` writes a drop
      file for a table that the default schema does not have
      ([#776](https://github.com/phalcon/migrations/issues/776)).
+104. MariaDB: examine the files that a user with only the `SELECT` right generated. MariaDB does not
+     show the rules (`ON UPDATE` and `ON DELETE`) of the foreign keys to such a user. `generate`
+     wrote a file with no foreign key, with no message, and a `run` of this file dropped the foreign
+     keys of the table. `generate` now stops with `DatabaseReferencesNotVisible` before it writes a
+     file. Give the user the rights `SELECT` and `REFERENCES` on the database. Then run `generate`
+     for these tables in an empty folder, and add the missing foreign keys to the old files before
+     the next `run`. If a `run` dropped foreign keys from a database, add them again with a new
+     version ([#778](https://github.com/phalcon/migrations/issues/778)).
 
 ### Changes you can see
 
