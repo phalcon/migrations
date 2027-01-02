@@ -112,6 +112,7 @@ use function rsort;
 use function rtrim;
 use function sort;
 use function sprintf;
+use function str_contains;
 use function str_pad;
 use function str_starts_with;
 use function strpbrk;
@@ -1125,13 +1126,20 @@ class Migration
             }
 
             foreach ($diff->dropForeignKeyIndexes as $name) {
-                $dropIndexes[] = [$migration, $tableName, $name];
+                $dropIndexes[] = [$migration, $tableName, $name, $definition];
             }
         }
 
         // The index of a dropped foreign key can be the key of a foreign key of a later table
-        foreach ($dropIndexes as [$migration, $tableName, $name]) {
-            $migration->dropIndex($tableName, $schema, $name);
+        foreach ($dropIndexes as [$migration, $tableName, $name, $definition]) {
+            try {
+                $migration->dropIndex($tableName, $schema, $name);
+            } catch (FailedToDropIndex $error) {
+                // Another foreign key needs the index: morphKeys() drops it with the new keys (#790)
+                if (!$definition->changesIndexes()) {
+                    throw $error;
+                }
+            }
         }
     }
 
@@ -2339,7 +2347,14 @@ class Migration
             }
 
             $this->reportLostOptions($tableName, $tableSet->named($name), $fileIndex);
-            $this->dropIndex($tableName, $schemaName, $name);
+            try {
+                $this->dropIndex($tableName, $schemaName, $name);
+            } catch (FailedToDropIndex $error) {
+                // A foreign key needs the index: morphKeys() drops it with the new keys (#790)
+                if (!self::$database->adapter instanceof Mysql) {
+                    throw $error;
+                }
+            }
         }
     }
 
@@ -2514,13 +2529,13 @@ class Migration
             $this->dropForeignKey($tableName, $schema, $name);
         }
 
-        foreach ($diff->dropForeignKeyIndexes as $name) {
-            $this->dropIndex($tableName, $schema, $name);
-        }
-
         $fileSet  = Indexes::fromIterable($table->indexes());
         $tableSet = Indexes::fromIterable($tableIndexes);
         try {
+            foreach ($diff->dropForeignKeyIndexes as $name) {
+                $this->dropIndex($tableName, $schema, $name);
+            }
+
             foreach ($diff->dropIndexes as $name) {
                 $this->reportLostOptions($tableName, $tableSet->named($name), $fileSet->named($name));
                 $this->dropIndex($tableName, $schema, $name);
@@ -2626,9 +2641,12 @@ class Migration
             throw $error;
         }
 
-        $indexes = Indexes::fromIterable($adapter->listIndexes($schemaName, $tableName));
-        $drops   = array_values(array_intersect($diff->dropIndexes, $indexes->names()));
+        $drops = [];
         try {
+            $indexes = Indexes::fromIterable($adapter->listIndexes($schemaName, $tableName));
+            $drops   = array_values(
+                array_intersect([...$diff->dropForeignKeyIndexes, ...$diff->dropIndexes], $indexes->names())
+            );
             $adapter->replaceKeys(
                 $tableName,
                 $schemaName,
@@ -2638,9 +2656,14 @@ class Migration
                 $diff->addIndexes
             );
         } catch (Throwable $e) {
-            throw $drops === []
-                ? new FailedToDropPrimaryKey($tableName, $this->getMigrationName(), $e)
-                : new FailedToDropIndex($drops[0], $tableName, $this->getMigrationName(), $e);
+            throw match (true) {
+                // MariaDB refuses the copy with this number: the first error tells the cause
+                str_contains($e->getMessage(), 'errno: 150') => $error,
+                $drops !== [] => new FailedToDropIndex($drops[0], $tableName, $this->getMigrationName(), $e),
+                $error instanceof FailedToDropPrimaryKey
+                    => new FailedToDropPrimaryKey($tableName, $this->getMigrationName(), $e),
+                default => $error,
+            };
         }
 
         foreach ($drops as $name) {

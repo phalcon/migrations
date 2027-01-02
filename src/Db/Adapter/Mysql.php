@@ -402,7 +402,8 @@ class Mysql extends AbstractAdapter
 
     /**
      * Drops and adds the keys in one statement: MySQL refuses a foreign key or an AUTO_INCREMENT column with no
-     * key, also between two statements (#790). An error changes no key.
+     * key, also between two statements (#790). An error changes no key. Only a copy of the table makes MariaDB
+     * check the foreign keys: else it accepts new keys that leave a foreign key with no index.
      *
      * @param string[] $dropIndexes
      * @param Index[]  $addIndexes
@@ -430,6 +431,10 @@ class Mysql extends AbstractAdapter
 
         foreach ($addIndexes as $index) {
             $parts[] = substr($this->buildAddIndexSql($table, $schema, $index), strlen($alter));
+        }
+
+        if ($this->isMariadb()) {
+            $parts[] = 'ALGORITHM=COPY';
         }
 
         $this->connection->executeDdl($alter . implode(', ', $parts));
