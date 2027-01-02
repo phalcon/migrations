@@ -574,7 +574,22 @@ The index <name> of the table <table>: the database gives the condition '<server
 
 A primary key cannot have a condition: such a file stops with `IndexWhereNotValid`. MySQL has no partial indexes: the add of such an index stops with the message of `IndexWhereNotSupported`, before its SQL.
 
-The package does not keep the other parts of an index. On PostgreSQL, these are for example the method (`USING hash`), the operator class, `COLLATE`, `DESC`, `NULLS FIRST` and `NULLS NOT DISTINCT`, and the `INCLUDE` columns become usual columns of the index. On SQLite, these are `COLLATE` and `DESC` of a column.
+On PostgreSQL, an index can have columns that are not a part of its key (`INCLUDE`). The rule of a `UNIQUE` index or of a primary key is for the key columns only. From PostgreSQL 15, a `UNIQUE` index can also refuse two rows with `NULL` (`NULLS NOT DISTINCT`). The arguments `include` and `nullsNotDistinct` of `Index` give these parts, also together with `where`:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+
+$indexes = [
+    new Index('users_pkey', ['id'], 'PRIMARY KEY', include: ['email']),
+    new Index('users_note', ['note'], 'UNIQUE', include: ['state'], nullsNotDistinct: true),
+];
+```
+
+`generate` writes these parts, and the morph compares them: another list of `INCLUDE` columns, or another order, makes the index again. MySQL and SQLite have no such parts: the add of such an index stops with the message of `IndexOptionNotSupported`, before its SQL.
+
+The package does not keep the other parts of an index. On PostgreSQL, these are for example the method (`USING hash`), the operator class, `COLLATE`, `DESC` and `NULLS FIRST`. On SQLite, these are `COLLATE` and `DESC` of a column.
 
 ## Foreign key definition
 
@@ -650,6 +665,14 @@ The index <name> of the table <table> has the condition '<condition>' and the mi
 ```
 
 The morph drops these indexes, and the indexes on an expression or with a condition that the file changes, before the column changes: MySQL refuses to drop or to rename a column that an index on an expression uses, and SQLite refuses to drop a column that the condition of an index uses.
+
+When the table has an index or a primary key with `INCLUDE` columns or with `NULLS NOT DISTINCT` (PostgreSQL), and the file has this index with no such part, the morph makes the index again and prints one of these messages. The new index can have a weaker rule:
+
+```
+The index <name> of the table <table> has INCLUDE columns and the index of the migration file does not: the morph makes the index of the file
+The index <name> of the table <table> has NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file
+The index <name> of the table <table> has INCLUDE columns and NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file
+```
 
 ## Table options
 

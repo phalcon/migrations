@@ -1059,6 +1059,21 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      setting `extra_float_digits` of 0 or less, does not show all the digits: set it to 3 for the
      role before `generate --data`
      ([#784](https://github.com/phalcon/migrations/issues/784)).
+108. PostgreSQL: find the indexes, the `UNIQUE` constraints and the primary keys with `INCLUDE`
+     columns or with `NULLS NOT DISTINCT`. To list them, use `SELECT indexrelid::regclass,
+     pg_get_indexdef(indexrelid) FROM pg_index WHERE pg_get_indexdef(indexrelid) ~
+     'INCLUDE|NULLS NOT DISTINCT'`. A migration file of an earlier version has the `INCLUDE` columns
+     as usual columns of the index, and no `NULLS NOT DISTINCT`. Thus a database that a `run` of such a file
+     made has a weaker rule. For example, for `PRIMARY KEY (id) INCLUDE (state)` it has `PRIMARY KEY
+     (id, state)`, and accepts the same `id` two times. A `run` or a rollback of such a file now
+     also changes a table that has the correct index: it makes the index of the file, and prints a
+     line. Before, the index of this table did not change. PostgreSQL refuses the drop of the index
+     of a `UNIQUE` constraint, and the `run` stops with `FailedToDropIndex`. Before the first `run`,
+     run `generate` again for such a table, or correct the file, for example `new
+     Index('users_note', ['note'], 'UNIQUE', include: ['state'])` or `new Index('users_note',
+     ['note'], 'UNIQUE', nullsNotDistinct: true)`. In a database that a `run` of an old file made,
+     find and correct the rows that the correct rule refuses. Then a new version with the correct
+     index makes the index again ([#786](https://github.com/phalcon/migrations/issues/786)).
 
 ### Changes you can see
 
@@ -1421,6 +1436,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     Index('subs_one_active', ['user_id'], 'UNIQUE', where: 'state = 1')` (was `new
     Index('subs_one_active', ['user_id'], 'UNIQUE')`). A `run` of the file makes the partial index
     (was an index for all the rows) ([#747](https://github.com/phalcon/migrations/issues/747));
+  - PostgreSQL: an index has its `INCLUDE` columns and its `NULLS NOT DISTINCT`, for example `new
+    Index('users_note', ['note'], 'UNIQUE', include: ['state'])` (was `new Index('users_note',
+    ['note', 'state'], 'UNIQUE')`). A `run` of the file makes the same index (was an index with a
+    weaker rule) ([#786](https://github.com/phalcon/migrations/issues/786));
   - MySQL (not MariaDB): a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for
     example `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00`
     is `""` (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));
