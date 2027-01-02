@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Sqlite;
 
+use PDOException;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Migrations;
@@ -24,6 +25,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 use function copy;
+use function file_get_contents;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
@@ -88,6 +90,26 @@ final class Issue794Test extends AbstractSqliteTestCase
     }
 
     /**
+     * An index with an expression can use the column in the expression: the package does not drop it, and SQLite
+     * refuses the drop of the column
+     */
+    public function testDropOfTheColumnKeepsAnIndexOnAnExpression(): void
+    {
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (note COLLATE NOCASE, abs(state))');
+        $adapter = Migration::getAdapter();
+
+        try {
+            $adapter->dropColumn('issue_794', '', 'note');
+            $this->fail('The index did not stop the drop of the column');
+        } catch (PDOException $error) {
+            $this->assertStringContainsString('issue_794_ix', $error->getMessage());
+        }
+
+        $this->assertContains('note', $this->columnNames('issue_794'));
+        $this->assertSame(['issue_794_ix'], $this->indexNames('issue_794'));
+    }
+
+    /**
      * The file has the COLLATE, a run on a new database makes the same index, and the next version with the same file
      * changes no index
      *
@@ -111,6 +133,21 @@ final class Issue794Test extends AbstractSqliteTestCase
         $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
         $this->assertStringNotContainsString('CREATE INDEX', $output);
         $this->assertSame($expected, $this->indexParts());
+    }
+
+    /**
+     * The collation has the name of its column, also in an index with more columns
+     */
+    public function testGenerateWritesTheCollationByTheColumnName(): void
+    {
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (state, note COLLATE NOCASE)');
+
+        $this->generate();
+
+        $this->assertStringContainsString(
+            "['state', 'note'], '', collations: ['note' => 'NOCASE']",
+            (string) file_get_contents($this->dir . '/1.0.0/issue_794.php')
+        );
     }
 
     /**
@@ -167,7 +204,8 @@ final class Issue794Test extends AbstractSqliteTestCase
         Migration::setup(static::getMigrationsConfig());
 
         $this->assertNull($error);
-        $this->assertStringNotContainsString(' INDEX "issue_794_ix"', $output);
+        $this->assertStringContainsString('1.0.0 was successfully migrated', $output);
+        $this->assertStringNotContainsString(' INDEX IF ', $output);
     }
 
     /**
