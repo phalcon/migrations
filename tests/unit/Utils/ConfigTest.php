@@ -368,6 +368,14 @@ final class ConfigTest extends AbstractTestCase
     }
 
     /**
+     * The default schema of the database, as with no schema (#776)
+     */
+    public function testFromArrayWithEmptySchemaGivesNoSchema(): void
+    {
+        $this->assertNull(Config::fromArray(['database' => ['schema' => '']])->schema);
+    }
+
+    /**
      * A framework config object gives its lists as objects
      *
      * @see https://github.com/phalcon/migrations/issues/737

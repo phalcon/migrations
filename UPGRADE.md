@@ -996,6 +996,20 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      can stop with `MissedVersionSharesTables` for a missed version with such a name. If two of the
      names have the same first 63 bytes, they are one table in the database: give one of the tables
      another name ([#774](https://github.com/phalcon/migrations/issues/774)).
+103. MySQL and MariaDB: if your configuration has an empty `schema` (`'schema' => ''`), for example
+     from an environment variable with no value, examine the drop files in your migrations folder.
+     To list them, use `grep -rl 'dropTable(' .` in this folder. The package looked for the tables
+     in a schema with no name. Thus `generate --table=users` wrote a drop file for the table `users`
+     of the migrations, although the table exists, and a `run` of this file dropped the table with
+     its rows. If a table must stay, remove its drop file before the next `run`. If a `run` dropped
+     a table, restore it from a backup. Version 5.0.0 wrote a file with no `'columns'` for such a
+     table: see step 81. An empty `schema` is now the same as no `schema`: the package uses the
+     default schema. Thus `clean --force` now drops the tables of this schema: before, it dropped no
+     table, but made the log empty. An empty `schema` now also works for PostgreSQL, where each
+     connection stopped with a syntax error. If your tables are not in the default schema, always
+     give the name of their schema: with an empty `schema`, `generate --table=users` writes a drop
+     file for a table that the default schema does not have
+     ([#776](https://github.com/phalcon/migrations/issues/776)).
 
 ### Changes you can see
 

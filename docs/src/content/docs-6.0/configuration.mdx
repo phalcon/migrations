@@ -15,7 +15,7 @@ The configuration has two sections: `database` and `application`.
 | `username` | Database user name                                                                                                                                                        |
 | `password` | Database password                                                                                                                                                         |
 | `dbname`   | Database name. For SQLite, the path to the database file                                                                                                                  |
-| `schema`   | Schema that the package reads and changes. Default: the `dbname` value (MySQL), `public` (PostgreSQL). For PostgreSQL, the package also sets `search_path` to this schema |
+| `schema`   | Schema that the package reads and changes. Default, also for an empty text: the `dbname` value (MySQL), `public` (PostgreSQL). If your tables are in another schema, always give its name: `generate --table` writes a drop file for a table of the migrations that the schema does not have. For PostgreSQL, when you set `schema`, the package also sets `search_path` to it |
 | `charset`  | Character set of the connection (MySQL only). Default: `utf8mb4`. With another character set, for example `utf8` or `latin1`, `generate` writes `?` in the data file for each character that the set does not have, and a `run` can stop or write wrong characters: use `utf8mb4` for both |
 
 ## Application options

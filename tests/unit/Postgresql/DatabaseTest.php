@@ -22,6 +22,20 @@ use Phalcon\Migrations\Utils\Config;
  */
 final class DatabaseTest extends AbstractPostgresqlTestCase
 {
+    /**
+     * The connection stopped with a syntax error: SET search_path TO ""
+     *
+     * @see https://github.com/phalcon/migrations/issues/776
+     */
+    public function testEmptySchemaIsTheDefaultOfTheDialect(): void
+    {
+        $config = Config::fromArray([
+            'database' => ['schema' => ''] + static::getMigrationsConfig()->toArray(),
+        ]);
+
+        $this->assertSame('public', Database::fromConfig($config)->schema);
+    }
+
     public function testSchemaIsTheDefaultOfTheDialect(): void
     {
         $database = static::getMigrationsConfig()->toArray();
