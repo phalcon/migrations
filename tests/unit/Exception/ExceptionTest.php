@@ -30,6 +30,7 @@ use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DatabaseTableNotVisible;
@@ -235,6 +236,14 @@ final class ExceptionTest extends AbstractTestCase
                 . ' right on some columns, but no SELECT right on the table. Give the user the SELECT right on the'
                 . ' table (on MariaDB, the rights SELECT and REFERENCES on the database), or leave the table out of'
                 . ' generate.',
+            ],
+            'DatabaseReferencesNotVisible' => [
+                DatabaseReferencesNotVisible::class,
+                ['users'],
+                RuntimeException::class,
+                "The database hides the rules (ON UPDATE and ON DELETE) of the foreign keys of the table 'users' from"
+                . ' the user of the connection: on MariaDB, a user with only the SELECT right does not see them. Give'
+                . ' the user the rights SELECT and REFERENCES on the database.',
             ],
             'DatabaseTableHasNoColumns' => [
                 DatabaseTableHasNoColumns::class,
