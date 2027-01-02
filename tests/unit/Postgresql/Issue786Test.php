@@ -25,6 +25,8 @@ use Throwable;
 
 use function array_column;
 use function copy;
+use function explode;
+use function implode;
 use function mkdir;
 use function ob_end_clean;
 use function ob_start;
@@ -90,6 +92,8 @@ final class Issue786Test extends AbstractPostgresqlTestCase
         $this->assertStringContainsString('1.0.1 was successfully migrated', $second);
         $this->assertStringNotContainsString('DROP INDEX', $second);
         $this->assertStringNotContainsString(' INDEX "issue_786_ix"', $second);
+        // PostgreSQL before 15 does not have this column
+        $this->assertStringNotContainsString('.indnullsnotdistinct', $second);
     }
 
     /**
@@ -132,6 +136,24 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL 15.4 accepts NULLS NOT DISTINCT for the index of a primary key and a later version refuses it, but
+     * no server reads it in PRIMARY KEY
+     */
+    public function testPrimaryKeyHasNoNullsNotDistinct(): void
+    {
+        $this->createTable('PRIMARY KEY (id)');
+        $adapter = Migration::getAdapter();
+        $adapter->execute(
+            'UPDATE pg_index SET indnullsnotdistinct = true'
+            . " WHERE indrelid = '" . Migration::getSchema() . ".issue_786'::regclass"
+        );
+
+        $indexes = $adapter->listIndexes((string) Migration::getSchema(), 'issue_786');
+
+        $this->assertFalse($indexes['issue_786_pkey']->isNullsNotDistinct());
+    }
+
+    /**
      * Each change of a part makes the index again, also in a rollback
      */
     public function testRunChangesTheParts(): void
@@ -153,6 +175,21 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file does not have the index: a usual drop, with no line about its parts
+     */
+    public function testRunDropsAnIndexWithIncludedColumns(): void
+    {
+        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note'], include: ['state'])");
+        $this->writeTable('1.0.1', 'issue_786', ['id', 'note', 'state']);
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame(['issue_786_pkey'], $this->indexNames('issue_786'));
+        $this->assertStringNotContainsString('INCLUDE', $output);
+    }
+
+    /**
      * The server drops the primary key with its included column: the key of the file comes back
      */
     public function testRunDropsTheIncludedColumn(): void
@@ -169,6 +206,32 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The file of an earlier version made the included column NOT NULL. The drop of the key before the morph, as the
+     * upgrade guide tells it, lets the column accept NULL again.
+     */
+    public function testRunMakesThePrimaryKeyOfAnOldFileAgain(): void
+    {
+        $this->writeTable('1.0.0', 'issue_786', ['id', 'note', 'state']);
+        $this->replaceInFile('1.0.0', 'issue_786', "['id'], 'PRIMARY')", "['id', 'state'], 'PRIMARY')");
+        $this->writeTable('1.0.1', 'issue_786', ['id', 'note', 'state']);
+        $this->replaceInFile('1.0.1', 'issue_786', "['id'], 'PRIMARY')", "['id'], 'PRIMARY', include: ['state'])");
+        $this->replaceInFile('1.0.1', 'issue_786', "'state', [", "'state', ['notNull' => false, ");
+        $this->wrapMorphTable(
+            '1.0.1',
+            'issue_786',
+            "\$this->getConnection()->dropPrimaryKey('issue_786', '" . Migration::getSchema() . "');\n        ",
+            ''
+        );
+
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertStringEndsWith(' (id) INCLUDE (state)', $this->indexSql('issue_786_pkey'));
+        Migration::getAdapter()->execute('INSERT INTO issue_786 (id, note, state) VALUES (1, 1, NULL)');
+        $this->assertSame([1], $this->ids('issue_786'));
+    }
+
+    /**
      * A file of an earlier version has the included columns as columns of the index, and no NULLS NOT DISTINCT: the
      * rule of the new index is weaker, so the morph says it
      */
@@ -178,6 +241,11 @@ final class Issue786Test extends AbstractPostgresqlTestCase
         "['note'], 'UNIQUE', where: 'id > 0', include: ['state']",
         "['note', 'state'], 'UNIQUE', where: 'id > 0'",
         'INCLUDE columns',
+    ])]
+    #[TestWith([
+        "['note'], 'UNIQUE', include: ['state'], nullsNotDistinct: true",
+        "['note'], 'UNIQUE'",
+        'INCLUDE columns and NULLS NOT DISTINCT',
     ])]
     public function testRunReportsAPartThatTheFileDoesNotHave(string $new, string $old, string $part): void
     {
@@ -192,9 +260,7 @@ final class Issue786Test extends AbstractPostgresqlTestCase
         $this->assertNull($error);
         $this->assertStringNotContainsString($message, $first);
         $this->assertStringContainsString($message, $output);
-        $this->assertStringNotContainsString($part === 'INCLUDE columns' ? 'INCLUDE' : 'NULLS NOT', $this->indexSql(
-            'issue_786_ix'
-        ));
+        $this->assertDoesNotMatchRegularExpression('/INCLUDE|NULLS NOT/', $this->indexSql('issue_786_ix'));
     }
 
     public function testRunReportsAPrimaryKeyWithNoIncludedColumns(): void
@@ -212,6 +278,18 @@ final class Issue786Test extends AbstractPostgresqlTestCase
             $output
         );
         $this->assertStringEndsWith(' (id)', $this->indexSql('issue_786_pkey'));
+    }
+
+    public function testRunReportsNoLineForOtherIncludedColumns(): void
+    {
+        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note'], include: ['state'])");
+        $this->writeIndex('1.0.1', "new Index('issue_786_ix', ['note'], include: ['id'])");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertStringNotContainsString('the morph makes the index', $output);
+        $this->assertStringEndsWith(' (note) INCLUDE (id)', $this->indexSql('issue_786_ix'));
     }
 
     public function testRunStopsForAnIncludedColumnThatTheTableDoesNotHave(): void

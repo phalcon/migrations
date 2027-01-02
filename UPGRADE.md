@@ -1062,18 +1062,25 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
 108. PostgreSQL: find the indexes, the `UNIQUE` constraints and the primary keys with `INCLUDE`
      columns or with `NULLS NOT DISTINCT`. To list them, use `SELECT indexrelid::regclass,
      pg_get_indexdef(indexrelid) FROM pg_index WHERE pg_get_indexdef(indexrelid) ~
-     'INCLUDE|NULLS NOT DISTINCT'`. A migration file of an earlier version has the `INCLUDE` columns
-     as usual columns of the index, and no `NULLS NOT DISTINCT`. Thus a database that a `run` of such a file
-     made has a weaker rule. For example, for `PRIMARY KEY (id) INCLUDE (state)` it has `PRIMARY KEY
+     'INCLUDE|NULLS NOT DISTINCT'`. A migration file of an earlier version has the `INCLUDE`
+     columns as usual columns of the index, and no `NULLS NOT DISTINCT`. Thus a database that a
+     `run` of such a file made has a weaker rule. For example, for `PRIMARY KEY (id) INCLUDE (state)` it has `PRIMARY KEY
      (id, state)`, and accepts the same `id` two times. A `run` or a rollback of such a file now
      also changes a table that has the correct index: it makes the index of the file, and prints a
      line. Before, the index of this table did not change. PostgreSQL refuses the drop of the index
-     of a `UNIQUE` constraint, and the `run` stops with `FailedToDropIndex`. Before the first `run`,
-     run `generate` again for such a table, or correct the file, for example `new
-     Index('users_note', ['note'], 'UNIQUE', include: ['state'])` or `new Index('users_note',
-     ['note'], 'UNIQUE', nullsNotDistinct: true)`. In a database that a `run` of an old file made,
-     find and correct the rows that the correct rule refuses. Then a new version with the correct
-     index makes the index again ([#786](https://github.com/phalcon/migrations/issues/786)).
+     of a `UNIQUE` constraint, of an index or a key that a foreign key of another table uses, and of
+     some indexes of a partition. Then the `run` stops with `FailedToDropIndex` or
+     `FailedToDropPrimaryKey`. It stops with `FailedToAddPrimaryKey` when an included column of the
+     primary key has `NULL`. Before the first `run`, run `generate` again for such a table, or
+     correct the file, for example `new Index('users_note', ['note'], 'UNIQUE', include: ['state'])`
+     or `new Index('users_note', ['note'], 'UNIQUE', nullsNotDistinct: true)`. In a database that a
+     `run` of an old file made, find and correct the rows that the correct rule refuses. Then a new
+     version with the correct index makes the index again. The old file also made each included
+     column of a primary key `NOT NULL`. If such a column must accept `NULL`, drop the key in the
+     `morph()` of the new version, before `morphTable()`:
+     `$this->getConnection()->dropPrimaryKey('users', 'public')`, with your table and schema. Else
+     the `run` stops with `FailedToModifyColumn`
+     ([#786](https://github.com/phalcon/migrations/issues/786)).
 
 ### Changes you can see
 

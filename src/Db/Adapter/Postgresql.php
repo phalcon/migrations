@@ -390,7 +390,8 @@ class Postgresql extends AbstractAdapter
             // partitioned table has the relkind 'p' (#443). A partial index has a
             // condition (#747). The INCLUDE columns come after the indnkeyatts key
             // columns. PostgreSQL before 15 has no column indnullsnotdistinct, so the
-            // read is in the JSON of the row. A primary key has no NULL (#786).
+            // read is in the JSON of the row. An old PostgreSQL 15 can have it on a primary
+            // key, but no server reads it in PRIMARY KEY (#786).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,

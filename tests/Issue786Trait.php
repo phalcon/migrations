@@ -61,6 +61,27 @@ trait Issue786Trait
         }
     }
 
+    /**
+     * On SQLite, the primary key of such a column is in the column
+     */
+    public function testCreateTableStopsForAnAutoIncrementKey(): void
+    {
+        $this->expectException(IndexOptionNotSupported::class);
+
+        Migration::getAdapter()->createTable('issue_786', (string) Migration::getSchema(), [
+            'columns' => [
+                new Column('id', [
+                    'type'          => Column::TYPE_INTEGER,
+                    'notNull'       => true,
+                    'primary'       => true,
+                    'autoIncrement' => true,
+                ]),
+                new Column('state', ['type' => Column::TYPE_INTEGER]),
+            ],
+            'indexes' => [new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY, include: ['state'])],
+        ]);
+    }
+
     public function testRunStops(): void
     {
         $this->writeTable('1.0.0', 'issue_786', ['id', 'state']);
