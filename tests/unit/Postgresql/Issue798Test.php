@@ -68,6 +68,25 @@ final class Issue798Test extends AbstractPostgresqlTestCase
         ];
     }
 
+    /**
+     * PostgreSQL 12 and later accepts an expression in a bound
+     */
+    public function testAttachPartitionKeepsTheOperatorOfTheBound(): void
+    {
+        $adapter = Migration::getAdapter();
+        $adapter->execute('CREATE TABLE issue_798 (b BOOLEAN) PARTITION BY LIST (b)');
+        $adapter->execute('CREATE TABLE issue_798_p (b BOOLEAN)');
+
+        $adapter->attachPartition(
+            'issue_798_p',
+            (string) Migration::getSchema(),
+            'issue_798',
+            "FOR VALUES IN ('{\"a\": 1}'::jsonb ? 'a')"
+        );
+
+        $this->assertSame('FOR VALUES IN (true)', $this->bound());
+    }
+
     public function testAttachPartitionKeepsTheTexts(): void
     {
         $adapter = Migration::getAdapter();
@@ -86,12 +105,7 @@ final class Issue798Test extends AbstractPostgresqlTestCase
 
         $this->assertSame($this->column('issue_798', 'k'), $this->column('issue_798_p', 'k'));
         $this->assertSame($this->column('issue_798', 'b'), $this->column('issue_798_p', 'b'));
-        $this->assertSame(
-            ['bound' => 'FOR VALUES IN (' . self::TEXT . ')'],
-            $adapter->fetchOne(
-                "SELECT pg_get_expr(relpartbound, oid) AS bound FROM pg_class WHERE oid = 'issue_798_p'::regclass"
-            )
-        );
+        $this->assertSame('FOR VALUES IN (' . self::TEXT . ')', $this->bound());
     }
 
     /**
@@ -136,6 +150,13 @@ final class Issue798Test extends AbstractPostgresqlTestCase
 
         $this->assertNull($error);
         $this->assertSame($expected, $this->column('issue_798', 'k'));
+    }
+
+    private function bound(): string
+    {
+        return Migration::getAdapter()->fetchOne(
+            "SELECT pg_get_expr(relpartbound, oid) AS bound FROM pg_class WHERE oid = 'issue_798_p'::regclass"
+        )['bound'];
     }
 
     /**

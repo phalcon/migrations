@@ -398,7 +398,7 @@ class Mysql extends AbstractAdapter
         $old    = $this->connection->quoteIdentifier($current->getName());
         $def    = $this->buildColumnDefinitionSql($new);
 
-        $this->connection->execute("ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}" . $this->positionSql($new));
+        $this->connection->executeDdl("ALTER TABLE {$t} CHANGE COLUMN {$old} {$def}" . $this->positionSql($new));
     }
 
     /**
