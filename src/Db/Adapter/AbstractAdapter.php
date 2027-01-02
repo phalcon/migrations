@@ -98,7 +98,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     public function addColumn(string $table, string $schema, Column $column): void
     {
-        $this->connection->execute($this->buildAddColumnSql($table, $schema, $column));
+        $this->connection->executeDdl($this->buildAddColumnSql($table, $schema, $column));
     }
 
     public function addForeignKey(string $table, string $schema, Reference $reference): void
@@ -121,7 +121,7 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     public function attachPartition(string $table, string $schema, string $parent, string $bound): void
     {
-        $this->connection->execute($this->buildAttachPartitionSql($table, $schema, $parent, $bound));
+        $this->connection->executeDdl($this->buildAttachPartitionSql($table, $schema, $parent, $bound));
     }
 
     public function begin(): void

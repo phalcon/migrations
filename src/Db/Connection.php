@@ -197,7 +197,8 @@ final class Connection
 
     /**
      * Runs a statement that an adapter made, with no placeholders: PDO must not read the operator ? of JSONB in an
-     * expression as a placeholder (#747). In execute(), the SQL of a user has ?? for this operator.
+     * expression as a placeholder (#747). Before PHP 8.4, on PostgreSQL, it also replaces a ? in a text that has \'
+     * before it (#798). In execute(), the SQL of a user has ?? for this operator.
      *
      * @internal
      */

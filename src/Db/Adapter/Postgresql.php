@@ -201,7 +201,7 @@ class Postgresql extends AbstractAdapter
         ));
 
         foreach ($defaults as $column => $default) {
-            $this->connection->execute(
+            $this->connection->executeDdl(
                 'ALTER TABLE ' . $this->qualifyTable($table, $schema)
                 . ' ALTER COLUMN ' . $this->connection->quoteIdentifier($column)
                 . ' SET DEFAULT ' . $default
@@ -710,7 +710,7 @@ class Postgresql extends AbstractAdapter
                 (string) $this->listColumns($schema, $table)[$new->getName()]->getGenerated()
             )
         ) {
-            $this->connection->execute(
+            $this->connection->executeDdl(
                 "ALTER TABLE {$t} ALTER COLUMN {$newName} SET EXPRESSION AS " . $this->expressionSql($generated)
             );
         }
@@ -732,7 +732,7 @@ class Postgresql extends AbstractAdapter
             if ($new->getDefault() === null) {
                 $this->connection->execute("ALTER TABLE {$t} ALTER COLUMN {$newName} DROP DEFAULT");
             } else {
-                $this->connection->execute(
+                $this->connection->executeDdl(
                     "ALTER TABLE {$t} ALTER COLUMN {$newName} SET DEFAULT " . $this->defaultValueSql($new)
                 );
             }
@@ -1163,7 +1163,7 @@ class Postgresql extends AbstractAdapter
 
     private function setColumnComment(string $table, string $schema, Column $column): void
     {
-        $this->connection->execute($this->columnCommentSql($table, $schema, $column));
+        $this->connection->executeDdl($this->columnCommentSql($table, $schema, $column));
     }
 
     /**

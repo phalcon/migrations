@@ -1138,6 +1138,26 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      file made, and one that has the constraint. Do not use the method `afterCreateTable()` of
      the new version: it does not run, because the old version makes the table
      ([#796](https://github.com/phalcon/migrations/issues/796)).
+113. PostgreSQL: find the columns in your files that have `??` in a `default` or in `generated`, which you
+     wrote for the JSONB operator `?` (also `??|` and `??&`). Write one `?`: the package now sends the
+     text of the file with no change, also when a version adds or changes a column. In the SQL that you
+     send with `getConnection()->execute()`, `??` stays necessary. With PHP 8.2 or 8.3, also find the
+     texts that a `run` changed: defaults, comments, the expressions of generated columns and the bounds
+     of partitions. This occurred when the SQL had a backslash before a quote (also a backslash at the
+     end of a text) and a later `?`, `??` or `:name`. In a new table, the two can be in different
+     columns. The database then has `$1` or a higher number in place of a `?` or a `:name`, and `?` in
+     place of `??`, with no message. To find the defaults and the expressions, use
+     `SELECT adrelid::regclass, adnum, pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) ~ '\$[0-9]'`.
+     To find the comments, use
+     `SELECT objoid::regclass, objsubid, description FROM pg_description WHERE classoid = 'pg_class'::regclass AND description ~ '\$[0-9]'`.
+     To find the bounds, use
+     `SELECT oid::regclass, pg_get_expr(relpartbound, oid) FROM pg_class WHERE pg_get_expr(relpartbound, oid) ~ '\$[0-9]'`.
+     Compare each result with your file. The queries do not find a `??` that became `?`: for this, find
+     `??` in the texts of your files. To correct a default or a comment, write a new version with the
+     same file. Correct the other texts with SQL, for example with `psql`. In the SQL of a migration,
+     write the backslash as `\x5c` in an `E` text, for example `E'a\x5c''s ? b'` (in a PHP string with
+     double quotes, `\\x5c`). Do not run `generate` on such a database before: it writes the wrong text
+     in the file ([#798](https://github.com/phalcon/migrations/issues/798)).
 
 ### Changes you can see
 
@@ -1635,6 +1655,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   `run` stopped with `FailedToDropIndex`. When a version drops a column of the constraint,
   PostgreSQL drops the constraint with it, also when the constraint has a condition. Before, a
   `run` with such a condition stopped ([#796](https://github.com/phalcon/migrations/issues/796)).
+- PostgreSQL: a version can add or change a column with the JSONB operators `?`, `?|` and `?&` in
+  its default or in its expression, and attach a partition with them in its bound. Before, the
+  `run` stopped with a syntax error at `$1`. With PHP 8.2 and 8.3, a default, a comment, an
+  expression and the bound of a partition keep each `?`: see step 113
+  ([#798](https://github.com/phalcon/migrations/issues/798)).
+- MySQL and MariaDB with the SQL mode `NO_BACKSLASH_ESCAPES`: a version that adds or changes a
+  column keeps a default or a comment that has a backslash before a quote and a later `?` or
+  `:name`. Before, a text with a `?` and a `:name` stopped the `run` with `HY093`, and with PHP 8.2
+  and 8.3 a `??` became `?` ([#798](https://github.com/phalcon/migrations/issues/798)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with
