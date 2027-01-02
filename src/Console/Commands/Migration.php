@@ -176,11 +176,7 @@ class Migration implements CommandsInterface
             return;
         }
 
-        if (
-            in_array($action, [null, 'help', 'h', '?'], true)
-            || $this->parser->has('help')
-            || $this->parser->has('h')
-        ) {
+        if (in_array($action, [null, 'help', 'h', '?'], true) || $this->needsHelp()) {
             $this->getHelp();
 
             return;
@@ -191,7 +187,8 @@ class Migration implements CommandsInterface
             throw new RemovedCliOption('exportDataFromTables', 'export-data-from-tables');
         }
 
-        $this->checkNames(['dry-run' => 'dry']);
+        // Only generate and run have --dry: for clean, this suggestion is a loss of data
+        $this->checkNames(['dry-run' => in_array($action, ['generate', 'run'], true) ? 'dry' : null]);
         $this->checkValues();
 
         $resolved = realpath($this->parser->get('directory', ''));

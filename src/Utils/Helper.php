@@ -44,8 +44,8 @@ class Helper
      * The known name 2 changes or fewer from the name, when the case of the letters, '-' and '_' do
      * not count. On a tie, the first known name.
      *
-     * @param array<string, string> $known The name to compare, and the name to give for it: an old name
-     *                                     gives its new name
+     * @param array<string, ?string> $known The name to compare, and the name to give for it: an old name
+     *                                      gives its new name, or null
      */
     public static function nearest(string $name, array $known): ?string
     {

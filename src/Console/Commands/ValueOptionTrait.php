@@ -18,11 +18,15 @@ use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Utils\Helper;
 
+use function array_filter;
 use function array_keys;
 use function array_merge;
+use function explode;
+use function implode;
 use function in_array;
 use function is_string;
 use function str_ends_with;
+use function str_starts_with;
 use function strlen;
 use function substr;
 
@@ -37,8 +41,8 @@ trait ValueOptionTrait
      * Stop for an option that the command does not have: with no message,
      * clean --force --tables=users drops all the tables (#804)
      *
-     * @param array<string, string> $others An option of another command, and the option of this
-     *                                      command for it
+     * @param array<string, ?string> $others An option of another command, and the option of this
+     *                                       command for it, or null
      *
      * @throws InvalidArgumentException
      */
@@ -46,7 +50,7 @@ trait ValueOptionTrait
     {
         $known = [];
         foreach (array_keys($this->getPossibleParams()) as $param) {
-            $name         = str_ends_with($param, '=s') ? substr($param, 0, -2) : $param;
+            [$name]       = explode('=', $param);
             $known[$name] = $name;
         }
 
@@ -54,7 +58,11 @@ trait ValueOptionTrait
         foreach (array_keys($this->parser->getParsedCommands()) as $name) {
             // An integer is the position of an argument, for example the action
             if (is_string($name) && ($known[$name] ?? null) !== $name) {
-                $nearest = Helper::nearest($name, $known);
+                // No suggestion for one letter, and not the opposite: --truncate for --no-truncate
+                $nearest = strlen($name) === 1 ? null : Helper::nearest($name, $known);
+                if ($nearest !== null && str_starts_with($name, 'no') !== str_starts_with($nearest, 'no')) {
+                    $nearest = null;
+                }
 
                 throw new UnknownOption(
                     (strlen($name) === 1 ? '-' : '--') . $name,
@@ -79,5 +87,19 @@ trait ValueOptionTrait
                 throw new OptionNeedsValue($name);
             }
         }
+    }
+
+    /**
+     * --help, -h or -help. After one dash, the parser gives each letter as an
+     * option: the "h" of -log-path does not ask for the help (#804).
+     */
+    protected function needsHelp(): bool
+    {
+        $letters = array_filter(
+            array_keys($this->parser->getParsedCommands()),
+            static fn (int|string $name): bool => is_string($name) && strlen($name) === 1
+        );
+
+        return $this->parser->has('help') || in_array(implode('', $letters), ['h', 'help'], true);
     }
 }

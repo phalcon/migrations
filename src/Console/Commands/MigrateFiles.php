@@ -83,7 +83,7 @@ class MigrateFiles implements CommandsInterface
 
     public function run(): void
     {
-        if ($this->parser->has('help') || $this->parser->has('h')) {
+        if ($this->needsHelp()) {
             $this->getHelp();
 
             return;

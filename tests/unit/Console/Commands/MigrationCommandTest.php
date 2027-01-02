@@ -197,11 +197,19 @@ final class MigrationCommandTest extends AbstractTestCase
             ],
             'an option of migrate-files' => [
                 ['--dry-run'],
-                "Unknown option '--dry-run'. Did you mean '--dry'?",
+                "Unknown option '--dry-run'. Use --help to see the options.",
             ],
             'one letter'                => [
-                ['-t', 'cmd_unknown_a'],
-                "Unknown option '-t'. Use --help to see the options.",
+                ['-y'],
+                "Unknown option '-y'. Use --help to see the options.",
+            ],
+            'one dash, with an h'       => [
+                ['-log-path', 'x.log'],
+                "Unknown option '-l'. Use --help to see the options.",
+            ],
+            'the opposite'              => [
+                ['--no-data-only'],
+                "Unknown option '--no-data-only'. Use --help to see the options.",
             ],
             'no near option'            => [
                 ['--no-such-thing'],
@@ -950,11 +958,11 @@ final class MigrationCommandTest extends AbstractTestCase
     {
         $dir = $this->getOutputDir('cmd-actions');
         $this->writeSqliteConfig($dir, []);
-        $argv    = ['clean', '--directory=' . $dir, '--config=config.php', '--force', '--tenant=one'];
+        $argv    = ['clean', '--directory=' . $dir, '--config=config.php', '--force', '--tenant=a', '--shard=2'];
         $command = new class ($this->makeParser($argv)) extends Migration {
             public function getPossibleParams(): array
             {
-                return parent::getPossibleParams() + ['tenant=s' => 'The tenant'];
+                return parent::getPossibleParams() + ['shard=i' => 'The shard', 'tenant=s' => 'The tenant'];
             }
         };
 
@@ -1198,6 +1206,36 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * The check comes before the command reads the configuration
+     *
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    public function testRunStopsForAnUnknownOptionWithNoConfiguration(): void
+    {
+        $this->expectException(UnknownOption::class);
+        $this->expectExceptionMessage("Unknown option '--conifg'. Did you mean '--config'?");
+
+        $this->runAction(
+            ['run', '--directory=' . $this->getOutputDir('cmd-unknown-config'), '--conifg=config.php']
+        );
+    }
+
+    /**
+     * Only generate and run have --dry: clean gives no such suggestion
+     *
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    #[TestWith(['generate'])]
+    #[TestWith(['run'])]
+    public function testRunSuggestsDryForDryRun(string $action): void
+    {
+        $this->expectException(UnknownOption::class);
+        $this->expectExceptionMessage("Unknown option '--dry-run'. Did you mean '--dry'?");
+
+        $this->runAction([$action, '--dry-run']);
+    }
+
+    /**
      * An absolute --config does not start in the --directory.
      *
      * @see https://github.com/phalcon/migrations/issues/21
@@ -1327,6 +1365,7 @@ final class MigrationCommandTest extends AbstractTestCase
      */
     #[TestWith([['--help']])]
     #[TestWith([['-h']])]
+    #[TestWith([['-help']])]
     #[TestWith([['--help', '--tables=cmd_help', '--version']])]
     public function testRunWithHelpOptionPrintsHelp(array $flags): void
     {
