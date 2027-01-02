@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests;
 
 use Phalcon\Migrations\Console\Color;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\FailedToAddForeignKey;
 use Phalcon\Migrations\Exception\MissedVersionSharesTables;
 use Phalcon\Migrations\Exception\RollbackDropsTablesWithData;
@@ -310,17 +311,17 @@ trait Issue347Trait
     }
 
     /**
-     * A list writes the drop of a listed table also when the database has no other table
+     * The same guard for a list: a database with no table is probably not the correct database (#782)
      */
-    public function testGenerateWithAListOnADatabaseWithNoOtherTableWritesTheDrop(): void
+    public function testGenerateWithAListOnADatabaseWithOnlyTheLogTableStops(): void
     {
         $this->runAndDropTables(['issue_347_a'], ['issue_347_a']);
 
         [$output, $error] = $this->generateVersion('1.1.0', ['tableName' => 'issue_347_a']);
 
-        $this->assertNull($error, $output);
-        $this->assertSame([$this->dir . '/1.1.0/issue_347_a.php'], glob($this->dir . '/1.1.0/*'));
-        $this->assertDropFile('1.1.0', 'issue_347_a');
+        $this->assertInstanceOf(DatabaseTableNotFound::class, $error);
+        $this->assertStringNotContainsString('drops the table', $output);
+        $this->assertDirectoryDoesNotExist($this->dir . '/1.1.0');
     }
 
     public function testGenerateWithAListWritesTheDropOfAListedTable(): void

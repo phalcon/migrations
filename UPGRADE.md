@@ -703,13 +703,14 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     ([#606](https://github.com/phalcon/migrations/issues/606)).
 81. Examine the `--table` lists of your `generate` commands, for example in a script. `generate` now
     stops with `DatabaseTableNotFound` for a name that the database does not have, and removes the
-    version folder that it made. A table that the migrations define still gets its drop file, one
-    time: remove its name from the list after that. Remove also a comma at the end of the list.
-    Before, `generate` wrote a file with no `'columns'` for such a name, for example for a name with a
-    typing error, and said "Success"; with `--data`, it stopped with an SQL error. A `run` of such a
-    file makes no table. Find these files: their `morph()` calls `morphTable()` with no `'columns'`.
-    Remove the ones of versions that did not run yet. Keep the drop files: their `morph()` calls
-    `dropTable()` ([#661](https://github.com/phalcon/migrations/issues/661)).
+    version folder that it made. When the database has other tables, a table that the migrations
+    define still gets its drop file, one time: remove its name from the list after that. Remove also
+    a comma at the end of the list. Before, `generate` wrote a file with no `'columns'` for such a
+    name, for example for a name with a typing error, and said "Success"; with `--data`, it stopped
+    with an SQL error. A `run` of such a file makes no table. Find these files: their `morph()`
+    calls `morphTable()` with no `'columns'`. Remove the ones of versions that did not run yet. Keep
+    the drop files: their `morph()` calls `dropTable()`
+    ([#661](https://github.com/phalcon/migrations/issues/661)).
 82. PostgreSQL: find the tables with a `TIMESTAMPTZ` column (`timestamp with time zone`). `generate`
     now writes `Column::TYPE_TIMESTAMPTZ` for such a column, so it makes one new version for these
     tables. Before, the file had `Column::TYPE_TIMESTAMP`, with no message: a `run` on a new
@@ -1007,9 +1008,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      default schema. Thus `clean --force` now drops the tables of this schema: before, it dropped no
      table, but made the log empty. An empty `schema` now also works for PostgreSQL, where each
      connection stopped with a syntax error. If your tables are not in the default schema, always
-     give the name of their schema: with an empty `schema`, `generate --table=users` writes a drop
-     file for a table that the default schema does not have
-     ([#776](https://github.com/phalcon/migrations/issues/776)).
+     give the name of their schema: with an empty `schema`, `generate` writes a drop file for each
+     table of the migrations that the default schema does not have, when this schema has other
+     tables ([#776](https://github.com/phalcon/migrations/issues/776)).
 104. MariaDB: examine the files that a user with only the `SELECT` right generated, also together
      with a right such as `LOCK TABLES` or `EXECUTE`. MariaDB does not show the rules (`ON UPDATE`
      and `ON DELETE`) of the foreign keys to such a user. `generate` wrote a file with no foreign
@@ -1035,6 +1036,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      MySQL and an earlier MariaDB refuse the same name in two tables, so a `run` of such files stops
      there: give each foreign key its own name
      ([#780](https://github.com/phalcon/migrations/issues/780)).
+106. Examine the drop files in your migrations folder. To list them, use `grep -rl 'dropTable(' .`
+     in this folder. When the database had no table other than the log table, for example because
+     the configuration had the name of another database or schema, `generate --table=users` wrote a
+     drop file for the table `users` of the migrations. A `run` of this file with the correct
+     configuration dropped the table with its rows. If a table must stay, remove its drop file
+     before the next `run`. If a `run` dropped a table, restore it from a backup. Version 5.0.0
+     wrote a file with no `'columns'` for such a table: see step 81. With a list of tables,
+     `generate` now stops with `DatabaseTableNotFound` for such a database, before it writes a file.
+     To drop the last table of a database, write its drop file by hand
+     ([#782](https://github.com/phalcon/migrations/issues/782)).
 
 ### Changes you can see
 

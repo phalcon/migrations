@@ -25,6 +25,14 @@ final class Issue767Test extends AbstractPostgresqlTestCase
     use Issue767Trait;
 
     /**
+     * The user sees no table, but the cause is not a database with no table (#782)
+     */
+    public function testGenerateStopsForAListWithNoRightOnATable(): void
+    {
+        $this->assertStops('issue_767_b');
+    }
+
+    /**
      * A table can have no column
      */
     #[TestWith(['ALTER TABLE issue_767_b DROP COLUMN id'])]
