@@ -112,7 +112,6 @@ final class IssuesTest extends AbstractPostgresqlTestCase
 
     public function testIssue111Fixed(): void
     {
-        $this->markTestSkipped('Needs unique table name — see T168 backlog');
         $tableName     = 'pg_phalcon_double';
         $migrationsDir = $this->getOutputDir(__FUNCTION__);
 

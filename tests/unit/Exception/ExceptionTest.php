@@ -30,6 +30,7 @@ use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\DatabaseTableNotVisible;
@@ -236,6 +237,14 @@ final class ExceptionTest extends AbstractTestCase
                 . ' table (on MariaDB, the rights SELECT and REFERENCES on the database), or leave the table out of'
                 . ' generate.',
             ],
+            'DatabaseReferencesNotVisible' => [
+                DatabaseReferencesNotVisible::class,
+                ['users'],
+                RuntimeException::class,
+                "The database hides the rules (ON UPDATE and ON DELETE) of the foreign keys of the table 'users' from"
+                . ' the user of the connection: on MariaDB, a user with only the SELECT right does not see them. Give'
+                . ' the user the rights SELECT and REFERENCES on the database.',
+            ],
             'DatabaseTableHasNoColumns' => [
                 DatabaseTableHasNoColumns::class,
                 ['empty'],
@@ -259,8 +268,9 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The migrations have the table 'users', but the database does not show it to the user of the"
                 . ' connection. The table can exist: a run of its drop file would then drop it with its rows.'
-                . ' Run generate with a user that has the SELECT right on the database (MySQL, MariaDB) or on all'
-                . ' its tables (PostgreSQL), or give a list of the other tables.',
+                . ' Run generate with a user that has the SELECT right on the database (MySQL), the rights SELECT and'
+                . ' REFERENCES on the database (MariaDB), or the SELECT right on all its tables (PostgreSQL), or give a'
+                . ' list of the other tables.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,

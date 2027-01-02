@@ -37,6 +37,7 @@ use Phalcon\Migrations\Db\TableDefinition;
 use Phalcon\Migrations\Exception\BinaryDefaultCut;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
+use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Exception\Db\UnknownColumnTypeException;
@@ -329,6 +330,7 @@ class Migration
 
     /**
      * @throws DatabaseColumnsNotVisible
+     * @throws DatabaseReferencesNotVisible
      * @throws DatabaseTableHasNoColumns
      * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable
@@ -451,6 +453,7 @@ class Migration
      * @param array $skipTables Tables with no migration (for example the log table)
      *
      * @throws DatabaseColumnsNotVisible
+     * @throws DatabaseReferencesNotVisible
      * @throws DatabaseTableHasNoColumns
      * @throws DatabaseTableNotFound
      * @throws SystemVersionedTable

@@ -19,6 +19,7 @@ use Phalcon\Migrations\Db\DataFile;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexWhereNotSupported;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
@@ -318,9 +319,15 @@ class Mysql extends AbstractAdapter
         return $this->indexesFromParts($parts);
     }
 
+    /**
+     * MariaDB shows the foreign keys, but not their rules, to a user with only the SELECT right: a file with no
+     * foreign key drops them (#778)
+     *
+     * @throws DatabaseReferencesNotVisible
+     */
     public function listReferences(string $schema, string $table): array
     {
-        $rows = $this->connection->fetchAll(
+        $rows = $this->fetchAll(
             "SELECT kcu.CONSTRAINT_NAME    AS constraint_name,
                     kcu.COLUMN_NAME        AS column_name,
                     kcu.REFERENCED_TABLE_SCHEMA AS referenced_table_schema,
@@ -329,7 +336,7 @@ class Mysql extends AbstractAdapter
                     rc.UPDATE_RULE         AS update_rule,
                     rc.DELETE_RULE         AS delete_rule
              FROM   information_schema.KEY_COLUMN_USAGE kcu
-             JOIN   information_schema.REFERENTIAL_CONSTRAINTS rc
+             LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
                     ON  kcu.CONSTRAINT_NAME   = rc.CONSTRAINT_NAME
                     AND kcu.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA
              WHERE  kcu.TABLE_SCHEMA = :schema
@@ -341,6 +348,10 @@ class Mysql extends AbstractAdapter
 
         $columns = [];
         foreach ($rows as $row) {
+            if ($row['update_rule'] === null) {
+                throw new DatabaseReferencesNotVisible($table);
+            }
+
             $columns[] = [
                 'name'             => $row['constraint_name'],
                 'column'           => $row['column_name'],
