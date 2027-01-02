@@ -1008,7 +1008,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      table, but made the log empty. An empty `schema` now also works for PostgreSQL, where each
      connection stopped with a syntax error. If your tables are not in the default schema, always
      give the name of their schema: with an empty `schema`, `generate --table=users` writes a drop
-     file for a table that the default schema does not have
+     file for a table that the default schema does not have, when this schema has other tables
      ([#776](https://github.com/phalcon/migrations/issues/776)).
 104. MariaDB: examine the files that a user with only the `SELECT` right generated, also together
      with a right such as `LOCK TABLES` or `EXECUTE`. MariaDB does not show the rules (`ON UPDATE`
@@ -1035,6 +1035,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      MySQL and an earlier MariaDB refuse the same name in two tables, so a `run` of such files stops
      there: give each foreign key its own name
      ([#780](https://github.com/phalcon/migrations/issues/780)).
+106. Examine the drop files in your migrations folder. To list them, use `grep -rl 'dropTable(' .`
+     in this folder. When the database had no table other than the log table, for example because
+     the configuration had the name of another database or schema, `generate --table=users` wrote a
+     drop file for the table `users` of the migrations. A `run` of this file with the correct
+     configuration dropped the table with its rows. If a table must stay, remove its drop file
+     before the next `run`. If a `run` dropped a table, restore it from a backup. With a list of
+     tables, `generate` now stops with `DatabaseTableNotFound` for such a database, before it writes
+     a file. To drop the last table of a database, write its drop file by hand
+     ([#782](https://github.com/phalcon/migrations/issues/782)).
 
 ### Changes you can see
 
