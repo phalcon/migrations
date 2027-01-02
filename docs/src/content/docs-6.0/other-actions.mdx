@@ -19,7 +19,7 @@ vendor/bin/phalcon-migrations clean --force
 
 On MariaDB, `clean --data-only` keeps the history rows of a system-versioned table (`WITH SYSTEM VERSIONING`): MariaDB keeps the deleted rows as history.
 
-`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. SQLite ignores only the case of the letters `a` to `z`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact. PostgreSQL cuts a name of more than 63 bytes, and the package compares the cut names. For a name that is not a table of the database, for the log table and for a prefix (`us*`), `clean` stops with `DatabaseTableNotFound` before it drops or deletes anything.
+`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. SQLite ignores only the case of the letters `a` to `z`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact. PostgreSQL cuts a name of more than 63 bytes, and the package compares the cut names. For a name that is not a table of the database, for a table that `clean` does not drop (for example the log table) and for a prefix (`us*`), `clean` stops with `DatabaseTableNotFound` before it drops or deletes anything.
 
 ## Export the schema
 

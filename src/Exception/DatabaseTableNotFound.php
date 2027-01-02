@@ -24,11 +24,12 @@ class DatabaseTableNotFound extends RuntimeException
     {
         parent::__construct(
             "The database shows no table '{$table}': the name is not correct (a comma at the end of the list gives"
-            . ' an empty name, and clean accepts no prefix), the table was dropped, it is not a table that the action'
-            . ' supports (for example a view, a temporary table, a foreign table, a table of an extension, or the log'
-            . ' table for clean), the user of the connection has no right on it, or the configuration has the name of'
-            . ' another database or schema. Correct the name or the configuration, or leave the name out of the list.'
-            . ' If generate must drop the last table of a database, write its drop file by hand.'
+            . ' an empty name, and only run and generate accept a prefix, with no other name), the table was dropped,'
+            . ' it is not a table that the action supports (for example a view, a temporary table, a foreign table, a'
+            . ' table of an extension, or the log table for clean), the user of the connection has no right on it, or'
+            . ' the configuration has the name of another database or schema. Correct the name or the configuration,'
+            . ' or leave the name out of the list. If generate must drop the last table of a database, write its drop'
+            . ' file by hand.'
         );
     }
 }

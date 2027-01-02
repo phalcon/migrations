@@ -66,9 +66,11 @@ final class Issue806Test extends AbstractSqliteTestCase
     #[TestWith(['Users,nope', 'nope'])]
     #[TestWith(['nope,Users', 'nope'])]
     #[TestWith(['Users,', ''])]
+    #[TestWith(['', ''])]
     #[TestWith([' ', ''])]
     #[TestWith(['us*', 'us*'])]
     #[TestWith(['Users,phalcon_migrations', 'phalcon_migrations'])]
+    #[TestWith(['Users,sqlite_master', 'sqlite_master'])]
     public function testCleanStopsForANameThatIsNotATable(string $tableName, string $missing): void
     {
         foreach ([[], ['data-only' => true]] as $options) {
@@ -103,6 +105,29 @@ final class Issue806Test extends AbstractSqliteTestCase
         $this->assertSame($expected, $matches[1]);
     }
 
+    public function testExportFindsTheTableOfEachFolder(): void
+    {
+        $second = $this->getOutputDir('issue-806-second');
+        $this->writeMigrationFile($second, '1.0.2', 'tags', ['id'], false);
+
+        $this->act('export', 'tags', ['migrationsDir' => [$this->dir, $second]]);
+
+        $this->assertStringStartsWith('CREATE TABLE "tags"', $this->output);
+    }
+
+    /**
+     * The folder can be a wrong folder: an empty SQL file with no message would hide this
+     */
+    public function testExportStopsForANameInAFolderWithNoVersion(): void
+    {
+        $this->assertStops(
+            new TableNotInMigrations('Users'),
+            'export',
+            'Users,roles',
+            ['migrationsDir' => $this->getOutputDir('issue-806-empty')]
+        );
+    }
+
     /**
      * A table of the database with no file is not in the SQL
      */
@@ -110,6 +135,7 @@ final class Issue806Test extends AbstractSqliteTestCase
     #[TestWith(['Users,nope', 'nope'])]
     #[TestWith(['nope,Users', 'nope'])]
     #[TestWith(['Users,', ''])]
+    #[TestWith(['', ''])]
     #[TestWith(['us*', 'us*'])]
     #[TestWith(['only_db', 'only_db'])]
     public function testExportStopsForANameInNoFile(string $tableName, string $missing): void

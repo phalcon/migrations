@@ -313,7 +313,13 @@ class Migrations
 
         self::checkVersions($versions);
 
+        $tableName = (string) ($options['tableName'] ?? '@');
         if ($versions === []) {
+            // With no file, each name is a wrong name (#806)
+            foreach ($tableName === '@' ? [] : self::tableNames($tableName) as $name) {
+                throw new TableNotInMigrations($name);
+            }
+
             return;
         }
 
@@ -326,10 +332,9 @@ class Migrations
 
         ModelMigration::setup($config);
         ModelMigration::setMigrationsDirs($dirs);
-        $database  = ModelMigration::getDatabase();
-        $tableName = (string) ($options['tableName'] ?? '@');
+        $database = ModelMigration::getDatabase();
         // The names compare as the database compares them (#709)
-        $filter    = $tableName === '@' ? null : $database->tableNames(self::tableNames($tableName));
+        $filter   = $tableName === '@' ? null : $database->tableNames(self::tableNames($tableName));
         // A table of a later version is a correct name: the files of all the versions count (#806)
         foreach ($filter?->without(self::tablesOf($versions)) ?? [] as $name) {
             throw new TableNotInMigrations($name);

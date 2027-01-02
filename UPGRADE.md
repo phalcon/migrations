@@ -1196,7 +1196,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      a table of the database. Thus a second `clean --force --table=users` stops, because the first
      one dropped the table. `export` stops with `TableNotInMigrations` for a name that is in no
      migration file. Before, the actions gave no message for such a name. Remove from the list the
-     name of the log table, a prefix (`us*`) and a comma at the end
+     name of the log table, a table of a PostgreSQL extension, an internal table of SQLite, a
+     prefix (`us*`) and a comma at the end. In PHP, an empty text for `tableName` of
+     `Migrations::clean()` and `Migrations::export()` also stops the action. Before, it did
+     nothing. For all the tables, use `@`
      ([#806](https://github.com/phalcon/migrations/issues/806)).
 
 ### Changes you can see
