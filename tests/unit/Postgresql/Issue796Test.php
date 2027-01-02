@@ -61,6 +61,29 @@ final class Issue796Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * afterCreateTable() is the place for the SQL: it runs on a new database, not on a table that has the constraint
+     */
+    public function testAfterCreateTableAddsTheConstraint(): void
+    {
+        $this->createTable('CONSTRAINT issue_796_ex EXCLUDE USING btree (room WITH =)');
+        $expected = $this->constraints();
+        $this->writeTable('1.0.0', 'issue_796', ['id', 'a', 'b', 'room'], [], [
+            'afterCreateTable' => '$this->getConnection()->execute('
+                . "'ALTER TABLE \"issue_796\" ADD CONSTRAINT \"issue_796_ex\" EXCLUDE USING btree (room WITH =)');",
+        ]);
+
+        [, $first]  = $this->runVersions();
+        $original   = $this->constraints();
+        Migration::getAdapter()->execute('DROP TABLE issue_796, phalcon_migrations');
+        [, $second] = $this->runVersions();
+
+        $this->assertNull($first);
+        $this->assertSame($expected, $original);
+        $this->assertNull($second);
+        $this->assertSame($expected, $this->constraints());
+    }
+
+    /**
      * The file, a run on a new database and the SQL of the line give the same table. The next version with the same
      * file changes nothing.
      */
@@ -74,6 +97,7 @@ final class Issue796Test extends AbstractPostgresqlTestCase
         $this->assertSame(['issue_796_pkey'], $this->indexNamesOfTheFile());
         $statements = $this->statements($output);
         $this->assertCount(count($expected), $statements);
+        $this->assertStringStartsWith('ALTER TABLE "issue_796" ADD CONSTRAINT "', $statements[0]);
 
         $adapter = Migration::getAdapter();
         $adapter->execute('DROP TABLE issue_796');

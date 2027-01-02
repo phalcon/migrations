@@ -429,18 +429,19 @@ class Postgresql extends AbstractAdapter
 
     /**
      * The EXCLUDE constraints of the table, by name, with the SQL that adds each of them. The name is also the
-     * name of the index. A partition gets the constraint of its partitioned table: its SQL is an empty text (#796).
+     * name of the index. As in a migration file, the table has no schema. A partition gets the constraint of its
+     * partitioned table: its SQL is an empty text (#796).
      *
      * @return array<int|string, string>
      */
     public function listExclusions(string $schema, string $table): array
     {
-        $t    = $this->qualifyTable($table, $schema);
+        $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll(
             'SELECT conname, conparentid <> 0 AS is_inherited, pg_get_constraintdef(oid) AS definition'
             . ' FROM pg_catalog.pg_constraint'
             . " WHERE conrelid = to_regclass(:table) AND contype = 'x' ORDER BY conname",
-            ['table' => $t]
+            ['table' => $this->qualifyTable($table, $schema)]
         );
 
         $exclusions = [];
