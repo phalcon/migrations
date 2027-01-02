@@ -368,11 +368,23 @@ final class ConfigTest extends AbstractTestCase
     }
 
     /**
-     * The default schema of the database, as with no schema (#776)
+     * An empty text or false, for example from getenv(), is no value (#776, #802). The text 0 is a value.
      */
-    public function testFromArrayWithEmptySchemaGivesNoSchema(): void
+    #[TestWith(['adapter'])]
+    #[TestWith(['charset'])]
+    #[TestWith(['dbname'])]
+    #[TestWith(['host'])]
+    #[TestWith(['password'])]
+    #[TestWith(['port'])]
+    #[TestWith(['schema'])]
+    #[TestWith(['username'])]
+    public function testFromArrayWithEmptyDatabaseValueGivesNoValue(string $key): void
     {
-        $this->assertNull(Config::fromArray(['database' => ['schema' => '']])->schema);
+        $this->assertNull(Config::fromArray(['database' => [$key => '']])->$key);
+        $this->assertNull(Config::fromArray(['database' => [$key => false]])->$key);
+        $this->assertEquals('0', Config::fromArray(['database' => [$key => '0']])->$key);
+        // The block can be an object of the application
+        $this->assertEquals('0', Config::fromArray(['database' => new ArrayObject([$key => '0'])])->$key);
     }
 
     /**

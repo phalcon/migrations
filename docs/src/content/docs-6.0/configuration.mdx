@@ -18,6 +18,8 @@ The configuration has two sections: `database` and `application`.
 | `schema`   | Schema that the package reads and changes. Default, also for an empty text: the `dbname` value (MySQL), `public` (PostgreSQL). If your tables are in another schema, always give its name: when the schema has other tables, `generate` writes a drop file for each table of the migrations that the schema does not have. For PostgreSQL, when you set `schema`, the package also sets `search_path` to it |
 | `charset`  | Character set of the connection (MySQL only). Default: `utf8mb4`. With another character set, for example `utf8` or `latin1`, `generate` writes `?` in the data file for each character that the set does not have, and a `run` can stop or write wrong characters: use `utf8mb4` for both |
 
+An empty text or `false`, for example from `getenv()`, is the same as no value. SQLite needs a `dbname`: with no value, a command stops with `DatabaseNameNotSet`.
+
 ## Application options
 
 | Key                       | Description                                                                                                                                                                            |

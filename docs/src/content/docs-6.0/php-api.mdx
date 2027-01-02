@@ -266,6 +266,7 @@ The children of `InvalidArgumentException`:
 | `ConfigFormatNotSupported`      | The configuration file has no extension, or an extension other than `php`, `ini`, `json`, `yaml` or `yml` |
 | `ConfigMustBeInstance`          | The `config` option is not a `Config` object                                                              |
 | `DatabaseAdapterNotSet`         | The `database` block of the configuration has no `adapter`                                                |
+| `DatabaseNameNotSet`            | The `database` block of the configuration has no `dbname`, and the adapter is SQLite                      |
 | `DescrNeedsTsBased`             | `descr` (`--descr`) with no `tsBased` (`--ts-based`)                                                      |
 | `DescrNotValid`                 | The description is not in the form of the example `add_users`                                             |
 | `ExportDataNotValid`            | The `exportData` value (`--data`) is not `always` or `oncreate`                                           |
