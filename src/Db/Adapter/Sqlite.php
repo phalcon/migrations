@@ -25,6 +25,7 @@ use Throwable;
 use function array_column;
 use function array_count_values;
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
@@ -48,6 +49,11 @@ use function trim;
 class Sqlite extends AbstractAdapter
 {
     /**
+     * The word COLLATE in a SQL with no quoted text (#794)
+     */
+    private const COLLATE = '/(?<![\w$\x80-\xFF])COLLATE(?![\w$\x80-\xFF])/i';
+
+    /**
      * A default that is one literal, but not a text in quotes: a number, or a name that SQLite
      * takes as a text. A name can have $ and the bytes of a non-ASCII character. TRUE, FALSE,
      * CURRENT_DATE and CURRENT_TIME are not texts (#511).
@@ -58,16 +64,12 @@ class Sqlite extends AbstractAdapter
     /**
      * The expression of a generated column in its part of the CREATE TABLE: the text in the
      * parentheses after AS. A text in quotes can have AS in it. The part has no comment:
-     * listParts() makes each comment one space (#542). The possessive pattern does not fail on a
-     * long text. A type name such as "x$as(5)" before the parentheses is not AS.
+     * listParts() makes each comment one space (#542). A type name such as "x$as(5)" before the
+     * parentheses is not AS.
      */
     private static function generatedExpression(string $definition): ?string
     {
-        $plain = (string) preg_replace_callback(
-            '~\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+"|`(?:[^`]++|``)*+`|\[[^\]]*+\]~',
-            static fn (array $match): string => str_repeat(' ', strlen($match[0])),
-            $definition
-        );
+        $plain = self::withoutQuotedText($definition);
         if (preg_match('/(?<![\w$\x80-\xFF])AS\s*\(/i', $plain, $match, PREG_OFFSET_CAPTURE) !== 1) {
             return null;
         }
@@ -165,6 +167,19 @@ class Sqlite extends AbstractAdapter
         }
 
         return [$parts, $position];
+    }
+
+    /**
+     * The SQL with spaces in place of each text and each name in quotes, so each other word is a word of the
+     * SQL and keeps its position. The possessive pattern does not fail on a long text.
+     */
+    private static function withoutQuotedText(string $sql): string
+    {
+        return (string) preg_replace_callback(
+            '~\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+"|`(?:[^`]++|``)*+`|\[[^\]]*+\]~',
+            static fn (array $match): string => str_repeat(' ', strlen($match[0])),
+            $sql
+        );
     }
 
     public function addForeignKey(string $table, string $schema, Reference $reference): void
@@ -408,28 +423,47 @@ class Sqlite extends AbstractAdapter
             }
 
             $unique = (bool) $idx['unique'];
-            $cols   = $this->connection->fetchColumn(
-                "PRAGMA {$s}.index_info({$this->connection->quoteIdentifier($name)})",
-                [],
-                2
+            $sql    = $this->getIndexSql($this->schemaName($schema), $name);
+            $parts  = self::indexParts($sql);
+            $rows   = $this->connection->fetchAll(
+                "PRAGMA {$s}.index_xinfo({$this->connection->quoteIdentifier($name)})"
             );
 
-            // A part on an expression has no name: its text is in the SQL of
-            // the index, at the same position (#410)
-            if (in_array(null, $cols, true)) {
-                $parts = self::indexParts($this->getIndexSql($this->schemaName($schema), $name));
-                foreach ($cols as $position => $col) {
-                    $cols[$position] = $col ?? new IndexExpression($parts[$position]);
+            // The rows with the key 0 are the columns that SQLite adds to each index
+            $names      = array_column(array_filter($rows, static fn (array $row): bool => (bool) $row['key']), 'name');
+            $cols       = [];
+            $collations = [];
+            foreach ($names as $position => $col) {
+                // A part on an expression has no name: its text is in the SQL of
+                // the index, at the same position (#410)
+                if ($col === null) {
+                    $cols[] = new IndexExpression($parts[$position]);
+
+                    continue;
+                }
+
+                // The PRAGMA also gives the collation of the column: only the SQL tells
+                // if the index has one (#794)
+                $collation = (string) $rows[$position]['coll'];
+                if (preg_match(self::COLLATE, self::withoutQuotedText($parts[$position])) !== 1) {
+                    $cols[] = $col;
+                } elseif (count(array_keys($names, $col, true)) > 1) {
+                    // A list by column name cannot have the collation of a column that the
+                    // index has two times
+                    $cols[] = new IndexExpression(
+                        $this->connection->quoteIdentifier($col) . ' COLLATE ' . $collation
+                    );
+                } else {
+                    $cols[]           = $col;
+                    $collations[$col] = $collation;
                 }
             }
 
             // The text of the condition is only in the SQL of the index (#747)
-            $where = $idx['partial']
-                ? self::indexWhere($this->getIndexSql($this->schemaName($schema), $name))
-                : '';
+            $where = $idx['partial'] ? self::indexWhere($sql) : '';
 
             $type           = $unique ? Index::TYPE_UNIQUE : '';
-            $indexes[$name] = new Index($name, $cols, $type, where: $where);
+            $indexes[$name] = new Index($name, $cols, $type, where: $where, collations: $collations);
         }
 
         // SQLite gives no index for the primary key. A key of more than one
