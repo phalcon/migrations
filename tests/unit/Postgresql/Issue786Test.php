@@ -206,8 +206,8 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The file of an earlier version made the included column NOT NULL. The drop of the key before the morph, as the
-     * upgrade guide tells it, lets the column accept NULL again.
+     * The file of an earlier version made the included column NOT NULL: with the correct key, the column accepts NULL
+     * again (#792)
      */
     public function testRunMakesThePrimaryKeyOfAnOldFileAgain(): void
     {
@@ -216,12 +216,6 @@ final class Issue786Test extends AbstractPostgresqlTestCase
         $this->writeTable('1.0.1', 'issue_786', ['id', 'note', 'state']);
         $this->replaceInFile('1.0.1', 'issue_786', "['id'], 'PRIMARY')", "['id'], 'PRIMARY', include: ['state'])");
         $this->replaceInFile('1.0.1', 'issue_786', "'state', [", "'state', ['notNull' => false, ");
-        $this->wrapMorphTable(
-            '1.0.1',
-            'issue_786',
-            "\$this->getConnection()->dropPrimaryKey('issue_786', '" . Migration::getSchema() . "');\n        ",
-            ''
-        );
 
         [, $error] = $this->runVersions();
 

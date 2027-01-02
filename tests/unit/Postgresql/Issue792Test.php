@@ -14,22 +14,69 @@ declare(strict_types=1);
 namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 
 use Phalcon\Migrations\Exception\FailedToDropIndex;
+use Phalcon\Migrations\Exception\FailedToModifyColumn;
+use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\VersionFilesTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use Throwable;
 
 use function array_column;
+use function ob_end_clean;
+use function ob_start;
+use function sprintf;
 
 /**
- * A version changes or removes the index of a UNIQUE constraint
+ * A version changes or removes the index of a UNIQUE constraint, or a column leaves the primary key and accepts NULL
  *
  * @see https://github.com/phalcon/migrations/issues/792
  */
 final class Issue792Test extends AbstractPostgresqlTestCase
 {
     use VersionFilesTrait;
+
+    /**
+     * The table of the version after PRIMARY KEY (id, state)
+     *
+     * @return array<string, array{string}>
+     */
+    public static function tableProvider(): array
+    {
+        return [
+            'a smaller key'            => ['state INTEGER, note INTEGER NOT NULL, PRIMARY KEY (id)'],
+            'no key'                   => ['state INTEGER, note INTEGER NOT NULL'],
+            'another key'              => ['state INTEGER, note INTEGER NOT NULL, PRIMARY KEY (note)'],
+            'an included column'       => ['state INTEGER, note INTEGER NOT NULL, PRIMARY KEY (id) INCLUDE (state)'],
+            'a new name and an index'  => [
+                'status INTEGER, note INTEGER NOT NULL, PRIMARY KEY (id), CONSTRAINT issue_792_ix UNIQUE (status)',
+            ],
+            'a new type and a default' => [
+                "state VARCHAR(20) DEFAULT '5', note INTEGER NOT NULL, PRIMARY KEY (id)",
+            ],
+        ];
+    }
+
+    #[DataProvider('tableProvider')]
+    public function testColumnThatLeavesThePrimaryKeyAcceptsNull(string $after): void
+    {
+        $adapter = Migration::getAdapter();
+        $this->writeVersion(
+            '1.0.0',
+            'id INTEGER NOT NULL, state INTEGER NOT NULL, note INTEGER NOT NULL, PRIMARY KEY (id, state)'
+        );
+        $expected = $this->writeVersion('1.0.1', 'id INTEGER NOT NULL, ' . $after);
+        [, $first] = $this->runVersions(['version' => '1.0.0']);
+        $adapter->execute('INSERT INTO issue_792 VALUES (1, 7, 9)');
+
+        [, $second] = $this->runVersions();
+
+        $this->assertNull($first);
+        $this->assertNull($second);
+        $this->assertSame($expected, $this->structure());
+        $this->assertSame([1], $this->ids('issue_792'));
+    }
 
     /**
      * With no transaction, the morph adds the dropped key again as the index that it knows
@@ -56,6 +103,70 @@ final class Issue792Test extends AbstractPostgresqlTestCase
         Migration::getAdapter()->dropIndex('issue_792', (string) Migration::getSchema(), 'issue_792_ix');
 
         $this->assertNotContains('issue_792', $this->tables());
+    }
+
+    /**
+     * With no transaction, the old key comes back and makes the column NOT NULL again
+     */
+    public function testFailedVersionGivesTheOldPrimaryKeyBack(): void
+    {
+        $this->writeVersion('1.0.0', 'id INTEGER NOT NULL, state INTEGER');
+        $this->writeTable('1.0.0', 'issue_792_z', ['id'], [], ['up' => "throw new \\RuntimeException('The stop');"]);
+        Migration::getAdapter()->execute(
+            'CREATE TABLE issue_792 (id INTEGER NOT NULL, state INTEGER NOT NULL, PRIMARY KEY (id, state))'
+        );
+        $expected = $this->structure();
+
+        [$output, $error] = $this->runVersions(['skip-transaction' => true]);
+
+        $this->assertSame('The stop', $error?->getMessage());
+        $this->assertStringContainsString("The primary key of the table 'issue_792'", $output);
+        $this->assertSame($expected, $this->structure());
+    }
+
+    /**
+     * The key makes the column NOT NULL: NULL in the file has no effect, and the next version changes nothing
+     */
+    public function testNullOfAKeyColumnChangesNothing(): void
+    {
+        foreach (['1.0.0', '1.0.1'] as $version) {
+            $this->writeTable($version, 'issue_792', ['id', 'state']);
+            $this->replaceInFile($version, 'issue_792', "['id'], 'PRIMARY')", "['id', 'state'], 'PRIMARY')");
+            $this->replaceInFile($version, 'issue_792', "'state', [", "'state', ['notNull' => false, ");
+        }
+
+        [, $first]         = $this->runVersions(['version' => '1.0.0']);
+        $expected          = $this->structure();
+        [$output, $second] = $this->runVersions(['verbose' => true]);
+        // A new connection prints no statements
+        Migration::setup(static::getMigrationsConfig());
+
+        $this->assertNull($first);
+        $this->assertNull($second);
+        $this->assertStringNotContainsString('ALTER TABLE', $output);
+        $this->assertSame($expected, $this->structure());
+    }
+
+    /**
+     * The index of the replica identity needs the column: the error has the name of the column
+     */
+    public function testRefusedNullGivesTheErrorOfTheColumn(): void
+    {
+        $this->writeTable('1.0.0', 'issue_792', ['id', 'state']);
+        $this->replaceInFile('1.0.0', 'issue_792', "'state', [", "'state', ['notNull' => false, ");
+        $this->replaceInFile('1.0.0', 'issue_792', "'PRIMARY')]", "'PRIMARY'), new Index('a', ['state'], 'UNIQUE')]");
+        $adapter = Migration::getAdapter();
+        $adapter->execute(
+            'CREATE TABLE issue_792 (id INTEGER NOT NULL, state INTEGER NOT NULL, PRIMARY KEY (id, state))'
+        );
+        $adapter->execute('CREATE UNIQUE INDEX a ON issue_792 (state)');
+        $adapter->execute('ALTER TABLE issue_792 REPLICA IDENTITY USING INDEX a');
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(FailedToModifyColumn::class, $error);
+        $this->assertStringContainsString("Failed to modify column 'state' in table 'issue_792'", $error->getMessage());
+        $this->assertStringContainsString('replica identity', $error->getMessage());
     }
 
     #[TestWith(['UNIQUE (note)'])]
@@ -192,6 +303,27 @@ final class Issue792Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The columns and the indexes of the table
+     *
+     * @return string[]
+     */
+    private function structure(): array
+    {
+        $adapter = Migration::getAdapter();
+        $table   = " = '" . Migration::getSchema() . "' AND %s = 'issue_792' ORDER BY 1";
+
+        return [
+            ...array_column($adapter->fetchAll(
+                "SELECT concat_ws(' ', column_name, data_type, is_nullable, column_default) AS value"
+                . ' FROM information_schema.columns WHERE table_schema' . sprintf($table, 'table_name')
+            ), 'value'),
+            ...array_column($adapter->fetchAll(
+                'SELECT indexdef AS value FROM pg_indexes WHERE schemaname' . sprintf($table, 'tablename')
+            ), 'value'),
+        ];
+    }
+
+    /**
      * The table with the integer columns id, note and state, and one more index
      */
     private function writeIndex(string $index): void
@@ -203,5 +335,31 @@ final class Issue792Test extends AbstractPostgresqlTestCase
             "new Index('PRIMARY', ['id'], 'PRIMARY')",
             "new Index('PRIMARY', ['id'], 'PRIMARY'), " . $index
         );
+    }
+
+    /**
+     * Makes the table, generates its file, and drops the table
+     *
+     * @return string[] The columns and the indexes of the table
+     */
+    private function writeVersion(string $version, string $definition): array
+    {
+        Migration::getAdapter()->execute('CREATE TABLE issue_792 (' . $definition . ')');
+        $structure = $this->structure();
+        ob_start();
+        try {
+            Migrations::generate([
+                'config'        => static::getMigrationsConfig(),
+                'migrationsDir' => $this->dir,
+                'tableName'     => 'issue_792',
+                'version'       => $version,
+            ]);
+        } finally {
+            ob_end_clean();
+        }
+
+        Migration::getAdapter()->execute('DROP TABLE issue_792');
+
+        return $structure;
     }
 }
