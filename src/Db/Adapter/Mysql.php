@@ -401,6 +401,41 @@ class Mysql extends AbstractAdapter
     }
 
     /**
+     * Drops and adds the keys in one statement: MySQL refuses a foreign key or an AUTO_INCREMENT column with no
+     * key, also between two statements (#790). An error changes no key.
+     *
+     * @param string[] $dropIndexes
+     * @param Index[]  $addIndexes
+     */
+    public function replaceKeys(
+        string $table,
+        string $schema,
+        array $dropIndexes,
+        bool $dropPrimaryKey,
+        ?Index $addPrimaryKey,
+        array $addIndexes
+    ): void {
+        $alter = 'ALTER TABLE ' . $this->qualifyTable($table, $schema) . ' ';
+        $parts = array_map(
+            fn (string $name): string => 'DROP INDEX ' . $this->connection->quoteIdentifier($name),
+            $dropIndexes
+        );
+        if ($dropPrimaryKey) {
+            $parts[] = 'DROP PRIMARY KEY';
+        }
+
+        if ($addPrimaryKey !== null) {
+            $parts[] = substr($this->buildAddPrimaryKeySql($table, $schema, $addPrimaryKey), strlen($alter));
+        }
+
+        foreach ($addIndexes as $index) {
+            $parts[] = substr($this->buildAddIndexSql($table, $schema, $index), strlen($alter));
+        }
+
+        $this->connection->executeDdl($alter . implode(', ', $parts));
+    }
+
+    /**
      * MySQL adds the column at its place: FIRST, else AFTER the column that the file names
      */
     protected function buildAddColumnSql(string $table, string $schema, Column $column): string

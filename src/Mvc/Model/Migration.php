@@ -2520,22 +2520,26 @@ class Migration
 
         $fileSet  = Indexes::fromIterable($table->indexes());
         $tableSet = Indexes::fromIterable($tableIndexes);
-        foreach ($diff->dropIndexes as $name) {
-            $this->reportLostOptions($tableName, $tableSet->named($name), $fileSet->named($name));
-            $this->dropIndex($tableName, $schema, $name);
-        }
+        try {
+            foreach ($diff->dropIndexes as $name) {
+                $this->reportLostOptions($tableName, $tableSet->named($name), $fileSet->named($name));
+                $this->dropIndex($tableName, $schema, $name);
+            }
 
-        if ($diff->dropPrimaryKey) {
-            $this->reportLostOptions($tableName, $tableSet->readPrimaryKey(), $diff->addPrimaryKey);
-            $this->dropPrimaryKey($tableName, $schema);
-        }
+            if ($diff->dropPrimaryKey) {
+                $this->reportLostOptions($tableName, $tableSet->readPrimaryKey(), $diff->addPrimaryKey);
+                $this->dropPrimaryKey($tableName, $schema);
+            }
 
-        if ($diff->addPrimaryKey !== null) {
-            $this->addPrimaryKey($tableName, $schema, $diff->addPrimaryKey);
-        }
+            if ($diff->addPrimaryKey !== null) {
+                $this->addPrimaryKey($tableName, $schema, $diff->addPrimaryKey);
+            }
 
-        foreach ($diff->addIndexes as $index) {
-            $this->addIndex($tableName, $schema, $index);
+            foreach ($diff->addIndexes as $index) {
+                $this->addIndex($tableName, $schema, $index);
+            }
+        } catch (FailedToDropIndex | FailedToDropPrimaryKey $error) {
+            $this->replaceKeys($tableName, $schema, $diff, $error);
         }
 
         foreach ($diff->addForeignKeys as $reference) {
@@ -2605,6 +2609,47 @@ class Migration
             self::fieldDefinitions($dialect, $columns),
             self::fieldDefinitions($dialect, self::$database->adapter->listColumns($schema, $tableName))
         )->renames;
+    }
+
+    /**
+     * MySQL: the server refused the drop of a key that a foreign key or an AUTO_INCREMENT column needs. The
+     * drops that are left and the adds go in one statement, in which a new key can take its place (#790).
+     */
+    private function replaceKeys(
+        string $tableName,
+        string $schemaName,
+        KeyDiff $diff,
+        FailedToDropIndex|FailedToDropPrimaryKey $error
+    ): void {
+        $adapter = self::$database->adapter;
+        if (!$adapter instanceof Mysql || ($diff->addPrimaryKey === null && $diff->addIndexes === [])) {
+            throw $error;
+        }
+
+        $indexes = Indexes::fromIterable($adapter->listIndexes($schemaName, $tableName));
+        $drops   = array_values(array_intersect($diff->dropIndexes, $indexes->names()));
+        try {
+            $adapter->replaceKeys(
+                $tableName,
+                $schemaName,
+                $drops,
+                $diff->dropPrimaryKey,
+                $diff->addPrimaryKey,
+                $diff->addIndexes
+            );
+        } catch (Throwable $e) {
+            throw $drops === []
+                ? new FailedToDropPrimaryKey($tableName, $this->getMigrationName(), $e)
+                : new FailedToDropIndex($drops[0], $tableName, $this->getMigrationName(), $e);
+        }
+
+        foreach ($drops as $name) {
+            self::keepDroppedKey($tableName, $schemaName, $indexes->named($name));
+        }
+
+        if ($diff->dropPrimaryKey) {
+            self::keepDroppedKey($tableName, $schemaName, $indexes->readPrimaryKey());
+        }
     }
 
     /**
