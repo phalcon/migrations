@@ -17,7 +17,6 @@ use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Mysql;
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\DataFile;
-use Throwable;
 use WeakMap;
 
 use function array_column;
@@ -307,9 +306,6 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
-     * When the callback throws, an error of the put-back is ignored: the caller gets the first
-     * error (#707)
-     *
      * @template T
      *
      * @param callable(): T $callback
@@ -321,21 +317,8 @@ final class MysqlDialect extends AbstractDialect
         $putBack = 'SET time_zone = '
             . $adapter->quote((string) $adapter->fetchOne('SELECT @@session.time_zone AS value')['value']);
         $adapter->execute('SET time_zone = ' . $adapter->quote(DataFile::UTC));
-        try {
-            $result = $callback();
-        } catch (Throwable $exception) {
-            try {
-                $adapter->execute($putBack);
-            } catch (Throwable) {
-                // The first error is the error that the caller gets
-            }
 
-            throw $exception;
-        }
-
-        $adapter->execute($putBack);
-
-        return $result;
+        return $this->putBackAfter($callback, static fn () => $adapter->execute($putBack));
     }
 
     /**

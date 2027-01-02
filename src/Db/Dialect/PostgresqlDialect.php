@@ -410,6 +410,28 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
+     * PostgreSQL 11 shows all the digits only with 3, and a later version with each number above 0. In a
+     * transaction, the change is LOCAL: a number that the user set only for the transaction ends with it (#788).
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function withAllDigits(AdapterInterface $adapter, callable $callback): mixed
+    {
+        $digits = (int) $adapter->fetchOne("SELECT current_setting('extra_float_digits') AS value")['value'];
+        $set    = $adapter->getConnection()->inTransaction() ? 'SET LOCAL' : 'SET';
+        $adapter->execute($set . ' extra_float_digits = 3');
+
+        return $this->putBackAfter(
+            $callback,
+            static fn () => $adapter->execute($set . ' extra_float_digits = ' . $digits)
+        );
+    }
+
+    /**
      * PostgreSQL shows the default of a BOOLEAN column as true or false, also for each other text
      * that it takes for a boolean, for example 'off' (#683). Column gives 1 or 0 for true or false
      * (#687). PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC

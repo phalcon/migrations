@@ -458,7 +458,7 @@ abstract class AbstractAdapter implements AdapterInterface
 
     protected function fetchColumnRows(string $schema, string $table): array
     {
-        return $this->connection->fetchAll(
+        return $this->fetchAll(
             $this->getListColumnSql(),
             ['schema' => $schema, 'table' => $table]
         );

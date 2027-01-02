@@ -220,8 +220,7 @@ abstract class AbstractDialect implements DialectInterface
     }
 
     /**
-     * SQLite shows each number with all its digits, and PostgreSQL also, but not PostgreSQL 11 or a server with
-     * extra_float_digits of 0 or less (#784)
+     * SQLite shows each number with all its digits (#784), and PostgreSQL also in withAllDigits() (#788)
      */
     public function isShortFloat(Column $column): bool
     {
@@ -405,25 +404,26 @@ abstract class AbstractDialect implements DialectInterface
     }
 
     /**
-     * When the callback throws, an error of the put-back is ignored: the caller gets the first
-     * error (#350)
+     * No change of the session: only PostgreSQL has this setting (#788)
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
      */
+    public function withAllDigits(AdapterInterface $adapter, callable $callback): mixed
+    {
+        return $callback();
+    }
+
     public function withoutForeignKeyChecks(AdapterInterface $adapter, callable $callback): void
     {
         $previous = $this->turnOffForeignKeyChecks($adapter);
-        try {
-            $callback();
-        } catch (Throwable $exception) {
-            try {
-                $this->putBackForeignKeyChecks($adapter, $previous);
-            } catch (Throwable) {
-                // The first error is the error that the caller gets
-            }
-
-            throw $exception;
-        }
-
-        $this->putBackForeignKeyChecks($adapter, $previous);
+        $this->putBackAfter(
+            $callback,
+            fn () => $this->putBackForeignKeyChecks($adapter, $previous)
+        );
     }
 
     /**
@@ -500,6 +500,36 @@ abstract class AbstractDialect implements DialectInterface
     protected function normalTime(string $type, mixed $value): mixed
     {
         return $value;
+    }
+
+    /**
+     * Runs $callback, then $putBack, and gives the result of $callback. When the callback throws, an error of the
+     * put-back is ignored: the caller gets the first error (#350)
+     *
+     * @template T
+     *
+     * @param callable(): T     $callback
+     * @param callable(): mixed $putBack
+     *
+     * @return T
+     */
+    protected function putBackAfter(callable $callback, callable $putBack): mixed
+    {
+        try {
+            $result = $callback();
+        } catch (Throwable $exception) {
+            try {
+                $putBack();
+            } catch (Throwable) {
+                // The first error is the error that the caller gets
+            }
+
+            throw $exception;
+        }
+
+        $putBack();
+
+        return $result;
     }
 
     /**
