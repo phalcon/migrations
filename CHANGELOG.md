@@ -225,6 +225,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed `generate` on PostgreSQL, MySQL and MariaDB for a table on which the user has no right: it wrote a drop file for the table, and a `run` of the file dropped the table with its rows. It now stops with `DatabaseTableNotVisible` [#767](https://github.com/phalcon/migrations/issues/767)
 - Fixed a table name of more than 63 bytes on PostgreSQL, which cuts such a name: `generate` wrote a drop file for the long name of a migration file, and a `run` of the file dropped the live table with its rows. The package now compares the cut names, also in `run`, `export` and `clean` [#774](https://github.com/phalcon/migrations/issues/774)
 - Fixed an empty `schema` in the configuration, for example from an environment variable with no value: on MySQL and MariaDB, `generate --table` wrote a drop file for a table that exists, and a `run` of the file dropped the table with its rows. On PostgreSQL, each connection stopped with a syntax error. An empty `schema` is now the same as no `schema` [#776](https://github.com/phalcon/migrations/issues/776)
+- Fixed `generate` on MariaDB for a user with only the `SELECT` right: the server does not show the rules of the foreign keys to this user, so the file had no foreign key, and a `run` of the file dropped the foreign keys of the table. `generate`, and a `run` or a rollback by such a user, now stop with `DatabaseReferencesNotVisible` [#778](https://github.com/phalcon/migrations/issues/778)
 
 ### Changed
 
