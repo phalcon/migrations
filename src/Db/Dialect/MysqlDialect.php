@@ -356,6 +356,14 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * The server shows a FLOAT with 6 digits, and a FLOAT(M,D) with D decimals, which are all its digits (#784)
+     */
+    public function isShortFloat(Column $column): bool
+    {
+        return $column->getType() === Column::TYPE_FLOAT && $column->getScale() === null;
+    }
+
+    /**
      * A value with no offset comes from an older version or from the user (#707)
      */
     public function isUtcRow(array $types, array $line): ?bool
@@ -379,14 +387,6 @@ final class MysqlDialect extends AbstractDialect
     public function normalColumnName(string $name): string
     {
         return mb_convert_case($name, MB_CASE_LOWER_SIMPLE, 'UTF-8');
-    }
-
-    /**
-     * The server shows a FLOAT with 6 digits (#784)
-     */
-    public function shortFloatTypes(): array
-    {
-        return [Column::TYPE_FLOAT];
     }
 
     /**

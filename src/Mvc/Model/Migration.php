@@ -368,9 +368,10 @@ class Migration
             throw new UnknownColumnTypeException(new Column((string) $name, ['type' => $type]), $table);
         }
 
-        $columns    = array_map(
+        $liveColumns = self::$database->adapter->listColumns($defaultSchema ?? '', $table);
+        $columns     = array_map(
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
-            self::$database->adapter->listColumns($defaultSchema ?? '', $table)
+            $liveColumns
         );
 
         // PostgreSQL accepts a table with no column: a run of its file made no table (#576). The
@@ -437,7 +438,8 @@ class Migration
             $dataFile   = new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table));
             $set        = Columns::fromIterable($columns);
             $utcColumns = $set->ofTypes($dialect->utcTypes());
-            $floats     = $set->ofTypes($dialect->shortFloatTypes());
+            // The normal form of a FLOAT(M,D) has no scale (#784)
+            $floats     = DataFile::shortFloatFields($connection, $dialect, $liveColumns);
             $numeric    = $dialect->hasDataTypeRules() ? $set->numeric() : [];
             $query      = DataFile::exportQuery($connection, $table, $indexes, $columns, $floats);
             $write      = static function () use (

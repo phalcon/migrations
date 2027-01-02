@@ -219,6 +219,15 @@ abstract class AbstractDialect implements DialectInterface
         return $callback();
     }
 
+    /**
+     * SQLite shows each number with all its digits, and PostgreSQL also, but not PostgreSQL 11 or a server with
+     * extra_float_digits of 0 or less (#784)
+     */
+    public function isShortFloat(Column $column): bool
+    {
+        return false;
+    }
+
     public function isUtcRow(array $types, array $line): ?bool
     {
         return null;
@@ -349,15 +358,6 @@ abstract class AbstractDialect implements DialectInterface
     public function readType(string $databaseType): string
     {
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
-    }
-
-    /**
-     * SQLite shows each number with all its digits, and PostgreSQL also, but not PostgreSQL 11 or a server with
-     * extra_float_digits of 0 or less (#784)
-     */
-    public function shortFloatTypes(): array
-    {
-        return [];
     }
 
     public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed

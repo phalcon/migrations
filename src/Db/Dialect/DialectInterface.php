@@ -93,6 +93,12 @@ interface DialectInterface
     public function isSameTableName(?AdapterInterface $adapter, string $first, string $second): bool;
 
     /**
+     * True when the database shows the values of the column with only a part of their digits: the data export
+     * reads them as a DOUBLE, which has all the digits (#784)
+     */
+    public function isShortFloat(Column $column): bool;
+
+    /**
      * True when a value of the row of a data file is a moment in UTC, with the offset. False when
      * the time zone of the session gives the moment of a value. Null when no value of the row has a
      * moment: the row is correct in each time zone (#707).
@@ -177,14 +183,6 @@ interface DialectInterface
      * gives
      */
     public function readType(string $databaseType): string;
-
-    /**
-     * The Column::TYPE_* constants of the types that the database shows with only a part of their digits: the
-     * data export reads them as a DOUBLE, which has all the digits (#784)
-     *
-     * @return list<string>
-     */
-    public function shortFloatTypes(): array;
 
     /**
      * The default of a column of a file, in the normal form and as the database stores it. The live column

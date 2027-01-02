@@ -19,6 +19,8 @@ use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Columns;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\DataFile;
+use Phalcon\Migrations\Db\Dialect\MysqlDialect;
+use Phalcon\Migrations\Db\Dialect\SqliteDialect;
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
@@ -189,21 +191,20 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
-     * MySQL shows a FLOAT with 6 digits, but the product with a DOUBLE has all the digits. The name of the field
-     * and the order stay.
+     * With no alias: the order comes from the column
      *
      * @see https://github.com/phalcon/migrations/issues/784
      */
     public function testExportQueryReadsAllTheDigitsOfAShortFloat(): void
     {
         $columns = [
-            new Column('f', ['type' => Column::TYPE_FLOAT, 'primary' => true]),
+            new Column('1', ['type' => Column::TYPE_FLOAT, 'primary' => true]),
             new Column('d', ['type' => Column::TYPE_DOUBLE]),
         ];
 
         $this->assertSame(
-            'SELECT "f" * 1e0 AS "f", "d" FROM "dump_order" ORDER BY "f"',
-            DataFile::exportQuery($this->connection(), 'dump_order', [], $columns, ['f' => true])
+            'SELECT "1" * 1e0, "d" FROM "dump_order" ORDER BY "1"',
+            DataFile::exportQuery($this->connection(), 'dump_order', [], $columns, ['1' => '"1" * 1e0'])
         );
     }
 
@@ -387,6 +388,24 @@ final class DataFileTest extends AbstractTestCase
 
         $this->assertSame("\na\nNULL\n", file_get_contents($path));
         $this->assertSame([[''], ['a'], [null]], iterator_to_array($file->read()));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    public function testShortFloatFieldsGiveTheFieldsOfTheDialect(): void
+    {
+        $columns = [
+            new Column('1', ['type' => Column::TYPE_FLOAT]),
+            new Column('d', ['type' => Column::TYPE_DOUBLE]),
+            new Column('a"b', ['type' => Column::TYPE_FLOAT]),
+        ];
+
+        $this->assertSame(
+            [1 => '"1" * 1e0', 'a"b' => '"a""b" * 1e0'],
+            DataFile::shortFloatFields($this->connection(), new MysqlDialect(), $columns)
+        );
+        $this->assertSame([], DataFile::shortFloatFields($this->connection(), new SqliteDialect(), $columns));
     }
 
     public function testWriteEmptiesAnOldFile(): void
@@ -573,7 +592,12 @@ final class DataFileTest extends AbstractTestCase
     {
         $path = $this->getOutputDir('data-file') . '/users.dat';
 
-        (new DataFile($path))->write([['f' => $value, 'd' => $value]], ['f' => true, 'd' => true], [], ['f' => true]);
+        (new DataFile($path))->write(
+            [['`f` * 1e0' => $value, 'd' => $value]],
+            ['f' => true, 'd' => true],
+            [],
+            ['f' => '`f` * 1e0']
+        );
 
         $this->assertSame($field . ',' . $double . "\n", file_get_contents($path));
     }

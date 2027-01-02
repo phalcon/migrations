@@ -17,6 +17,8 @@ use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 use Phalcon\Migrations\Tests\Issue784Trait;
 use PHPUnit\Framework\Attributes\TestWith;
 
+use function str_repeat;
+
 /**
  * @see https://github.com/phalcon/migrations/issues/784
  */
@@ -39,7 +41,50 @@ final class Issue784Test extends AbstractMysqlTestCase
             '-1.17549435e-38' => '-1.1754943508222875E-38',
             '-0e0'            => '-0',
             'NULL'            => 'NULL',
-        ], 'v * 1e0');
+        ], 'CAST(v * 1e0 AS CHAR)');
+    }
+
+    /**
+     * The server sorts no rows: a sort stops for a JSON value that is larger than the sort buffer (error 1038)
+     */
+    public function testFloatKeyGivesTheOrderWithALargeValue(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_784 (v FLOAT NOT NULL PRIMARY KEY, j JSON)');
+        $db->execute(
+            "INSERT INTO issue_784 VALUES (3.14159274, JSON_QUOTE(REPEAT('b', 400000))),"
+            . " (0.1, JSON_QUOTE(REPEAT('a', 400000)))"
+        );
+
+        $this->generateData();
+
+        $this->assertSame(
+            '0.1,"\"' . str_repeat('a', 400000) . "\\\"\"\n"
+            . '3.1415927410125732,"\"' . str_repeat('b', 400000) . "\\\"\"\n",
+            $this->dataFile()
+        );
+    }
+
+    /**
+     * The server shows a FLOAT with a number of decimals with all its digits
+     */
+    public function testFloatWithDecimalsKeepsItsText(): void
+    {
+        $this->assertKeepsTheValues('FLOAT(8,3)', ['16777.217' => '16777.217', '1.234' => '1.234'], 'v * 1e0');
+    }
+
+    /**
+     * The server removes a space at the start of an alias
+     */
+    public function testNameWithASpaceAtTheStartKeepsItsField(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE TABLE issue_784 (v FLOAT, ` v` FLOAT)');
+        $db->execute('INSERT INTO issue_784 VALUES (0.1, 0.2)');
+
+        $this->generateData();
+
+        $this->assertSame("0.1,0.2\n", $this->dataFile());
     }
 
     public function testUnsignedFloatWithZerosKeepsItsValue(): void

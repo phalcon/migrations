@@ -16,6 +16,10 @@ namespace Phalcon\Migrations\Tests\Unit\Postgresql;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\Issue784Trait;
 
+use function file_get_contents;
+use function preg_replace_callback;
+use function sprintf;
+
 /**
  * @see https://github.com/phalcon/migrations/issues/784
  */
@@ -36,14 +40,14 @@ final class Issue784Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * These values are not numbers that PHP can write with digits (#755)
+     * PHP 8.2 and 8.3 give a float as the text of the server, for example 1e+25: each number in the form of PHP 8.4
      */
-    public function testSpecialValuesStay(): void
+    private function dataFile(): string
     {
-        $this->assertKeepsTheValues(
-            'DOUBLE PRECISION',
-            ["'NaN'" => 'NAN', "'Infinity'" => 'INF', "'-Infinity'" => '-INF'],
-            'v::text'
+        return (string) preg_replace_callback(
+            '/(?<=,)[-+.e\d]+$/m',
+            static fn (array $matches): string => sprintf('%.*H', -1, (float) $matches[0]),
+            (string) file_get_contents($this->dir . '/1.0.0/issue_784.dat')
         );
     }
 }

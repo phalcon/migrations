@@ -343,7 +343,7 @@ final class SqliteDialectTest extends AbstractDialectTestCase
      */
     public function testHasNoShortFloats(): void
     {
-        $this->assertSame([], $this->dialect()->shortFloatTypes());
+        $this->assertFalse($this->dialect()->isShortFloat(new Column('v', ['type' => Column::TYPE_FLOAT])));
     }
 
     /**

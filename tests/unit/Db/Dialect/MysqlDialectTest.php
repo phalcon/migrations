@@ -375,14 +375,6 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * @see https://github.com/phalcon/migrations/issues/784
-     */
-    public function testHasShortFloats(): void
-    {
-        $this->assertSame([Column::TYPE_FLOAT], $this->dialect()->shortFloatTypes());
-    }
-
-    /**
      * MySQL DDL commits by itself: a version has no transaction (#350)
      */
     public function testHasTransactionalDdl(): void
@@ -501,6 +493,20 @@ final class MysqlDialectTest extends AbstractDialectTestCase
 
         $this->assertFalse($dialect->isSameTableName($adapter, 'Users', 'users'));
         $this->assertTrue($dialect->isSameTableName($adapter, 'users', 'users'));
+    }
+
+    /**
+     * The server shows a FLOAT(8,3) with 3 decimals, and a FLOAT with 6 digits
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 12], true])]
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 8, 'scale' => 3], false])]
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 12, 'scale' => 0], false])]
+    #[TestWith([['type' => Column::TYPE_DOUBLE], false])]
+    public function testIsShortFloat(array $definition, bool $expected): void
+    {
+        $this->assertSame($expected, $this->dialect()->isShortFloat(new Column('v', $definition)));
     }
 
     /**

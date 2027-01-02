@@ -64,6 +64,22 @@ trait Issue784Trait
         $sql    = 'SELECT ' . $read . ' AS v FROM issue_784 ORDER BY id';
         $values = array_column($db->fetchAll($sql), 'v');
 
+        $this->generateData();
+        $db->execute('DROP TABLE issue_784');
+        [, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertSame($data, $this->dataFile());
+        $this->assertSame($values, array_column($db->fetchAll($sql), 'v'));
+    }
+
+    private function dataFile(): string
+    {
+        return (string) file_get_contents($this->dir . '/1.0.0/issue_784.dat');
+    }
+
+    private function generateData(): void
+    {
         ob_start();
         try {
             Migrations::generate([
@@ -76,12 +92,5 @@ trait Issue784Trait
         } finally {
             ob_end_clean();
         }
-
-        $db->execute('DROP TABLE issue_784');
-        [, $error] = $this->runVersions();
-
-        $this->assertNull($error);
-        $this->assertSame($data, file_get_contents($this->dir . '/1.0.0/issue_784.dat'));
-        $this->assertSame($values, array_column($db->fetchAll($sql), 'v'));
     }
 }

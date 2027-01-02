@@ -1046,17 +1046,18 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `generate` now stops with `DatabaseTableNotFound` for such a database, before it writes a file.
      To drop the last table of a database, write its drop file by hand
      ([#782](https://github.com/phalcon/migrations/issues/782)).
-107. Examine the data files (`.dat`) of the tables with a `DOUBLE`, `FLOAT` or `REAL` column.
-     `generate --data` wrote a value with no more than 14 digits (the default of the PHP setting
-     `precision`), for example `0.3` for `0.30000000000000004`. MySQL and MariaDB also gave only 6
-     digits of a `FLOAT` value, for example `16777200` for `16777216`. A `run` of such a file stored
-     the value with fewer digits, with no message. Generate the data files of such tables again from
-     a database that has the correct values. If a `run` filled a database from such a file, compare
-     the values with the correct database, and correct them. The data file now has all the digits
-     that the value needs. A value that was complete keeps its text, but in a MySQL or MariaDB
-     `FLOAT(M,D)` column the text can have more digits for the same value. PostgreSQL 11, and a later
-     version with the setting `extra_float_digits` of 0 or less, does not show all the digits: set it
-     to 3 for the role before `generate --data`
+107. Examine the data files (`.dat`) of the tables with a `DOUBLE`, `FLOAT` or `REAL` column. On
+     SQLite, also examine the other tables with a floating-point number, for example in a `DECIMAL`
+     column. `generate --data` wrote such a value with no more than 14 digits (the default of the PHP
+     setting `precision`), for example `0.3` for `0.30000000000000004`. On PostgreSQL, this was only
+     with PHP 8.4 and later. MySQL and MariaDB also gave only 6 digits of a `FLOAT` value, for
+     example `16777200` for `16777216`. A `run` of such a file stored the value with fewer digits,
+     with no message. Generate the data files of such tables again from a database that has the
+     correct values. If a `run` filled a database from such a file, compare the values with the
+     correct database, and correct them. The data file now has all the digits that the value needs,
+     and a value that was complete keeps its text. PostgreSQL 11, and a later version with the
+     setting `extra_float_digits` of 0 or less, does not show all the digits: set it to 3 for the
+     role before `generate --data`
      ([#784](https://github.com/phalcon/migrations/issues/784)).
 
 ### Changes you can see
@@ -1338,8 +1339,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - MySQL and MariaDB: a `TIMESTAMP` value in a data file is in UTC, with the offset `+00:00` (was
     in the time zone of the session, with no offset)
     ([#707](https://github.com/phalcon/migrations/issues/707));
-  - A `DOUBLE`, `FLOAT` or `REAL` value in a data file has all its digits (was 14 digits or fewer,
-    and 6 for a MySQL or MariaDB `FLOAT`)
+  - A floating-point value in a data file, for example of a `DOUBLE` column, has all its digits (was
+    14 digits or fewer, and 6 for a MySQL or MariaDB `FLOAT`)
     ([#784](https://github.com/phalcon/migrations/issues/784));
   - A default, a comment, an index expression or a table option with a new line, a tab, a
     control character or a Unicode line end has an escape for each such character in double
