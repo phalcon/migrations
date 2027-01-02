@@ -30,6 +30,7 @@ use Phalcon\Migrations\Exception\ConfigNotFound;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
 use Phalcon\Migrations\Exception\DatabaseColumnsNotVisible;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseNameNotSet;
 use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\DatabaseTableHasNoColumns;
 use Phalcon\Migrations\Exception\DatabaseTableNotFound;
@@ -238,6 +239,13 @@ final class ExceptionTest extends AbstractTestCase
                 . ' right on some columns, but no SELECT right on the table. Give the user the SELECT right on the'
                 . ' table (on MariaDB, the rights SELECT and REFERENCES on the database), or leave the table out of'
                 . ' generate.',
+            ],
+            'DatabaseNameNotSet' => [
+                DatabaseNameNotSet::class,
+                [],
+                InvalidArgumentException::class,
+                "The configuration has no database name. Set 'dbname' in the 'database' block to the path of the"
+                . ' SQLite database file, or to :memory:.',
             ],
             'DatabaseReferencesNotVisible' => [
                 DatabaseReferencesNotVisible::class,

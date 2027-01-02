@@ -127,19 +127,23 @@ final class Config
             throw new ExportTablesNotValid(get_debug_type($exportDataFromTables));
         }
 
+        // An empty text or false, for example from getenv(), is no value (#776, #802)
+        $value = static fn (string $key): mixed
+            => in_array($db[$key] ?? '', ['', false], true) ? null : $db[$key];
+
         // The PDO name pgsql is an alias of postgresql: one name for the dialect
-        $adapter = $db['adapter'] ?? null;
+        $adapter = $value('adapter');
         if (is_string($adapter) && strtolower($adapter) === 'pgsql') {
             $adapter = 'postgresql';
         }
 
         return new self(
             adapter:              $adapter,
-            charset:              $db['charset']   ?? null,
-            dbname:               $db['dbname']    ?? null,
+            charset:              $value('charset'),
+            dbname:               $value('dbname'),
             descr:                $app['descr']    ?? null,
             exportDataFromTables: $exportDataFromTables,
-            host:                 $db['host']      ?? null,
+            host:                 $value('host'),
             lockWait:             self::lockWaitSeconds($app['lock-wait']  ?? 0),
             logInDb:              self::toBool($app['log-in-db']           ?? true),
             logPath:              $app['log-path']                    ?? null,
@@ -148,16 +152,15 @@ final class Config
             migrationsTsBased:    self::toBool($app['ts-based']            ?? false),
             namespace:            $app['namespace']                   ?? null,
             noAutoIncrement:      self::toBool($app['no-auto-increment']   ?? false),
-            password:             $db['password']  ?? null,
-            port:                 isset($db['port']) ? (int) $db['port'] : null,
-            // An empty schema, for example from an environment variable, is no schema (#776)
-            schema:               ($db['schema'] ?? '') === '' ? null : $db['schema'],
+            password:             $value('password'),
+            port:                 $value('port') === null ? null : (int) $value('port'),
+            schema:               $value('schema'),
             skipForeignChecks:    self::toBool($app['skip-foreign-checks'] ?? false),
             skipLock:             self::toBool($app['skip-lock']           ?? false),
             skipRefSchema:        self::toBool($app['skip-ref-schema']     ?? false),
             skipTransaction:      self::toBool($app['skip-transaction']    ?? false),
             truncate:             self::toBool($app['truncate']            ?? false),
-            username:             $db['username']  ?? null,
+            username:             $value('username'),
         );
     }
 

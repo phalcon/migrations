@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Dialect\DialectFactory;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\MysqlDialect;
 use Phalcon\Migrations\Exception\DatabaseError;
+use Phalcon\Migrations\Exception\DatabaseNameNotSet;
 use Phalcon\Migrations\Exception\RuntimeException;
 use Phalcon\Migrations\Exception\TransactionAlreadyOpen;
 use Phalcon\Migrations\Exception\TransactionEndedBySql;
@@ -65,6 +66,9 @@ final class Connection
     ) {
     }
 
+    /**
+     * @throws DatabaseNameNotSet when SQLite has no name
+     */
     public static function fromConfig(Config $config): self
     {
         $driver  = strtolower((string) $config->adapter);
@@ -91,6 +95,11 @@ final class Connection
                 break;
 
             case 'sqlite':
+                // With no name, SQLite uses a temporary database (#802)
+                if ($config->dbname === null) {
+                    throw new DatabaseNameNotSet();
+                }
+
                 $dsn = 'sqlite:' . $config->dbname;
                 break;
 
