@@ -352,7 +352,8 @@ abstract class AbstractDialect implements DialectInterface
     }
 
     /**
-     * PostgreSQL and SQLite show each number with all its digits (#784)
+     * SQLite shows each number with all its digits, and PostgreSQL also, but not PostgreSQL 11 or a server with
+     * extra_float_digits of 0 or less (#784)
      */
     public function shortFloatTypes(): array
     {

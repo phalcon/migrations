@@ -283,7 +283,7 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * The database shows each number with all its digits
+     * PostgreSQL 12 and later shows each number with all its digits, if extra_float_digits is more than 0
      *
      * @see https://github.com/phalcon/migrations/issues/784
      */

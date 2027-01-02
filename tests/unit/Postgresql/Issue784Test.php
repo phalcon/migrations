@@ -24,7 +24,7 @@ final class Issue784Test extends AbstractPostgresqlTestCase
     use Issue784Trait;
 
     /**
-     * PostgreSQL shows a REAL with all its digits
+     * PostgreSQL 12 and later shows a REAL with all its digits
      */
     public function testRealKeepsItsValue(): void
     {
