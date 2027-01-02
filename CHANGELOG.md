@@ -239,6 +239,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the compare of a list on a `VARCHAR` column, for example `note IN ('a', 'b')`, in a generated column, a default or a partition key (PostgreSQL): in a database that a `run` made, the next version no longer stops or changes the column again, and `generate` no longer writes a version with no real change [#800](https://github.com/phalcon/migrations/issues/800)
 - Fixed an empty text or `false` in the `database` block, for example from `getenv()`: it is now no value for each key. SQLite with no `dbname` stops with `DatabaseNameNotSet`: before, a `run` said "Success", but it kept no table [#802](https://github.com/phalcon/migrations/issues/802)
 - Fixed the command line for an unknown option, an option with an empty text, and `--help` or `-h` after an action: a wrong option now stops the command before it changes something, and the help does nothing else. Before, `clean --force --tables=users` and `clean --force --help` dropped all the tables [#804](https://github.com/phalcon/migrations/issues/804)
+- Fixed `clean` and `export` with a name of `--table` that finds no table: the action now stops with an error before it drops, deletes or prints something. Before, it gave no message and ended with the exit code 0 [#806](https://github.com/phalcon/migrations/issues/806)
 
 ### Changed
 
