@@ -461,6 +461,22 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         "(a = '(ARRAY[''''::character varying])::text[]'::text)",
     ])]
     #[TestWith(["(a = ANY ((ARRAY[1, 2])::text[]))", "(a = ANY ((ARRAY[1, 2])::text[]))"])]
+    #[TestWith([
+        "(ARRAY[('it''s'::text)::character varying, (NULL::text)::character varying])::text[]",
+        "ARRAY[(('it''s'::text)::character varying)::text, ((NULL::text)::character varying)::text]",
+    ])]
+    #[TestWith([
+        "(a = ANY ((ARRAY['a'::character varying])::bpchar[]))",
+        "(a = ANY ((ARRAY['a'::character varying])::bpchar[]))",
+    ])]
+    #[TestWith([
+        "a = ANY (f(ARRAY['a'::character varying])::text[])",
+        "a = ANY (f(ARRAY['a'::character varying])::text[])",
+    ])]
+    #[TestWith([
+        "a = ANY (\"F f\"(ARRAY['a'::character varying])::text[])",
+        "a = ANY (\"F f\"(ARRAY['a'::character varying])::text[])",
+    ])]
     public function testNormalExpressionOfAVarcharList(string $text, string $expected): void
     {
         $this->assertSame($expected, $this->dialect()->normalExpression($text));
