@@ -1084,13 +1084,16 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `DOUBLE PRECISION` or `REAL` column. Such a server showed a number of these types with no more
      than 15 digits, or 6 for a `REAL`, for example `0.3` for `0.30000000000000004` or `16777200`
      for `16777216`. The data files (`.dat`) had only these digits, and also the `default` of such a
-     column in the migration file, when the default has quotes in the database. A `run` on a new
-     database stored these other values, with no message. A `run` of such a migration file now also
-     changes the default of a table that has the correct default: before, it did not change. Before
-     the first `run`, generate the files of such tables again from a database that has the correct
-     values, or correct the `default` in the file. If a `run` filled a database from such a file,
-     compare the values and the defaults with the correct database, and correct them. SQLite: find
-     the numeric columns with the text `INF` or `-INF`, for example with
+     column in the migration file, when the default has quotes in the database. The
+     `PARTITION_BOUND` of a partition also had only these digits, when the key of its table has such
+     a column: a `run` made the partition with another bound, or stopped with
+     `FailedToAttachPartition`. A `run` on a new database stored these other values, with no
+     message. A `run` of such a migration file now also changes the default of a table that has the
+     correct default: before, it did not change. Before the first `run`, generate the files of such
+     tables again from a database that has the correct values, or correct the `default` and the
+     `PARTITION_BOUND` in the file. If a `run` filled a database from such a file, compare the
+     values and the defaults with the correct database, and correct them. SQLite: find the numeric
+     columns with the text `INF` or `-INF`, for example with
      `SELECT * FROM prices WHERE amount IN ('INF', '-INF')`. A `run` stored this text for an
      infinite number of a data file. To correct it, use
      `UPDATE prices SET amount = 9e999 WHERE amount = 'INF'` and
@@ -1381,8 +1384,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     14 digits or fewer, and 6 for a MySQL or MariaDB `FLOAT`)
     ([#784](https://github.com/phalcon/migrations/issues/784));
   - PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less: a value
-    and a default of a `DOUBLE PRECISION` or `REAL` column have all their digits (was 15 digits or
-    fewer, and 6 for a `REAL`)
+    and a default of a `DOUBLE PRECISION` or `REAL` column, and the bound of a partition with such
+    a key, have all their digits (was 15 digits or fewer, and 6 for a `REAL`)
     ([#788](https://github.com/phalcon/migrations/issues/788));
   - A default, a comment, an index expression or a table option with a new line, a tab, a
     control character or a Unicode line end has an escape for each such character in double

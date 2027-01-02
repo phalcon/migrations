@@ -17,9 +17,11 @@ use PDOException;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Adapter\Postgresql;
 use Phalcon\Migrations\Db\Column;
+use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
@@ -592,10 +594,9 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * An error of the SET that is not the error of the privilege goes to the caller as it is, and
-     * the callback does not run
+     * The server shows all the digits for the callback, then the setting of before is back
      *
-     * @see https://github.com/phalcon/migrations/issues/322
+     * @see https://github.com/phalcon/migrations/issues/788
      */
     public function testWithAllDigits(): void
     {
@@ -637,6 +638,12 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         }
     }
 
+    /**
+     * An error of the SET that is not the error of the privilege goes to the caller as it is, and
+     * the callback does not run
+     *
+     * @see https://github.com/phalcon/migrations/issues/322
+     */
     public function testWithoutForeignKeyChecksGivesAnotherErrorOfTheSet(): void
     {
         $error   = new PDOException('canceling statement due to statement timeout');
@@ -694,6 +701,10 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         $adapter->method('fetchOne')
             ->with("SELECT current_setting('extra_float_digits') AS value")
             ->willReturn(['value' => '-2']);
+        // A connection with no transaction
+        $adapter->method('getConnection')->willReturn(Connection::fromConfig(
+            Config::fromArray(['database' => ['adapter' => 'sqlite', 'dbname' => ':memory:']])
+        ));
         $adapter->method('execute')->willReturnCallback(static function (string $sql) use (&$log, $refused): void {
             $log[] = $sql;
             if ($sql === $refused) {

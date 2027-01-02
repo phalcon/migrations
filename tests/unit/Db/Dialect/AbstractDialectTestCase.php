@@ -452,9 +452,9 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
-     * The checks are off for the callback, then the value of before is back
+     * Only PostgreSQL has a setting for the digits
      *
-     * @see https://github.com/phalcon/migrations/issues/343
+     * @see https://github.com/phalcon/migrations/issues/788
      */
     public function testWithAllDigits(): void
     {
@@ -464,6 +464,11 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
         $this->assertSame('result', $this->dialect()->withAllDigits($adapter, static fn (): string => 'result'));
     }
 
+    /**
+     * The checks are off for the callback, then the value of before is back
+     *
+     * @see https://github.com/phalcon/migrations/issues/343
+     */
     public function testWithoutForeignKeyChecks(): void
     {
         $checks  = $this->foreignKeyChecks();

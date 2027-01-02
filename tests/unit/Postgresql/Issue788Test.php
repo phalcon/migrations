@@ -130,6 +130,35 @@ final class Issue788Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * The bound of a partition, and a default that the attach copies from the partitioned table
+     */
+    public function testPartitionKeepsItsNumbers(): void
+    {
+        $db     = $this->getPhalconDb();
+        $schema = $this->getDefaultSchema();
+        $db->execute(
+            "CREATE TABLE issue_788 (d DOUBLE PRECISION NOT NULL, v DOUBLE PRECISION DEFAULT '0.30000000000000004')"
+            . ' PARTITION BY RANGE (d)'
+        );
+        $db->execute('CREATE TABLE issue_788_p (d DOUBLE PRECISION NOT NULL, v DOUBLE PRECISION)');
+        $db->execute('SET extra_float_digits = 0');
+        try {
+            $db->attachPartition('issue_788_p', $schema, 'issue_788', 'FOR VALUES FROM (0.30000000000000004) TO (1)');
+            $options = $db->getTableOptions($schema, 'issue_788_p');
+        } finally {
+            $db->execute('RESET extra_float_digits');
+        }
+
+        $db->execute('INSERT INTO issue_788_p (d) VALUES (0.5)');
+
+        $this->assertSame("FOR VALUES FROM ('0.30000000000000004') TO ('1')", $options['PARTITION_BOUND']);
+        $this->assertSame(
+            $this->bytes('SELECT float8send(CAST(0.30000000000000004 AS DOUBLE PRECISION)) AS bytes'),
+            $this->bytes('SELECT float8send(v) AS bytes FROM issue_788_p')
+        );
+    }
+
+    /**
      * A second version with the same file changes no column
      */
     public function testRunOfTheSameFileChangesNoColumn(): void
@@ -147,6 +176,27 @@ final class Issue788Test extends AbstractPostgresqlTestCase
         $this->assertNull($error);
         $this->assertStringContainsString('1.0.1 was successfully migrated', $output);
         $this->assertStringNotContainsString('ALTER COLUMN', $output);
+    }
+
+    /**
+     * A setting for one transaction does not become the setting of the session
+     */
+    public function testSettingOfATransactionEndsWithIt(): void
+    {
+        $db = $this->getPhalconDb();
+        $db->execute("CREATE TABLE issue_788 (d DOUBLE PRECISION DEFAULT '0.30000000000000004')");
+        $sql    = "SELECT current_setting('extra_float_digits') AS value";
+        $before = $db->fetchOne($sql);
+
+        $db->begin();
+        $db->execute('SET LOCAL extra_float_digits = -3');
+        $default = $db->listColumns($this->getDefaultSchema(), 'issue_788')['d']->getDefault();
+        $local   = $db->fetchOne($sql);
+        $db->commit();
+
+        $this->assertSame('0.30000000000000004', $default);
+        $this->assertSame(['value' => '-3'], $local);
+        $this->assertSame($before, $db->fetchOne($sql));
     }
 
     public function testValuesKeepTheirDigits(): void

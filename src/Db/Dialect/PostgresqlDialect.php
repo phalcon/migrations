@@ -410,7 +410,8 @@ final class PostgresqlDialect extends AbstractDialect
     }
 
     /**
-     * PostgreSQL 11 shows all the digits only with 3, and a later version with each number above 0 (#788)
+     * PostgreSQL 11 shows all the digits only with 3, and a later version with each number above 0. In a
+     * transaction, the change is LOCAL: a number that the user set only for the transaction ends with it (#788).
      *
      * @template T
      *
@@ -421,11 +422,12 @@ final class PostgresqlDialect extends AbstractDialect
     public function withAllDigits(AdapterInterface $adapter, callable $callback): mixed
     {
         $digits = (int) $adapter->fetchOne("SELECT current_setting('extra_float_digits') AS value")['value'];
-        $adapter->execute('SET extra_float_digits = 3');
+        $set    = $adapter->getConnection()->inTransaction() ? 'SET LOCAL' : 'SET';
+        $adapter->execute($set . ' extra_float_digits = 3');
 
         return $this->putBackAfter(
             $callback,
-            static fn () => $adapter->execute('SET extra_float_digits = ' . $digits)
+            static fn () => $adapter->execute($set . ' extra_float_digits = ' . $digits)
         );
     }
 

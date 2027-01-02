@@ -162,7 +162,8 @@ class Postgresql extends AbstractAdapter
     {
         parent::attachPartition($table, $schema, $parent, $bound);
 
-        $defaults = $this->connection->fetchPairs(
+        // The text goes into the SQL: it has all the digits of a float (#788)
+        $defaults = $this->dialect->withAllDigits($this, fn (): array => $this->connection->fetchPairs(
             "SELECT a.attname, pg_get_expr(d.adbin, d.adrelid)
              FROM   pg_catalog.pg_attribute a
              JOIN   pg_catalog.pg_attrdef d    ON d.adrelid = a.attrelid AND d.adnum = a.attnum
@@ -175,7 +176,7 @@ class Postgresql extends AbstractAdapter
                 'parent'    => $this->qualifyTable($parent, $schema),
                 'partition' => $this->qualifyTable($table, $schema),
             ]
-        );
+        ));
 
         foreach ($defaults as $column => $default) {
             $this->connection->execute(
@@ -319,7 +320,8 @@ class Postgresql extends AbstractAdapter
      */
     public function getTableOptions(string $schema, string $table): array
     {
-        $row = $this->connection->fetchOne(
+        // The bound of a key with a float has all the digits (#788)
+        $row = $this->dialect->withAllDigits($this, fn (): array => $this->connection->fetchOne(
             "SELECT pg_get_partkeydef(c.oid)          AS partition_by,
                     p.relname                          AS partition_of,
                     pg_get_expr(c.relpartbound, c.oid) AS partition_bound,
@@ -337,7 +339,7 @@ class Postgresql extends AbstractAdapter
              AND    c.relname = :table
              AND    c.relkind IN ('r', 'p')",
             ['schema' => $schema, 'table' => $table]
-        );
+        ));
 
         // The bound shows a moment in the time zone of the session, with no cast. The key has only
         // columns with a boolean, a date or time, or a number: a text cannot look like a moment (#717).
