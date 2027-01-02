@@ -649,6 +649,10 @@ Before the morph drops a column, it drops the foreign keys that use that column.
 
 The morph drops the foreign keys of a table first. On MySQL and PostgreSQL, `run` drops the foreign keys of a version before all the tables of the version, and adds the foreign keys after all the tables of the version, also the foreign keys of a new table (see [Migration Methods](/6.0/migration-methods)). Thus a foreign key can refer to a table or a key that a table with a later name adds in the same version, and a version can drop an index or a column that a foreign key of another table needs, in any order of the table names.
 
+MySQL and MariaDB refuse the drop of a key that a foreign key or an `AUTO_INCREMENT` column needs. When the file has a new key for these columns, the morph drops the old keys and adds the new keys in one `ALTER TABLE`, which the server accepts. When the file has no such key, the `run` stops with `FailedToDropIndex` or `FailedToDropPrimaryKey`, and the old key stays. MySQL 8.4 also refuses a new column in a primary key that a foreign key refers to, if the file has no unique index on the referenced columns.
+
+On MariaDB, this statement has `ALGORITHM=COPY`, because MariaDB checks the foreign keys only when it copies the table. During the copy, other connections cannot write to the table, and the copy of a large table takes more time.
+
 On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
 The morph drops an index with a part on an expression, for example `lower(email)`, or with a condition (a partial index) that the file does not have (see [Index definition](#index-definition)). For each such index, the morph prints one of these messages:

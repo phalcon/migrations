@@ -1557,12 +1557,12 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             . ' CONSTRAINT `fk_mm_drop_index` FOREIGN KEY (`parent_id`) REFERENCES `mm_drop_index_parent` (`id`))'
         );
 
-        // A change of the index drops it first, but the foreign key needs it
+        // The foreign key needs the index, and the new index does not have its column
         $message = $this->morphTableError('mm_drop_index_child', [
             'columns' => [$this->intColumn('id'), $this->intColumn('parent_id')],
             'indexes' => [
                 new Index('PRIMARY', ['id'], Index::TYPE_PRIMARY),
-                new Index('mm_drop_index_key', ['parent_id', 'id']),
+                new Index('mm_drop_index_key', ['id']),
             ],
         ]);
 
@@ -1584,10 +1584,10 @@ final class MigrationModelTest extends AbstractMysqlTestCase
             'CREATE TABLE `mm_drop_pk` (`id` INT NOT NULL AUTO_INCREMENT, `b` INT NOT NULL, PRIMARY KEY (`id`))'
         );
 
-        // An auto increment column must be in a key
+        // An auto increment column must be in a key, and the new key does not have it
         $message = $this->morphTableError('mm_drop_pk', [
             'columns' => [$this->intColumn('id', ['autoIncrement' => true]), $this->intColumn('b')],
-            'indexes' => [new Index('PRIMARY', ['id', 'b'], Index::TYPE_PRIMARY)],
+            'indexes' => [new Index('PRIMARY', ['b'], Index::TYPE_PRIMARY)],
         ]);
 
         $this->assertSame(

@@ -303,16 +303,18 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The server does not drop the index of a constraint: the run stops, and the rule of the table stays
+     * The server does not drop the index of a constraint: the run stops, and the rule of the table stays. With no
+     * transaction, a second statement for the keys (#790) would give another error.
      */
     public function testRunStopsForTheIndexOfAConstraint(): void
     {
         $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note', 'state'], 'UNIQUE')");
         $this->createTable('PRIMARY KEY (id), CONSTRAINT issue_786_ix UNIQUE (note) INCLUDE (state)');
 
-        [, $error] = $this->runVersions();
+        [, $error] = $this->runVersions(['skip-transaction' => true]);
 
         $this->assertInstanceOf(FailedToDropIndex::class, $error);
+        $this->assertStringContainsString('cannot drop index issue_786_ix because', $error->getMessage());
         $this->assertStringEndsWith(' (note) INCLUDE (state)', $this->indexSql('issue_786_ix'));
     }
 
