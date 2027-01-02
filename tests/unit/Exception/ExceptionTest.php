@@ -259,8 +259,9 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The database shows no table 'missing': the name is not correct (a comma at the end of the list"
                 . ' gives an empty name), the table was dropped, it is not a table that generate supports (for example'
-                . ' a view, a temporary table, a foreign table or a table of an extension), or the user of the'
-                . ' connection has no right on it. Correct the name, or leave it out of generate.',
+                . ' a view, a temporary table, a foreign table or a table of an extension), the user of the'
+                . ' connection has no right on it, or the configuration has the name of another database or schema.'
+                . ' Correct the name or the configuration, or leave the name out of generate.',
             ],
             'DatabaseTableNotVisible' => [
                 DatabaseTableNotVisible::class,
