@@ -1865,7 +1865,14 @@ class Migration
 
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
-                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table);
+                $retyped = [];
+                foreach (array_filter($plan->pairs) as $name => $local) {
+                    if ($local->getColumn()->getType() !== $fields[$name]->getColumn()->getType()) {
+                        $retyped[$local->getName()] = $name;
+                    }
+                }
+
+                $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table, $retyped);
 
                 [$fields, $nullFields] = self::keepKeyColumnsNotNull($dialect, $table, $fields, $plan->pairs);
 
@@ -2365,12 +2372,16 @@ class Migration
      * Drops each table index on an expression (#410) or with a condition (#747) that the morph drops.
      * An index that the file does not have, or has with no condition, prints a line. When the file has
      * no indexes, they do not change.
+     *
+     * @param array<int|string, int|string> $retyped The columns that get a new type (#794): the name in the
+     *                                               table => the name in the file
      */
     private function dropExpressionIndexes(
         DialectInterface $dialect,
         string $tableName,
         string $schemaName,
-        TableDefinition $file
+        TableDefinition $file,
+        array $retyped = []
     ): void {
         if (!$file->changesIndexes()) {
             return;
@@ -2380,10 +2391,11 @@ class Migration
         $fileSet      = Indexes::fromIterable($fileIndexes);
         $tableIndexes = self::$database->adapter->listIndexes($schemaName, $tableName);
         $tableSet     = Indexes::fromIterable($tableIndexes);
-        foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes) as $name) {
-            $fileIndex = $fileSet->named($name);
-            $where     = (string) $tableSet->named($name)?->getWhere();
-            if ($fileIndex === null) {
+        foreach (KeyDiff::expressionIndexDrops($dialect, $fileIndexes, $tableIndexes, $retyped) as $name) {
+            $fileIndex  = $fileSet->named($name);
+            $tableIndex = $tableSet->named($name);
+            $where      = (string) $tableIndex?->getWhere();
+            if ($fileIndex === null && ($where !== '' || $tableIndex?->hasExpression())) {
                 print Color::info(
                     'The index ' . $name . ' of the table ' . $tableName . ' has '
                     . ($where === '' ? 'a part on an expression' : 'a WHERE condition')
@@ -2396,7 +2408,7 @@ class Migration
                 );
             }
 
-            $this->reportLostOptions($tableName, $tableSet->named($name), $fileIndex);
+            $this->reportLostOptions($tableName, $tableIndex, $fileIndex);
             try {
                 $this->dropIndex($tableName, $schemaName, $name);
             } catch (FailedToDropIndex $error) {
@@ -2743,16 +2755,21 @@ class Migration
     }
 
     /**
-     * After the add of indexes: a line for each part on an expression, and for each condition (#747),
-     * that the database gives with another text. The morph compares the texts, and makes such an index
-     * again on each run (#410).
+     * After the add of indexes: a line for each part on an expression, for each condition (#747), and for
+     * each collation (#794) that the database gives with another text. The morph compares the texts, and
+     * makes such an index again on each run (#410).
      *
      * @param Index[] $indexes The indexes of the file that the morph added
      */
     private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
     {
-        $expressions = Indexes::fromIterable($indexes)->withExpression();
-        if (count($expressions) === 0) {
+        $expressions = array_filter(
+            $indexes,
+            static fn (Index $index): bool => $index->hasExpression()
+                || $index->getWhere() !== ''
+                || $index->getCollations() !== []
+        );
+        if ($expressions === []) {
             return;
         }
 
@@ -2769,21 +2786,44 @@ class Migration
                 );
             }
 
-            $tableParts = $tableIndex?->getColumns() ?? [];
+            // The normal form has no default collation of the server (#794)
+            $fileForm   = $dialect->normalizeIndex($index);
+            $tableForm  = $tableIndex === null ? null : $dialect->normalizeIndex($tableIndex);
+            $collations = $tableForm?->getCollations() ?? [];
+            foreach ($fileForm?->getCollations() ?? [] as $column => $collation) {
+                $tableCollation = $collations[$column] ?? null;
+                if ($tableCollation !== $collation) {
+                    print Color::info(
+                        'The index ' . $index->getName() . ' of the table ' . $tableName . ': the database gives '
+                        . ($tableCollation === null ? 'no collation' : "the collation '" . $tableCollation . "'")
+                        . " for '" . $collation . "' of the column '" . $column . "'. Write this in the migration file,"
+                        . ' else each run makes the index again.'
+                    );
+                }
+            }
+
+            $fileParts  = $fileForm?->getColumns() ?? [];
+            $tableParts = $tableForm?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
+                $filePart  = $fileParts[$position] ?? null;
                 $tablePart = $tableParts[$position] ?? null;
                 if (
                     !$part instanceof IndexExpression
                     || ($tablePart instanceof IndexExpression
-                        && $tablePart->getText() === $dialect->normalExpression($part->getText()))
+                        && $filePart instanceof IndexExpression
+                        && $tablePart->getText() === $filePart->getText())
                 ) {
                     continue;
                 }
 
                 // A column name is not an expression with the same text
-                $message = is_string($tablePart)
+                $collation = is_string($tablePart) ? $tableIndex?->getCollations()[$tablePart] ?? '' : '';
+                $message   = is_string($tablePart)
                     ? "the database makes the expression '" . $part->getText() . "' a part on the column '"
-                        . $tablePart . "'. Write the column name in the migration file"
+                        . $tablePart . ($collation === ''
+                            ? "'. Write the column name"
+                            : "' with the collation '" . $collation . "'. Write the column name and the collation")
+                        . ' in the migration file'
                     : "the database gives the expression '" . $tablePart?->getText() . "' for '"
                         . $part->getText() . "'. Write the text of the database in the migration file";
                 print Color::info(
@@ -2796,8 +2836,8 @@ class Migration
 
     /**
      * Before the drop of an index that the morph makes again: a line when the file, for example of an earlier
-     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), or its UNIQUE
-     * rule (#792)
+     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), its UNIQUE
+     * rule (#792), or the collation of a part (#794)
      */
     private function reportLostOptions(string $tableName, ?Index $tableIndex, ?Index $fileIndex): void
     {
@@ -2816,6 +2856,29 @@ class Migration
 
         if ($tableIndex->isNullsNotDistinct() && !$fileIndex->isNullsNotDistinct()) {
             $lost[] = 'NULLS NOT DISTINCT';
+        }
+
+        $fileParts      = $fileIndex->getColumns();
+        $fileCollations = $fileIndex->getCollations();
+        foreach ($tableIndex->getCollations() as $column => $collation) {
+            if (in_array((string) $column, $fileParts, true) && !isset($fileCollations[$column])) {
+                $lost[] = 'the collation ' . $collation . " for the column '" . $column . "'";
+            }
+        }
+
+        // The collation of an expression is in its text. Such a text can be a column name, also in quotes.
+        $fileTexts = [];
+        foreach ($fileParts as $part) {
+            $fileTexts[] = is_string($part) ? $part : $part->getText();
+            $fileTexts[] = is_string($part) ? self::$database->dialect->quoteIdentifier($part) : '';
+        }
+
+        foreach ($tableIndex->getColumns() as $part) {
+            $text = is_string($part) ? '' : $part->getText();
+            $base = preg_replace('/\s*\bCOLLATE\s*(?:[^\s"\'()]|"[^"]*")+\z/i', '', $text);
+            if (!in_array($text, $fileTexts, true) && in_array($base, $fileTexts, true)) {
+                $lost[] = "the collation in the expression '" . $text . "'";
+            }
         }
 
         if ($lost !== []) {

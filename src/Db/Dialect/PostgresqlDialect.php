@@ -28,6 +28,7 @@ use function is_string;
 use function mb_check_encoding;
 use function mb_strcut;
 use function preg_match;
+use function preg_replace;
 use function preg_replace_callback;
 use function rtrim;
 use function strcasecmp;
@@ -108,6 +109,8 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_UUID         => 'UUID',
         Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
     ];
+
+    protected const DEFAULT_COLLATION = '"default"';
 
     protected const DEFAULT_SIZES = [
         Column::TYPE_BIT  => 1,
@@ -446,6 +449,19 @@ final class PostgresqlDialect extends AbstractDialect
             '0', 'f', 'n', 'no', 'off' => 0,
             default                    => parent::normalDefault($type, $this->momentInUtc($type, $value)),
         };
+    }
+
+    /**
+     * PostgreSQL shows the default collation of an expression only when its column has another one: the
+     * column of a new table does not have it (#794)
+     */
+    protected function normalIndexText(string $text): string
+    {
+        return (string) preg_replace(
+            '/ COLLATE ' . self::DEFAULT_COLLATION . '\z/',
+            '',
+            parent::normalIndexText($text)
+        );
     }
 
     /**

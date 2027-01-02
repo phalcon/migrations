@@ -21,6 +21,7 @@ use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\DatabaseReferencesNotVisible;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\IndexOptionNotSupported;
 use Phalcon\Migrations\Exception\IndexWhereNotSupported;
 use Phalcon\Migrations\Exception\TemporaryTableNeedsPrivilege;
 
@@ -578,6 +579,18 @@ class Mysql extends AbstractAdapter
         $sql    .= $this->buildTableOptionsSql($options);
 
         return $sql;
+    }
+
+    /**
+     * MySQL has no COLLATE for a column part (#794)
+     */
+    protected function buildIndexOptionsSql(Index $index): string
+    {
+        if ($index->getCollations() !== []) {
+            throw new IndexOptionNotSupported($index->getName());
+        }
+
+        return parent::buildIndexOptionsSql($index);
     }
 
     protected function buildTableOptionsSql(array $options): string

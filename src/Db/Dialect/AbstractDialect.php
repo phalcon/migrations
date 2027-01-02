@@ -72,6 +72,11 @@ abstract class AbstractDialect implements DialectInterface
     protected const DEFAULT_ACTION = 'NO ACTION';
 
     /**
+     * @var string The collation of an index part with no COLLATE, on a column with no collation of its own (#794)
+     */
+    protected const DEFAULT_COLLATION = '';
+
+    /**
      * @var array<string, int> The size that the database gives to a type with no size
      */
     protected const DEFAULT_SIZES = [];
@@ -268,14 +273,15 @@ abstract class AbstractDialect implements DialectInterface
     /**
      * A primary key is PRIMARY of the type PRIMARY KEY: the name and the
      * type of the file are not part of it (#386). Another index keeps its
-     * name, the order of its columns, its condition (#747) and its NULLS NOT DISTINCT (#786). Each index
-     * keeps its prefix lengths (#624) and its INCLUDE columns (#786).
+     * name, the order of its columns, its condition (#747), its NULLS NOT DISTINCT (#786) and its collations,
+     * but not the default collation of the server (#794). Each index keeps its prefix lengths (#624) and its
+     * INCLUDE columns (#786).
      */
     public function normalizeIndex(Index $index): ?Index
     {
         $columns = array_map(
             fn (string|IndexExpression $part): string|IndexExpression => $part instanceof IndexExpression
-                ? new IndexExpression($this->normalExpression($part->getText()))
+                ? new IndexExpression($this->normalIndexText($part->getText()))
                 : $part,
             $index->getColumns()
         );
@@ -290,7 +296,11 @@ abstract class AbstractDialect implements DialectInterface
                 $lengths,
                 $this->normalExpression($index->getWhere()),
                 $index->getInclude(),
-                $index->isNullsNotDistinct()
+                $index->isNullsNotDistinct(),
+                array_filter(
+                    array_map($this->normalCollation(...), $index->getCollations()),
+                    static fn (string $collation): bool => $collation !== ''
+                )
             );
         }
 
@@ -427,6 +437,14 @@ abstract class AbstractDialect implements DialectInterface
     }
 
     /**
+     * An empty text for the default collation of the server (#794)
+     */
+    protected function normalCollation(string $collation): string
+    {
+        return $collation === static::DEFAULT_COLLATION ? '' : $collation;
+    }
+
+    /**
      * The value that the database shows for a default that is not an expression, in a column of
      * the normal type
      */
@@ -477,6 +495,14 @@ abstract class AbstractDialect implements DialectInterface
         }
 
         return $definition;
+    }
+
+    /**
+     * The normal text of an expression that is a part of an index
+     */
+    protected function normalIndexText(string $text): string
+    {
+        return $this->normalExpression($text);
     }
 
     /**

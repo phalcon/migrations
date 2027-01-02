@@ -372,6 +372,15 @@ class Generate
                 $arguments[] = 'nullsNotDistinct: true';
             }
 
+            $collations = [];
+            foreach ($index->getCollations() as $column => $collation) {
+                $collations[] = $this->wrapText((string) $column) . ' => ' . $this->wrapText($collation);
+            }
+
+            if ($collations !== []) {
+                $arguments[] = 'collations: [' . implode(', ', $collations) . ']';
+            }
+
             if (!empty($definition)) {
                 yield $name => [$definition, $index->getType(), $lengths, $arguments];
             }
