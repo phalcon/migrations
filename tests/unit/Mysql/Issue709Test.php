@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
+use Phalcon\Migrations\Exception\TableNotInMigrations;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractMysqlTestCase;
 
@@ -42,8 +43,13 @@ final class Issue709Test extends AbstractMysqlTestCase
     {
         $this->generate([]);
 
-        $this->assertSame($this->ignoresTheCase(), str_contains($this->export('USERS'), 'CREATE TABLE'));
         $this->assertStringContainsString('CREATE TABLE', $this->export($this->table()));
+
+        if (!$this->ignoresTheCase()) {
+            $this->expectException(TableNotInMigrations::class);
+        }
+
+        $this->assertStringContainsString('CREATE TABLE', $this->export('USERS'));
     }
 
     public function testExportDataFromTablesComparesTheNameAsTheServer(): void
