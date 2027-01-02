@@ -170,18 +170,25 @@ class Migration implements CommandsInterface
     {
         $action = $this->parser->get(0);
 
-        if (in_array($action, [null, 'help', 'h', '?'], true)) {
-            $this->getHelp();
-
-            return;
-        }
-
         if ($action === 'migrate-files') {
             (new MigrateFiles($this->parser))->run();
 
             return;
         }
 
+        if (in_array($action, [null, 'help', 'h', '?'], true) || $this->needsHelp()) {
+            $this->getHelp();
+
+            return;
+        }
+
+        // The old name of #82, removed in 6.0
+        if ($this->parser->has('exportDataFromTables')) {
+            throw new RemovedCliOption('exportDataFromTables', 'export-data-from-tables');
+        }
+
+        // Only generate and run have --dry: for clean, this suggestion is a loss of data
+        $this->checkNames(['dry-run' => in_array($action, ['generate', 'run'], true) ? 'dry' : null]);
         $this->checkValues();
 
         $resolved = realpath($this->parser->get('directory', ''));
@@ -326,16 +333,8 @@ class Migration implements CommandsInterface
         }
     }
 
-    /**
-     * @throws InvalidArgumentException
-     */
     protected function exportFromTables(Config $config): array
     {
-        // The old name of #82, removed in 6.0
-        if ($this->parser->has('exportDataFromTables')) {
-            throw new RemovedCliOption('exportDataFromTables', 'export-data-from-tables');
-        }
-
         if ($this->parser->has('export-data-from-tables')) {
             return array_map('trim', explode(',', $this->parser->get('export-data-from-tables')));
         }

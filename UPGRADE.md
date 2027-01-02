@@ -1173,6 +1173,23 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      the tables of `public`. MySQL and MariaDB: `false` for `schema` also stopped each command before.
      Now the package uses the database of `dbname`
      ([#802](https://github.com/phalcon/migrations/issues/802)).
+116. Examine the scripts that call the command. An option that the command does not have now stops
+     each action with `UnknownOption`, before it changes anything. Before, it had no effect and gave
+     no message: `clean --force --tables=users` dropped all the tables, `run --dry-run` ran the
+     migrations, and `generate --dry-run` wrote the files (the correct options are `--table` and
+     `--dry`). `migrate-files` accepts only `--migrations`, `--dry-run` and `--help`. An empty text
+     for an option that needs a value, for example `--table="$TABLE"` with an empty shell variable,
+     now stops with `OptionNeedsValue`. Before, `run --table=` took all the tables, `run --version=`
+     rolled back each version after the first one, and `generate --version=` wrote a version `0.0.0`.
+     To use the default or the value of the configuration, leave out the option. To generate with no
+     namespace when the configuration has one, use `--namespace='\'`. To generate with no
+     description, remove `descr` from the configuration. `--help` and `-h` after an action now show
+     the help and do nothing else: before, `clean --force --help` dropped all the tables. If your
+     configuration file reads its own option from the command line, for example `--env=prod`, use an
+     environment variable. If your application extends
+     `Phalcon\Migrations\Console\Commands\Migration` with its own options, give them in
+     `getPossibleParams()`. `migrate-files` does not accept them
+     ([#804](https://github.com/phalcon/migrations/issues/804)).
 
 ### Changes you can see
 

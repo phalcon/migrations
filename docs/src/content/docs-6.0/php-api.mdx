@@ -279,7 +279,7 @@ The children of `InvalidArgumentException`:
 | `LockWaitNotValid`              | `lock-wait` (`--lock-wait`) is not a whole number of seconds, 0 or more                                   |
 | `MigrationsDirectoryNotDefined` | `generate` has no migrations directory                                                                    |
 | `MigrationsDirectoryRequired`   | `migrate-files` has no `--migrations`                                                                     |
-| `OptionNeedsValue`              | A CLI option that needs a value has no value, for example `--log-table`                                   |
+| `OptionNeedsValue`              | A CLI option that needs a value has no value or an empty text, for example `--log-table`                  |
 | `ParametersNotDefined`          | `listTablesForPrefix()` has no prefix, or no directory iterator                                           |
 | `ReferenceNotValid`             | An item of the `references` of a table definition is not a `Reference` object                             |
 | `RemovedCliOption`              | A CLI option that version 6.0 removed, for example `--exportDataFromTables`                               |
@@ -287,7 +287,7 @@ The children of `InvalidArgumentException`:
 | `TableHasNoColumns`             | The `columns` of a table definition is an empty list                                                      |
 | `TableNameNotValid`             | `tableName` cannot be a table name: `true`, an array or a float                                           |
 | `UnknownAction`                 | The CLI action does not exist                                                                             |
-| `UnknownOption`                 | A key of the `application` block is near an option, for example `migratons`                               |
+| `UnknownOption`                 | A key of the `application` block is near an option (`migratons`), or a CLI option does not exist          |
 | `UnsupportedDatabaseAdapter`    | The `adapter` is not `mysql`, `pgsql`, `postgresql` or `sqlite`                                           |
 | `UnsupportedDatabaseDriver`     | `AdapterFactory` or `DialectFactory` does not know the driver                                             |
 | `WrongVersionNumber`            | The name of a timestamp based version is not valid                                                        |

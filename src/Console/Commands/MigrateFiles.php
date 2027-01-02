@@ -83,6 +83,13 @@ class MigrateFiles implements CommandsInterface
 
     public function run(): void
     {
+        if ($this->needsHelp()) {
+            $this->getHelp();
+
+            return;
+        }
+
+        $this->checkNames(['dry' => 'dry-run']);
         $this->checkValues();
 
         $path = $this->parser->get('migrations');

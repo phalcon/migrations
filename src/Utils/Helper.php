@@ -28,8 +28,11 @@ use function fopen;
 use function fwrite;
 use function is_array;
 use function is_writable;
+use function levenshtein;
 use function mkdir;
 use function rtrim;
+use function str_replace;
+use function strtolower;
 
 use const DIRECTORY_SEPARATOR;
 use const PHP_EOL;
@@ -37,6 +40,29 @@ use const STDOUT;
 
 class Helper
 {
+    /**
+     * The known name 2 changes or fewer from the name, when the case of the letters, '-' and '_' do
+     * not count. On a tie, the first known name.
+     *
+     * @param array<string, ?string> $known The name to compare, and the name to give for it: an old name
+     *                                      gives its new name, or null
+     */
+    public static function nearest(string $name, array $known): ?string
+    {
+        $normal   = static fn (string $text): string => str_replace(['-', '_'], '', strtolower($text));
+        $nearest  = null;
+        $distance = 3;
+        foreach ($known as $from => $to) {
+            $changes = levenshtein($normal($name), $normal($from));
+            if ($changes < $distance) {
+                $nearest  = $to;
+                $distance = $changes;
+            }
+        }
+
+        return $nearest;
+    }
+
     public function getMigrationsDir($migrationsDirs)
     {
         if (is_array($migrationsDirs)) {
