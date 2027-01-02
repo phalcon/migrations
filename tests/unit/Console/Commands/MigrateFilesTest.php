@@ -21,7 +21,9 @@ use Phalcon\Migrations\Exception\DirectoryNotFound;
 use Phalcon\Migrations\Exception\InvalidBooleanOption;
 use Phalcon\Migrations\Exception\MigrationsDirectoryRequired;
 use Phalcon\Migrations\Exception\OptionNeedsValue;
+use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Tests\AbstractTestCase;
+use PHPUnit\Framework\Attributes\TestWith;
 
 use function array_merge;
 use function chmod;
@@ -193,6 +195,28 @@ final class MigrateFilesTest extends AbstractTestCase
         $this->assertStringEqualsFile($file, $text);
     }
 
+    /**
+     * --dry is an option of generate and run
+     *
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    public function testRunStopsForAnUnknownOption(): void
+    {
+        $dir  = $this->getOutputDir('migrate-files-unknown');
+        $text = "<?php\nuse Phalcon\\Db\\Column;\n";
+        file_put_contents($dir . '/users.php', $text);
+
+        $error = null;
+        try {
+            $this->runCommand(['--migrations=' . $dir, '--dry']);
+        } catch (UnknownOption $exception) {
+            $error = $exception->getMessage();
+        }
+
+        $this->assertSame("Unknown option '--dry'. Did you mean '--dry-run'?", $error);
+        $this->assertStringEqualsFile($dir . '/users.php', $text);
+    }
+
     public function testRunThrowsWhenDirectoryNotFound(): void
     {
         $command = new MigrateFiles($this->makeParser(['--migrations=/nonexistent/path/xyz']));
@@ -301,6 +325,23 @@ final class MigrateFilesTest extends AbstractTestCase
         );
 
         $command->run();
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    #[TestWith(['--help'])]
+    #[TestWith(['-h'])]
+    public function testRunWithHelpOptionPrintsHelp(string $flag): void
+    {
+        $dir  = $this->getOutputDir('migrate-files-help');
+        $text = "<?php\nuse Phalcon\\Db\\Column;\n";
+        file_put_contents($dir . '/users.php', $text);
+
+        $output = $this->runCommand(['--migrations=' . $dir, $flag]);
+
+        $this->assertStringContainsString('Updates migration files', $output);
+        $this->assertStringEqualsFile($dir . '/users.php', $text);
     }
 
     public function testRunWithPositionalArgument(): void

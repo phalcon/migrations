@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Console\Commands;
 
 use PDOException;
 use Phalcon\Cop\Parser;
+use Phalcon\Migrations\Console\Commands\Migration;
 use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
@@ -29,6 +30,7 @@ use Phalcon\Migrations\Exception\OptionNeedsValue;
 use Phalcon\Migrations\Exception\RemovedCliOption;
 use Phalcon\Migrations\Exception\RunLockTaken;
 use Phalcon\Migrations\Exception\UnknownAction;
+use Phalcon\Migrations\Exception\UnknownOption;
 use Phalcon\Migrations\Exception\YamlExtensionNotLoaded;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -176,6 +178,39 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * The options, and the message
+     */
+    public static function unknownOptionProvider(): array
+    {
+        return [
+            'a typing error'            => [
+                ['--tables=cmd_unknown_a'],
+                "Unknown option '--tables'. Did you mean '--table'?",
+            ],
+            'another case'              => [
+                ['--Table=cmd_unknown_a'],
+                "Unknown option '--Table'. Did you mean '--table'?",
+            ],
+            'an underscore'             => [
+                ['--data_only'],
+                "Unknown option '--data_only'. Did you mean '--data-only'?",
+            ],
+            'an option of migrate-files' => [
+                ['--dry-run'],
+                "Unknown option '--dry-run'. Did you mean '--dry'?",
+            ],
+            'one letter'                => [
+                ['-t', 'cmd_unknown_a'],
+                "Unknown option '-t'. Use --help to see the options.",
+            ],
+            'no near option'            => [
+                ['--no-such-thing'],
+                "Unknown option '--no-such-thing'. Use --help to see the options.",
+            ],
+        ];
+    }
+
+    /**
      * The two extensions of a YAML file
      */
     public static function yamlExtensionProvider(): array
@@ -207,38 +242,6 @@ final class MigrationCommandTest extends AbstractTestCase
 
         // A space after a comma is not a part of the name (#334)
         $this->assertSame(['table1', 'table2'], $tables);
-    }
-
-    /**
-     * The old option stops also next to the new option
-     *
-     * @see https://github.com/phalcon/migrations/issues/415
-     */
-    public function testExportFromTablesWithNewAndRemovedOptionThrows(): void
-    {
-        $command = $this->makeCommand(['--export-data-from-tables=new', '--exportDataFromTables=old']);
-
-        $this->expectException(RemovedCliOption::class);
-        $this->expectExceptionMessage(
-            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
-        );
-
-        $command->publicExportFromTables(Config::fromArray([]));
-    }
-
-    /**
-     * @see https://github.com/phalcon/migrations/issues/415
-     */
-    public function testExportFromTablesWithRemovedOptionThrows(): void
-    {
-        $command = $this->makeCommand(['--exportDataFromTables=table1,table2']);
-
-        $this->expectException(RemovedCliOption::class);
-        $this->expectExceptionMessage(
-            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
-        );
-
-        $command->publicExportFromTables(Config::fromArray([]));
     }
 
     /**
@@ -940,6 +943,29 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->assertSame([], $this->sqliteDb($dir)->fetchAll('SELECT version FROM "cmd_log"'));
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    public function testRunKnowsTheOptionOfASubclass(): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, []);
+        $argv    = ['clean', '--directory=' . $dir, '--config=config.php', '--force', '--tenant=one'];
+        $command = new class ($this->makeParser($argv)) extends Migration {
+            public function getPossibleParams(): array
+            {
+                return parent::getPossibleParams() + ['tenant=s' => 'The tenant'];
+            }
+        };
+
+        ob_start();
+        $command->run();
+        $output = (string) ob_get_clean();
+        Migrations::resetStorage();
+
+        $this->assertStringContainsString('The migrations log was reset', $output);
+    }
+
     public function testRunListPrintsVersionsAndStatus(): void
     {
         $dir = $this->getOutputDir('cmd-actions');
@@ -1002,6 +1028,17 @@ final class MigrationCommandTest extends AbstractTestCase
 
         // The file log, not the log table
         $this->assertTrue(is_file($dir . '/.phalcon/migration-version'));
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    public function testRunMigrateFilesPrintsItsOwnHelp(): void
+    {
+        $output = $this->runAction(['migrate-files', '--help']);
+
+        $this->assertStringContainsString('Updates migration files', $output);
+        $this->assertStringNotContainsString('Generates/Run a Migration', $output);
     }
 
     public function testRunMigrateFilesUpdatesFiles(): void
@@ -1075,9 +1112,11 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
-     * The next argument is an option, or there is none: the parser gives true
+     * The next argument is an option, or there is none: the parser gives true. An empty text, for example from
+     * a variable of the shell, is also no value.
      *
      * @see https://github.com/phalcon/migrations/issues/737
+     * @see https://github.com/phalcon/migrations/issues/804
      */
     #[DataProvider('optionWithNoValueProvider')]
     public function testRunStopsForAnOptionWithNoValue(string $option): void
@@ -1088,20 +1127,22 @@ final class MigrationCommandTest extends AbstractTestCase
         // The parser keeps an earlier value of the option
         $values = ['config' => 'config.php', 'directory' => $dir, 'migrations' => 'm'];
         unset($values[$option]);
-        $argv = ['run', '--' . $option, '--force'];
+        $argv = ['--force'];
         foreach ($values as $name => $value) {
             $argv[] = '--' . $name . '=' . $value;
         }
 
-        $error = null;
-        try {
-            $this->runAction($argv);
-        } catch (OptionNeedsValue $exception) {
-            $error = $exception->getMessage();
-        }
+        foreach (['--' . $option, '--' . $option . '='] as $flag) {
+            $error = null;
+            try {
+                $this->runAction(['run', $flag, ...$argv]);
+            } catch (OptionNeedsValue $exception) {
+                $error = $exception->getMessage();
+            }
 
-        $this->assertSame("The option --$option needs a value, for example --$option=<value>", $error);
-        $this->assertFileDoesNotExist($dir . '/db.sqlite');
+            $this->assertSame("The option --$option needs a value, for example --$option=<value>", $error);
+            $this->assertFileDoesNotExist($dir . '/db.sqlite');
+        }
     }
 
     /**
@@ -1126,6 +1167,34 @@ final class MigrationCommandTest extends AbstractTestCase
         $this->runAction(
             [$action, '--directory=' . $dir, '--config=config.php', '--migrations=m', '--force', '--lock-wait']
         );
+    }
+
+    /**
+     * Before, clean dropped all the tables for an option that it did not know
+     *
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    #[DataProvider('unknownOptionProvider')]
+    public function testRunStopsForAnUnknownOption(array $flags, string $message): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, []);
+        $db = $this->sqliteDb($dir);
+        $db->execute('CREATE TABLE cmd_unknown_a (id INTEGER)');
+        $db->execute('CREATE TABLE cmd_unknown_b (id INTEGER)');
+
+        $error = null;
+        try {
+            $this->runAction(array_merge(
+                ['clean', '--directory=' . $dir, '--config=config.php', '--force'],
+                $flags
+            ));
+        } catch (UnknownOption $exception) {
+            $error = $exception->getMessage();
+        }
+
+        $this->assertSame($message, $error);
+        $this->assertSame(['cmd_unknown_a', 'cmd_unknown_b'], $db->listTables(''));
     }
 
     /**
@@ -1252,6 +1321,30 @@ final class MigrationCommandTest extends AbstractTestCase
     }
 
     /**
+     * Before, clean dropped the tables. The help comes also next to an option that is not correct.
+     *
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    #[TestWith([['--help']])]
+    #[TestWith([['-h']])]
+    #[TestWith([['--help', '--tables=cmd_help', '--version']])]
+    public function testRunWithHelpOptionPrintsHelp(array $flags): void
+    {
+        $dir = $this->getOutputDir('cmd-actions');
+        $this->writeSqliteConfig($dir, []);
+        $db = $this->sqliteDb($dir);
+        $db->execute('CREATE TABLE cmd_help (id INTEGER)');
+
+        $output = $this->runAction(array_merge(
+            ['clean', '--directory=' . $dir, '--config=config.php', '--force'],
+            $flags
+        ));
+
+        $this->assertStringContainsString('Generates/Run a Migration', $output);
+        $this->assertSame(['cmd_help'], $db->listTables(''));
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/348
      */
     public function testRunWithLockWaitThatIsNotValidThrows(): void
@@ -1355,6 +1448,25 @@ final class MigrationCommandTest extends AbstractTestCase
         $output = ob_get_clean();
 
         $this->assertStringContainsString('Help', $output);
+    }
+
+    /**
+     * The old option stops each action, also next to the new option
+     *
+     * @see https://github.com/phalcon/migrations/issues/415
+     * @see https://github.com/phalcon/migrations/issues/804
+     */
+    #[TestWith([['generate', '--exportDataFromTables=table1,table2']])]
+    #[TestWith([['generate', '--export-data-from-tables=new', '--exportDataFromTables=old']])]
+    #[TestWith([['run', '--exportDataFromTables=table1']])]
+    public function testRunWithRemovedOptionThrows(array $argv): void
+    {
+        $this->expectException(RemovedCliOption::class);
+        $this->expectExceptionMessage(
+            "The '--exportDataFromTables' option was removed in 6.0. Use '--export-data-from-tables'."
+        );
+
+        $this->runAction($argv);
     }
 
     public function testRunWithUnknownActionThrows(): void

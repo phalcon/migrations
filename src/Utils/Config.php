@@ -32,9 +32,7 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function iterator_to_array;
-use function levenshtein;
 use function preg_match;
-use function str_replace;
 use function strtolower;
 use function trim;
 use function var_export;
@@ -200,33 +198,11 @@ final class Config
                 throw new RemovedOption($key, self::REMOVED[$key]);
             }
 
-            $nearest = self::nearest($key);
+            $nearest = Helper::nearest($key, array_merge(array_combine(self::KEYS, self::KEYS), self::REMOVED));
             if ($nearest !== null) {
                 throw new UnknownOption($key, $nearest);
             }
         }
-    }
-
-    /**
-     * The known key 2 changes or fewer from the key, when the case of the letters, '-' and '_' do
-     * not count. An old name gives its new name. On a tie, the first known key in
-     * alphabetical order, then the old names.
-     */
-    private static function nearest(string $key): ?string
-    {
-        $normal   = static fn (string $name): string => str_replace(['-', '_'], '', strtolower($name));
-        $name     = $normal($key);
-        $nearest  = null;
-        $distance = 3;
-        foreach (array_merge(array_combine(self::KEYS, self::KEYS), self::REMOVED) as $from => $known) {
-            $changes = levenshtein($name, $normal($from));
-            if ($changes < $distance) {
-                $nearest  = $known;
-                $distance = $changes;
-            }
-        }
-
-        return $nearest;
     }
 
     /**
