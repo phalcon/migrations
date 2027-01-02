@@ -2743,16 +2743,21 @@ class Migration
     }
 
     /**
-     * After the add of indexes: a line for each part on an expression, and for each condition (#747),
-     * that the database gives with another text. The morph compares the texts, and makes such an index
-     * again on each run (#410).
+     * After the add of indexes: a line for each part on an expression, for each condition (#747), and for
+     * each collation (#794) that the database gives with another text. The morph compares the texts, and
+     * makes such an index again on each run (#410).
      *
      * @param Index[] $indexes The indexes of the file that the morph added
      */
     private function reportExpressionTexts(string $tableName, string $schemaName, array $indexes): void
     {
-        $expressions = Indexes::fromIterable($indexes)->withExpression();
-        if (count($expressions) === 0) {
+        $expressions = array_filter(
+            $indexes,
+            static fn (Index $index): bool => $index->hasExpression()
+                || $index->getWhere() !== ''
+                || $index->getCollations() !== []
+        );
+        if ($expressions === []) {
             return;
         }
 
@@ -2769,6 +2774,20 @@ class Migration
                 );
             }
 
+            // The normal form has no default collation of the server
+            $collations = $tableIndex === null ? [] : $dialect->normalizeIndex($tableIndex)?->getCollations();
+            foreach ($dialect->normalizeIndex($index)?->getCollations() ?? [] as $column => $collation) {
+                $tableCollation = $collations[$column] ?? null;
+                if ($tableCollation !== $collation) {
+                    print Color::info(
+                        'The index ' . $index->getName() . ' of the table ' . $tableName . ': the database gives '
+                        . ($tableCollation === null ? 'no collation' : "the collation '" . $tableCollation . "'")
+                        . " for '" . $collation . "' of the column '" . $column . "'. Write this in the migration file,"
+                        . ' else each run makes the index again.'
+                    );
+                }
+            }
+
             $tableParts = $tableIndex?->getColumns() ?? [];
             foreach ($index->getColumns() as $position => $part) {
                 $tablePart = $tableParts[$position] ?? null;
@@ -2781,9 +2800,13 @@ class Migration
                 }
 
                 // A column name is not an expression with the same text
-                $message = is_string($tablePart)
+                $collation = is_string($tablePart) ? $tableIndex?->getCollations()[$tablePart] ?? '' : '';
+                $message   = is_string($tablePart)
                     ? "the database makes the expression '" . $part->getText() . "' a part on the column '"
-                        . $tablePart . "'. Write the column name in the migration file"
+                        . $tablePart . ($collation === ''
+                            ? "'. Write the column name"
+                            : "' with the collation '" . $collation . "'. Write the column name and the collation")
+                        . ' in the migration file'
                     : "the database gives the expression '" . $tablePart?->getText() . "' for '"
                         . $part->getText() . "'. Write the text of the database in the migration file";
                 print Color::info(
@@ -2796,8 +2819,8 @@ class Migration
 
     /**
      * Before the drop of an index that the morph makes again: a line when the file, for example of an earlier
-     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), or its UNIQUE
-     * rule (#792)
+     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), its UNIQUE
+     * rule (#792), or the collation of a part (#794)
      */
     private function reportLostOptions(string $tableName, ?Index $tableIndex, ?Index $fileIndex): void
     {
@@ -2816,6 +2839,27 @@ class Migration
 
         if ($tableIndex->isNullsNotDistinct() && !$fileIndex->isNullsNotDistinct()) {
             $lost[] = 'NULLS NOT DISTINCT';
+        }
+
+        $fileParts      = $fileIndex->getColumns();
+        $fileCollations = $fileIndex->getCollations();
+        foreach ($tableIndex->getCollations() as $column => $collation) {
+            if (in_array((string) $column, $fileParts, true) && !isset($fileCollations[$column])) {
+                $lost[] = 'the collation ' . $collation . " for the column '" . $column . "'";
+            }
+        }
+
+        // The collation of an expression is in its text
+        $fileTexts = array_map(
+            static fn (string|IndexExpression $part): string => is_string($part) ? $part : $part->getText(),
+            $fileParts
+        );
+        foreach ($tableIndex->getColumns() as $part) {
+            $text = is_string($part) ? '' : $part->getText();
+            $base = preg_replace('/\s*\bCOLLATE\s*(?:[^\s"\'()]|"[^"]*")+\z/i', '', $text);
+            if (!in_array($text, $fileTexts, true) && in_array($base, $fileTexts, true)) {
+                $lost[] = "the collation in the expression '" . $text . "'";
+            }
         }
 
         if ($lost !== []) {
