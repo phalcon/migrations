@@ -18,6 +18,7 @@ use Phalcon\Migrations\Db\Adapter\AdapterFactory;
 use Phalcon\Migrations\Db\Adapter\AdapterInterface;
 use Phalcon\Migrations\Db\Connection;
 use Phalcon\Migrations\Exception\DatabaseAdapterNotSet;
+use Phalcon\Migrations\Exception\DatabaseTableNotFound;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Tests\AbstractTestCase;
 use Phalcon\Migrations\Utils\Config;
@@ -133,11 +134,16 @@ final class Issue59Test extends AbstractTestCase
         $migrations = $this->writeVersions('issue_59_case_list');
         $this->quiet(fn () => Migrations::run($this->dbOptions($migrations)));
 
-        $this->quiet(fn () => Migrations::clean($this->options($migrations, [
-            'migrationsInDb' => true,
-            'tableName'      => 'PHALCON_MIGRATIONS',
-        ])));
+        $error = null;
+        try {
+            $this->quiet(fn () => Migrations::clean($this->options($migrations, [
+                'migrationsInDb' => true,
+                'tableName'      => 'PHALCON_MIGRATIONS',
+            ])));
+        } catch (DatabaseTableNotFound $error) {
+        }
 
+        $this->assertInstanceOf(DatabaseTableNotFound::class, $error);
         $this->assertSame(['1.0.0', '1.0.1', '1.0.2'], $this->logged());
         $this->assertSame(['id', 'b', 'c'], $this->columns('issue_59_case_list'));
     }

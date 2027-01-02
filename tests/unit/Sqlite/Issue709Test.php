@@ -64,7 +64,7 @@ final class Issue709Test extends AbstractSqliteTestCase
     {
         $this->generate([]);
 
-        $output = $this->export('none, users');
+        $output = $this->export(' users');
 
         $this->assertStringContainsString('CREATE TABLE "Users"', $output);
         $this->assertStringNotContainsString('roles', $output);

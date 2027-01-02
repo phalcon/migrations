@@ -79,7 +79,7 @@ final class Issue72Test extends AbstractTestCase
 
     public function testCleanDropsOneTableAndKeepsLog(): void
     {
-        $this->clean(['tableName' => 'child,missing,' . Migrations::MIGRATION_LOG_TABLE]);
+        $this->clean(['tableName' => 'child']);
 
         $this->assertSame(['parent', Migrations::MIGRATION_LOG_TABLE], $this->db->listTables(''));
         $this->assertSame(['1.0.0'], $this->completedVersions());

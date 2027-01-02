@@ -268,11 +268,12 @@ final class ExceptionTest extends AbstractTestCase
                 ['missing'],
                 RuntimeException::class,
                 "The database shows no table 'missing': the name is not correct (a comma at the end of the list"
-                . ' gives an empty name), the table was dropped, it is not a table that generate supports (for example'
-                . ' a view, a temporary table, a foreign table or a table of an extension), the user of the'
-                . ' connection has no right on it, or the configuration has the name of another database or schema.'
-                . ' Correct the name or the configuration, or leave the name out of generate. To drop the last table of'
-                . ' a database, write its drop file by hand.',
+                . ' gives an empty name, and clean accepts no prefix), the table was dropped, it is not a table that'
+                . ' the action supports (for example a view, a temporary table, a foreign table, a table of an'
+                . ' extension, or the log table for clean), the user of the connection has no right on it, or the'
+                . ' configuration has the name of another database or schema. Correct the name or the configuration,'
+                . ' or leave the name out of the list. If generate must drop the last table of a database, write its'
+                . ' drop file by hand.',
             ],
             'DatabaseTableNotVisible' => [
                 DatabaseTableNotVisible::class,
@@ -804,8 +805,9 @@ final class ExceptionTest extends AbstractTestCase
                 ['user'],
                 RuntimeException::class,
                 "No migration file has the name of the table 'user': the name is not correct (a comma at the end of the"
-                . ' list gives an empty name), it has another letter case than the file on a database that counts the'
-                . ' case, or the migrations directory is not correct. Correct the name, or leave it out of run.',
+                . ' list gives an empty name, and export accepts no prefix), it has another letter case than the file'
+                . ' on a database that counts the case, or the migrations directory is not correct. Correct the name,'
+                . ' or leave it out of the list.',
             ],
             'TablePrefixNoMatch' => [
                 TablePrefixNoMatch::class,

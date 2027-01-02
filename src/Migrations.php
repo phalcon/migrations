@@ -211,7 +211,12 @@ class Migrations
         $tableName = (string) ($options['tableName'] ?? '@');
         $tables    = [...self::otherTables($database, $options)];
         if ($tableName !== '@') {
-            $tables = array_filter($tables, $database->tableNames(self::tableNames($tableName))->contains(...));
+            $names = $database->tableNames(self::tableNames($tableName));
+            foreach ($names->without($tables) as $name) {
+                throw new DatabaseTableNotFound($name);
+            }
+
+            $tables = array_filter($tables, $names->contains(...));
         }
 
         $tables = array_values($tables);
@@ -325,6 +330,10 @@ class Migrations
         $tableName = (string) ($options['tableName'] ?? '@');
         // The names compare as the database compares them (#709)
         $filter    = $tableName === '@' ? null : $database->tableNames(self::tableNames($tableName));
+        // A table of a later version is a correct name: the files of all the versions count (#806)
+        foreach ($filter?->without(self::tablesOf($versions)) ?? [] as $name) {
+            throw new TableNotInMigrations($name);
+        }
 
         // The tables of all the folders: one definition for each table, the newest
         $tables = self::tablesOf(array_filter(
