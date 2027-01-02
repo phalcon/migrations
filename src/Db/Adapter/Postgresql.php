@@ -30,6 +30,7 @@ use function is_string;
 use function mb_strcut;
 use function pack;
 use function preg_match;
+use function preg_match_all;
 use function sprintf;
 use function str_contains;
 use function str_replace;
@@ -119,6 +120,14 @@ class Postgresql extends AbstractAdapter
     ];
 
     /**
+     * One part of the list of a CREATE INDEX of the server, in group 1: the first part comes after the
+     * first parenthesis out of quotes, and each other part after a comma. A comma or a parenthesis in a
+     * text, in a quoted name or in the parentheses of an expression stays in its part (#794).
+     */
+    private const INDEX_PART = '/(?:\A(?:[^"(]++|"[^"]*+")*+\(|\G(?!\A), )'
+        . '((?:[^"\'(),]++|"[^"]*+"|\'[^\']*+\'|(\((?:[^"\'()]++|"[^"]*+"|\'[^\']*+\'|(?2))*+\)))*+)/';
+
+    /**
      * A default that is one literal: a text with a cast ('abc'::text, also with a quote, a new line
      * or a type in quotes), a number, true or false (#512)
      */
@@ -135,6 +144,19 @@ class Postgresql extends AbstractAdapter
      * A default that is one text with a cast, with the text in group 1
      */
     private const TEXT_LITERAL_DEFAULT = '/^' . self::TEXT_LITERAL . '$/';
+
+    /**
+     * The collation of a part of an index, else an empty text (#794). PostgreSQL shows a COLLATE only when it
+     * is not the collation of the column or of the expression. It comes directly after the text of the
+     * part, before the operator class and the order.
+     */
+    private static function partCollation(string $definition, int $position, string $part): string
+    {
+        preg_match_all(self::INDEX_PART, $definition, $matches);
+        $end = substr($matches[1][$position - 1] ?? '', strlen($part));
+
+        return preg_match('/\A COLLATE ((?:[^\s"]|"[^"]*+")++)/', $end, $match) === 1 ? $match[1] : '';
+    }
 
     /**
      * The ADD COLUMN has no comment. Set the comment after the column.
@@ -416,13 +438,19 @@ class Postgresql extends AbstractAdapter
             // condition (#747). The INCLUDE columns come after the indnkeyatts key
             // columns. PostgreSQL before 15 has no column indnullsnotdistinct, so the
             // read is in the JSON of the row. An old PostgreSQL 15 can have it on a primary
-            // key, but no server reads it in PRIMARY KEY (#786).
+            // key, but no server reads it in PRIMARY KEY (#786). Only the SQL of the
+            // index has the COLLATE of a part. PostgreSQL 11 can have it on a primary key,
+            // with the same limit (#794).
             "SELECT
                  i.relname              AS key_name,
                  NOT ix.indisunique     AS non_unique,
                  ix.indisprimary        AS is_primary,
                  a.attname              AS column_name,
                  pg_get_indexdef(ix.indexrelid, k.position::int, true) AS expression,
+                 pg_get_indexdef(ix.indexrelid, 0, true) AS definition,
+                 k.position,
+                 count(*) FILTER (WHERE k.position <= ix.indnkeyatts)
+                     OVER (PARTITION BY ix.indexrelid, k.attnum) > 1 AS is_repeated,
                  pg_get_expr(ix.indpred, ix.indrelid, true) AS condition,
                  k.position > ix.indnkeyatts AS is_included,
                  NOT ix.indisprimary
@@ -442,10 +470,23 @@ class Postgresql extends AbstractAdapter
 
         $parts = [];
         foreach ($rows as $row) {
+            $part       = $row['column_name'];
+            $expression = (string) $row['expression'];
+            $collation  = $row['is_primary']
+                ? ''
+                : self::partCollation((string) $row['definition'], (int) $row['position'], $expression);
+            // A list by column name cannot have the collation of a column that the index has two times
+            if ($part === null || ($collation !== '' && $row['is_repeated'])) {
+                $part = new IndexExpression(
+                    $this->dialect->normalExpression($expression)
+                    . ($collation === '' ? '' : ' COLLATE ' . $collation)
+                );
+            }
+
             $parts[] = [
                 'name'             => $row['key_name'],
-                'part'             => $row['column_name']
-                    ?? new IndexExpression($this->dialect->normalExpression((string) $row['expression'])),
+                'part'             => $part,
+                'collation'        => $collation === '' ? null : $collation,
                 'primary'          => (bool) $row['is_primary'],
                 'unique'           => !$row['non_unique'],
                 'where'            => $this->dialect->normalExpression((string) $row['condition']),
