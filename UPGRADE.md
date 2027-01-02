@@ -1108,6 +1108,24 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      definition of the column. Before this, do not run `generate` on such a database: it writes
      `'notNull' => true`. A `run` on a new database now makes the correct column
      ([#792](https://github.com/phalcon/migrations/issues/792)).
+111. PostgreSQL and SQLite: find the indexes with a `COLLATE`. On PostgreSQL, use
+     `SELECT indexdef FROM pg_indexes WHERE indexdef LIKE '% COLLATE %'`. On SQLite, use
+     `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql LIKE '%COLLATE%'`. A
+     migration file of an earlier version does not have the `COLLATE` of a column of the index,
+     and on PostgreSQL also not the `COLLATE` of an expression. Thus a database that a `run` of
+     such a file made can have another rule. For example, for a `UNIQUE` index on
+     `email COLLATE NOCASE`, it accepts `a@example.com` and `A@example.com`. A `run` or a
+     rollback of such a file now also changes a table that has the correct index: it makes the
+     index of the file, and prints a line. Before, the index of this table did not change.
+     PostgreSQL refuses the drop of an index that a foreign key of another table uses, of the
+     index of an `EXCLUDE` constraint, and of some indexes of a partition. Then the `run` stops
+     with `FailedToDropIndex`. It stops with `FailedToAddIndex` when the table has rows that the
+     `UNIQUE` index of the file refuses. Before the first `run`, run `generate` again for such a
+     table, or correct the file, for example
+     `new Index('users_email', ['email'], 'UNIQUE', collations: ['email' => 'NOCASE'])`. In a
+     database that a `run` of an old file made, find and correct the rows that the correct rule
+     refuses. Then a new version with the correct index makes the index again
+     ([#794](https://github.com/phalcon/migrations/issues/794)).
 
 ### Changes you can see
 
@@ -1478,6 +1496,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
     Index('users_note', ['note'], 'UNIQUE', include: ['state'])` (was `new Index('users_note',
     ['note', 'state'], 'UNIQUE')`). A `run` of the file makes the same index (was an index with a
     weaker rule) ([#786](https://github.com/phalcon/migrations/issues/786));
+  - PostgreSQL and SQLite: an index has the collations of its columns, for example `new
+    Index('users_email', ['email'], 'UNIQUE', collations: ['email' => 'NOCASE'])` (was `new
+    Index('users_email', ['email'], 'UNIQUE')`). On PostgreSQL, the text of an expression also
+    has its `COLLATE`. A `run` of the file makes the same index (was an index with another
+    rule) ([#794](https://github.com/phalcon/migrations/issues/794));
   - MySQL (not MariaDB): a `BINARY` or `VARBINARY` default with a byte `0x00` has each byte, for
     example `'default' => "0x00FF"` (was `"0x"`), and a `BINARY` default with only bytes `0x00`
     is `""` (was `"0x"`) ([#626](https://github.com/phalcon/migrations/issues/626));
@@ -1589,6 +1612,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   morph prints a line before it makes the index of the file. The table then accepts duplicate
   values. Before, the morph did this with no message. For a `UNIQUE` constraint of PostgreSQL, the
   `run` stopped ([#792](https://github.com/phalcon/migrations/issues/792)).
+- PostgreSQL and SQLite: the morph compares the collations of an index. It prints a line before it
+  makes the index of the file, when a column or an expression has a collation in the table and no
+  collation in the file. Before, the morph did not find this difference: see step 111
+  ([#794](https://github.com/phalcon/migrations/issues/794)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with

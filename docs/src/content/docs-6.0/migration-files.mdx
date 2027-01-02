@@ -536,6 +536,8 @@ The database can make an expression a part on a column, for example PostgreSQL f
 The index <name> of the table <table>: the database makes the expression '<file text>' a part on the column '<column>'. Write the column name in the migration file, else each run makes the index again.
 ```
 
+When this column part has a collation, the message also gives the collation, and tells you to write the column name and the collation.
+
 On SQLite, the text of an expression keeps its `ASC` or `DESC`, for example `lower(email) DESC`. SQLite refuses such a text in parentheses: the morph fails with a syntax error on a new database. Remove `ASC` or `DESC` from the text in the migration file.
 
 On MySQL, a column part of an index can have a prefix length: the index has only the first characters of the column (the first bytes of a binary column), for example `KEY k (v(4))`. An index on a `TEXT` or `BLOB` column must have a prefix length. The fourth argument of `Index` gives the prefix length of each such column, by the column name:
@@ -589,7 +591,35 @@ $indexes = [
 
 `generate` writes these parts, and the morph compares them: another list of `INCLUDE` columns, or another order, makes the index again. MySQL and SQLite have no such parts: the add of such an index stops with the message of `IndexOptionNotSupported`, before its SQL.
 
-The package does not keep the other parts of an index. On PostgreSQL, these are for example the method (`USING hash`), the operator class, `COLLATE`, `DESC` and `NULLS FIRST`. On SQLite, these are `COLLATE` and `DESC` of a column.
+On PostgreSQL and SQLite, a column of an index can have a collation (`COLLATE`). The argument `collations` of `Index` gives the collation of each such column, by the column name. The value is the SQL after the `COLLATE`:
+
+```php
+<?php
+
+use Phalcon\Migrations\Db\Index;
+
+$indexes = [
+    // PostgreSQL
+    new Index('users_note', ['state', 'note'], collations: ['note' => '"C"']),
+    // SQLite
+    new Index('users_email', ['email'], 'UNIQUE', collations: ['email' => 'NOCASE']),
+];
+```
+
+The collation of an expression is in its text, for example `new IndexExpression('lower(email::text) COLLATE "C"')`. When an index has one column two times, `generate` writes the column with a collation as an expression, for example `['note', new IndexExpression('note COLLATE "C"')]`.
+
+`generate` writes the collation that the database gives, and the morph compares it: another collation, or a collation that the file does not have, makes the index again. The default collation (`"default"` on PostgreSQL, `BINARY` on SQLite) is the same as no collation. PostgreSQL can give another text than the file, or no collation when it is the collation of the column. Then the morph makes the index again at each run, and prints one of these messages:
+
+```
+The index <name> of the table <table>: the database gives the collation '<server text>' for '<file text>' of the column '<column>'. Write this in the migration file, else each run makes the index again.
+The index <name> of the table <table>: the database gives no collation for '<file text>' of the column '<column>'. Write this in the migration file, else each run makes the index again.
+```
+
+The collation must be in the database before the `run`: the package does not make it. On PostgreSQL, the file has the schema of a collation only when this schema is not in the `search_path` of the connection. On SQLite, use only `BINARY`, `NOCASE` and `RTRIM`: the package does not know a collation that your application adds, and the `run` stops with `no such collation sequence`. `generate` does not write the collation of a column of the table, and a part of an index with no `COLLATE` has the collation of its column.
+
+A collation is a text that is not empty, for a column of the index, and a primary key cannot have a collation. Else the morph of the file stops with `IndexCollationNotValid`. MySQL has no collation for a column of an index: the add of such an index stops with the message of `IndexOptionNotSupported`, before its SQL.
+
+The package does not keep the other parts of an index. On PostgreSQL, these are for example the method (`USING hash`), the operator class, `DESC` and `NULLS FIRST`. On SQLite, this is the `DESC` of a column.
 
 ## Foreign key definition
 
@@ -674,13 +704,15 @@ The index <name> of the table <table> has the condition '<condition>' and the mi
 
 The morph drops these indexes, and the indexes on an expression or with a condition that the file changes, before the column changes: MySQL refuses to drop or to rename a column that an index on an expression uses, and SQLite refuses to drop a column that the condition of an index uses.
 
-When the table has a `UNIQUE` index and the file has this index with no `UNIQUE` type, the morph makes the index again and prints a message. The table then accepts duplicate values. The morph also prints a message when the table has an index or a primary key with `INCLUDE` columns or with `NULLS NOT DISTINCT` (PostgreSQL), and the file has this index with no such part. The new index can have a weaker rule. The message names each part that the file does not have, for example:
+When the table has a `UNIQUE` index and the file has this index with no `UNIQUE` type, the morph makes the index again and prints a message. The table then accepts duplicate values. The morph also prints a message when the table has an index or a primary key with `INCLUDE` columns or with `NULLS NOT DISTINCT` (PostgreSQL), and the file has this index with no such part. It does the same when a column or an expression of the index has a collation in the table, and no collation in the file. The new index can have a weaker rule. The message names each part that the file does not have, for example:
 
 ```
 The index <name> of the table <table> has a UNIQUE rule and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has INCLUDE columns and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has INCLUDE columns and NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file
+The index <name> of the table <table> has the collation NOCASE for the column 'email' and the index of the migration file does not: the morph makes the index of the file
+The index <name> of the table <table> has the collation in the expression 'lower(email::text) COLLATE "C"' and the index of the migration file does not: the morph makes the index of the file
 ```
 
 ## Table options
