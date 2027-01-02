@@ -1159,9 +1159,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      double quotes, `\\x5c`). Do not run `generate` on such a database before: it writes the wrong text
      in the file ([#798](https://github.com/phalcon/migrations/issues/798)).
 114. SQLite: make sure that your configuration always has a `dbname`. With an empty text or with no
-     `dbname`, for example from an environment variable that is not set, a command now stops with
-     `DatabaseNameNotSet`. Before, a `run` said "Success" each time, but it used a temporary database
-     and stored nothing. For a temporary database, use `:memory:`
+     `dbname`, for example from an environment variable that is not set, a command that connects to
+     the database now stops with `DatabaseNameNotSet`. Before, a `run` said "Success", but it used a
+     temporary database and kept no table. With the database log, each `run` said this again. With
+     the file log, the default of version 5.0.0, the next `run` said "Everything is up to date". If
+     you keep the file log (`log-in-db` is `false`) and only such runs wrote it, delete the log file
+     (`.phalcon/migration-version`, or the file of `log-path`) before the first `run` with the
+     correct `dbname`. If you do not, this `run` makes no tables. For a temporary database, for
+     example for `export`, use `:memory:` ([#802](https://github.com/phalcon/migrations/issues/802)).
+115. PostgreSQL: if your configuration reads `schema` or `port` from an environment variable, make
+     sure that the variable is set. An empty text or `false` stopped each command before. Now it is
+     no value: the package uses the schema `public` and the port 5432. Thus `clean --force` now drops
+     the tables of `public`. MySQL and MariaDB: `false` for `schema` also stopped each command before.
+     Now the package uses the database of `dbname`
      ([#802](https://github.com/phalcon/migrations/issues/802)).
 
 ### Changes you can see
