@@ -235,6 +235,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the change of the index of a `UNIQUE` constraint (PostgreSQL) and of a column that leaves the primary key and accepts `NULL` (MySQL, MariaDB and PostgreSQL): the `run` no longer stops, and on MariaDB the column no longer stays `NOT NULL` [#792](https://github.com/phalcon/migrations/issues/792)
 - Fixed the lost `COLLATE` of an index (PostgreSQL and SQLite): `generate` writes it in the new argument `collations` of `Index`, and the morph compares it. Before, a `UNIQUE` index of a new database could accept rows that the original refuses [#794](https://github.com/phalcon/migrations/issues/794)
 - Fixed `generate` on PostgreSQL to print the SQL of an `EXCLUDE` constraint in place of a plain index, and `run` to keep such a constraint [#796](https://github.com/phalcon/migrations/issues/796)
+- Fixed the `?` in a default, an expression, a comment or the bound of a partition when a version adds or changes a column (PostgreSQL): the operator `?` of JSONB no longer stops the `run`, and with PHP 8.2 and 8.3 a `?` in a text no longer becomes `$1` [#798](https://github.com/phalcon/migrations/issues/798)
 
 ### Changed
 
