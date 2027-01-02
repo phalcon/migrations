@@ -319,9 +319,11 @@ A MySQL or MariaDB `TIMESTAMP` value is a moment, and the server shows it in the
 
 On MySQL and MariaDB, a field of a `BIT` column with only decimal digits is the decimal number, not the bits: write `5`, not `101`. From another text, the server takes the codes of the characters.
 
-MySQL and MariaDB show a value of a `FLOAT` column with 6 digits, but not of a `FLOAT(M,D)` column. When these digits are not the same value, `generate` writes all the digits of the stored value, for example `3.1415927410125732` for `3.14159274`. On SQLite, an infinite value comes back as the text `INF`.
+MySQL and MariaDB show a value of a `FLOAT` column with 6 digits, but not of a `FLOAT(M,D)` column. When these digits are not the same value, `generate` writes all the digits of the stored value, for example `3.1415927410125732` for `3.14159274`.
 
-PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less, shows a `DOUBLE PRECISION` value with no more than 15 digits and a `REAL` value with no more than 6. The `.dat` file then has only these digits. To keep all the digits, run `ALTER ROLE <role> SET extra_float_digits = 3` for the role of the connection before `generate --data`, and `ALTER ROLE <role> RESET extra_float_digits` after it. On PostgreSQL 11, a default in the migration file can then also have more digits, for example `0.100000000000000006` for `0.1`, which is the same value. A later version can then set this default again.
+An infinite number is `INF` or `-INF` in the `.dat` file, for example on SQLite. The import writes such a field of a numeric SQLite column as a number that is out of the range (`9e999`), which SQLite stores as the infinite number. Thus a text `INF` in a numeric column of SQLite also comes back as the number. In a text column, it stays a text.
+
+PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less, shows a `DOUBLE PRECISION` value with no more than 15 digits and a `REAL` value with no more than 6. `generate` reads the values and the defaults of such columns with the setting 3, which shows all the digits, and then puts back the setting of the session. PostgreSQL 11 can then show more digits than the value needs, for example `0.100000000000000006` for `0.1`, which is the same value. A number in quotes in an expression, for example in the condition of an index (`d > '0.30000000000000004'`), keeps only the digits that the server shows: write such a number in the SQL with no quotes.
 
 On PostgreSQL, the import writes each value of a `BYTEA` column as a hex literal (`E'\\x...'::bytea`), with `standard_conforming_strings` on or off.
 

@@ -1055,9 +1055,7 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      with no message. Generate the data files of such tables again from a database that has the
      correct values. If a `run` filled a database from such a file, compare the values with the
      correct database, and correct them. The data file now has all the digits that the value needs,
-     and a value that was complete keeps its text. PostgreSQL 11, and a later version with the
-     setting `extra_float_digits` of 0 or less, does not show all the digits: set it to 3 for the
-     role before `generate --data`
+     and a value that was complete keeps its text. For PostgreSQL 11, see also step 109
      ([#784](https://github.com/phalcon/migrations/issues/784)).
 108. PostgreSQL: find the indexes, the `UNIQUE` constraints and the primary keys with `INCLUDE`
      columns or with `NULLS NOT DISTINCT`. To list them, use `SELECT indexrelid::regclass,
@@ -1081,6 +1079,24 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `$this->getConnection()->dropPrimaryKey('users', 'public')`, with your table and schema. Else
      the `run` stops with `FailedToModifyColumn`
      ([#786](https://github.com/phalcon/migrations/issues/786)).
+109. PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less
+     (`SHOW extra_float_digits`): examine the files that `generate` wrote for the tables with a
+     `DOUBLE PRECISION` or `REAL` column. Such a server showed a number of these types with no more
+     than 15 digits, or 6 for a `REAL`, for example `0.3` for `0.30000000000000004` or `16777200`
+     for `16777216`. The data files (`.dat`) had only these digits, and also the `default` of such a
+     column in the migration file, when the default has quotes in the database. A `run` on a new
+     database stored these other values, with no message. A `run` of such a migration file now also
+     changes the default of a table that has the correct default: before, it did not change. Before
+     the first `run`, generate the files of such tables again from a database that has the correct
+     values, or correct the `default` in the file. If a `run` filled a database from such a file,
+     compare the values and the defaults with the correct database, and correct them. SQLite: find
+     the numeric columns with the text `INF` or `-INF`, for example with
+     `SELECT * FROM prices WHERE amount IN ('INF', '-INF')`. A `run` stored this text for an
+     infinite number of a data file. To correct it, use
+     `UPDATE prices SET amount = 9e999 WHERE amount = 'INF'` and
+     `UPDATE prices SET amount = -9e999 WHERE amount = '-INF'`. A `run` now stores the number, also
+     from a data file of an earlier version
+     ([#788](https://github.com/phalcon/migrations/issues/788)).
 
 ### Changes you can see
 
@@ -1364,6 +1380,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   - A floating-point value in a data file, for example of a `DOUBLE` column, has all its digits (was
     14 digits or fewer, and 6 for a MySQL or MariaDB `FLOAT`)
     ([#784](https://github.com/phalcon/migrations/issues/784));
+  - PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less: a value
+    and a default of a `DOUBLE PRECISION` or `REAL` column have all their digits (was 15 digits or
+    fewer, and 6 for a `REAL`)
+    ([#788](https://github.com/phalcon/migrations/issues/788));
   - A default, a comment, an index expression or a table option with a new line, a tab, a
     control character or a Unicode line end has an escape for each such character in double
     quotes, for example `'default' => "a\nb"`. A text that is not UTF-8 (`generate` stopped with
