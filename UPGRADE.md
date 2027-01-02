@@ -1117,7 +1117,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `email COLLATE NOCASE`, it accepts `a@example.com` and `A@example.com`. A `run` or a
      rollback of such a file now also changes a table that has the correct index: it makes the
      index of the file, and prints a line. Before, the index of this table did not change.
-     PostgreSQL refuses the drop of an index that a foreign key uses, of the index of an `EXCLUDE` constraint, and of some indexes of a partition. Then the `run` stops
+     PostgreSQL refuses the drop of an index that a foreign key uses, of the index of an
+     `EXCLUDE` constraint, and of some indexes of a partition. Then the `run` stops
      with `FailedToDropIndex`. It stops with `FailedToAddIndex` when the table has rows that the
      `UNIQUE` index of the file refuses. Before the first `run`, run `generate` again for such a
      table, or correct the file, for example
