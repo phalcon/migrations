@@ -1,0 +1,1 @@
+import{t}from"./url-param-DWSmsBcY.CxtgQJOe.js";import{s as e}from"./client.CtK22Ope.js";t(`meta[name="nimbus-webmcp"]`,t=>{let n=JSON.parse(t.getAttribute(`content`));return e(n)});
