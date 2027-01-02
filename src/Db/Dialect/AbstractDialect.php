@@ -351,6 +351,14 @@ abstract class AbstractDialect implements DialectInterface
         return static::READ_TYPES[strtolower($databaseType)] ?? Column::TYPE_VARCHAR;
     }
 
+    /**
+     * PostgreSQL and SQLite show each number with all its digits (#784)
+     */
+    public function shortFloatTypes(): array
+    {
+        return [];
+    }
+
     public function storedDefault(Column $column, Column $live, AdapterInterface $adapter): mixed
     {
         return $this->normalizeColumn($column, $adapter)->getDefault();

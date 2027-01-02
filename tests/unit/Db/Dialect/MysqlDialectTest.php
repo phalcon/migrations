@@ -375,6 +375,14 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    public function testHasShortFloats(): void
+    {
+        $this->assertSame([Column::TYPE_FLOAT], $this->dialect()->shortFloatTypes());
+    }
+
+    /**
      * MySQL DDL commits by itself: a version has no transaction (#350)
      */
     public function testHasTransactionalDdl(): void

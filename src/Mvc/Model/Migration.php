@@ -437,10 +437,18 @@ class Migration
             $dataFile   = new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table));
             $set        = Columns::fromIterable($columns);
             $utcColumns = $set->ofTypes($dialect->utcTypes());
+            $floats     = $set->ofTypes($dialect->shortFloatTypes());
             $numeric    = $dialect->hasDataTypeRules() ? $set->numeric() : [];
-            $query      = DataFile::exportQuery($connection, $table, $indexes, $columns);
-            $write      = static function () use ($connection, $dataFile, $numeric, $query, $utcColumns): void {
-                $dataFile->write($connection->iterate($query), $numeric, $utcColumns);
+            $query      = DataFile::exportQuery($connection, $table, $indexes, $columns, $floats);
+            $write      = static function () use (
+                $connection,
+                $dataFile,
+                $floats,
+                $numeric,
+                $query,
+                $utcColumns
+            ): void {
+                $dataFile->write($connection->iterate($query), $numeric, $utcColumns, $floats);
             };
             // The moments do not depend on the time zone of the session (#707)
             $utcColumns === [] ? $write() : $dialect->inUtc(self::$database->adapter, $write);

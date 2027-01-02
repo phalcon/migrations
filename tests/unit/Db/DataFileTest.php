@@ -38,6 +38,7 @@ use function filesize;
 use function fopen;
 use function fwrite;
 use function get_resources;
+use function ini_set;
 use function iterator_to_array;
 use function restore_error_handler;
 use function rewind;
@@ -184,6 +185,25 @@ final class DataFileTest extends AbstractTestCase
         $this->assertSame(
             'SELECT "a", "b" FROM "dump_order" ORDER BY "b", "a"',
             DataFile::exportQuery($this->connection(), 'dump_order', $indexes, $columns)
+        );
+    }
+
+    /**
+     * MySQL shows a FLOAT with 6 digits, but the product with a DOUBLE has all the digits. The name of the field
+     * and the order stay.
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    public function testExportQueryReadsAllTheDigitsOfAShortFloat(): void
+    {
+        $columns = [
+            new Column('f', ['type' => Column::TYPE_FLOAT, 'primary' => true]),
+            new Column('d', ['type' => Column::TYPE_DOUBLE]),
+        ];
+
+        $this->assertSame(
+            'SELECT "f" * 1e0 AS "f", "d" FROM "dump_order" ORDER BY "f"',
+            DataFile::exportQuery($this->connection(), 'dump_order', [], $columns, ['f' => true])
         );
     }
 
@@ -462,6 +482,30 @@ final class DataFileTest extends AbstractTestCase
     }
 
     /**
+     * The PHP setting precision cuts the digits of the text. A value that is complete keeps its text.
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    #[TestWith(['14', 0.1, '0.1'])]
+    #[TestWith(['14', 0.30000000000000004, '0.30000000000000004'])]
+    #[TestWith(['14', 9007199254740992.0, '9007199254740992'])]
+    #[TestWith(['14', -1.7976931348623157E+308, '-1.7976931348623157E+308'])]
+    #[TestWith(['3', 1234.5, '1234.5'])]
+    #[TestWith(['17', 0.1, '0.10000000000000001'])]
+    public function testWriteOfAFloatKeepsItsValue(string $precision, float $value, string $field): void
+    {
+        $path   = $this->getOutputDir('data-file') . '/users.dat';
+        $before = (string) ini_set('precision', $precision);
+        try {
+            (new DataFile($path))->write([['a' => $value]], ['a' => true]);
+        } finally {
+            ini_set('precision', $before);
+        }
+
+        $this->assertSame($field . "\n", file_get_contents($path));
+    }
+
+    /**
      * A moment has the offset of UTC. NULL and another column have no offset.
      *
      * @see https://github.com/phalcon/migrations/issues/707
@@ -510,6 +554,28 @@ final class DataFileTest extends AbstractTestCase
         $this->assertStringContainsString(CannotWriteFile::class . ": Unable to write '" . $path . "' file.", $output);
         $this->assertStringContainsString('File too large', $output);
         $this->assertStringNotContainsString('no error', $output);
+    }
+
+    /**
+     * The value of a MySQL FLOAT as a DOUBLE: 6 digits when they give the same FLOAT, else all the digits. The same
+     * value in another column is a DOUBLE.
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    #[TestWith([0.10000000149011612, '0.1', '0.10000000149011612'])]
+    #[TestWith([1234.5, '1234.5', '1234.5'])]
+    #[TestWith([16777216.0, '16777216', '16777216'])]
+    #[TestWith([3.1415927410125732, '3.1415927410125732', '3.1415927410125732'])]
+    #[TestWith([3.4028234663852886E+38, '3.4028234663852886E+38', '3.4028234663852886E+38'])]
+    #[TestWith([-0.0, '-0', '-0'])]
+    #[TestWith([null, 'NULL', 'NULL'])]
+    public function testWriteOfAShortFloatKeepsItsValue(?float $value, string $field, string $double): void
+    {
+        $path = $this->getOutputDir('data-file') . '/users.dat';
+
+        (new DataFile($path))->write([['f' => $value, 'd' => $value]], ['f' => true, 'd' => true], [], ['f' => true]);
+
+        $this->assertSame($field . ',' . $double . "\n", file_get_contents($path));
     }
 
     /**

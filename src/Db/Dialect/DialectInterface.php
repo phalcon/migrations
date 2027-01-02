@@ -179,6 +179,14 @@ interface DialectInterface
     public function readType(string $databaseType): string;
 
     /**
+     * The Column::TYPE_* constants of the types that the database shows with only a part of their digits: the
+     * data export reads them as a DOUBLE, which has all the digits (#784)
+     *
+     * @return list<string>
+     */
+    public function shortFloatTypes(): array;
+
+    /**
      * The default of a column of a file, in the normal form and as the database stores it. The live column
      * is its column of the table. The adapter is for a query: the morph calls it only when the file and the
      * table have another text (#719).

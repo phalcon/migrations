@@ -382,6 +382,14 @@ final class MysqlDialect extends AbstractDialect
     }
 
     /**
+     * The server shows a FLOAT with 6 digits (#784)
+     */
+    public function shortFloatTypes(): array
+    {
+        return [Column::TYPE_FLOAT];
+    }
+
+    /**
      * The server reads a date or time in many forms, for example 2026-01-02 for a DATETIME, and stores one form
      * (#749).
      *
