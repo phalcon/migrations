@@ -22,6 +22,7 @@ use Phalcon\Migrations\Db\Dialect\PostgresqlDialect;
 use Phalcon\Migrations\Db\Index;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 
 use function array_fill;
 use function implode;
@@ -283,7 +284,7 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * PostgreSQL 12 and later shows each number with all its digits, if extra_float_digits is more than 0
+     * PostgreSQL shows each number with all its digits in withAllDigits()
      *
      * @see https://github.com/phalcon/migrations/issues/784
      */
@@ -596,6 +597,46 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
      *
      * @see https://github.com/phalcon/migrations/issues/322
      */
+    public function testWithAllDigits(): void
+    {
+        $log     = [];
+        $adapter = $this->digitsAdapter($log);
+
+        $result = $this->dialect()->withAllDigits($adapter, static function () use (&$log): string {
+            $log[] = 'callback';
+
+            return 'result';
+        });
+
+        $this->assertSame('result', $result);
+        $this->assertSame(['SET extra_float_digits = 3', 'callback', 'SET extra_float_digits = -2'], $log);
+    }
+
+    /**
+     * The caller gets the first error, also when the put-back gives an error
+     *
+     * @see https://github.com/phalcon/migrations/issues/788
+     */
+    public function testWithAllDigitsPutsBackAfterAnError(): void
+    {
+        foreach ([null, 'SET extra_float_digits = -2'] as $refused) {
+            $log     = [];
+            $adapter = $this->digitsAdapter($log, $refused);
+
+            try {
+                $this->dialect()->withAllDigits(
+                    $adapter,
+                    static fn () => throw new RuntimeException('The work failed')
+                );
+                $this->fail('No exception from the callback');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('The work failed', $exception->getMessage());
+            }
+
+            $this->assertSame(['SET extra_float_digits = 3', 'SET extra_float_digits = -2'], $log);
+        }
+    }
+
     public function testWithoutForeignKeyChecksGivesAnotherErrorOfTheSet(): void
     {
         $error   = new PDOException('canceling statement due to statement timeout');
@@ -640,5 +681,26 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
             'changesKeys'          => true,
             'keepsForeignKeyIndex' => false,
         ];
+    }
+
+    /**
+     * An adapter with extra_float_digits -2, which writes each statement in $log
+     *
+     * @param list<string> $log
+     */
+    private function digitsAdapter(array &$log, ?string $refused = null): AdapterInterface
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->method('fetchOne')
+            ->with("SELECT current_setting('extra_float_digits') AS value")
+            ->willReturn(['value' => '-2']);
+        $adapter->method('execute')->willReturnCallback(static function (string $sql) use (&$log, $refused): void {
+            $log[] = $sql;
+            if ($sql === $refused) {
+                throw new RuntimeException('The put-back failed');
+            }
+        });
+
+        return $adapter;
     }
 }

@@ -174,6 +174,28 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The data file has INF for an infinite number. SQLite reads 9e999 as this number, and INF as a text.
+     *
+     * @see https://github.com/phalcon/migrations/issues/788
+     */
+    public function testDataLiteralOfAnInfiniteNumber(): void
+    {
+        $adapter = $this->createStub(Sqlite::class);
+        $adapter->method('quote')->willReturnCallback(static fn (string $value): string => "'" . $value . "'");
+        $dialect = $this->dialect();
+
+        foreach ([Column::TYPE_DECIMAL, Column::TYPE_DOUBLE, Column::TYPE_FLOAT, Column::TYPE_BIGINTEGER] as $type) {
+            $this->assertSame('9e999', $dialect->dataLiteral($adapter, $type, 'INF'), $type);
+            $this->assertSame('-9e999', $dialect->dataLiteral($adapter, $type, '-INF'), $type);
+            $this->assertSame("'inf'", $dialect->dataLiteral($adapter, $type, 'inf'), $type);
+        }
+
+        foreach ([Column::TYPE_TEXT, Column::TYPE_VARCHAR, Column::TYPE_BLOB, Column::TYPE_DATE, null] as $type) {
+            $this->assertSame("'INF'", $dialect->dataLiteral($adapter, $type, 'INF'), (string) $type);
+        }
+    }
+
+    /**
      * A text of another column, or of a field with no column, is a text
      *
      * @see https://github.com/phalcon/migrations/issues/607

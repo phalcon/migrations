@@ -453,7 +453,11 @@ class Migration
                 $dataFile->write($connection->iterate($query), $numeric, $utcColumns, $floats);
             };
             // The moments do not depend on the time zone of the session (#707)
-            $utcColumns === [] ? $write() : $dialect->inUtc(self::$database->adapter, $write);
+            $export = static fn (): mixed => $utcColumns === []
+                ? $write()
+                : $dialect->inUtc(self::$database->adapter, $write);
+            // The digits of a float do not depend on the setting of the session (#788)
+            $dialect->withAllDigits(self::$database->adapter, $export);
         }
 
         return $generateAction->getCode();

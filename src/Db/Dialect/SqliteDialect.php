@@ -20,8 +20,10 @@ use Phalcon\Migrations\Db\Column;
 use function array_intersect;
 use function array_values;
 use function bin2hex;
+use function in_array;
 use function preg_match;
 use function str_contains;
+use function str_replace;
 use function strcasecmp;
 use function strtolower;
 
@@ -156,7 +158,8 @@ final class SqliteDialect extends AbstractDialect
      * keeps the storage class text (#611). A value of another column with a 0x00 byte, or with
      * bytes that are not valid UTF-8, is a blob literal (#607, #611). Another value is a text, as
      * before: the data file does not keep the storage class, and such a value is usually a text or
-     * a number. A field with no column has no rule.
+     * a number. A field with no column has no rule. An infinite number is INF in the data file, and SQLite
+     * reads INF as a text: a number out of the range of a float is this number (#788).
      */
     public function dataLiteral(AdapterInterface $adapter, ?string $type, string $value): string
     {
@@ -172,6 +175,15 @@ final class SqliteDialect extends AbstractDialect
 
         if (!$isText && ($hasNul || preg_match('//u', $value) !== 1)) {
             return "X'" . bin2hex($value) . "'";
+        }
+
+        $isNumber = in_array(
+            $this->normalType($type),
+            [Column::TYPE_DECIMAL, Column::TYPE_FLOAT, Column::TYPE_INTEGER],
+            true
+        );
+        if ($isNumber && ($value === 'INF' || $value === '-INF')) {
+            return str_replace('INF', '9e999', $value);
         }
 
         return parent::dataLiteral($adapter, $type, $value);

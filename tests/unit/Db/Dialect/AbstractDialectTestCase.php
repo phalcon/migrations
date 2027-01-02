@@ -456,6 +456,14 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      *
      * @see https://github.com/phalcon/migrations/issues/343
      */
+    public function testWithAllDigits(): void
+    {
+        $adapter = $this->createMock(AdapterInterface::class);
+        $adapter->expects($this->never())->method($this->anything());
+
+        $this->assertSame('result', $this->dialect()->withAllDigits($adapter, static fn (): string => 'result'));
+    }
+
     public function testWithoutForeignKeyChecks(): void
     {
         $checks  = $this->foreignKeyChecks();

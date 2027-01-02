@@ -219,6 +219,19 @@ interface DialectInterface
     public function utcTypes(): array;
 
     /**
+     * Runs $callback in a session that shows each float with all its digits and gives its result, then puts back
+     * the setting of before, also after an error. With no change of the session when the database has no such
+     * setting (#788).
+     *
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    public function withAllDigits(AdapterInterface $adapter, callable $callback): mixed;
+
+    /**
      * Runs $callback with the foreign key checks off, then puts back the
      * value of before, also after an error (#343)
      */

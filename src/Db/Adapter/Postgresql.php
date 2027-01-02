@@ -20,12 +20,15 @@ use Phalcon\Migrations\Db\Indexes;
 use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 
+use function array_column;
+use function array_filter;
 use function array_map;
 use function implode;
 use function in_array;
 use function is_numeric;
 use function is_string;
 use function mb_strcut;
+use function pack;
 use function preg_match;
 use function sprintf;
 use function str_contains;
@@ -34,6 +37,7 @@ use function str_starts_with;
 use function strlen;
 use function strtolower;
 use function strtoupper;
+use function substr;
 use function trim;
 
 class Postgresql extends AbstractAdapter
@@ -767,6 +771,42 @@ class Postgresql extends AbstractAdapter
         }
 
         return $definition;
+    }
+
+    /**
+     * The rows of the column read. PostgreSQL 11, and a later version with extra_float_digits of 0 or less, shows a
+     * float in quotes with only a part of its digits: a second read has them all. A default with the same value keeps
+     * its text, because PostgreSQL 11 then shows more digits than the value needs (#788).
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    protected function fetchColumnRows(string $schema, string $table): array
+    {
+        $rows    = parent::fetchColumnRows($schema, $table);
+        $isFloat = static fn (array $row): bool => in_array($row['type'], ['double precision', 'real'], true)
+            && str_starts_with((string) $row['default_value'], "'");
+        if (array_filter($rows, $isFloat) === []) {
+            return $rows;
+        }
+
+        $exact = array_column(
+            $this->dialect->withAllDigits($this, fn (): array => parent::fetchColumnRows($schema, $table)),
+            'default_value',
+            'name'
+        );
+        // The bytes of the value: a REAL has 4
+        $bytes = static fn (string $type, string $default): string => pack(
+            $type === 'real' ? 'g' : 'e',
+            (float) substr($default, 1)
+        );
+        foreach ($rows as $key => $row) {
+            $default = $exact[$row['name']] ?? $row['default_value'];
+            if ($isFloat($row) && $bytes($row['type'], $default) !== $bytes($row['type'], $row['default_value'])) {
+                $rows[$key]['default_value'] = $default;
+            }
+        }
+
+        return $rows;
     }
 
     /**
