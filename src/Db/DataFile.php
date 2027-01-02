@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Db;
 
 use Closure;
 use Generator;
+use Phalcon\Migrations\Db\Dialect\DialectInterface;
 use Phalcon\Migrations\Exception\CannotReadFile;
 use Phalcon\Migrations\Exception\CannotWriteFile;
 use Phalcon\Migrations\Exception\TableHasOnlyGeneratedColumns;
@@ -31,17 +32,21 @@ use function fputcsv;
 use function ftruncate;
 use function fwrite;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_bool;
 use function is_file;
+use function is_finite;
 use function is_float;
 use function is_nan;
 use function is_resource;
 use function is_string;
+use function pack;
 use function rename;
 use function restore_error_handler;
 use function rewind;
 use function set_error_handler;
+use function sprintf;
 use function stream_get_contents;
 use function stripslashes;
 use function strlen;
@@ -56,7 +61,8 @@ use function substr;
  * slashes of addslashes(), also in a numeric column (#611). An empty value of
  * a numeric column is NULL: the caller gives no numeric columns for SQLite
  * (#615). A boolean is 1 or 0. A stream is a text of its bytes (#609). A moment
- * of a MySQL TIMESTAMP column is in UTC, with the offset +00:00 (#707).
+ * of a MySQL TIMESTAMP column is in UTC, with the offset +00:00 (#707). A float has
+ * all the digits that its value needs (#784).
  *
  * A migration file and the file log are only a text: replaceText() and writeText() (#753).
  *
@@ -77,13 +83,19 @@ final class DataFile
      * The query of the data export: in the order of the primary key, when the
      * table has one, so that two exports of the same data give the same file
      *
-     * @param array<Index>  $indexes
-     * @param array<Column> $columns
+     * @param array<Index>              $indexes
+     * @param array<Column>             $columns
+     * @param array<int|string, string> $shortFloats The fields of shortFloatFields() (#784)
      *
      * @throws TableHasOnlyGeneratedColumns
      */
-    public static function exportQuery(Connection $connection, string $table, array $indexes, array $columns): string
-    {
+    public static function exportQuery(
+        Connection $connection,
+        string $table,
+        array $indexes,
+        array $columns,
+        array $shortFloats = []
+    ): string {
         $set   = Columns::fromIterable($columns);
         $names = $set->dataNames();
 
@@ -103,7 +115,8 @@ final class DataFile
 
         // The fields of batchInsert(): no generated column (#543), and also an INVISIBLE column,
         // which SELECT * does not give (#545)
-        $fields = $columns === [] ? '*' : implode(', ', array_map($quote, $names));
+        $field  = static fn (string $name): string => $shortFloats[$name] ?? $quote($name);
+        $fields = $columns === [] ? '*' : implode(', ', array_map($field, $names));
 
         $sql = 'SELECT ' . $fields . ' FROM ' . $connection->quoteIdentifier($table);
         if ($primary !== []) {
@@ -119,6 +132,27 @@ final class DataFile
     public static function path(string $dir, string $version, string $table): string
     {
         return $dir . $version . '/' . $table . '.dat';
+    }
+
+    /**
+     * The fields that read the short floats of the dialect with all their digits, by the column name. The product
+     * with a DOUBLE has all the digits, and a sum does not keep the sign of -0. The fields have no alias: MySQL
+     * sorts by the alias and not by the key, and it removes a space at the start of an alias (#784).
+     *
+     * @param array<Column> $columns
+     *
+     * @return array<int|string, string>
+     */
+    public static function shortFloatFields(Connection $connection, DialectInterface $dialect, array $columns): array
+    {
+        $fields = [];
+        foreach ($columns as $column) {
+            if ($dialect->isShortFloat($column)) {
+                $fields[$column->getName()] = $connection->quoteIdentifier($column->getName()) . ' * 1e0';
+            }
+        }
+
+        return $fields;
     }
 
     /**
@@ -155,6 +189,17 @@ final class DataFile
 
             return true;
         };
+    }
+
+    /**
+     * The value of a FLOAT, which has 4 bytes, as the database shows it, with 6 digits. When these digits are not
+     * the same FLOAT, the value with all its digits (#784).
+     */
+    private static function shortFloat(float $value): float
+    {
+        $short = (float) sprintf('%.6H', $value);
+
+        return pack('g', $short) === pack('g', $value) ? $short : $value;
     }
 
     public function exists(): bool
@@ -244,11 +289,17 @@ final class DataFile
      * @param array<string, true>            $numericColumns The names of the numeric columns, as keys
      * @param array<string, true>            $utcColumns     The names of the columns with moments, as keys: the
      *                                                       values are in UTC (#707)
+     * @param array<int|string, string>      $shortFloats    The fields of shortFloatFields(): each one is the name
+     *                                                       of its value in the row (#784)
      *
      * @throws CannotWriteFile
      */
-    public function write(iterable $rows, array $numericColumns, array $utcColumns = []): void
-    {
+    public function write(
+        iterable $rows,
+        array $numericColumns,
+        array $utcColumns = [],
+        array $shortFloats = []
+    ): void {
         $handle  = $this->open('w');
         $reason  = '';
         $handler = self::reasonHandler($reason);
@@ -258,6 +309,10 @@ final class DataFile
                 foreach ($row as $column => $value) {
                     if (isset($utcColumns[$column]) && is_string($value)) {
                         $value .= self::UTC;
+                    }
+
+                    if (is_float($value) && in_array($column, $shortFloats, true)) {
+                        $value = self::shortFloat($value);
                     }
 
                     $fields[] = $this->writeField($value, isset($numericColumns[$column]));
@@ -365,6 +420,11 @@ final class DataFile
             return 'NAN';
         }
 
-        return (string) ($value ?? 'NULL');
+        $text = (string) ($value ?? 'NULL');
+
+        // The PHP setting precision can cut the digits of a float (#784)
+        return is_float($value) && is_finite($value) && (float) $text !== $value
+            ? sprintf('%.*H', -1, $value)
+            : $text;
     }
 }

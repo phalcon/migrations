@@ -368,9 +368,10 @@ class Migration
             throw new UnknownColumnTypeException(new Column((string) $name, ['type' => $type]), $table);
         }
 
-        $columns    = array_map(
+        $liveColumns = self::$database->adapter->listColumns($defaultSchema ?? '', $table);
+        $columns     = array_map(
             static fn (Column $column): Column => $dialect->normalizeColumn($column),
-            self::$database->adapter->listColumns($defaultSchema ?? '', $table)
+            $liveColumns
         );
 
         // PostgreSQL accepts a table with no column: a run of its file made no table (#576). The
@@ -437,10 +438,19 @@ class Migration
             $dataFile   = new DataFile(DataFile::path(self::$migrationPath, $version->getVersion(), $table));
             $set        = Columns::fromIterable($columns);
             $utcColumns = $set->ofTypes($dialect->utcTypes());
+            // The normal form of a FLOAT(M,D) has no scale (#784)
+            $floats     = DataFile::shortFloatFields($connection, $dialect, $liveColumns);
             $numeric    = $dialect->hasDataTypeRules() ? $set->numeric() : [];
-            $query      = DataFile::exportQuery($connection, $table, $indexes, $columns);
-            $write      = static function () use ($connection, $dataFile, $numeric, $query, $utcColumns): void {
-                $dataFile->write($connection->iterate($query), $numeric, $utcColumns);
+            $query      = DataFile::exportQuery($connection, $table, $indexes, $columns, $floats);
+            $write      = static function () use (
+                $connection,
+                $dataFile,
+                $floats,
+                $numeric,
+                $query,
+                $utcColumns
+            ): void {
+                $dataFile->write($connection->iterate($query), $numeric, $utcColumns, $floats);
             };
             // The moments do not depend on the time zone of the session (#707)
             $utcColumns === [] ? $write() : $dialect->inUtc(self::$database->adapter, $write);

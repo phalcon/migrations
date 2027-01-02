@@ -283,6 +283,16 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * PostgreSQL 12 and later shows each number with all its digits, if extra_float_digits is more than 0
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    public function testHasNoShortFloats(): void
+    {
+        $this->assertFalse($this->dialect()->isShortFloat(new Column('v', ['type' => Column::TYPE_FLOAT])));
+    }
+
+    /**
      * PostgreSQL DDL can be a part of a transaction: a version has a transaction (#350)
      */
     public function testHasTransactionalDdl(): void

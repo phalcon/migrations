@@ -219,6 +219,15 @@ abstract class AbstractDialect implements DialectInterface
         return $callback();
     }
 
+    /**
+     * SQLite shows each number with all its digits, and PostgreSQL also, but not PostgreSQL 11 or a server with
+     * extra_float_digits of 0 or less (#784)
+     */
+    public function isShortFloat(Column $column): bool
+    {
+        return false;
+    }
+
     public function isUtcRow(array $types, array $line): ?bool
     {
         return null;

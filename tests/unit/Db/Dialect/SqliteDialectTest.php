@@ -337,6 +337,16 @@ final class SqliteDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The database shows each number with all its digits
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    public function testHasNoShortFloats(): void
+    {
+        $this->assertFalse($this->dialect()->isShortFloat(new Column('v', ['type' => Column::TYPE_FLOAT])));
+    }
+
+    /**
      * SQLite DDL can be a part of a transaction: a version has a transaction (#350)
      */
     public function testHasTransactionalDdl(): void

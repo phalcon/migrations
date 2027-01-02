@@ -496,6 +496,20 @@ final class MysqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
+     * The server shows a FLOAT(8,3) with 3 decimals, and a FLOAT with 6 digits
+     *
+     * @see https://github.com/phalcon/migrations/issues/784
+     */
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 12], true])]
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 8, 'scale' => 3], false])]
+    #[TestWith([['type' => Column::TYPE_FLOAT, 'size' => 12, 'scale' => 0], false])]
+    #[TestWith([['type' => Column::TYPE_DOUBLE], false])]
+    public function testIsShortFloat(array $definition, bool $expected): void
+    {
+        $this->assertSame($expected, $this->dialect()->isShortFloat(new Column('v', $definition)));
+    }
+
+    /**
      * @param list<?string> $line
      *
      * @see https://github.com/phalcon/migrations/issues/707
