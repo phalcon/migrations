@@ -19,9 +19,11 @@ use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
 use Phalcon\Migrations\Tests\AbstractPostgresqlTestCase;
 use Phalcon\Migrations\Tests\VersionFilesTrait;
+use Phalcon\Migrations\Utils\Config;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
+use function array_merge;
 use function copy;
 use function count;
 use function file_get_contents;
@@ -29,6 +31,8 @@ use function mkdir;
 use function ob_get_clean;
 use function ob_start;
 use function preg_match_all;
+use function putenv;
+use function substr_count;
 
 /**
  * A migration file cannot have an EXCLUDE constraint: generate prints its SQL, and the morph keeps it
@@ -38,6 +42,8 @@ use function preg_match_all;
 final class Issue796Test extends AbstractPostgresqlTestCase
 {
     use VersionFilesTrait;
+
+    private const ROLE = 'issue_796_role';
 
     /**
      * @return array<string, array{string}>
@@ -81,6 +87,50 @@ final class Issue796Test extends AbstractPostgresqlTestCase
         $this->assertSame($expected, $original);
         $this->assertNull($second);
         $this->assertSame($expected, $this->constraints());
+    }
+
+    /**
+     * A user with no right on the schema can read the catalog: generate works, as for the other parts of the table
+     */
+    public function testGenerateNeedsNoRightOnTheSchema(): void
+    {
+        $this->createTable('CONSTRAINT issue_796_ex EXCLUDE USING btree (room WITH =)');
+        $this->dropRole();
+        $db = $this->getPhalconDb();
+        $db->execute('CREATE ROLE ' . self::ROLE . " LOGIN NOSUPERUSER PASSWORD '" . self::ROLE . "'");
+        $db->execute('GRANT SELECT ON issue_796 TO ' . self::ROLE);
+
+        try {
+            $output = $this->generate('issue_796', ['username' => self::ROLE, 'password' => self::ROLE]);
+        } finally {
+            // Close the connection of the role before its drop
+            Migration::setup(static::getMigrationsConfig());
+            $this->dropRole();
+        }
+
+        $this->assertCount(1, $this->statements($output));
+        $this->assertSame(['issue_796_pkey'], $this->indexNamesOfTheFile());
+    }
+
+    /**
+     * PostgreSQL 11, and a later version with this setting, shows a number with only a part of its digits (#788)
+     */
+    public function testGeneratePrintsAllTheDigits(): void
+    {
+        $this->createTable(
+            'CONSTRAINT issue_796_ex EXCLUDE USING btree (room WITH =)'
+            . " WHERE (a::double precision > '0.30000000000000004'::double precision)"
+        );
+
+        putenv('PGOPTIONS=-c extra_float_digits=0');
+        try {
+            $output = $this->generate();
+        } finally {
+            putenv('PGOPTIONS');
+        }
+
+        // PostgreSQL 11 shows 0.300000000000000044, which is the same number
+        $this->assertStringContainsString("> '0.30000000000000004", $this->statements($output)[0]);
     }
 
     /**
@@ -141,8 +191,10 @@ final class Issue796Test extends AbstractPostgresqlTestCase
         $expected = $this->constraints();
         $names    = $this->indexNames('issue_796_p');
 
-        $statements = $this->statements($this->generate('issue_796,issue_796_p'));
+        $output     = $this->generate('issue_796,issue_796_p');
+        $statements = $this->statements($output);
         $this->assertCount(2, $statements);
+        $this->assertSame(2, substr_count($output, 'a migration file cannot have it'));
 
         $adapter->execute('DROP TABLE issue_796');
         [, $error] = $this->runVersions();
@@ -255,6 +307,39 @@ final class Issue796Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * When an earlier version makes the table with the plain index of an old file, up() of the new version adds the
+     * constraint: on a new database and on a database that has the constraint
+     */
+    public function testUpAddsTheConstraintInALaterVersion(): void
+    {
+        $this->createTable('CONSTRAINT issue_796_ex EXCLUDE USING btree (room WITH =)');
+        $expected = $this->constraints();
+        $columns  = ['id', 'a', 'b', 'room'];
+        $this->writeTable('1.0.0', 'issue_796', $columns);
+        $this->replaceInFile(
+            '1.0.0',
+            'issue_796',
+            "'PRIMARY')]",
+            "'PRIMARY'), new Index('issue_796_ex', ['room'])]"
+        );
+        $this->writeTable('1.0.1', 'issue_796', $columns, [], [
+            'up' => "\$this->getConnection()->execute('ALTER TABLE issue_796 DROP CONSTRAINT IF EXISTS issue_796_ex');"
+                . " \$this->getConnection()->execute('ALTER TABLE issue_796"
+                . " ADD CONSTRAINT issue_796_ex EXCLUDE USING btree (room WITH =)');",
+        ]);
+
+        [, $first]  = $this->runVersions();
+        $original   = $this->constraints();
+        Migration::getAdapter()->execute('DROP TABLE issue_796, phalcon_migrations');
+        [, $second] = $this->runVersions();
+
+        $this->assertNull($first);
+        $this->assertSame($expected, $original);
+        $this->assertNull($second);
+        $this->assertSame($expected, $this->constraints());
+    }
+
+    /**
      * The EXCLUDE constraints of the schema
      *
      * @return string[]
@@ -276,12 +361,27 @@ final class Issue796Test extends AbstractPostgresqlTestCase
         );
     }
 
-    private function generate(string $tables = 'issue_796'): string
+    private function dropRole(): void
+    {
+        $db   = $this->getPhalconDb();
+        $role = self::ROLE;
+        if ($db->fetchOne("SELECT 1 AS found FROM pg_catalog.pg_roles WHERE rolname = '{$role}'") !== []) {
+            $db->execute("DROP OWNED BY {$role}");
+            $db->execute("DROP ROLE {$role}");
+        }
+    }
+
+    /**
+     * @param array<string, string> $options Other options of the connection
+     */
+    private function generate(string $tables = 'issue_796', array $options = []): string
     {
         ob_start();
         try {
             Migrations::generate([
-                'config'        => static::getMigrationsConfig(),
+                'config'        => Config::fromArray([
+                    'database' => array_merge(static::getMigrationsConfig()->toArray(), $options),
+                ]),
                 'migrationsDir' => $this->dir,
                 'tableName'     => $tables,
                 'version'       => '1.0.0',

@@ -438,10 +438,18 @@ class Postgresql extends AbstractAdapter
     {
         $t    = $this->connection->quoteIdentifier($table);
         $rows = $this->connection->fetchAll(
-            'SELECT conname, conparentid <> 0 AS is_inherited, pg_get_constraintdef(oid) AS definition'
-            . ' FROM pg_catalog.pg_constraint'
-            . " WHERE conrelid = to_regclass(:table) AND contype = 'x' ORDER BY conname",
-            ['table' => $this->qualifyTable($table, $schema)]
+            // No regclass: it needs a right on the schema
+            "SELECT con.conname,
+                    con.conparentid <> 0          AS is_inherited,
+                    pg_get_constraintdef(con.oid) AS definition
+             FROM pg_catalog.pg_constraint con
+             JOIN pg_catalog.pg_class t     ON t.oid = con.conrelid
+             JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+             WHERE con.contype = 'x'
+             AND   t.relname   = :table
+             AND   n.nspname   = :schema
+             ORDER BY con.conname",
+            ['schema' => $schema, 'table' => $table]
         );
 
         $exclusions = [];

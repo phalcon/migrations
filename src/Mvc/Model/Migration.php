@@ -396,7 +396,12 @@ class Migration
         // The plain index of an EXCLUDE constraint has no rule, and its name stops the add of the constraint
         // with SQL (#796)
         if ($live instanceof Postgresql) {
-            foreach ($live->listExclusions($defaultSchema ?? '', $table) as $name => $sql) {
+            // The text goes into the SQL: it has all the digits of a float (#788)
+            $exclusions = $dialect->withAllDigits(
+                $live,
+                static fn (): array => $live->listExclusions($defaultSchema ?? '', $table)
+            );
+            foreach ($exclusions as $name => $sql) {
                 unset($indexes[$name]);
                 if ($sql !== '') {
                     print Color::info(

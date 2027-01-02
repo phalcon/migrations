@@ -1130,13 +1130,13 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `SELECT conrelid::regclass, conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'x'`.
      A migration file of an earlier version has a plain index in place of such a constraint. Thus
      a database that a `run` of such a file made accepts rows that the constraint refuses. Now
-     `generate` does not write this index, and prints the SQL that adds the constraint. Run
-     `generate` again for such a table, and put the SQL in the method `afterCreateTable()` of the
-     file. In a database that a `run` of an old file made, find and correct the rows that the
-     constraint refuses. The `run` of the new file there drops the plain index. To add the
-     constraint to such a database, use the method `up()` of the new version, with
-     `ALTER TABLE <table> DROP CONSTRAINT IF EXISTS <name>` before the SQL: this also works in a
-     database that has the constraint
+     `generate` does not write this index, and prints the SQL that adds the constraint. In a
+     database that a `run` of an old file made, find and correct the rows that the constraint
+     refuses. Then run `generate` again for such a table, and put two statements in the method
+     `up()` of the new version: `ALTER TABLE <table> DROP CONSTRAINT IF EXISTS <name>`, and then
+     the SQL of `generate`. Thus each database gets the constraint: a new one, one that an old
+     file made, and one that has the constraint. Do not use the method `afterCreateTable()` of
+     the new version: it does not run, because the old version makes the table
      ([#796](https://github.com/phalcon/migrations/issues/796)).
 
 ### Changes you can see
@@ -1632,7 +1632,9 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   collation in the file. Before, the morph did not find this difference: see step 111
   ([#794](https://github.com/phalcon/migrations/issues/794)).
 - PostgreSQL: the morph keeps an `EXCLUDE` constraint that the file does not have. Before, the
-  `run` stopped with `FailedToDropIndex` ([#796](https://github.com/phalcon/migrations/issues/796)).
+  `run` stopped with `FailedToDropIndex`. When a version drops a column of the constraint,
+  PostgreSQL drops the constraint with it, also when the constraint has a condition. Before, a
+  `run` with such a condition stopped ([#796](https://github.com/phalcon/migrations/issues/796)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with
