@@ -406,21 +406,26 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
     }
 
     /**
-     * A list with many long values: the text does not become empty (#747)
+     * A list with many long values: the text does not become empty (#747, #800)
      */
     public function testNormalExpressionOfALongVarcharList(): void
     {
-        $values = implode(', ', array_fill(0, 5000, "'" . str_repeat("x''", 100) . "'::character varying"));
+        $text   = "'" . str_repeat("x''", 100) . "'::character varying";
+        $values = implode(', ', array_fill(0, 5000, $text));
 
         $this->assertSame(
-            'ARRAY[' . str_replace('::character varying', '::character varying::text', $values) . ']',
+            'ARRAY[' . implode(', ', array_fill(0, 5000, $text . '::text')) . ']',
             $this->dialect()->normalExpression('ARRAY[' . $values . ']::text[]')
+        );
+        $this->assertSame(
+            'ARRAY[' . implode(', ', array_fill(0, 5000, '(' . $text . ')::text')) . ']',
+            $this->dialect()->normalExpression('(ARRAY[' . $values . '])::text[]')
         );
     }
 
     /**
      * PostgreSQL gives a list on a VARCHAR column in the first text; after the round trip of this text, it gives the
-     * second text (#747)
+     * second text: in an index (#747), and with more parentheses in a column and in a partition key (#800)
      */
     #[TestWith([
         "note::text = ANY (ARRAY['a'::character varying, 'it''s, ]'::character varying]::text[])",
@@ -439,6 +444,39 @@ final class PostgresqlDialectTest extends AbstractDialectTestCase
         "a = ANY (ARRAY['a'::character varying(5)::text, 'b'::text::character varying::text])",
     ])]
     #[TestWith(["a = ANY (ARRAY[1, 2]::text[])", "a = ANY (ARRAY[1, 2]::text[])"])]
+    #[TestWith([
+        "((note)::text = ANY ((ARRAY['a'::character varying, 'it''s, )]'::character varying])::text[]))",
+        "((note)::text = ANY (ARRAY[('a'::character varying)::text, ('it''s, )]'::character varying)::text]))",
+    ])]
+    #[TestWith([
+        "(a <> ALL ((ARRAY[NULL::character varying])::text[])) OR (b = ANY ((ARRAY['c'::character varying])::text[]))",
+        "(a <> ALL (ARRAY[(NULL::character varying)::text])) OR (b = ANY (ARRAY[('c'::character varying)::text]))",
+    ])]
+    #[TestWith([
+        "(ARRAY['a'::character varying(5), ('b'::text)::character varying])::text[]",
+        "ARRAY[('a'::character varying(5))::text, (('b'::text)::character varying)::text]",
+    ])]
+    #[TestWith([
+        "(a = '(ARRAY[''''::character varying])::text[]'::text)",
+        "(a = '(ARRAY[''''::character varying])::text[]'::text)",
+    ])]
+    #[TestWith(["(a = ANY ((ARRAY[1, 2])::text[]))", "(a = ANY ((ARRAY[1, 2])::text[]))"])]
+    #[TestWith([
+        "(ARRAY[('it''s'::text)::character varying, (NULL::text)::character varying])::text[]",
+        "ARRAY[(('it''s'::text)::character varying)::text, ((NULL::text)::character varying)::text]",
+    ])]
+    #[TestWith([
+        "(a = ANY ((ARRAY['a'::character varying])::bpchar[]))",
+        "(a = ANY ((ARRAY['a'::character varying])::bpchar[]))",
+    ])]
+    #[TestWith([
+        "a = ANY (f(ARRAY['a'::character varying])::text[])",
+        "a = ANY (f(ARRAY['a'::character varying])::text[])",
+    ])]
+    #[TestWith([
+        "a = ANY (\"F f\"(ARRAY['a'::character varying])::text[])",
+        "a = ANY (\"F f\"(ARRAY['a'::character varying])::text[])",
+    ])]
     public function testNormalExpressionOfAVarcharList(string $text, string $expected): void
     {
         $this->assertSame($expected, $this->dialect()->normalExpression($text));
