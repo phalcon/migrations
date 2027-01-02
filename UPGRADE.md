@@ -1065,20 +1065,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `run` of such a file made has a weaker rule. For example, for `PRIMARY KEY (id) INCLUDE (state)` it has `PRIMARY KEY
      (id, state)`, and accepts the same `id` two times. A `run` or a rollback of such a file now
      also changes a table that has the correct index: it makes the index of the file, and prints a
-     line. Before, the index of this table did not change. PostgreSQL refuses the drop of the index
-     of a `UNIQUE` constraint, of an index or a key that a foreign key of another table uses, and of
-     some indexes of a partition. Then the `run` stops with `FailedToDropIndex` or
+     line. Before, the index of this table did not change. A `UNIQUE` constraint becomes a unique
+     index. PostgreSQL refuses the drop of an index or a key that a foreign key of another table
+     uses, and of some indexes of a partition. Then the `run` stops with `FailedToDropIndex` or
      `FailedToDropPrimaryKey`. It stops with `FailedToAddPrimaryKey` when an included column of the
      primary key has `NULL`. Before the first `run`, run `generate` again for such a table, or
      correct the file, for example `new Index('users_note', ['note'], 'UNIQUE', include: ['state'])`
      or `new Index('users_note', ['note'], 'UNIQUE', nullsNotDistinct: true)`. In a database that a
      `run` of an old file made, find and correct the rows that the correct rule refuses. Then a new
      version with the correct index makes the index again. The old file also made each included
-     column of a primary key `NOT NULL`. If such a column must accept `NULL`, drop the key in the
-     `morph()` of the new version, before `morphTable()`:
-     `$this->getConnection()->dropPrimaryKey('users', 'public')`, with your table and schema. Else
-     the `run` stops with `FailedToModifyColumn`
-     ([#786](https://github.com/phalcon/migrations/issues/786)).
+     column of a primary key `NOT NULL`. If such a column must accept `NULL`, also set
+     `'notNull' => false` for it in the new version
+     ([#786](https://github.com/phalcon/migrations/issues/786),
+     [#792](https://github.com/phalcon/migrations/issues/792)).
 109. PostgreSQL 11, and a later version with the setting `extra_float_digits` of 0 or less
      (`SHOW extra_float_digits`): examine the files that `generate` wrote for the tables with a
      `DOUBLE PRECISION` or `REAL` column. Such a server showed a number of these types with no more
@@ -1100,6 +1099,15 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      `UPDATE prices SET amount = -9e999 WHERE amount = '-INF'`. A `run` now stores the number, also
      from a data file of an earlier version
      ([#788](https://github.com/phalcon/migrations/issues/788)).
+110. MariaDB: find the versions that remove a column from the primary key and let it accept `NULL`
+     (`'notNull' => false` in the file of the new version). A `run` of such a version said
+     "Success", but the column stayed `NOT NULL`. A rollback of a version that adds such a column
+     to the primary key had the same effect. Compare such a column with
+     `SHOW CREATE TABLE users`, with your table. To correct it, write a new version with the same
+     file, or use SQL, for example `ALTER TABLE users MODIFY state INT NULL`, with the full
+     definition of the column. Before this, do not run `generate` on such a database: it writes
+     `'notNull' => true`. A `run` on a new database now makes the correct column
+     ([#792](https://github.com/phalcon/migrations/issues/792)).
 
 ### Changes you can see
 
@@ -1566,6 +1574,21 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   keys and adds the new keys in one `ALTER TABLE`, which copies the table on MariaDB. Before, the
   `run` stopped with `FailedToDropIndex` or `FailedToDropPrimaryKey`
   ([#790](https://github.com/phalcon/migrations/issues/790)).
+- MySQL, MariaDB and PostgreSQL: a version can remove a column from the primary key and let it
+  accept `NULL`. The morph changes the key first, then the `NULL` of the column. Before, the `run`
+  stopped with `FailedToModifyColumn`, and on MariaDB the column stayed `NOT NULL` with no message:
+  see step 110. On a table that exists, `'notNull' => false` has no effect for a column of the
+  primary key of the file. Before, each `run` of such a file stopped on PostgreSQL and MySQL
+  ([#792](https://github.com/phalcon/migrations/issues/792)).
+- PostgreSQL: the morph changes or removes the index of a `UNIQUE` constraint: it drops the
+  constraint. The new index is a unique index with no constraint, as in each table that a `run`
+  makes. An `ON CONFLICT ON CONSTRAINT` of your SQL needs the constraint: use the columns, for
+  example `ON CONFLICT (email)`. Before, the `run` stopped with `FailedToDropIndex`
+  ([#792](https://github.com/phalcon/migrations/issues/792)).
+- When the table has a `UNIQUE` index and the file has this index with no `UNIQUE` type, the
+  morph prints a line before it makes the index of the file. The table then accepts duplicate
+  values. Before, the morph did this with no message. For a `UNIQUE` constraint of PostgreSQL, the
+  `run` stopped ([#792](https://github.com/phalcon/migrations/issues/792)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with

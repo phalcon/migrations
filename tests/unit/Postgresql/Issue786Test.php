@@ -206,8 +206,8 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The file of an earlier version made the included column NOT NULL. The drop of the key before the morph, as the
-     * upgrade guide tells it, lets the column accept NULL again.
+     * The file of an earlier version made the included column NOT NULL: with the correct key, the column accepts NULL
+     * again (#792)
      */
     public function testRunMakesThePrimaryKeyOfAnOldFileAgain(): void
     {
@@ -216,12 +216,6 @@ final class Issue786Test extends AbstractPostgresqlTestCase
         $this->writeTable('1.0.1', 'issue_786', ['id', 'note', 'state']);
         $this->replaceInFile('1.0.1', 'issue_786', "['id'], 'PRIMARY')", "['id'], 'PRIMARY', include: ['state'])");
         $this->replaceInFile('1.0.1', 'issue_786', "'state', [", "'state', ['notNull' => false, ");
-        $this->wrapMorphTable(
-            '1.0.1',
-            'issue_786',
-            "\$this->getConnection()->dropPrimaryKey('issue_786', '" . Migration::getSchema() . "');\n        ",
-            ''
-        );
 
         [, $error] = $this->runVersions();
 
@@ -303,13 +297,16 @@ final class Issue786Test extends AbstractPostgresqlTestCase
     }
 
     /**
-     * The server does not drop the index of a constraint: the run stops, and the rule of the table stays. With no
-     * transaction, a second statement for the keys (#790) would give another error.
+     * The server does not drop the index that a foreign key of another table needs: the run stops, and the rule of the
+     * table stays. With no transaction, a second statement for the keys (#790) would give another error.
      */
-    public function testRunStopsForTheIndexOfAConstraint(): void
+    public function testRunStopsWhenAnotherTableNeedsTheIndex(): void
     {
-        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note', 'state'], 'UNIQUE')");
-        $this->createTable('PRIMARY KEY (id), CONSTRAINT issue_786_ix UNIQUE (note) INCLUDE (state)');
+        $this->writeIndex('1.0.0', "new Index('issue_786_ix', ['note'], 'UNIQUE', include: ['state'])");
+        $this->writeIndex('1.0.1', "new Index('issue_786_ix', ['note', 'state'], 'UNIQUE')");
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+        $this->assertNull($error);
+        Migration::getAdapter()->execute('CREATE TABLE issue_786_b (note INTEGER REFERENCES issue_786 (note))');
 
         [, $error] = $this->runVersions(['skip-transaction' => true]);
 

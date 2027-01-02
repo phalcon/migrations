@@ -1253,6 +1253,53 @@ class Migration
     }
 
     /**
+     * A column of the primary key does not accept NULL (#792). In the column steps, it stays NOT NULL when the
+     * file lets it accept NULL: NULL has no effect for a column that stays in the key, and it comes after the
+     * key steps for a column that leaves the key. MariaDB gives no error for the other order.
+     *
+     * @param FieldDefinition[]                       $fields The columns of the file, by name
+     * @param array<int|string, FieldDefinition|null> $pairs  The pairs of the column plan
+     *
+     * @return array{FieldDefinition[], FieldDefinition[]} The columns for the column steps, and the columns of the
+     *                                                     file that accept NULL after the key steps
+     */
+    private static function keepKeyColumnsNotNull(
+        DialectInterface $dialect,
+        TableDefinition $table,
+        array $fields,
+        array $pairs
+    ): array {
+        // SQLite does not change the key, and its key columns can accept NULL
+        if (!$dialect->changesKeys()) {
+            return [$fields, []];
+        }
+
+        $keyParts   = KeyDiff::filePrimaryKey($dialect, $table->indexes(), $table->columns())?->getColumns() ?? [];
+        $keyColumns = array_map($dialect->normalColumnName(...), array_filter($keyParts, is_string(...)));
+        $nullFields = [];
+        foreach ($pairs as $name => $local) {
+            $field  = $fields[$name];
+            $leaves = !in_array($dialect->normalColumnName($field->getName()), $keyColumns, true);
+            // With no indexes in the file, the key stays, and the server refuses the NULL
+            if (
+                $local?->getColumn()->isPrimary() !== true
+                || !$field->acceptsNull()
+                || ($leaves && !$table->changesIndexes())
+            ) {
+                continue;
+            }
+
+            if ($leaves) {
+                $nullFields[] = $field;
+            }
+
+            $fields[$name] = $field->withNotNull();
+        }
+
+        return [$fields, $nullFields];
+    }
+
+    /**
      * Migrates the table between the versions, with no rows check: the step of run() reads the
      * rows of its tables before (#347)
      *
@@ -1794,6 +1841,7 @@ class Migration
 
         $this->checkIndexColumns($tableName, $tableSchema, $table, $tableExists);
 
+        $nullFields = [];
         if ($table->hasColumns()) {
             if ($tableExists) {
                 $localFields = self::fieldDefinitions(
@@ -1818,6 +1866,8 @@ class Migration
                 // The drops of the indexes on an expression come before the column changes: MySQL
                 // refuses to drop or to rename a column that such an index uses (#410)
                 $this->dropExpressionIndexes($dialect, $tableName, $tableSchema, $table);
+
+                [$fields, $nullFields] = self::keepKeyColumnsNotNull($dialect, $table, $fields, $plan->pairs);
 
                 // A generated column of the table changes after the other columns: its expression
                 // in the file can use the new name of a column that the loop renames (#541)
@@ -1910,7 +1960,7 @@ class Migration
         }
 
         if ($tableExists && ($table->changesIndexes() || $table->changesReferences())) {
-            $this->morphKeys($dialect, $tableName, $tableSchema, $table);
+            $this->morphKeys($dialect, $tableName, $tableSchema, $table, $nullFields);
         }
     }
 
@@ -2508,13 +2558,17 @@ class Migration
 
     /**
      * The key steps of a table that exists, in the order of KeyDiff: the
-     * foreign keys are dropped first and added last (#393)
+     * foreign keys are dropped first and added last (#393). A column that leaves the primary key accepts
+     * NULL only after the key steps, and ON DELETE SET NULL needs such a column (#792).
+     *
+     * @param FieldDefinition[] $nullFields The columns of the file that leave the primary key
      */
     private function morphKeys(
         DialectInterface $dialect,
         string $tableName,
         string $schema,
-        TableDefinition $table
+        TableDefinition $table,
+        array $nullFields
     ): void {
         $tableIndexes = self::$database->adapter->listIndexes($schema, $tableName);
         $diff         = KeyDiff::between(
@@ -2555,6 +2609,19 @@ class Migration
             }
         } catch (FailedToDropIndex | FailedToDropPrimaryKey $error) {
             $this->replaceKeys($tableName, $schema, $diff, $error);
+        }
+
+        foreach ($nullFields as $field) {
+            try {
+                self::$database->adapter->modifyColumn(
+                    $tableName,
+                    $schema,
+                    $field->getColumn(),
+                    $field->withNotNull()->getColumn()
+                );
+            } catch (Throwable $e) {
+                throw new FailedToModifyColumn($field->getName(), $tableName, $this->getMigrationName(), $e);
+            }
         }
 
         foreach ($diff->addForeignKeys as $reference) {
@@ -2729,7 +2796,8 @@ class Migration
 
     /**
      * Before the drop of an index that the morph makes again: a line when the file, for example of an earlier
-     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786)
+     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), or its UNIQUE
+     * rule (#792)
      */
     private function reportLostOptions(string $tableName, ?Index $tableIndex, ?Index $fileIndex): void
     {
@@ -2738,6 +2806,10 @@ class Migration
         }
 
         $lost = [];
+        if ($tableIndex->isUnique() && !$fileIndex->isUnique()) {
+            $lost[] = 'a UNIQUE rule';
+        }
+
         if ($tableIndex->getInclude() !== [] && $fileIndex->getInclude() === []) {
             $lost[] = 'INCLUDE columns';
         }

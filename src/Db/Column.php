@@ -275,6 +275,20 @@ final class Column
     }
 
     /**
+     * The same column with NOT NULL. A default of null goes: MySQL refuses it for such a column (#792).
+     *
+     * @internal
+     */
+    public function withNotNull(): self
+    {
+        $column             = clone $this;
+        $column->hasDefault = $this->default !== null;
+        $column->notNull    = true;
+
+        return $column;
+    }
+
+    /**
      * The same column with another type
      *
      * @internal

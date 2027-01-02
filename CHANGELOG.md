@@ -232,6 +232,7 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 - Fixed the loss of the `INCLUDE` columns and of `NULLS NOT DISTINCT` of a PostgreSQL index, with no message: `generate` wrote the `INCLUDE` columns as usual columns of the index, so a `run` on a new database made a weaker unique rule. `Index` has the new arguments `include` and `nullsNotDistinct`, and the morph compares them [#786](https://github.com/phalcon/migrations/issues/786)
 - Fixed the loss of digits of a `DOUBLE PRECISION` or `REAL` number on PostgreSQL 11, and on a later version with the setting `extra_float_digits` of 0 or less, with no message: a value in the data file of `generate --data`, a default and the bound of a partition had no more than 15 digits (6 for a `REAL`), for example `0.3` for `0.30000000000000004`. On SQLite, an infinite number of a data file came back as the text `INF`: a `run` now stores the number [#788](https://github.com/phalcon/migrations/issues/788)
 - Fixed the morph of an index or a primary key that a foreign key or an `AUTO_INCREMENT` column needs (MySQL and MariaDB): the `run` no longer stops when the file has another key for it [#790](https://github.com/phalcon/migrations/issues/790)
+- Fixed the change of the index of a `UNIQUE` constraint (PostgreSQL) and of a column that leaves the primary key and accepts `NULL` (MySQL, MariaDB and PostgreSQL): the `run` no longer stops, and on MariaDB the column no longer stays `NOT NULL` [#792](https://github.com/phalcon/migrations/issues/792)
 
 ### Changed
 

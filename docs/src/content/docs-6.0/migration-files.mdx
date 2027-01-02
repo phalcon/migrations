@@ -653,6 +653,10 @@ MySQL and MariaDB refuse the drop of a key that a foreign key or an `AUTO_INCREM
 
 On MariaDB, this statement has `ALGORITHM=COPY`, because MariaDB checks the foreign keys only when it copies the table. During the copy, other connections cannot write to the table, and the copy of a large table takes more time.
 
+On MySQL, MariaDB and PostgreSQL, a column of the primary key is always `NOT NULL`. When a version removes a column from the primary key and has `'notNull' => false` for it, the morph changes the key first, and then the column accepts `NULL`. On a table that exists, `'notNull' => false` has no effect for a column of the primary key of the file. Do not use it there: MySQL refuses it for a new table.
+
+On PostgreSQL, `generate` writes a `UNIQUE` constraint as a `UNIQUE` index, and a table that a `run` makes has the index and no constraint. When a version changes or removes this index, the morph drops the constraint. A `UNIQUE` index has the same rule for the rows, but it cannot be `DEFERRABLE`, and `ON CONFLICT ON CONSTRAINT` does not accept it. If you need the constraint, add it with SQL. See [Custom SQL](/6.0/migration-methods#custom-sql). `generate` writes an `EXCLUDE` constraint as a plain index, with no message. The morph does not drop such a constraint, or a `UNIQUE` constraint with `WITHOUT OVERLAPS` (PostgreSQL 18): the `run` stops with `FailedToDropIndex`.
+
 On PostgreSQL, the files do not have the foreign keys that PostgreSQL adds for each partition of a partitioned table, and the morph does not drop them. See [Supported databases](/6.0/introduction#supported-databases).
 
 The morph drops an index with a part on an expression, for example `lower(email)`, or with a condition (a partial index) that the file does not have (see [Index definition](#index-definition)). For each such index, the morph prints one of these messages:
@@ -670,9 +674,10 @@ The index <name> of the table <table> has the condition '<condition>' and the mi
 
 The morph drops these indexes, and the indexes on an expression or with a condition that the file changes, before the column changes: MySQL refuses to drop or to rename a column that an index on an expression uses, and SQLite refuses to drop a column that the condition of an index uses.
 
-When the table has an index or a primary key with `INCLUDE` columns or with `NULLS NOT DISTINCT` (PostgreSQL), and the file has this index with no such part, the morph makes the index again and prints one of these messages. The new index can have a weaker rule:
+When the table has a `UNIQUE` index and the file has this index with no `UNIQUE` type, the morph makes the index again and prints a message. The table then accepts duplicate values. The morph also prints a message when the table has an index or a primary key with `INCLUDE` columns or with `NULLS NOT DISTINCT` (PostgreSQL), and the file has this index with no such part. The new index can have a weaker rule. The message names each part that the file does not have, for example:
 
 ```
+The index <name> of the table <table> has a UNIQUE rule and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has INCLUDE columns and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file
 The index <name> of the table <table> has INCLUDE columns and NULLS NOT DISTINCT and the index of the migration file does not: the morph makes the index of the file

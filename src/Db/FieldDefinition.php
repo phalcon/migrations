@@ -45,6 +45,14 @@ class FieldDefinition
         $this->nextField     = $nextField;
     }
 
+    /**
+     * The normal form of the column accepts NULL
+     */
+    public function acceptsNull(): bool
+    {
+        return !$this->compared()->isNotNull();
+    }
+
     public function getColumn(): Column
     {
         return $this->currentColumn;
@@ -144,6 +152,19 @@ class FieldDefinition
     public function setPrevious(?FieldDefinition $field = null): void
     {
         $this->previousField = $field;
+    }
+
+    /**
+     * This column with NOT NULL, for the compare and for the DDL (#792)
+     */
+    public function withNotNull(): self
+    {
+        return new self(
+            $this->currentColumn->withNotNull(),
+            $this->previousField,
+            $this->nextField,
+            $this->compareColumn?->withNotNull()
+        );
     }
 
     /**
