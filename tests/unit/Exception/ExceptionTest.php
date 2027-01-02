@@ -57,6 +57,7 @@ use Phalcon\Migrations\Exception\FileExtensionNotValid;
 use Phalcon\Migrations\Exception\FileLogEmpty;
 use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
+use Phalcon\Migrations\Exception\IndexCollationNotValid;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
 use Phalcon\Migrations\Exception\IndexOptionNotSupported;
@@ -450,6 +451,13 @@ final class ExceptionTest extends AbstractTestCase
                 . 'generated column, from VIRTUAL to a plain column, or from STORED to VIRTUAL or back, '
                 . 'with ALTER TABLE. Drop the column and add it again.',
             ],
+            'IndexCollationNotValid' => [
+                IndexCollationNotValid::class,
+                ['idx_email', 'email'],
+                InvalidArgumentException::class,
+                "The index 'idx_email' has a collation for 'email' that is not valid. A collation is a text that is "
+                . 'not empty, for a column of the index. A primary key cannot have a collation.',
+            ],
             'IndexColumnNotInTable' => [
                 IndexColumnNotInTable::class,
                 ['users', 'idx_email', 'email'],
@@ -473,8 +481,8 @@ final class ExceptionTest extends AbstractTestCase
                 IndexOptionNotSupported::class,
                 ['idx_email'],
                 RuntimeException::class,
-                "The index 'idx_email' has INCLUDE columns or NULLS NOT DISTINCT. Only PostgreSQL has them: remove "
-                . 'them from the migration file.',
+                "The index 'idx_email' has INCLUDE columns, NULLS NOT DISTINCT or a collation that this database does "
+                . 'not support: remove them from the migration file.',
             ],
             'IndexPrefixNotSupported' => [
                 IndexPrefixNotSupported::class,

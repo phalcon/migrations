@@ -75,6 +75,8 @@ final class SqliteDialect extends AbstractDialect
 
     protected const DDL_WRITES_SIZE = false;
 
+    protected const DEFAULT_COLLATION = 'BINARY';
+
     /**
      * The DDL can be a part of a transaction: a version is one transaction (#350)
      */

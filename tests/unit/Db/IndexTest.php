@@ -15,6 +15,7 @@ namespace Phalcon\Migrations\Tests\Unit\Db;
 
 use Phalcon\Migrations\Db\Index;
 use Phalcon\Migrations\Db\IndexExpression;
+use Phalcon\Migrations\Exception\IndexCollationNotValid;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\IndexWhereNotValid;
 use Phalcon\Migrations\Tests\AbstractTestCase;
@@ -29,6 +30,39 @@ use PHPUnit\Framework\Attributes\TestWith;
  */
 final class IndexTest extends AbstractTestCase
 {
+    /**
+     * PHP makes the key '7' an int: the check still finds the column
+     */
+    public function testCollationOfANameOfDigits(): void
+    {
+        $this->assertSame([7 => '"C"'], (new Index('ix', ['7'], collations: ['7' => '"C"']))->getCollations());
+    }
+
+    /**
+     * A collation for a name that is not a column of the index, no text, or a primary key: the file has an error
+     */
+    public function testCollationStops(): void
+    {
+        $cases = [
+            'x'        => [['v'], '', ['x' => '"C"']],
+            'lower(v)' => [[new IndexExpression('lower(v)')], '', ['lower(v)' => '"C"']],
+            'v'        => [['v'], '', ['v' => ' ']],
+            'n'        => [['n'], '', ['n' => 1]],
+            'id'       => [['id'], Index::TYPE_PRIMARY, ['id' => '"C"']],
+        ];
+        foreach ($cases as $column => [$parts, $type, $collations]) {
+            try {
+                new Index('ix', $parts, $type, collations: $collations);
+                $this->fail('no stop for ' . $column);
+            } catch (IndexCollationNotValid $exception) {
+                $this->assertStringStartsWith(
+                    "The index 'ix' has a collation for '{$column}' that is not valid.",
+                    $exception->getMessage()
+                );
+            }
+        }
+    }
+
     public function testGetInclude(): void
     {
         $this->assertSame(['w', 'x'], (new Index('ix', ['v'], include: ['w', 'x']))->getInclude());
@@ -59,6 +93,16 @@ final class IndexTest extends AbstractTestCase
     {
         $this->assertFalse((new Index('ix_id', ['id']))->hasExpression());
         $this->assertFalse((new Index('ix_none', []))->hasExpression());
+    }
+
+    public function testHasSamePartsComparesTheCollations(): void
+    {
+        $index = new Index('ix', ['v', 'w'], collations: ['v' => '"C"', 'w' => 'ci']);
+
+        $this->assertTrue($index->hasSameParts(new Index('ix', ['v', 'w'], collations: ['w' => ' ci ', 'v' => '"C"'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v', 'w'], collations: ['v' => '"C"', 'w' => 'cs'])));
+        $this->assertFalse($index->hasSameParts(new Index('ix', ['v', 'w'], collations: ['v' => '"C"'])));
+        $this->assertFalse((new Index('ix', ['v', 'w']))->hasSameParts($index));
     }
 
     public function testHasSamePartsComparesTheCondition(): void

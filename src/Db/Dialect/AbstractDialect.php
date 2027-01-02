@@ -27,6 +27,7 @@ use function count;
 use function in_array;
 use function is_string;
 use function str_replace;
+use function strcasecmp;
 use function strpbrk;
 use function strtolower;
 use function strtoupper;
@@ -70,6 +71,11 @@ abstract class AbstractDialect implements DialectInterface
      * The action of a foreign key with no action
      */
     protected const DEFAULT_ACTION = 'NO ACTION';
+
+    /**
+     * @var string The collation of an index part with no COLLATE, on a column with no collation of its own (#794)
+     */
+    protected const DEFAULT_COLLATION = '';
 
     /**
      * @var array<string, int> The size that the database gives to a type with no size
@@ -268,8 +274,9 @@ abstract class AbstractDialect implements DialectInterface
     /**
      * A primary key is PRIMARY of the type PRIMARY KEY: the name and the
      * type of the file are not part of it (#386). Another index keeps its
-     * name, the order of its columns, its condition (#747) and its NULLS NOT DISTINCT (#786). Each index
-     * keeps its prefix lengths (#624) and its INCLUDE columns (#786).
+     * name, the order of its columns, its condition (#747), its NULLS NOT DISTINCT (#786) and its collations,
+     * but not the default collation of the server (#794). Each index keeps its prefix lengths (#624) and its
+     * INCLUDE columns (#786).
      */
     public function normalizeIndex(Index $index): ?Index
     {
@@ -290,7 +297,12 @@ abstract class AbstractDialect implements DialectInterface
                 $lengths,
                 $this->normalExpression($index->getWhere()),
                 $index->getInclude(),
-                $index->isNullsNotDistinct()
+                $index->isNullsNotDistinct(),
+                array_filter(
+                    $index->getCollations(),
+                    static fn (string $collation): bool
+                        => strcasecmp($collation, static::DEFAULT_COLLATION) !== 0
+                )
             );
         }
 

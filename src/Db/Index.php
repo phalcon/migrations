@@ -13,12 +13,14 @@ declare(strict_types=1);
 
 namespace Phalcon\Migrations\Db;
 
+use Phalcon\Migrations\Exception\IndexCollationNotValid;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\IndexWhereNotValid;
 
 use function array_map;
 use function in_array;
 use function is_int;
+use function is_string;
 use function ksort;
 use function strtoupper;
 use function trim;
@@ -30,6 +32,11 @@ final class Index
     public const TYPE_PRIMARY     = 'PRIMARY KEY';
     public const TYPE_PRIMARY_ALT = 'PRIMARY';
     public const TYPE_UNIQUE      = 'UNIQUE';
+
+    /**
+     * @var array<int|string, string>
+     */
+    private readonly array $collations;
 
     /**
      * @var array<int|string, int>
@@ -50,7 +57,11 @@ final class Index
      *                                                     and that are not a part of its key (#786)
      * @param bool                          $nullsNotDistinct PostgreSQL 15 and later: NULL is equal to
      *                                                     NULL for a UNIQUE index (#786)
+     * @param array<int|string, mixed>      $collations    PostgreSQL and SQLite: the collation of a
+     *                                                     column part, by the column name, as the
+     *                                                     SQL after the COLLATE (#794)
      *
+     * @throws IndexCollationNotValid
      * @throws IndexPrefixNotValid
      * @throws IndexWhereNotValid
      */
@@ -62,6 +73,7 @@ final class Index
         string $where = '',
         private readonly array $include = [],
         private readonly bool $nullsNotDistinct = false,
+        array $collations = [],
     ) {
         // The database gives the condition with no spaces at its ends
         $this->where = trim($where);
@@ -81,6 +93,33 @@ final class Index
         }
 
         $this->prefixLengths = $lengths;
+
+        $texts = [];
+        foreach ($collations as $column => $collation) {
+            $text = is_string($collation) ? trim($collation) : '';
+            if ($text === '' || !in_array((string) $column, $columns, true) || $this->isPrimary()) {
+                throw new IndexCollationNotValid($name, (string) $column);
+            }
+
+            $texts[$column] = $text;
+        }
+
+        $this->collations = $texts;
+    }
+
+    /**
+     * @template T
+     *
+     * @param array<int|string, T> $values The values by the column name
+     *
+     * @return array<int|string, T>
+     */
+    private static function byColumn(array $values): array
+    {
+        // As texts: the names 10 and 1e1 are the same number
+        ksort($values, SORT_STRING);
+
+        return $values;
     }
 
     /**
@@ -99,16 +138,13 @@ final class Index
     }
 
     /**
-     * @param array<int|string, int> $prefixLengths
+     * The collations of the column parts, by the column name (#794)
      *
-     * @return array<int|string, int>
+     * @return array<int|string, string>
      */
-    private static function sortedLengths(array $prefixLengths): array
+    public function getCollations(): array
     {
-        // As texts: the names 10 and 1e1 are the same number
-        ksort($prefixLengths, SORT_STRING);
-
-        return $prefixLengths;
+        return $this->collations;
     }
 
     /**
@@ -173,15 +209,17 @@ final class Index
      * The same parts in the same order: a column name by its name, an expression by its text. A
      * name is never an expression (#410). Also the same prefix lengths, in any order of the list:
      * a name with a length in it, for example v(4), is not the column v with a length (#624). Also
-     * the same text of the condition (#747), the same INCLUDE columns and NULLS NOT DISTINCT (#786).
+     * the same text of the condition (#747), the same INCLUDE columns and NULLS NOT DISTINCT (#786), and the
+     * same collations (#794).
      */
     public function hasSameParts(Index $other): bool
     {
         return self::partForms($this->columns) === self::partForms($other->getColumns())
-            && self::sortedLengths($this->prefixLengths) === self::sortedLengths($other->getPrefixLengths())
+            && self::byColumn($this->prefixLengths) === self::byColumn($other->getPrefixLengths())
             && $this->where === $other->getWhere()
             && $this->include === $other->getInclude()
-            && $this->nullsNotDistinct === $other->isNullsNotDistinct();
+            && $this->nullsNotDistinct === $other->isNullsNotDistinct()
+            && self::byColumn($this->collations) === self::byColumn($other->getCollations());
     }
 
     public function isNullsNotDistinct(): bool

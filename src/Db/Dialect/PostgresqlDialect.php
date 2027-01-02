@@ -109,6 +109,8 @@ final class PostgresqlDialect extends AbstractDialect
         Column::TYPE_VARCHAR      => 'CHARACTER VARYING',
     ];
 
+    protected const DEFAULT_COLLATION = '"default"';
+
     protected const DEFAULT_SIZES = [
         Column::TYPE_BIT  => 1,
         Column::TYPE_CHAR => 1,

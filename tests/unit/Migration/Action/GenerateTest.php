@@ -1188,6 +1188,19 @@ final class GenerateTest extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/794
+     */
+    public function testGetIndexesWritesTheCollations(): void
+    {
+        $indexes = ['ix' => new Index('ix', ['7', "w'"], collations: ['7' => '"C"', "w'" => "a'b"])];
+
+        $this->assertSame(
+            ['ix' => [["'7'", "'w\\''"], '', [], ["collations: ['7' => '\"C\"', 'w\\'' => 'a\\'b']"]]],
+            iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
+        );
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/747
      */
     public function testGetIndexesWritesTheCondition(): void

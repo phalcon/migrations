@@ -282,6 +282,16 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
     }
 
     /**
+     * @see https://github.com/phalcon/migrations/issues/794
+     */
+    public function testNormalIndexKeepsTheCollations(): void
+    {
+        $index = new Index('ix', ['v'], collations: ['v' => 'ci']);
+
+        $this->assertSame(['v' => 'ci'], $this->dialect()->normalizeIndex($index)->getCollations());
+    }
+
+    /**
      * @see https://github.com/phalcon/migrations/issues/747
      */
     public function testNormalIndexKeepsTheCondition(): void

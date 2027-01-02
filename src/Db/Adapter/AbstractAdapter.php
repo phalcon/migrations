@@ -343,7 +343,7 @@ abstract class AbstractAdapter implements AdapterInterface
      */
     protected function buildCreateIndexSql(string $name, string $table, Index $index): string
     {
-        $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index));
+        $cols   = $this->quoteColumns($index->getColumns(), $this->prefixLengths($index), $index->getCollations());
         $unique = $index->isUnique() ? 'UNIQUE ' : '';
         $option = $this->buildIndexOptionsSql($index);
         $where  = $index->getWhere();
@@ -548,12 +548,13 @@ abstract class AbstractAdapter implements AdapterInterface
     /**
      * The indexes of a read, from the parts of each index in their order. The last part of an
      * index gives its type, and on PostgreSQL its condition (#747) and its NULLS NOT DISTINCT (#786). A column
-     * part can have a prefix length (MySQL, #624), or be an INCLUDE column (PostgreSQL, #786).
+     * part can have a prefix length (MySQL, #624) or a collation (#794), or be an INCLUDE column (PostgreSQL, #786).
      *
      * @param list<array{
      *     name: string,
      *     part: string|IndexExpression,
      *     length?: int|null,
+     *     collation?: string|null,
      *     primary: bool,
      *     unique: bool,
      *     where?: string,
@@ -570,6 +571,7 @@ abstract class AbstractAdapter implements AdapterInterface
             $groups[$part['name']]['columns'] ??= [];
             $groups[$part['name']]['include'] ??= [];
             $groups[$part['name']]['lengths'] ??= [];
+            $groups[$part['name']]['collations'] ??= [];
             $groups[$part['name']]['primary']   = $part['primary'];
             $groups[$part['name']]['unique']    = $part['unique'];
             $groups[$part['name']]['where']     = $part['where'] ?? '';
@@ -582,6 +584,10 @@ abstract class AbstractAdapter implements AdapterInterface
 
             if (is_string($part['part']) && isset($part['length'])) {
                 $groups[$part['name']]['lengths'][$part['part']] = $part['length'];
+            }
+
+            if (is_string($part['part']) && isset($part['collation'])) {
+                $groups[$part['name']]['collations'][$part['part']] = $part['collation'];
             }
         }
 
@@ -603,7 +609,8 @@ abstract class AbstractAdapter implements AdapterInterface
                 $data['lengths'],
                 $data['where'],
                 $data['include'],
-                $data['nulls']
+                $data['nulls'],
+                $data['collations']
             );
         }
 
@@ -678,13 +685,14 @@ abstract class AbstractAdapter implements AdapterInterface
     }
 
     /**
-     * A column name in quotes, with its prefix length in parentheses (#624); an expression in
-     * parentheses (#410)
+     * A column name in quotes, with its prefix length in parentheses (#624) and its collation (#794); an
+     * expression in parentheses (#410)
      *
      * @param array<string|IndexExpression> $columns
      * @param array<int|string, int>        $prefixLengths
+     * @param array<int|string, string>     $collations
      */
-    protected function quoteColumns(array $columns, array $prefixLengths = []): string
+    protected function quoteColumns(array $columns, array $prefixLengths = [], array $collations = []): string
     {
         $quoted = [];
         foreach ($columns as $col) {
@@ -692,7 +700,8 @@ abstract class AbstractAdapter implements AdapterInterface
                 $quoted[] = '(' . $col->getText() . ')';
             } else {
                 $quoted[] = $this->connection->quoteIdentifier($col)
-                    . (isset($prefixLengths[$col]) ? '(' . $prefixLengths[$col] . ')' : '');
+                    . (isset($prefixLengths[$col]) ? '(' . $prefixLengths[$col] . ')' : '')
+                    . (isset($collations[$col]) ? ' COLLATE ' . $collations[$col] : '');
             }
         }
 
