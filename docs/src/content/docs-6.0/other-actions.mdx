@@ -19,7 +19,7 @@ vendor/bin/phalcon-migrations clean --force
 
 On MariaDB, `clean --data-only` keeps the history rows of a system-versioned table (`WITH SYSTEM VERSIONING`): MariaDB keeps the deleted rows as history.
 
-`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. SQLite ignores only the case of the letters `a` to `z`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact. PostgreSQL cuts a name of more than 63 bytes, and the package compares the cut names.
+`--table` accepts table names, separated with commas. Tables that refer to each other work. The package compares the names as the database compares table names. On SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter: `--table=users` drops the table `Users`. SQLite ignores only the case of the letters `a` to `z`. On PostgreSQL, and on MySQL with `lower_case_table_names=0`, the name must be exact. PostgreSQL cuts a name of more than 63 bytes, and the package compares the cut names. For a name that is not a table of the database, for the log table and for a prefix (`us*`), `clean` stops with `DatabaseTableNotFound` before it drops or deletes anything.
 
 ## Export the schema
 
@@ -41,7 +41,7 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB COLLATE=utf8mb4_unicode_ci;
 ```
 
-* To export only some tables, use `--table` with table names, separated with commas. The package compares the names as `clean --table` does: on SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter.
+* To export only some tables, use `--table` with table names, separated with commas. The package compares the names as `clean --table` does: on SQLite, and on MySQL with `lower_case_table_names` other than 0, the case does not matter. For a name that is in no migration file, `export` stops with `TableNotInMigrations` and prints no SQL. For a table that is only in the files of a later version, it prints no SQL for this table and does not stop.
 * For each table, `export` uses the newest file of the table that is not after the version, in all the migrations directories. The names of the files compare as the names of the tables in the database. On SQLite, and on MySQL with `lower_case_table_names` other than 0, `Users.php` and `users.php` are files of one table. On another database, they are two tables.
 * The names have no schema.
 * The output has no data.
