@@ -221,15 +221,17 @@ class Postgresql extends AbstractAdapter
     /**
      * PostgreSQL does not drop the index of a UNIQUE constraint: the constraint goes, and its index
      * has the same name (#792). An EXCLUDE constraint stays refused: generate writes it as a plain
-     * index, so the file does not show its rule.
+     * index, so the file does not show its rule. A UNIQUE constraint with WITHOUT OVERLAPS
+     * (PostgreSQL 18, conperiod) also stays refused: an index does not have its rule.
      */
     public function dropIndex(string $table, string $schema, string $name): void
     {
         $t          = $this->qualifyTable($table, $schema);
         $n          = $this->connection->quoteIdentifier($name);
         $constraint = $this->connection->fetchValue(
-            'SELECT conname FROM pg_catalog.pg_constraint'
-            . " WHERE conrelid = to_regclass(:table) AND conname = :name AND contype = 'u'",
+            'SELECT conname FROM pg_catalog.pg_constraint c'
+            . " WHERE conrelid = to_regclass(:table) AND conname = :name AND contype = 'u'"
+            . " AND to_jsonb(c)->>'conperiod' IS DISTINCT FROM 'true'",
             ['table' => $t, 'name' => $name]
         );
         if (is_string($constraint)) {

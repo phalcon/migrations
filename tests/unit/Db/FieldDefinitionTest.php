@@ -565,6 +565,17 @@ final class FieldDefinitionTest extends AbstractTestCase
                                                                   ->getName());
     }
 
+    /**
+     * @see https://github.com/phalcon/migrations/issues/792
+     */
+    public function testWithNotNullAcceptsNoCompareColumn(): void
+    {
+        $field = new FieldDefinition(new Column('id', ['type' => Column::TYPE_INTEGER, 'notNull' => false]));
+
+        $this->assertTrue($field->acceptsNull());
+        $this->assertFalse($field->withNotNull()->acceptsNull());
+    }
+
     private function createNext(FieldDefinition $fieldDefinition): FieldDefinition
     {
         $nextColumn          = new Column(self::NEXT_COLUMN, self::PASSWORD_COLUMN_DEF);

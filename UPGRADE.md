@@ -1101,7 +1101,8 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      ([#788](https://github.com/phalcon/migrations/issues/788)).
 110. MariaDB: find the versions that remove a column from the primary key and let it accept `NULL`
      (`'notNull' => false` in the file of the new version). A `run` of such a version said
-     "Success", but the column stayed `NOT NULL`. Compare such a column with
+     "Success", but the column stayed `NOT NULL`. A rollback of a version that adds such a column
+     to the primary key had the same effect. Compare such a column with
      `SHOW CREATE TABLE users`, with your table. To correct it, write a new version with the same
      file, or use SQL, for example `ALTER TABLE users MODIFY state INT NULL`, with the full
      definition of the column. Before this, do not run `generate` on such a database: it writes
@@ -1584,6 +1585,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   makes. An `ON CONFLICT ON CONSTRAINT` of your SQL needs the constraint: use the columns, for
   example `ON CONFLICT (email)`. Before, the `run` stopped with `FailedToDropIndex`
   ([#792](https://github.com/phalcon/migrations/issues/792)).
+- When the table has a `UNIQUE` index and the file has this index with no `UNIQUE` type, the
+  morph prints a line before it makes the index of the file. The table then accepts duplicate
+  values. Before, the morph did this with no message. For a `UNIQUE` constraint of PostgreSQL, the
+  `run` stopped ([#792](https://github.com/phalcon/migrations/issues/792)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with

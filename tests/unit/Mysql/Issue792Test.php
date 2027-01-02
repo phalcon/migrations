@@ -15,7 +15,9 @@ namespace Phalcon\Migrations\Tests\Unit\Mysql;
 
 use Phalcon\Migrations\Db\Column;
 use Phalcon\Migrations\Db\Index;
+use Phalcon\Migrations\Db\IndexExpression;
 use Phalcon\Migrations\Db\Reference;
+use Phalcon\Migrations\Exception\FailedToAddPrimaryKey;
 use Phalcon\Migrations\Exception\FailedToModifyColumn;
 use Phalcon\Migrations\Migrations;
 use Phalcon\Migrations\Mvc\Model\Migration;
@@ -91,6 +93,22 @@ final class Issue792Test extends AbstractMysqlTestCase
         $this->assertNull($second);
         $this->assertSame($expected, $this->tableSql());
         $this->assertEquals([1, 7, 9], array_values($db->fetchOne('SELECT * FROM issue_792')));
+    }
+
+    /**
+     * MySQL refuses an expression in a primary key: the error has the name of the table
+     */
+    public function testExpressionInThePrimaryKeyGivesTheErrorOfTheServer(): void
+    {
+        $this->createTable();
+
+        [, $error] = $this->morph([
+            'columns' => $this->columns(['notNull' => false]),
+            'indexes' => [new Index('PRIMARY', [new IndexExpression('`id` + 1')], Index::TYPE_PRIMARY)],
+        ]);
+
+        $this->assertInstanceOf(FailedToAddPrimaryKey::class, $error);
+        $this->assertStringContainsString("'issue_792'", $error->getMessage());
     }
 
     /**

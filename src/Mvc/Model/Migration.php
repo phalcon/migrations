@@ -1274,23 +1274,22 @@ class Migration
             return [$fields, []];
         }
 
-        $keyColumns = array_map(
-            static fn (mixed $part): string => $dialect->normalColumnName((string) $part),
-            KeyDiff::filePrimaryKey($dialect, $table->indexes(), $table->columns())?->getColumns() ?? []
-        );
+        $keyParts   = KeyDiff::filePrimaryKey($dialect, $table->indexes(), $table->columns())?->getColumns() ?? [];
+        $keyColumns = array_map($dialect->normalColumnName(...), array_filter($keyParts, is_string(...)));
         $nullFields = [];
         foreach ($pairs as $name => $local) {
-            $field = $fields[$name];
-            if ($local?->getColumn()->isPrimary() !== true || !$field->acceptsNull()) {
+            $field  = $fields[$name];
+            $leaves = !in_array($dialect->normalColumnName($field->getName()), $keyColumns, true);
+            // With no indexes in the file, the key stays, and the server refuses the NULL
+            if (
+                $local?->getColumn()->isPrimary() !== true
+                || !$field->acceptsNull()
+                || ($leaves && !$table->changesIndexes())
+            ) {
                 continue;
             }
 
-            if (!in_array($dialect->normalColumnName($field->getName()), $keyColumns, true)) {
-                // With no indexes in the file, the key stays, and the server refuses the NULL
-                if (!$table->changesIndexes()) {
-                    continue;
-                }
-
+            if ($leaves) {
                 $nullFields[] = $field;
             }
 
@@ -2797,7 +2796,8 @@ class Migration
 
     /**
      * Before the drop of an index that the morph makes again: a line when the file, for example of an earlier
-     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786)
+     * version, does not have the INCLUDE columns or the NULLS NOT DISTINCT of the table (#786), or its UNIQUE
+     * rule (#792)
      */
     private function reportLostOptions(string $tableName, ?Index $tableIndex, ?Index $fileIndex): void
     {
@@ -2806,6 +2806,10 @@ class Migration
         }
 
         $lost = [];
+        if ($tableIndex->isUnique() && !$fileIndex->isUnique()) {
+            $lost[] = 'a UNIQUE rule';
+        }
+
         if ($tableIndex->getInclude() !== [] && $fileIndex->getInclude() === []) {
             $lost[] = 'INCLUDE columns';
         }

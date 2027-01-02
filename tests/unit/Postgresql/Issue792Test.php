@@ -185,6 +185,29 @@ final class Issue792Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL 18 stores WITHOUT OVERLAPS as a UNIQUE constraint. An index does not have its rule.
+     */
+    public function testRunKeepsAConstraintWithoutOverlaps(): void
+    {
+        $adapter = Migration::getAdapter();
+        if ((int) $adapter->getConnection()->fetchValue('SHOW server_version_num') < 180000) {
+            $this->markTestSkipped('WITHOUT OVERLAPS needs PostgreSQL 18');
+        }
+
+        $adapter->execute(
+            'CREATE TABLE issue_792 (id INTEGER PRIMARY KEY, room INT4RANGE NOT NULL, valid INT4RANGE NOT NULL,'
+            . ' CONSTRAINT issue_792_ix UNIQUE (room, valid WITHOUT OVERLAPS))'
+        );
+        $this->writeTable('1.0.0', 'issue_792', ['id']);
+        $this->removeDefinitionKey('1.0.0', 'issue_792', 'columns');
+
+        [, $error] = $this->runVersions();
+
+        $this->assertInstanceOf(FailedToDropIndex::class, $error);
+        $this->assertSame(['issue_792_ix u'], $this->constraints());
+    }
+
+    /**
      * generate writes an EXCLUDE constraint as a plain index: the morph does not remove its rule
      */
     public function testRunKeepsAnExcludeConstraint(): void
@@ -242,11 +265,35 @@ final class Issue792Test extends AbstractPostgresqlTestCase
         $this->createTable('CONSTRAINT ' . $this->quoted($name) . ' UNIQUE (note)');
         $this->writeTable('1.0.0', 'issue_792', ['id', 'note', 'state']);
 
-        [, $error] = $this->runVersions();
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+        // A new connection prints no statements
+        Migration::setup(static::getMigrationsConfig());
 
         $this->assertNull($error);
+        $this->assertStringNotContainsString('DROP INDEX', $output);
         $this->assertSame([], $this->constraints());
         $this->assertSame(['issue_792_pkey'], $this->indexNames('issue_792'));
+    }
+
+    /**
+     * The file has the index with no type: the table loses a rule, so the run prints a line
+     */
+    #[TestWith(['UNIQUE (note)', 'a UNIQUE rule'])]
+    #[TestWith(['UNIQUE (note) INCLUDE (state)', 'a UNIQUE rule and INCLUDE columns'])]
+    public function testRunReportsTheLostUniqueRule(string $constraint, string $part): void
+    {
+        $this->createTable('CONSTRAINT issue_792_ix ' . $constraint);
+        $this->writeIndex("new Index('issue_792_ix', ['note'])");
+
+        [$output, $error] = $this->runVersions();
+
+        $this->assertNull($error);
+        $this->assertStringContainsString(
+            'The index issue_792_ix of the table issue_792 has ' . $part . ' and the index of the migration file'
+            . ' does not: the morph makes the index of the file',
+            $output
+        );
+        $this->assertSame(['(note)'], $this->indexParts());
     }
 
     public function testRunStopsWhenAnotherTableNeedsTheConstraint(): void
