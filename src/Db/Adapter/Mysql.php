@@ -411,6 +411,7 @@ class Mysql extends AbstractAdapter
     protected function buildAddIndexSql(string $table, string $schema, Index $index): string
     {
         $this->checkNoWhere($index);
+        $this->buildIndexOptionsSql($index);
 
         $t    = $this->qualifyTable($table, $schema);
         $name = $this->connection->quoteIdentifier($index->getName());
@@ -516,6 +517,7 @@ class Mysql extends AbstractAdapter
 
         foreach ($definition['indexes'] ?? [] as $index) {
             $this->checkNoWhere($index);
+            $this->buildIndexOptionsSql($index);
             if ($index->isPrimary()) {
                 $cols    = $this->quoteColumns($index->getColumns(), $index->getPrefixLengths());
                 $parts[] = "    PRIMARY KEY ({$cols})";

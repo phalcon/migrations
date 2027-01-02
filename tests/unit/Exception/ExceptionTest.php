@@ -59,6 +59,7 @@ use Phalcon\Migrations\Exception\FourByteTextLost;
 use Phalcon\Migrations\Exception\GeneratedColumnChangeNotSupported;
 use Phalcon\Migrations\Exception\IndexColumnNotInTable;
 use Phalcon\Migrations\Exception\IndexNotValid;
+use Phalcon\Migrations\Exception\IndexOptionNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotSupported;
 use Phalcon\Migrations\Exception\IndexPrefixNotValid;
 use Phalcon\Migrations\Exception\IndexWhereNotSupported;
@@ -467,6 +468,13 @@ final class ExceptionTest extends AbstractTestCase
                 InvalidArgumentException::class,
                 "The index 'idx_email' has a prefix length for 'email' that is not valid. A prefix length is an "
                 . 'integer above 0, for a column of the index.',
+            ],
+            'IndexOptionNotSupported' => [
+                IndexOptionNotSupported::class,
+                ['idx_email'],
+                RuntimeException::class,
+                "The index 'idx_email' has INCLUDE columns or NULLS NOT DISTINCT. Only PostgreSQL has them: remove "
+                . 'them from the migration file.',
             ],
             'IndexPrefixNotSupported' => [
                 IndexPrefixNotSupported::class,

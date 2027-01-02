@@ -1162,9 +1162,9 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'probe_pkey'      => [["'id'"], Index::TYPE_PRIMARY, [], ''],
-                'probe_name_id'   => [["'name'", "'id'"], '', [], ''],
-                'probe_id_unique' => [["'id'"], Index::TYPE_UNIQUE, [], ''],
+                'probe_pkey'      => [["'id'"], Index::TYPE_PRIMARY, [], []],
+                'probe_name_id'   => [["'name'", "'id'"], '', [], []],
+                'probe_id_unique' => [["'id'"], Index::TYPE_UNIQUE, [], []],
             ],
             iterator_to_array($class->getIndexes())
         );
@@ -1199,8 +1199,8 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'ux' => [["'u'"], Index::TYPE_UNIQUE, [], "'note = \\'a\\''"],
-                'ix' => [["'u'"], '', [], '"note = \'\n\'"'],
+                'ux' => [["'u'"], Index::TYPE_UNIQUE, [], ["where: 'note = \\'a\\''"]],
+                'ix' => [["'u'"], '', [], ['where: "note = \'\n\'"']],
             ],
             iterator_to_array((new Generate('sqlite', [], $indexes))->getIndexes())
         );
@@ -1218,8 +1218,32 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], '', [], ''],
-                'idy' => [["new IndexExpression('lower(t)')"], '', [], ''],
+                'idx' => [['new IndexExpression("(t || \'\n\'::text)")'], '', [], []],
+                'idy' => [["new IndexExpression('lower(t)')"], '', [], []],
+            ],
+            iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
+        );
+    }
+
+    /**
+     * @see https://github.com/phalcon/migrations/issues/786
+     */
+    public function testGetIndexesWritesTheIncludedColumnsAndTheNulls(): void
+    {
+        $indexes = [
+            'ux' => new Index('ux', ['u'], 'UNIQUE', where: 'u > 0', include: ['v', "w'"], nullsNotDistinct: true),
+            'ix' => new Index('ix', ['u'], include: ['v']),
+        ];
+
+        $this->assertSame(
+            [
+                'ux' => [
+                    ["'u'"],
+                    Index::TYPE_UNIQUE,
+                    [],
+                    ["where: 'u > 0'", "include: ['v', 'w\\'']", 'nullsNotDistinct: true'],
+                ],
+                'ix' => [["'u'"], '', [], ["include: ['v']"]],
             ],
             iterator_to_array((new Generate('postgresql', [], $indexes))->getIndexes())
         );
@@ -1237,8 +1261,8 @@ final class GenerateTest extends AbstractTestCase
 
         $this->assertSame(
             [
-                'ku' => [["'u'", "'w'"], Index::TYPE_UNIQUE, ["'u' => 5"], ''],
-                '7k' => [["'7'", "'w'"], '', ["'7' => 3", "'w' => 2"], ''],
+                'ku' => [["'u'", "'w'"], Index::TYPE_UNIQUE, ["'u' => 5"], []],
+                '7k' => [["'7'", "'w'"], '', ["'7' => 3", "'w' => 2"], []],
             ],
             iterator_to_array((new Generate('mysql', [], $indexes))->getIndexes())
         );

@@ -269,7 +269,8 @@ abstract class AbstractDialect implements DialectInterface
     /**
      * A primary key is PRIMARY of the type PRIMARY KEY: the name and the
      * type of the file are not part of it (#386). Another index keeps its
-     * name, the order of its columns and its condition (#747). Each index keeps its prefix lengths (#624).
+     * name, the order of its columns, its condition (#747) and its NULLS NOT DISTINCT (#786). Each index
+     * keeps its prefix lengths (#624) and its INCLUDE columns (#786).
      */
     public function normalizeIndex(Index $index): ?Index
     {
@@ -288,7 +289,9 @@ abstract class AbstractDialect implements DialectInterface
                 $columns,
                 $type,
                 $lengths,
-                $this->normalExpression($index->getWhere())
+                $this->normalExpression($index->getWhere()),
+                $index->getInclude(),
+                $index->isNullsNotDistinct()
             );
         }
 
@@ -296,7 +299,7 @@ abstract class AbstractDialect implements DialectInterface
             return null;
         }
 
-        return new Index('PRIMARY', $columns, Index::TYPE_PRIMARY, $lengths);
+        return new Index('PRIMARY', $columns, Index::TYPE_PRIMARY, $lengths, include: $index->getInclude());
     }
 
     public function normalizeReference(Reference $reference, string $schema): Reference

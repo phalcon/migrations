@@ -621,8 +621,12 @@ class Sqlite extends AbstractAdapter
             }
         }
 
+        $primary = Indexes::fromIterable($definition['indexes'] ?? [])->primary();
+        if ($primary !== null) {
+            $this->buildIndexOptionsSql($primary);
+        }
+
         if (!$hasColumnPk) {
-            $primary        = Indexes::fromIterable($definition['indexes'] ?? [])->primary();
             $primaryColumns = $primary?->getColumns() ?? [];
 
             // No primary index: the primary key comes from the columns
