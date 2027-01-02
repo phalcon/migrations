@@ -27,7 +27,6 @@ use function count;
 use function in_array;
 use function is_string;
 use function str_replace;
-use function strcasecmp;
 use function strpbrk;
 use function strtolower;
 use function strtoupper;
@@ -282,7 +281,7 @@ abstract class AbstractDialect implements DialectInterface
     {
         $columns = array_map(
             fn (string|IndexExpression $part): string|IndexExpression => $part instanceof IndexExpression
-                ? new IndexExpression($this->normalExpression($part->getText()))
+                ? new IndexExpression($this->normalIndexText($part->getText()))
                 : $part,
             $index->getColumns()
         );
@@ -299,9 +298,8 @@ abstract class AbstractDialect implements DialectInterface
                 $index->getInclude(),
                 $index->isNullsNotDistinct(),
                 array_filter(
-                    $index->getCollations(),
-                    static fn (string $collation): bool
-                        => strcasecmp($collation, static::DEFAULT_COLLATION) !== 0
+                    array_map($this->normalCollation(...), $index->getCollations()),
+                    static fn (string $collation): bool => $collation !== ''
                 )
             );
         }
@@ -439,6 +437,14 @@ abstract class AbstractDialect implements DialectInterface
     }
 
     /**
+     * An empty text for the default collation of the server (#794)
+     */
+    protected function normalCollation(string $collation): string
+    {
+        return $collation === static::DEFAULT_COLLATION ? '' : $collation;
+    }
+
+    /**
      * The value that the database shows for a default that is not an expression, in a column of
      * the normal type
      */
@@ -489,6 +495,14 @@ abstract class AbstractDialect implements DialectInterface
         }
 
         return $definition;
+    }
+
+    /**
+     * The normal text of an expression that is a part of an index
+     */
+    protected function normalIndexText(string $text): string
+    {
+        return $this->normalExpression($text);
     }
 
     /**

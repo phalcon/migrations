@@ -73,9 +73,11 @@ final class Issue794Test extends AbstractSqliteTestCase
      * SQLite refuses the drop of a column with an index: the package drops the index of the column first, also
      * when it has a COLLATE
      */
-    public function testDropOfTheColumnDropsItsIndex(): void
+    #[TestWith(['(state, note COLLATE NOCASE)'])]
+    #[TestWith(['(note, note COLLATE NOCASE)'])]
+    public function testDropOfTheColumnDropsItsIndex(string $parts): void
     {
-        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (state, note COLLATE NOCASE)');
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 ' . $parts);
         $adapter = Migration::getAdapter();
         $adapter->execute('CREATE INDEX issue_794_state ON issue_794 (state COLLATE NOCASE)');
 
@@ -132,23 +134,6 @@ final class Issue794Test extends AbstractSqliteTestCase
     }
 
     /**
-     * BINARY is the collation of an index with no COLLATE: a file of an earlier version changes nothing
-     */
-    public function testRunKeepsTheDefaultCollation(): void
-    {
-        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (note COLLATE binary)');
-        $this->generate();
-        $this->replaceInFile('1.0.0', 'issue_794', ", collations: ['note' => 'binary']", '');
-
-        [$output, $error] = $this->runVersions(['verbose' => true]);
-        // A new connection prints no statements
-        Migration::setup(static::getMigrationsConfig());
-
-        $this->assertNull($error);
-        $this->assertStringNotContainsString(' INDEX "issue_794_ix"', $output);
-    }
-
-    /**
      * The table of a new database refuses the rows that the table of the developer refuses
      */
     public function testRunKeepsTheRuleOfAUniqueIndex(): void
@@ -163,6 +148,26 @@ final class Issue794Test extends AbstractSqliteTestCase
 
         $this->expectExceptionMessageMatches('/UNIQUE constraint failed/');
         $adapter->execute("INSERT INTO issue_794 (id, note) VALUES (2, 'A')");
+    }
+
+    /**
+     * BINARY is the collation of an index with no COLLATE: a file of an earlier version changes nothing. The case
+     * of the letters does not count.
+     */
+    #[TestWith(['binary', ''])]
+    #[TestWith(['NoCase', ", collations: ['note' => 'NOCASE']"])]
+    public function testRunKeepsTheSameCollation(string $collation, string $file): void
+    {
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (note COLLATE ' . $collation . ')');
+        $this->generate();
+        $this->replaceInFile('1.0.0', 'issue_794', ", collations: ['note' => '" . $collation . "']", $file);
+
+        [$output, $error] = $this->runVersions(['verbose' => true]);
+        // A new connection prints no statements
+        Migration::setup(static::getMigrationsConfig());
+
+        $this->assertNull($error);
+        $this->assertStringNotContainsString(' INDEX "issue_794_ix"', $output);
     }
 
     /**
@@ -206,6 +211,12 @@ final class Issue794Test extends AbstractSqliteTestCase
         'collate nocase',
         "the collation in the expression 'lower(note)collate nocase'",
         ' BINARY',
+    ])]
+    #[TestWith([
+        'note, note COLLATE NOCASE',
+        "new IndexExpression('\"note\" COLLATE NOCASE')",
+        "the collation in the expression '\"note\" COLLATE NOCASE'",
+        'note BINARY',
     ])]
     public function testRunReportsTheLostCollation(string $part, string $search, string $lost, string $expected): void
     {

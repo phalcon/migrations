@@ -286,9 +286,9 @@ abstract class AbstractDialectTestCase extends AbstractTestCase
      */
     public function testNormalIndexKeepsTheCollations(): void
     {
-        $index = new Index('ix', ['v'], collations: ['v' => 'ci']);
+        $index = new Index('ix', ['v'], collations: ['v' => 'CI']);
 
-        $this->assertSame(['v' => 'ci'], $this->dialect()->normalizeIndex($index)->getCollations());
+        $this->assertSame(['v' => 'CI'], $this->dialect()->normalizeIndex($index)->getCollations());
     }
 
     /**

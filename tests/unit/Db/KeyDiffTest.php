@@ -236,6 +236,36 @@ final class KeyDiffTest extends AbstractTestCase
     }
 
     /**
+     * An index that loses the collation of a column with a new type, but not an index that keeps it, or whose
+     * column keeps its type: its column can have a new name (#794)
+     */
+    public function testExpressionIndexDropsGivesTheIndexesThatLoseACollation(): void
+    {
+        $drops = KeyDiff::expressionIndexDrops(
+            new PostgresqlDialect(),
+            [
+                new Index('ix_lost', ['a']),
+                new Index('ix_kept', ['a'], collations: ['a' => '"C"']),
+                new Index('ix_other', ['a', 'd'], collations: ['a' => '"C"']),
+                new Index('ix_renamed', ['c'], collations: ['c' => '"C"']),
+                new Index('ix_retyped', ['f'], collations: ['f' => '"C"']),
+            ],
+            [
+                new Index('ix_lost', ['a'], collations: ['a' => '"C"']),
+                new Index('ix_kept', ['a'], collations: ['a' => '"C"']),
+                new Index('ix_other', ['a', 'b'], collations: ['a' => '"C"']),
+                new Index('ix_renamed', ['b'], collations: ['b' => '"C"']),
+                new Index('ix_retyped', ['e'], collations: ['e' => '"C"']),
+                new Index('ix_gone', ['7', 'b'], collations: ['7' => '"C"', 'b' => '"C"']),
+                new Index('ix_plain', ['a']),
+            ],
+            ['a' => 'a', 'e' => 'f', '7' => '7']
+        );
+
+        $this->assertSame(['ix_lost', 'ix_gone'], $drops);
+    }
+
+    /**
      * A table index with the name of a foreign key that stays: MySQL needs it
      * for the foreign key (#405). The other databases have no such index.
      */

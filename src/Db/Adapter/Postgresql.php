@@ -475,7 +475,12 @@ class Postgresql extends AbstractAdapter
             $collation  = $row['is_primary']
                 ? ''
                 : self::partCollation((string) $row['definition'], (int) $row['position'], $expression);
-            // A list by column name cannot have the collation of a column that the index has two times
+            // A list by column name cannot have the collation of a column that the index has two times. The file
+            // has no collation of the column, so there the default collation is no collation.
+            if ($part !== null && $row['is_repeated'] && $collation === '"default"') {
+                $collation = '';
+            }
+
             if ($part === null || ($collation !== '' && $row['is_repeated'])) {
                 $part = new IndexExpression(
                     $this->dialect->normalExpression($expression)

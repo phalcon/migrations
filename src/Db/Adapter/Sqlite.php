@@ -233,12 +233,15 @@ class Sqlite extends AbstractAdapter
     {
         $this->begin();
         try {
+            $s = $this->connection->quoteIdentifier($this->schemaName($schema));
             foreach ($this->listIndexes($schema, $table) as $index) {
-                if (
-                    !$index->isPrimary()
-                    && !$index->hasExpression()
-                    && in_array($column, $index->getColumns(), true)
-                ) {
+                // An expression has no name here, but a column with a COLLATE has its name (#794)
+                $columns = $this->connection->fetchColumn(
+                    "PRAGMA {$s}.index_info({$this->connection->quoteIdentifier($index->getName())})",
+                    [],
+                    2
+                );
+                if (!$index->isPrimary() && !in_array(null, $columns, true) && in_array($column, $columns, true)) {
                     $this->dropIndex($table, $schema, $index->getName());
                 }
             }

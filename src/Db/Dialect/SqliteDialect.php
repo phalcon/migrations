@@ -26,6 +26,7 @@ use function str_contains;
 use function str_replace;
 use function strcasecmp;
 use function strtolower;
+use function strtoupper;
 
 /**
  * The rules of SQLite
@@ -259,6 +260,14 @@ final class SqliteDialect extends AbstractDialect
     public function unknownColumnTypes(AdapterInterface $adapter, string $schema, string $table): array
     {
         return [];
+    }
+
+    /**
+     * The case of the letters in the name of a collation does not count
+     */
+    protected function normalCollation(string $collation): string
+    {
+        return parent::normalCollation(strtoupper($collation));
     }
 
     protected function putBackForeignKeyChecks(AdapterInterface $adapter, string $previous): void

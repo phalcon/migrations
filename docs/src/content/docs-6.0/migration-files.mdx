@@ -608,7 +608,7 @@ $indexes = [
 
 The collation of an expression is in its text, for example `new IndexExpression('lower(email::text) COLLATE "C"')`. When an index has one column two times, `generate` writes the column with a collation as an expression, for example `['note', new IndexExpression('note COLLATE "C"')]`.
 
-`generate` writes the collation that the database gives, and the morph compares it: another collation, or a collation that the file does not have, makes the index again. The default collation (`"default"` on PostgreSQL, `BINARY` on SQLite) is the same as no collation. PostgreSQL can give another text than the file, or no collation when it is the collation of the column. Then the morph makes the index again at each run, and prints one of these messages:
+`generate` writes the collation that the database gives, and the morph compares it: another collation, or a collation that the file does not have, makes the index again. The morph compares the default collation (`"default"` on PostgreSQL, `BINARY` on SQLite) as no collation. Thus, when the column has its own collation, the morph does not find a change from or to the default collation. PostgreSQL can give another text than the file, or no collation when it is the collation of the column. Then the morph makes the index again at each run, and prints one of these messages:
 
 ```
 The index <name> of the table <table>: the database gives the collation '<server text>' for '<file text>' of the column '<column>'. Write this in the migration file, else each run makes the index again.

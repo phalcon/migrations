@@ -164,21 +164,55 @@ final class Issue794Test extends AbstractPostgresqlTestCase
     }
 
     /**
+     * PostgreSQL refuses the type INTEGER for a column that has a collation in an index: the index goes first
+     */
+    #[TestWith(['CREATE INDEX issue_794_ix ON issue_794 (note)', '(note)'])]
+    #[TestWith(['CREATE INDEX issue_794_iy ON issue_794 (state)', ''])]
+    public function testRunChangesTheTypeOfTheColumnOfTheIndex(string $index, string $expected): void
+    {
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (note COLLATE "C")');
+        $this->generate();
+        $adapter = Migration::getAdapter();
+        $adapter->execute('DROP INDEX issue_794_ix');
+        $adapter->execute('ALTER TABLE issue_794 ALTER note TYPE INTEGER USING note::INTEGER');
+        $adapter->execute($index);
+        $this->generate('1.0.1');
+        $adapter->execute('DROP TABLE issue_794');
+
+        [$output, $error] = $this->runVersions();
+        $this->assertNull($error);
+        $this->assertSame($expected, explode(' btree ', $this->indexSql())[1] ?? '');
+        $this->assertStringNotContainsString('and is not in the migration file', $output);
+
+        [, $error] = $this->runVersions(['version' => '1.0.0']);
+        $this->assertNull($error);
+        $this->assertStringEndsWith('(note COLLATE "C")', $this->indexSql());
+    }
+
+    /**
      * The column has a collation, and its index has the default collation of the database. The column of the new table
      * has no collation of its own: the database then does not show the COLLATE of the index.
      */
-    public function testRunKeepsTheDefaultCollation(): void
+    #[TestWith(['(code COLLATE "default")', "['code'], '', collations: ['code' => '\"default\"']", '(code)'])]
+    #[TestWith([
+        '(lower(code) COLLATE "default")',
+        "[new IndexExpression('lower(code) COLLATE \"default\"')], ''",
+        '(lower(code))',
+    ])]
+    #[TestWith(['(code, code COLLATE "default")', "['code', 'code'], ''", '(code, code)'])]
+    public function testRunKeepsTheDefaultCollation(string $parts, string $file, string $expected): void
     {
-        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 (code COLLATE "default")');
+        $this->createIndex('CREATE INDEX issue_794_ix ON issue_794 ' . $parts);
         $this->generate();
         $this->assertStringContainsString(
-            "collations: ['code' => '\"default\"']",
+            $file,
             (string) file_get_contents($this->dir . '/1.0.0/issue_794.php')
         );
 
         $second = $this->runTheFileAgain();
 
-        $this->assertStringEndsWith(' (code)', $this->indexSql());
+        $this->assertStringEndsWith(' btree ' . $expected, $this->indexSql());
+        $this->assertStringNotContainsString('else each run makes the index again', $second);
         $this->assertStringNotContainsString(' INDEX "issue_794_ix"', $second);
     }
 
@@ -299,6 +333,12 @@ final class Issue794Test extends AbstractPostgresqlTestCase
         "new IndexExpression('note COLLATE \"C\"')",
         "'note'",
         "the collation in the expression 'note COLLATE \"C\"'",
+    ])]
+    #[TestWith([
+        '("q""x, (COLLATE", "q""x, (COLLATE" COLLATE "C")',
+        "new IndexExpression('\"q\"\"x, (COLLATE\" COLLATE \"C\"')",
+        "'q\"x, (COLLATE'",
+        "the collation in the expression '\"q\"\"x, (COLLATE\" COLLATE \"C\"'",
     ])]
     public function testRunReportsTheLostCollation(string $parts, string $search, string $replace, string $lost): void
     {

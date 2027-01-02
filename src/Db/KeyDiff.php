@@ -16,6 +16,7 @@ namespace Phalcon\Migrations\Db;
 use Phalcon\Migrations\Db\Dialect\DialectInterface;
 
 use function array_intersect;
+use function array_intersect_key;
 use function array_values;
 use function in_array;
 
@@ -128,21 +129,35 @@ final class KeyDiff
     /**
      * The names of the table indexes on an expression or with a condition that the index steps
      * drop, in the order of the steps. The morph drops them before the column
-     * changes (#410).
+     * changes (#410). Also an index that loses the collation of a column with a new type: PostgreSQL
+     * refuses a type with no collation for such a column (#794).
      *
-     * @param Index[] $fileIndexes
-     * @param Index[] $tableIndexes
+     * @param Index[]                       $fileIndexes
+     * @param Index[]                       $tableIndexes
+     * @param array<int|string, int|string> $retyped      The columns that get a new type: the name in the table
+     *                                                    => the name in the file
      *
      * @return list<string>
      */
     public static function expressionIndexDrops(
         DialectInterface $dialect,
         array $fileIndexes,
-        array $tableIndexes
+        array $tableIndexes,
+        array $retyped = []
     ): array {
         [$drop] = self::indexSteps($dialect, $fileIndexes, $tableIndexes, []);
+        $names  = Indexes::fromIterable($tableIndexes)->withExpression()->names();
+        $files  = Indexes::fromIterable($fileIndexes);
+        foreach ($tableIndexes as $index) {
+            $fileCollations = $files->named($index->getName())?->getCollations() ?? [];
+            foreach (array_intersect_key($retyped, $index->getCollations()) as $column) {
+                if (!isset($fileCollations[$column])) {
+                    $names[] = $index->getName();
+                }
+            }
+        }
 
-        return array_values(array_intersect($drop, Indexes::fromIterable($tableIndexes)->withExpression()->names()));
+        return array_values(array_intersect($drop, $names));
     }
 
     /**
