@@ -1158,6 +1158,11 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      write the backslash as `\x5c` in an `E` text, for example `E'a\x5c''s ? b'` (in a PHP string with
      double quotes, `\\x5c`). Do not run `generate` on such a database before: it writes the wrong text
      in the file ([#798](https://github.com/phalcon/migrations/issues/798)).
+114. SQLite: make sure that your configuration always has a `dbname`. With an empty text or with no
+     `dbname`, for example from an environment variable that is not set, a command now stops with
+     `DatabaseNameNotSet`. Before, a `run` said "Success" each time, but it used a temporary database
+     and stored nothing. For a temporary database, use `:memory:`
+     ([#802](https://github.com/phalcon/migrations/issues/802)).
 
 ### Changes you can see
 
@@ -1664,6 +1669,10 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
   column keeps a default or a comment that has a backslash before a quote and a later `?` or
   `:name`. Before, a text with a `?` and a `:name` stopped the `run` with `HY093`, and with PHP 8.2
   and 8.3 a `??` became `?` ([#798](https://github.com/phalcon/migrations/issues/798)).
+- In the `database` block of the configuration, an empty text or `false`, for example from
+  `getenv()`, is the same as no value. Before, an empty `port` stopped a `run` on PostgreSQL, and an
+  empty `charset` stopped it on MySQL. For each key but `port`, `false` stopped it with a PHP
+  `TypeError` ([#802](https://github.com/phalcon/migrations/issues/802)).
 - The primary key of the column flags (`'primary' => true`) stays when the file also has a list of
   indexes ([#406](https://github.com/phalcon/migrations/issues/406)).
 - `generate` writes an index with a part on an expression (for example `lower(email)`) with
