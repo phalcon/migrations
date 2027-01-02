@@ -294,12 +294,13 @@ final class PostgresqlDialect extends AbstractDialect
 
     /**
      * A list of values with one cast, for example ARRAY['a'::character varying]::text[], out of a text and out
-     * of a name with quotes (#747)
+     * of a name with quotes (#747). In a column and in a partition key, the list is in parentheses (#800).
      */
     private const VARCHAR_LIST = '/(?:\'(?:[^\']++|\'\')*+\'|"(?:[^"]++|"")*+")(*SKIP)(*FAIL)'
-        . '|(ARRAY\[' . self::VARCHAR_VALUE . '(?:, ' . self::VARCHAR_VALUE . ')*+)\]::text\[\]/';
+        . '|(\()?(ARRAY\[' . self::VARCHAR_VALUE . '(?:, ' . self::VARCHAR_VALUE . ')*+)\](?(1)\))::text\[\]/';
 
-    private const VARCHAR_VALUE = '(?:\'(?:[^\']++|\'\')*+\'|NULL)(?:::text)?::character varying(?:\(\d+\))?';
+    private const VARCHAR_VALUE = '(?:\(\'(?:[^\']++|\'\')*+\'::text\)|(?:\'(?:[^\']++|\'\')*+\'|NULL)(?:::text)?)'
+        . '::character varying(?:\(\d+\))?';
 
     /**
      * The bound of a partition with each moment in UTC. A bound has no casts, so a text that looks
@@ -366,14 +367,18 @@ final class PostgresqlDialect extends AbstractDialect
     /**
      * PostgreSQL shows a moment in the time zone of the session: the normal form is in UTC (#717). It shows a list
      * on a VARCHAR column with one cast, and after a round trip with a cast for each value: the normal form is the
-     * second text (#747).
+     * second text (#747, #800).
      */
     public function normalExpression(string $expression): string
     {
         return (string) preg_replace_callback(
             self::VARCHAR_LIST,
             static fn (array $match): string
-                => (string) preg_replace('/' . self::VARCHAR_VALUE . '/', '$0::text', $match[1]) . ']',
+                => (string) preg_replace(
+                    '/' . self::VARCHAR_VALUE . '/',
+                    $match[1] === '' ? '$0::text' : '($0)::text',
+                    $match[2]
+                ) . ']',
             $this->momentsInUtc($expression, self::MOMENT_CAST)
         );
     }
