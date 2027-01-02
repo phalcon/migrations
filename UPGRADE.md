@@ -1022,6 +1022,19 @@ The next version after 5.0.0 changes some behavior of version 5.0.0.
      dropped foreign keys from a database, correct the rows that have no parent row, and add the
      foreign keys again with a new version
      ([#778](https://github.com/phalcon/migrations/issues/778)).
+105. MariaDB 12.1 and later: find the foreign keys with the same name in two or more tables. To list
+     them, use `SELECT constraint_schema, constraint_name, GROUP_CONCAT(table_name) FROM
+     information_schema.referential_constraints GROUP BY constraint_schema, constraint_name HAVING
+     COUNT(*) > 1`. This server gives the names `1`, `2` to the foreign keys that have no name in
+     the SQL. `generate` could write the rules (`ON UPDATE` and `ON DELETE`) of another foreign key
+     with the same name, with no message, and a `run` of this file changed the live foreign key. For
+     each table of the list, compare the rules in your files and in the database (`SHOW CREATE
+     TABLE`) with the rules that you want. Correct the files before the next `run`. If a `run`
+     changed the rules in a database, correct them with a new version. An earlier MariaDB had the
+     same problem for two names that are different only in an accent, for example `fk_e` and
+     `fk_é`: the query also finds them. MySQL and an earlier MariaDB refuse the same name in two
+     tables, so a `run` of such files stops there: give each foreign key its own name
+     ([#780](https://github.com/phalcon/migrations/issues/780)).
 
 ### Changes you can see
 
