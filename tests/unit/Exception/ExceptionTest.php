@@ -268,8 +268,9 @@ final class ExceptionTest extends AbstractTestCase
                 RuntimeException::class,
                 "The migrations have the table 'users', but the database does not show it to the user of the"
                 . ' connection. The table can exist: a run of its drop file would then drop it with its rows.'
-                . ' Run generate with a user that has the SELECT right on the database (MySQL, MariaDB) or on all'
-                . ' its tables (PostgreSQL), or give a list of the other tables.',
+                . ' Run generate with a user that has the SELECT right on the database (MySQL), the rights SELECT and'
+                . ' REFERENCES on the database (MariaDB), or the SELECT right on all its tables (PostgreSQL), or give a'
+                . ' list of the other tables.',
             ],
             'DescrNeedsTsBased' => [
                 DescrNeedsTsBased::class,
